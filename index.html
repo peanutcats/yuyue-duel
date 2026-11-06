@@ -127,7 +127,7 @@
     <!-- 好友对战 -->
     <section id="scr-friend" class="screen panel-screen hidden">
       <div class="panel wide">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>好友对战</h2><small>同样的规则与能力，一决高下</small></div></header>
+        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>好友对战</h2></div></header>
         <div class="sect-title">场馆</div>
         <div class="venue-pick"></div>
         <div class="cards">
@@ -164,7 +164,7 @@
     <!-- 练习 -->
     <section id="scr-practice" class="screen panel-screen hidden">
       <div class="panel wide">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>自由练习</h2><small>发球机陪练 · 每一球都有提示与反馈</small></div></header>
+        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>自由练习</h2><small>发球机陪练 · 落点与挥拍提示</small></div></header>
         <div class="cards four">
           <button class="card drill" data-drill="receive"><span class="drill-no">01</span><b>接球</b><span>发球机随机喂高远、吊球、扣杀和平抽，练判断与移动。</span></button>
           <button class="card drill" data-drill="clear"><span class="drill-no">02</span><b>高远球</b><span>头顶高点击球，把球送进对方后场目标区。</span></button>
@@ -183,7 +183,7 @@
 
     <section id="scr-tacticsComplete" class="screen panel-screen hidden">
       <div class="panel wide">
-        <header class="ph"><div><h2>三拍战术 · 已掌握</h2><small>先调动对手，再抓住进攻机会</small></div></header>
+        <header class="ph"><div><h2>三拍战术 · 已掌握</h2></div></header>
         <div class="cards three">
           <div class="card"><b>01 高远压后场</b><p>把对手压到底线，为自己争取回位时间。</p></div>
           <div class="card"><b>02 吊球调网前</b><p>趁对手还在后场，把球轻轻放到网前。</p></div>
@@ -196,7 +196,7 @@
     <!-- 帮助 -->
     <section id="scr-help" class="screen panel-screen hidden">
       <div class="panel wide scroll">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>操作与技巧</h2><small>看懂球路，才能赢下每一分</small></div></header>
+        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>操作与技巧</h2></div></header>
         <div class="help">
           <div class="col">
             <h3>电脑键盘</h3>
@@ -206,7 +206,7 @@
               <tr><td>高远球 / 挑球</td><td><kbd>J</kbd> 或 <kbd>Z</kbd></td></tr>
               <tr><td>吊球 / 网前轻放</td><td><kbd>K</kbd> 或 <kbd>X</kbd></td></tr>
               <tr><td>扣杀</td><td><kbd>L</kbd> 或 <kbd>C</kbd></td></tr>
-              <tr><td>角色技能</td><td><kbd>I</kbd> 或 <kbd>V</kbd>（能量环充满后）</td></tr>
+              <tr><td>角色技能</td><td><kbd>I</kbd> / <kbd>O</kbd>（能量够技能消耗时；再按一次＝释放 / 取消）</td></tr>
               <tr><td>暂停</td><td><kbd>Esc</kbd> 或 <kbd>P</kbd></td></tr>
             </table>
             <h3>同屏双人</h3>
@@ -227,7 +227,7 @@
             <h3>进阶</h3>
             <p>击球瞬间按住「向网」方向：高远变平高、吊球变劈吊、扣杀打近；按住「向后」：扣杀打深。扣杀自动瞄向对手站位的空当，击球质量越高越刁钻。</p>
             <h3>角色技能</h3>
-            <p>击球、救球和失分都会给头像外圈的能量环充能，充满后按 <kbd>I</kbd>（手机点「技能」）发动。每个角色的技能都不同，可在「角色与装备」查看。故事模式、快速对战可用；联机与同屏对战不启用技能，保证公平。</p>
+            <p>每名角色有 1 个被动和 3 个主动技能，赛前选 2 个主动携带，分别对应 <kbd>I</kbd> 和 <kbd>O</kbd>（手机点两个技能键）。击球、救球和失分会给能量环充能，能量够该技能的消耗就能发动；部分技能再按一次同一个键可以释放或取消。场上只有一只真球计分：分身、假球、投影都没有拖尾，只是干扰；技能装置都有可见的提示和应对方式。</p>
             <h3>装备</h3>
             <p>球拍、球线、磅数、球鞋会改变力量、控制、网前、甜区、移动与体力等数值。在故事模式中逐步解锁。</p>
             <h3>体力</h3>
@@ -392,25 +392,27 @@
     <button class="btn ghost" id="btnRotateOk">继续竖屏</button>
   </div>
 
-  <script src="js/core.js?v=16"></script>
-  <script src="js/roster.js?v=16"></script>
-  <script src="js/match.js?v=16"></script>
-  <script src="js/ai.js?v=16"></script>
-  <script src="js/practice.js?v=16"></script>
-  <script src="js/char.js?v=16"></script>
-  <script src="js/venues.js?v=16"></script>
-  <script src="js/render.js?v=16"></script>
-  <script src="js/scenes.js?v=16"></script>
-  <script src="js/audio.js?v=16"></script>
-  <script src="js/input.js?v=16"></script>
-  <script src="js/net.js?v=16"></script>
+  <script src="js/core.js?v=21"></script>
+  <script src="js/roster.js?v=21"></script>
+  <script src="js/skill-icons.js?v=21"></script>
+  <script src="js/match.js?v=21"></script>
+  <script src="js/ai.js?v=21"></script>
+  <script src="js/practice.js?v=21"></script>
+  <script src="js/char.js?v=21"></script>
+  <script src="js/venues.js?v=21"></script>
+  <script src="js/render.js?v=21"></script>
+  <script src="js/skillfx.js?v=21"></script>
+  <script src="js/scenes.js?v=21"></script>
+  <script src="js/audio.js?v=21"></script>
+  <script src="js/input.js?v=21"></script>
+  <script src="js/net.js?v=21"></script>
   <script src="js/campaign.js"></script>
   <script src="js/knowledge.js"></script>
-  <script src="js/story.js?v=16"></script>
-  <script src="js/story-play.js"></script>
+  <script src="js/story.js?v=21"></script>
+  <script src="js/story-play.js?v=21"></script>
   <script src="js/story-art.js"></script>
-  <script src="js/gameplay.js?v=16"></script>
-  <script src="js/main.js?v=16"></script>
-  <script src="js/story-web.js"></script>
+  <script src="js/gameplay.js?v=21"></script>
+  <script src="js/main.js?v=21"></script>
+  <script src="js/story-web.js?v=21"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@ test('WeChat entry boots and renders all menu screens without window, document, 
 });
 
 test('real canvas buttons enter matches, three independent fingers move/jump/swing, cancel and direction sliding release correctly', () => {
-  const h = loadGame(); h.click('ai'); h.click('normal');
+  const h = loadGame(); h.click('battle'); h.click('ai'); h.click('level-normal'); h.click('ai-start');
   const { app } = h; assert.equal(app.mode, 'ai'); assert.equal(app.screen, null);
   // Let the player move rather than being locked in the server stance.
   app.match.server = 1; app.match.resetPoint(); app.match.phase = 'idle'; app.match.shuttle.held = false;
@@ -95,7 +95,7 @@ test('all drills, all venues, character selection, tension and locked gear rende
   const h = loadGame(), { app, YY } = h;
   for (const venue of YY.VENUE_IDS) for (const drill of Object.keys(YY.DRILLS)) { app.settings.venue = venue; app.startPractice(drill); h.frames(3); assert.equal(app.R.venueId, venue); assert.ok(app.practice); }
   app.quit(); app.show('team'); h.frames(); h.click('char-canglan'); assert.equal(YY.Profile.sel.char, 'canglan');
-  YY.Profile.unlock('feat', 'tension'); h.click('tab-tension'); h.click('tension-plus'); assert.equal(YY.Profile.sel.tension, 25);
+  YY.Profile.unlock('feat', 'tension'); h.click('tab-gear'); h.click('slot-tension'); assert.equal(app.screen, 'gear'); assert.equal(app.gearCat, 'tension'); h.click('tension-plus'); assert.equal(YY.Profile.sel.tension, 25);
   app.destroy(); const next = loadGame({ storage: h.storage }); assert.equal(next.YY.Profile.sel.char, 'canglan'); assert.equal(next.YY.Profile.sel.tension, 25); next.app.destroy();
 });
 
@@ -106,7 +106,7 @@ test('damaged local save cannot crash menus or inject invalid equipment/stars', 
 });
 
 test('safe-area coordinate conversion, resize and portrait guard preserve touch correctness', () => {
-  const h = loadGame({ width: 844, height: 390, safe: true }); h.click('practice'); assert.equal(h.app.screen, 'practice');
+  const h = loadGame({ width: 844, height: 390, safe: true }); h.click('battle'); h.click('practice'); assert.equal(h.app.screen, 'practice'); h.click('drills');
   h.click('drill-receive'); h.resize(390, 844); h.frames(); assert.ok(h.app.ui.isPortrait);
   assert.equal(h.app.input.pointers.size, 0); h.resize(844, 390); h.frames(); assert.ok(!h.app.ui.isPortrait); h.app.destroy();
 });

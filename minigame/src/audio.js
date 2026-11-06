@@ -2,7 +2,7 @@
 const BANK = require('./audio-bank');
 const createStoryVoice = require('./story-voice');
 const VARIANTS = { hit: ['hit', 'hit-2', 'hit-3'], perfect: ['perfect', 'perfect-2', 'perfect-3'], power: ['power', 'power-2', 'power-3'], touch: ['touch', 'touch-2'], kill: ['kill', 'kill-2'], mishit: ['mishit', 'mishit-2'], swing: ['swing', 'swing-2'] };
-const SKILLS = { pokong: 'skill-power', lieyan: 'skill-power', touji: 'skill-power', tiebi: 'skill', jiaoke: 'skill', shuju: 'skill-time', chaoxi: 'skill-flow', liuxing: 'skill-flow', huanshi: 'skill-time', shanbu: 'skill-wind', shanxian: 'skill-wind', jinghua: 'skill-mirage', lengxiao: 'skill-mirage' };
+// 技能音效取自 YY.SKILLS[id].sfx（skill / skill-power / skill-flow / skill-time / skill-wind / skill-mirage / whistle）
 const CORE = ['hit', 'hit-2', 'hit-3', 'perfect', 'perfect-2', 'perfect-3', 'power', 'power-2', 'power-3', 'touch', 'touch-2', 'kill', 'kill-2', 'mishit', 'mishit-2', 'swing', 'swing-2', 'swing-power', 'floor'];
 const MAX_CONTEXTS = 24, MAX_VOICES = 7;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -119,7 +119,7 @@ module.exports = function createAudio(wx, options = {}) {
     net() { this.play('net'); }, floor() { this.play('floor'); }, jump() { this.play('jump'); }, land() { this.play('land'); },
     point(won) { this.play(won ? 'point' : 'point-lost'); }, success() { this.play('success'); },
     whistle() { this.play('whistle', .6); }, cheer(big) { this.play(big ? 'cheer-big' : 'cheer'); },
-    click() { this.play('click'); }, skill(id) { this.play(SKILLS[id] || 'skill'); }, ready() { this.play('ready'); },
+    click() { this.play('click'); }, skill(id) { const G = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis, sk = G.YY && G.YY.SKILLS && G.YY.SKILLS[id]; this.play((sk && sk.sfx) || 'skill'); }, ready() { this.play('ready'); },
     blip() { this.play('blip'); }, win() { this.play('win'); }, lose() { this.play('lose'); },
     stop() {
       // Destroy active voices instead of recycling stop callbacks into a new hit.

@@ -37,7 +37,7 @@ class Input {
   hit(x, y, player) {
     let best = null, bestD = Infinity;
     for (const b of this.controls) {
-      if (b.dir || (player != null && b.player !== player)) continue;
+      if (b.dir || b.stick || (player != null && b.player !== player)) continue;
       if (!b.r) { if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b; continue; }
       const d = Math.hypot(x - b.x, y - b.y) / (b.hitR || b.r);
       if (d <= 1 && d < bestD) { best = b; bestD = d; }
@@ -47,6 +47,11 @@ class Input {
   /** margin：按住后允许手指漂出判定区的距离；current：当前方向，中缝附近保持不变（防抖）。 */
   padAt(x, y, player, margin, current) {
     for (const b of this.controls) {
+      if (b.stick && (player == null || b.player === player)) {
+        const z = b.zone;
+        if (x >= z.x - margin && x <= z.x + z.w + margin && y >= z.y - margin && y <= z.y + z.h + margin) return b;
+        continue;
+      }
       if (!b.dir || (player != null && b.player !== player)) continue;
       const z = b.zone;
       if (!z) { if (Math.hypot(x - b.x, y - b.y) <= b.r + margin) return b; continue; }
@@ -64,8 +69,10 @@ class Input {
       if (this.pointers.has(t.identifier)) continue;
       const p = this.point(t), hit = this.callbacks.playing() ? this.hit(p.x, p.y) : null;
       const record = { ...p, startX: p.x, startY: p.y, hit, dir: hit?.dir || 0, order: ++this.order };
+      // 浮动摇杆：在摇杆区任意位置按下即以该点为中心（不超出区域），推动幅度决定移动速度
+      if (hit?.stick) { const o = Input.stickOrigin(hit, p.x, p.y); record.ox = o.x; record.oy = o.y; record.dir = 0; }
       this.pointers.set(t.identifier, record);
-      if (hit && !hit.dir) { this.ctrls[hit.player]?.push(hit.action); this.callbacks.feedback?.(hit.action); }
+      if (hit && !hit.dir && !hit.stick) { this.ctrls[hit.player]?.push(hit.action); this.callbacks.feedback?.(hit.action); }
       else if (!hit) this.callbacks.start?.(t.identifier, p);
     }
     this.updateMove();
@@ -78,6 +85,13 @@ class Input {
         const target = this.padAt(p.x, p.y, r.hit.player, 56, r.dir);
         const dir = target?.dir || 0;
         if (dir !== r.dir) { r.dir = dir; r.order = ++this.order; }
+      } else if (r.hit?.stick) {
+        const R = r.hit.r;
+        // 手指拖出摇杆半径时，中心跟着手指走：反向折返不用先拖回中间
+        if (Math.abs(p.x - r.ox) > R) r.ox = p.x - Math.sign(p.x - r.ox) * R;
+        const dir = Input.stickValue((p.x - r.ox) / R);
+        if (Math.sign(dir) !== Math.sign(r.dir)) r.order = ++this.order;
+        r.dir = dir;
       } else if (!r.hit) this.callbacks.move?.(t.identifier, p);
     }
     this.updateMove();
@@ -97,6 +111,17 @@ class Input {
       const c = this.ctrls[i], next = latest?.dir || 0;
       if (c.touchDir !== next) { c.touchDir = next; this.callbacks.changed?.(); }
     }
+  }
+  /** 摇杆中心：按下点，但保证整个底盘留在判定区内 */
+  static stickOrigin(b, x, y) {
+    const z = b.zone, R = b.r;
+    return { x: Math.max(z.x + R, Math.min(z.x + z.w - R, x)), y: Math.max(z.y + R, Math.min(z.y + z.h - R, y)) };
+  }
+  /** 横向推动比例 → 移动输入：12% 死区，之后线性，推到 85% 即全速 */
+  static stickValue(u) {
+    const a = Math.abs(u), dz = 0.12, full = 0.85;
+    if (a <= dz) return 0;
+    return Math.sign(u) * Math.min(1, (a - dz) / (full - dz));
   }
   pressed(b) { return [...this.pointers.values()].some(p => p.hit === b || (p.hit?.player === b.player && b.dir && p.dir === b.dir)); }
   key(e, down) {

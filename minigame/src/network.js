@@ -19,7 +19,7 @@ class Network {
   }
   open() {
     if (this.manual) return;
-    if (!this.configured()) return this.fail('比赛服务器尚未配置');
+    if (!this.configured()) return this.fail('在线对战暂未开放，可选择同屏对战');
     const generation = ++this.generation; this.queue = []; this.inFlight = false;
     this.opening = true;
     this.awaitingWelcome = true;
@@ -29,7 +29,7 @@ class Network {
       this.openCloud(generation).catch(failed); return;
     }
     const url = this.config.serverUrl;
-    if (!/^wss:\/\//.test(url) && !(this.config.allowLocalhost && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url))) return this.fail('比赛服务器地址未配置或不支持安全连接');
+    if (!/^wss:\/\//.test(url) && !(this.config.allowLocalhost && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url))) return this.fail('在线对战暂不可用，请稍后再试');
     try { this.attach(this.P.wx.connectSocket({ url, success() {}, fail: failed }), generation); }
     catch (e) { failed(e); }
   }

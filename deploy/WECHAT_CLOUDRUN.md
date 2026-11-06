@@ -1,6 +1,6 @@
 # 羽跃对决：微信云托管部署
 
-客户端 `1.0.7` 默认使用 `wx.cloud.connectContainer`，无需在微信后台手动添加 socket 合法域名。**此版本加入双方准备、规则确认、开场倒计时和房间胜场；联机必须同步上传新的比赛服务包。** 进入 `express-gtlm` 新建版本，上传最新 `output/yuyue-cloudrun.zip`，沿用下方环境变量、8080 端口、单实例和新版本 100% 流量设置。部署后 `/healthz` 应同时包含 `physicsVersion: 2` 和 `roomProtocol: 2`。
+客户端 `1.3.0` 默认使用 `wx.cloud.connectContainer`，无需在微信后台手动添加 socket 合法域名。**1.3.0 修复星点、机械回收、残影等角色被动机制；联机必须同步上传新的比赛服务包。** 进入 `express-gtlm` 新建版本，上传最新 `output/yuyue-cloudrun.zip`，沿用下方环境变量、8080 端口、单实例和新版本 100% 流量设置。部署后 `/healthz` 应同时包含 `physicsVersion: 4` 和 `roomProtocol: 2`。
 
 本轮只完成本地开发与部署包验收，没有操作云端。单机重新编译即可体验；联机需要两端客户端和云端服务一起更新。旧客户端或旧服务器会收到明确的升级提示。服务器更新会中断进行中的房间，更新后重新建房。
 
@@ -103,7 +103,7 @@ npm run check:cloudrun -- --cloud-origin
 该脚本通过公网端点模拟 SDK 的 Origin，排查后端配置，不代替微信身份通道测试。脚本先检查 `/healthz`，确认返回真正的比赛服务，再建立两个 WebSocket 连接，测试建房、加入同一房间、对局开始、双端快照和心跳。它只创建自己的临时房间，结束时退出回收，不会访问模板数据库或加入他人的房间。健康检查应返回：
 
 ```json
-{"ok":true,"mode":"authoritative","rooms":0,"physicsHz":120,"snapshotHz":30,"physicsVersion":2,"roomProtocol":2}
+{"ok":true,"mode":"authoritative","rooms":0,"physicsHz":120,"snapshotHz":30,"physicsVersion":4,"roomProtocol":2}
 ```
 
 其中 `rooms` 随当前房间数量变化，不要求等于 0。浏览器打开默认域名可能出现提示页或下载 JSON，应以检查脚本的结果为准。
@@ -138,7 +138,7 @@ npm run check:cloudrun -- https://你的实际域名
 | 502、健康检查失败 | 容器端口与 `PORT` 是否都为 8080，`HOST` 是否为 `0.0.0.0`，构建日志是否成功安装依赖 |
 | WSS 返回 404 | URL 是否带 `/ws`，是否误连旧版本或其他服务 |
 | 云 SDK 握手失败 / WSS 返回 403 | 核对实际 Origin 是否包含在运行版本的 `ALLOWED_ORIGINS` 中、云环境是否关联此 AppID；同时检查云网关访问权限 |
-| 提示线上物理版本尚未更新 | 将最新比赛服务包部署到 express-gtlm，并将该版本流量设为 100%；健康检查应含 physicsVersion: 2 |
+| 提示线上物理版本尚未更新 | 将最新比赛服务包部署到 express-gtlm，并将该版本流量设为 100%；健康检查应含 physicsVersion: 4 |
 | 终端检查成功，微信失败 | 核对是否已编译到 1.0.7、云 SDK 是否支持、环境/服务访问权限及真机网络；云模式无需手填 socket 域名 |
 | 提示房间/小游戏版本需要更新 | 两端重新编译到 1.0.7，并部署本轮 ZIP；健康检查需含 roomProtocol: 2 |
 | 任一方释放技能后双方画面卡住 | 确认双方使用包含本节修复的小游戏；旧客户端会把网络事件序号误当成技能名称，单独更新服务器无效 |

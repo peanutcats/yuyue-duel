@@ -6,6 +6,9 @@
   const $ = (id) => document.getElementById(id);
   const A = YY.Audio;
   const clamp = YY.clamp;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  /** 技能说明标记转 HTML：{关键} [操作] <代价> */
+  const richHTML = (text) => (YY.richText ? YY.richText(text) : [{ t: text, k: null }]).map((x) => x.k ? `<em class="rt-${x.k}">${esc(x.t)}</em>` : esc(x.t)).join('');
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('yuyue.' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
@@ -275,7 +278,7 @@
       const ids = Array.isArray(skill) ? skill : skill && skill.act ? skill.act : skill ? [skill] : [];
       const sk = YY.SKILLS[ids[0]], sk2 = YY.SKILLS[ids[1]];
       this._kit = ids;
-      if (YY.isTouch()) YY.buildTouch($('touch'), [c], 'solo', sk ? { skill: sk.short, color: sk.color, skill2: sk2 && sk2.short, color2: sk2 && sk2.color } : null);
+      if (YY.isTouch()) YY.buildTouch($('touch'), [c], 'solo', sk ? { skill: sk.short, skillId: ids[0], color: sk.color, skill2: sk2 && sk2.short, skillId2: ids[1], color2: sk2 && sk2.color } : null);
       return c;
     },
     /** 当前选择的角色 + 装备 */
@@ -331,7 +334,7 @@
       this.show('lobby');
       $('lobbyTitle').textContent = '创建房间';
       $('lobbyCode').textContent = '····';
-      $('lobbyStatus').textContent = '正在连接联机服务器…';
+      $('lobbyStatus').textContent = '正在创建房间…';
       $('btnCopy').classList.add('hidden');
       const N = YY.Net;
       N.close();
@@ -342,9 +345,8 @@
       try {
         const code = await N.host();
         $('lobbyCode').textContent = code;
-        $('lobbyStatus').textContent = '把房间码告诉好友，或复制邀请链接发送。等待好友加入…' +
-          (N.turn === 'ok' ? '' : '\n（未获取到中转服务器，部分网络组合可能无法连接）') +
-          '\n好友若在微信中打开链接，请让他点右上角选择「在浏览器打开」。';
+        $('lobbyStatus').textContent = '分享房间码或邀请链接，等待好友加入。' +
+          '\n微信内打开链接时，请选择右上角「在浏览器打开」。';
         $('btnCopy').classList.remove('hidden');
       } catch (err) {
         this.message('无法创建房间', err.message + '。在线对战需要联网；也可以选择「同屏对战」。', 'friend');
@@ -549,6 +551,7 @@
       }
       for (const ai of this.ais) ai.update(dt);
       if (this.practice) this.practice.update(dt);
+      this.R.capture(m);
       m.step(dt);
       if (m.events.length) {
         const evs = m.events.splice(0);
@@ -704,17 +707,17 @@
     /** 故事地图 */
     renderStory() {
       const P = YY.Profile;
-      const total = YY.STAGES.reduce((a, s) => a + P.stars(s.id), 0);
+      const total = YY.STAGES.reduce((a, s) => a + P.storyStars(s.id), 0);
       $('storyStars').innerHTML = `<svg><use href="#i-star"/></svg>${total} / ${YY.STAGES.length * 3}`;
       if (!this.storyChap) {
-        const next = YY.STAGES.find((s) => !P.stars(s.id)) || YY.STAGES[YY.STAGES.length - 1];
+        const next = YY.STAGES.find((s) => !P.storyStars(s.id)) || YY.STAGES[YY.STAGES.length - 1];
         this.storyChap = next.chapter.id;
       }
       const cl = $('chapList');
       cl.innerHTML = '';
       YY.STORY.forEach((ch, i) => {
         const open = YY.stageOpen(ch.stages[0].id);
-        const got = ch.stages.reduce((a, s) => a + P.stars(s.id), 0);
+        const got = ch.stages.reduce((a, s) => a + P.storyStars(s.id), 0);
         const b = document.createElement('button');
         b.className = 'chap-btn' + (ch.id === this.storyChap ? ' on' : '') + (open ? '' : ' locked');
         b.innerHTML = `<span class="cn">${i === 0 ? '序' : i === YY.STORY.length - 1 ? '终' : i}</span><span class="ct"><b>${ch.title.split(' · ')[1]}</b><small>${open ? `★ ${got}/${ch.stages.length * 3}` : '未解锁'}</small></span>`;
@@ -728,7 +731,7 @@
       const sl = $('stageList');
       sl.innerHTML = '';
       for (const st of ch.stages) {
-        const open = YY.stageOpen(st.id), stars = P.stars(st.id);
+        const open = YY.stageOpen(st.id), stars = P.storyStars(st.id);
         const b = document.createElement('button');
         b.className = 'stage-card k-' + st.kind + (open ? '' : ' locked') + (open && !stars ? ' fresh' : '');
         const sv = [0, 1, 2].map((k) => `<svg class="${k < stars ? 'on' : ''}"><use href="#i-star"/></svg>`).join('');
@@ -893,7 +896,7 @@
       this.story = null;
       if (this.mode !== 'attract') this.startAttract(S.st.chapter.venue);
       A.win();
-      $('clearTitle').textContent = first ? S.st.title + ' · 通关' : S.st.title;
+      $('clearTitle').textContent = S.st.title + ' · ' + YY.STORY_DIFFICULTIES[S.difficulty||'story'].name + (first?'通关':'完成');
       $('clearStars').innerHTML = [0, 1, 2].map((k) => `<svg class="${k < Math.max(1, stars) ? 'on' : ''}" style="animation-delay:${0.2 + k * 0.2}s"><use href="#i-star"/></svg>`).join('');
       const html = items.map((it) => {
         let img = '', name = '', sub = '';
@@ -938,7 +941,7 @@
       const c = YY.char(peek), own = P.has('char', peek), sk = YY.SKILLS[c.skill], lk = YY.lookOf(peek);
       $('charDetail').innerHTML = own
         ? `<div class="cd-head" style="--cc:${lk.shirt}"><b>${lk.name}</b><span>${c.title}</span></div><p>${c.bio}</p>` +
-          `<div class="skill-box" style="--sk:${sk.color}"><b><svg><use href="#i-star"/></svg>${sk.name}</b><span>${sk.desc}</span></div>` +
+          [c.passive,...c.acts].map(id=>{const skill=YY.SKILLS[id];return `<div class="skill-box" style="--sk:${skill.color}"><b>${YY.SkillIcons.svg(id)}${skill.passive?'被动 · ':''}${skill.name}</b><span>${richHTML(skill.desc)}</span></div>`;}).join('') +
           `<div class="cd-tags">${YY.fxTags(c.fx).map((t) => `<i class="${t.good ? 'g' : 'b'}">${t.text}</i>`).join('') || '<i>各项均衡</i>'}</div>`
         : `<div class="cd-head locked"><b>未解锁角色</b><span>${YY.lockText(c.lock)}</span></div><p>继续推进故事，认识更多伙伴。</p>`;
       // 装备
@@ -1108,6 +1111,7 @@
       // 暂停时画面不变：只重绘一次，省电也避免后台持续占用显卡
       if (this.paused) { if (this.pausedDrawn) return; this.pausedDrawn = true; }
       else this.pausedDrawn = false;
+      o.alpha = this.paused || this.netWait ? 1 : (this.acc || 0) / C.DT;
       R.draw(m, o, this.paused ? 0 : dt);
     },
   };

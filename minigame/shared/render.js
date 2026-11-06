@@ -115,11 +115,36 @@
     }
     venueEvent(type, d) { const v = this.venue; if (v.event) v.event(this.vst, type, d || {}); }
 
-    sx(x) { return this.cx + (this.mirror ? -x : x) * this.sc; }
+    // netOff：坐标平移时球网在画面上移动的距离（物理里网始终在 x=0，两侧半场长度不同）
+    sx(x) { x += this.netOff || 0; return this.cx + (this.mirror ? -x : x) * this.sc; }
     sy(y) { return this.gy - y * this.sc; }
-    P(x, y, z) { return [this.cx + (this.mirror ? -x : x) * this.sc + z * this.ox, this.gy - y * this.sc + z * this.oy]; }
+    P(x, y, z) { x += this.netOff || 0; const k = this.V && this.V.depth ? this.V.depth(z) : 1; return [this.cx + (this.mirror ? -x : x) * this.sc * k + z * this.ox, this.gy - y * this.sc * k + z * this.oy]; }
 
     clearFx() { this.trail = []; this.parts = []; this.texts = []; this.banner = null; this.lines = []; this.columns = []; this.ghosts = [[], []]; this.lastWinner = -1; this.scoreSeen = null; }
+
+    /** 固定物理步之间只插值显示；绝不把绘制坐标写回比赛。 */
+    capture(m) {
+      this.previous = { source: m, time: m.time, phase: m.phase, hits: m.hitCount,
+        players: m.players.map(p => ({ ...p, swing: p.swing ? { ...p.swing } : null })), shuttle: { ...m.shuttle } };
+    }
+    interpolate(m, alpha) {
+      const old = this.previous;
+      if (alpha == null || !old || old.source !== m || old.phase !== m.phase || old.hits !== m.hitCount || old.time >= m.time) return m;
+      const u = clamp(alpha, 0, 1), view = Object.create(m);
+      view.players = m.players.map((p, i) => {
+        const a = old.players[i];
+        if (Math.hypot(p.x-a.x,p.y-a.y) > .6) return p; // 闪现、换位等技能不用插值穿场
+        const q = { ...p, x: lerp(a.x,p.x,u), y: lerp(a.y,p.y,u), vx: lerp(a.vx,p.vx,u), vy: lerp(a.vy,p.vy,u), runPhase: lerp(a.runPhase,p.runPhase,u) };
+        if (p.motion && a.motion) { q.motion = {}; for (const key of Object.keys(p.motion)) q.motion[key] = lerp(a.motion[key] || 0, p.motion[key], u); }
+        if (p.swing && a.swing && p.swing.t >= a.swing.t && p.swing.style === a.swing.style && p.swing.contact === a.swing.contact)
+          q.swing = { ...p.swing, t: lerp(a.swing.t,p.swing.t,u) };
+        return q;
+      });
+      const s = m.shuttle, a = old.shuttle;
+      if (s.live === a.live && s.held === a.held && s.ver === a.ver && s.netHit === a.netHit && !s.ctl && Math.hypot(s.x-a.x,s.y-a.y) < 1.5)
+        view.shuttle = { ...s, x: lerp(a.x,s.x,u), y: lerp(a.y,s.y,u) };
+      return view;
+    }
 
     // ---------- 特效接口 ----------
     add(p) { if (this.parts.length < (this.quality ? 420 : 180)) this.parts.push(p); }
@@ -182,9 +207,9 @@
         this.glow(e.x, e.y, '255,200,120', 1.6, 0.35);
         this.ring(e.x, e.y, '255,220,160', 0.35, 0.4);
         this.feathers(e.x, e.y, 4);
-        this.shake = e.shot === 'kill' ? 0.8 : 0.95; this.flash = 0.22; this.flashCol = '255,235,210';
+        this.shake = e.shot === 'kill' ? 0.65 : 0.8; this.flash = 0.12; this.flashCol = '255,235,210';
         this.kick(1, e.x, e.y);
-        this.lines.push({ x: this.sx(e.x), y: this.sy(e.y), t: 0, life: 0.38 });
+        this.lines.push({ x: this.sx(e.x), y: this.sy(e.y), t: 0, life: 0.22 });
         this.venueEvent('smash');
       } else if (e.shot === 'halfsmash') {
         this.jet(e.x, e.y, vx, vy, 12, '255,200,120', 11, 0.5);
@@ -198,6 +223,19 @@
       } else if (e.shot === 'push' || e.shot === 'drive' || e.shot === 'flatclear') {
         this.jet(e.x, e.y, vx, vy, 10, '140,230,255', 9, 0.35);
         this.impact(e.x, e.y, '170,235,255', 0.6, 0.2);
+        if (e.shot === 'drive') { this.shake = Math.max(this.shake, 0.25); this.kick(0.25, e.x + Math.sign(vx) * 0.6, e.y); }
+      } else if (e.shot === 'net' || e.shot === 'drop' || e.shot === 'block' || e.shot === 'slice') {
+        // 轻球：只有一圈柔和的白色气浪和几片飘落的羽毛，没有冲击和震屏
+        this.impact(e.x, e.y, '235,245,255', e.shot === 'slice' ? 0.42 : 0.32, 0.16);
+        this.burst(e.x, e.y, 5, '255,255,255', 1.6, 0.022);
+        if (e.shot === 'slice') this.jet(e.x, e.y, vx, vy, 6, '200,240,255', 5, 0.25);
+        if (e.q >= 0.85) this.ring(e.x, e.y, '170,255,210', 0.18, 0.3);
+      } else if ((e.shot === 'clear' || e.shot === 'lift' || e.shot === 'lserve') && e.q >= 0.6) {
+        // 发力高球：向上的气流与沉闷的冲击圈
+        this.jet(e.x, e.y, vx, vy, 9, '255,240,200', 7, 0.45);
+        this.impact(e.x, e.y, '255,235,170', 0.7, 0.22);
+        this.ring(e.x, e.y, e.q >= 0.85 ? '255,214,90' : '255,255,255', 0.25, 0.32);
+        this.kick(e.q >= 0.85 ? 0.3 : 0.15, e.x, e.y);
       } else if (e.q >= 0.85) {
         this.burst(e.x, e.y, 12, '255,225,120', 5, 0.035);
         this.jet(e.x, e.y, vx, vy, 8, '255,240,180', 7, 0.6);
@@ -213,6 +251,12 @@
       if (e.meteor) { this.jet(e.x, e.y, vx, vy, 16, '255,226,122', 10, 0.4); this.impact(e.x, e.y, '255,226,122', 1, 0.3); }
       if (e.save || e.lowSave) { this.ring(e.x, e.y, '120,240,255', 0.3, 0.45); this.kick(0.5, e.x, e.y); }
       this.venueEvent('hit');
+    }
+    /** 急停折返：脚下擦出一道地板尘 */
+    skid(p, v) {
+      if (!p) return;
+      const n = Math.round(clamp((v || 3) / 1.2, 2, 6));
+      for (let i = 0; i < n; i++) this.add({ type: 'dust', x: p.x - Math.sign(p.vx || 1) * 0.1, y: 0.03, vx: -Math.sign(p.vx || 1) * (0.6 + Math.random() * 1.4), vy: 0.3 + Math.random() * 0.6, life: 0.32 + Math.random() * 0.2, t: 0, size: 0.06 + Math.random() * 0.05, color: '220,220,230', g: 2.2, drag: 3 });
     }
     netFx(e) {
       this.netWob = 1;
@@ -245,23 +289,54 @@
       const c = this.cam;
       c.kick = Math.max(0, c.kick - dt * 2.4);
       const serving = m.phase === 'serve' ? 1 : 0;
-      c.serve += (serving - c.serve) * Math.min(1, dt * 2.5);
+      c.serve += (serving - c.serve) * (1 - Math.exp(-2.5 * dt));
       let tx = this.cx, ty = this.gy - 2 * this.sc;
       if (c.serve > 0.05 && m.players) { const sp = m.players[m.server]; tx = lerp(tx, this.sx(sp.x * 0.7), c.serve); ty = lerp(ty, this.gy - 1.2 * this.sc, c.serve); }
       if (c.kick > 0.02) { tx = lerp(tx, c.fx, Math.min(1, c.kick * 1.5)); ty = lerp(ty, c.fy, Math.min(1, c.kick * 1.5)); }
-      const k = Math.min(1, dt * 5);
+      const k = 1 - Math.exp(-5 * dt);
       c.px += (tx - c.px) * k; c.py += (ty - c.py) * k;
       const tz = 1 + c.serve * 0.04 + c.kick * 0.06;
-      c.z += (tz - c.z) * Math.min(1, dt * 8);
+      c.z += (tz - c.z) * (1 - Math.exp(-8 * dt));
       this.shake = Math.max(0, this.shake - dt * 2.4);
-      const sh = this.shake * this.shake * this.sc * 0.22;
-      this.shx = (Math.random() - 0.5) * sh;
-      this.shy = (Math.random() - 0.5) * sh;
+      const sh = this.shake * this.shake * Math.min(6, this.sc * .12);
+      this.shx = Math.sin(this.time * 72) * sh;
+      this.shy = Math.sin(this.time * 91 + .7) * sh * .45;
     }
     applyCam(par) {
       const c = this.cam, d = this.dpr;
       const z = 1 + (c.z - 1) * par;
       this.ctx.setTransform(d * z, 0, 0, d * z, d * (c.px * (1 - z) + this.shx * par), d * (c.py * (1 - z) + this.shy * par));
+    }
+
+    screenPoint(x, y) {
+      const c = this.cam;
+      return { x: this.sx(x) * c.z + c.px * (1-c.z) + this.shx,
+        y: this.sy(y) * c.z + c.py * (1-c.z) + this.shy };
+    }
+    scoreboardBounds() {
+      const u = clamp(Math.round(this.H * .043 * this.hudK), 15, 30);
+      const w = Math.min(this.W * .64, 660), h = u * 2.15 + Math.max(10*this.hudK,u*.42)*2 + 42;
+      return { x: (this.W-w)/2, y: 8, w, h };
+    }
+    /** 顶部高球优先于 HUD；仅重绘顶部区域，不改变球的位置与碰撞半径。 */
+    drawHighShuttle(ctx, m, s=m.shuttle, trail=this.trail) {
+      if (!s.live || s.held || s.hide || s.veil > 0) return;
+      const pt = this.screenPoint(s.x,s.y), bounds = this.scoreboardBounds();
+      if (pt.y > bounds.y + bounds.h + 22) return;
+      ctx.save();
+      ctx.setTransform(this.dpr,0,0,this.dpr,0,0);
+      if (pt.y < 10) {
+        const x = clamp(pt.x, 22, this.W-22), y = bounds.y+bounds.h+14;
+        ctx.fillStyle = 'rgba(7,15,29,.9)'; rr(ctx,x-25,y-10,50,42,12); ctx.fill();
+        ctx.fillStyle = '#fff2ac'; ctx.beginPath(); ctx.moveTo(x,y-6);ctx.lineTo(x-7,y+5);ctx.lineTo(x+7,y+5);ctx.closePath();ctx.fill();
+        ctx.font = `bold ${Math.round(11*this.hudK)}px ${FONT}`; ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.y.toFixed(1)+'m',x,y+20);
+      } else {
+        ctx.beginPath();ctx.rect(0,0,this.W,bounds.y+bounds.h+30);ctx.clip();
+        this.applyCam(1);
+        this.drawTrail(ctx,trail.slice(-7),s.shot,false);
+        this.drawShuttle(ctx,s);
+      }
+      ctx.restore();
     }
 
     // ---------- 场景元素 ----------
@@ -324,7 +399,9 @@
         if (p.idx === this.lastWinner) return m.phase === 'over' ? 'cheer' : ['happy', 'fist', 'cheer', 'point'][n % 4];
         return m.phase === 'over' ? 'tired' : ['sad', 'tired', 'sad', 'angry'][n % 4];
       }
-      if (p.buff && p.buff.laugh > 0) return 'happy';
+      if (p.buff && (p.buff.prone > 0 || p.buff.tripped > 0)) return 'sad';
+      // 体能透支：死球间隙弯腰喘气
+      if (m.phase === 'serve' && p.idx !== m.server && !p.swing && p.stamina != null && p.stamina < 22) return 'tired';
       return 'play';
     }
 
@@ -332,7 +409,19 @@
       const s = m.shuttle;
       const gx = (s.x - p.x) * p.dir, gyv = s.y - (p.y + 1.6);
       const L = Math.hypot(gx, gyv) || 1;
-      return Object.assign({ time: this.time, mood: this.moodOf(p, m), gazeX: gx / L, gazeY: gyv / L, spring: [this.springs[p.idx].x, this.springs[p.idx].y], f: (this.mirror ? -1 : 1) * p.dir, glow: Math.max(0, p.flash || 0) * 4 }, extra || {});
+      const o = Object.assign({ time: this.time, mood: this.moodOf(p, m), gazeX: gx / L, gazeY: gyv / L, spring: [this.springs[p.idx].x, this.springs[p.idx].y], f: (this.mirror ? -1 : 1) * p.dir, glow: Math.max(0, p.flash || 0) * 4 }, extra || {});
+      if (s.live && !s.netHit && s.lastHitter !== p.idx && p.swing && !p.swing.contact && !s.ctl) {
+        const lead = clamp(C.SW_SWEET - p.swing.t, 0, .08);
+        const x = s.x + s.vx * lead, y = s.y + s.vy * lead - .5 * C.G * lead * lead;
+        if (p.side*x > C.SHUTTLE_R && Math.hypot(x-p.x,y-p.y-C.SHOULDER)<1.5) o.aim={x,y};
+      }
+      // 同一帧人物与地板倒影共用骨骼，避免重复求解。
+      if (this.poseCache && !extra?.mood) {
+        let pose = this.poseCache.get(p);
+        if (!pose) { pose = YY.charPose(p, this.time, o); this.poseCache.set(p, pose); }
+        o.pose = pose;
+      }
+      return o;
     }
 
     drawCharAt(ctx, p, look, o) {
@@ -396,8 +485,8 @@
       if (!sw || sw.t < 0.02 || sw.t > 0.24) return;
       const k = this.sc, f = (this.mirror ? -1 : 1) * p.dir;
       const pts = [];
-      for (let i = 0; i < 7; i++) {
-        const tt = sw.t - i * 0.016;
+      for (let i = 0; i < (this.quality ? 5 : 3); i++) {
+        const tt = sw.t - i * 0.012;
         if (tt < 0) break;
         const q = Object.assign({}, p, { swing: Object.assign({}, sw, { t: tt }) });
         pts.push(YY.racketHead(YY.charPose(q, this.time, { mood: 'play' })));
@@ -408,12 +497,15 @@
       ctx.scale(f * k, -k);
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
-      const smash = sw.dur > 0.4;
-      const col = smash ? '255,170,70' : look.swoosh || (look.hair === 'spiky' ? '255,130,130' : '120,220,255');
+      const smash = sw.style === 'smash' || (!sw.style && sw.dur > 0.4);
+      // 拍风按技术动作区分：重杀橙色宽弧，平抽青色短平，吊/搓/放网细而淡
+      const st = sw.style, soft = st === 'net' || st === 'tumble' || st === 'block' || st === 'drop';
+      const col = smash || st === 'kill' || st === 'halfsmash' ? '255,170,70' : st === 'drive' || st === 'push' ? '140,230,255' : st === 'tumble' ? '210,180,255' : look.swoosh || (look.hair === 'spiky' ? '255,130,130' : '120,220,255');
+      const width = smash ? 0.22 : st === 'kill' || st === 'halfsmash' || st === 'clear' || st === 'lift' ? 0.17 : soft ? 0.07 : 0.13;
       for (let i = 1; i < pts.length; i++) {
         const u = 1 - i / pts.length;
-        ctx.strokeStyle = `rgba(${col},${0.55 * u})`;
-        ctx.lineWidth = (smash ? 0.22 : 0.15) * u;
+        ctx.strokeStyle = `rgba(${col},${(soft ? 0.35 : 0.55) * u})`;
+        ctx.lineWidth = width * u;
         ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
       }
       ctx.restore();
@@ -472,11 +564,9 @@
       ctx.restore();
     }
 
-    drawTrail(ctx) {
-      const tr = this.trail;
+    drawTrail(ctx, tr = this.trail, kind = this.trailKind, fire = this.trailFire) {
       if (tr.length < 3) return;
       const pts = tr.map((p) => [this.sx(p.x), this.sy(p.y), p.v]);
-      const fire = this.trailFire;
       const fast = fire || pts[pts.length - 1][2] > 15;
       const n = pts.length;
       const wMax = (fire ? 0.28 : fast ? 0.16 : 0.08) * this.sc;
@@ -493,7 +583,6 @@
       ctx.globalCompositeOperation = 'lighter';
       const head = pts[n - 1], tail = pts[0];
       const gr = ctx.createLinearGradient(tail[0], tail[1], head[0], head[1]);
-      const kind = this.trailKind;
       if (fire) { gr.addColorStop(0, 'rgba(255,30,0,0)'); gr.addColorStop(0.5, 'rgba(255,90,20,0.75)'); gr.addColorStop(1, 'rgba(255,230,120,1)'); }
       else if (kind === 'meteor') { gr.addColorStop(0, 'rgba(255,200,60,0)'); gr.addColorStop(0.5, 'rgba(255,226,122,0.7)'); gr.addColorStop(1, 'rgba(255,255,230,1)'); }
       else if (kind === 'tumble') { gr.addColorStop(0, 'rgba(160,110,255,0)'); gr.addColorStop(1, 'rgba(210,180,255,0.75)'); }
@@ -555,7 +644,7 @@
       if (h.landX != null && Math.sign(h.landX) === m.players[idx].side) {
         const a = this.P(h.landX, 0, 0);
         const pulse = 1 + Math.sin(this.time * 10) * 0.12;
-        const out = Math.abs(h.landX) > C.HALF + C.LINE_TOL;
+        const out = Math.abs(h.landX) > (m.halfOf ? m.halfOf(idx) : C.HALF) + C.LINE_TOL;
         const col = out ? '255,110,110' : '255,214,63';
         ctx.globalCompositeOperation = 'lighter';
         const g = ctx.createLinearGradient(0, a[1], 0, a[1] - k * 0.9);
@@ -831,13 +920,19 @@
         const sx0 = left ? nx : nx - sw, sy0 = by + bh * 0.62;
         ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, sx0, sy0, sw, sh, sh / 2); ctx.fill();
         const r = clamp(p.stamina / C.STAM_MAX, 0, 1);
-        const col = p.stamina >= C.JUMP_COST + C.SMASH_COST ? ['#5cffa8', '#1fc77a'] : p.stamina >= C.SMASH_COST ? ['#ffd96b', '#ffa53d'] : ['#ff7a7a', '#e2384a'];
+        // 绿：状态充沛（无惩罚）；黄：开始疲劳（移动、挥拍、发力逐渐下降）；红：体力透支
+        const col = p.stamina >= C.STAM_FRESH ? ['#5cffa8', '#1fc77a'] : p.stamina >= C.STAM_FRESH * 0.45 ? ['#ffd96b', '#ffa53d'] : ['#ff7a7a', '#e2384a'];
+        if (p.stamina < C.STAM_FRESH * 0.45 && (m.phase === 'rally' || m.phase === 'serve')) {
+          ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * Math.sin(this.time * 9);
+          ctx.fillStyle = '#ff4a5a'; rr(ctx, sx0 - 2, sy0 - 2, sw + 4, sh + 4, sh / 2 + 2); ctx.fill(); ctx.restore();
+          ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, sx0, sy0, sw, sh, sh / 2); ctx.fill();
+        }
         const sg = ctx.createLinearGradient(0, sy0, 0, sy0 + sh);
         sg.addColorStop(0, col[0]); sg.addColorStop(1, col[1]);
         ctx.fillStyle = sg;
         const fw = Math.max(sh, sw * r);
         rr(ctx, left ? sx0 : sx0 + sw - fw, sy0, fw, sh, sh / 2); ctx.fill();
-        const need = (C.JUMP_COST + C.SMASH_COST) / C.STAM_MAX;
+        const need = C.STAM_FRESH / C.STAM_MAX; // 刻度：低于此处开始疲劳
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.fillRect(left ? sx0 + sw * need : sx0 + sw - sw * need, sy0 - 2, 1.5, sh + 4);
         const sx = W / 2 + (left ? -1 : 1) * cw * 0.27;
@@ -1146,6 +1241,8 @@
     // ---------- 主绘制 ----------
     draw(m, o, dt) {
       o = o || {};
+      m = this.interpolate(m, o.alpha);
+      this.poseCache = new Map();
       this.time += dt;
       // 自动画质：只统计正常帧（后台节流 / 卡顿帧不算），持续偏慢才降级，恢复流畅后再升回
       const raw = o.rawDt != null ? o.rawDt : dt;
@@ -1158,6 +1255,9 @@
       }
       const ctx = this.ctx;
       const v = this.venue;
+      const half = m.sk && m.sk.half, offT = half && Math.abs(half[0] + half[1] - 2 * C.HALF) < 0.01 ? (half[0] - half[1]) / 2 : 0;
+      this.netOff = (this.netOff || 0) + (offT - (this.netOff || 0)) * Math.min(1, dt * 6);
+      if (Math.abs(this.netOff - offT) < 0.002) this.netOff = offT;
       this.updateCam(m, dt);
 
       this.applyCam(0.45);
@@ -1178,12 +1278,13 @@
       else if (o.landHint && m.pred && m.shuttle.live && !m.pred.hidden) {
         for (const i of o.landHint) if (m.shuttle.lastHitter !== i) this.drawHint(ctx, m, i, { landX: m.pred.landX }, false);
       }
+      // 镜像假球带着一模一样的落点提示：提示不再能替你分辨真假
+      if (o.landHint && m.ents) for (const e of m.ents) if (e.k === 'fake' && e.lx != null) for (const i of o.landHint) if (e.o !== i) this.drawHint(ctx, m, i, { landX: e.lx }, false);
 
       const humans = m.players.filter((p) => !(m.practice && !m.tutorial && p.idx === 1));
       for (const p of humans) {
         this.updateSpring(p, dt);
-        const fast = (p.swing && p.swing.dur > 0.4 && p.swing.t < 0.3) || (!p.onGround && Math.abs(p.vy) > 1.5) ||
-          (p.buff && p.buff.shanbu > 0 && Math.abs(p.vx) > 1);
+        const fast = (p.swing && (p.swing.style === 'smash' || (!p.swing.style && p.swing.dur > 0.4)) && p.swing.t < 0.3) || (!p.onGround && Math.abs(p.vy) > 1.5);
         this.ghostT[p.idx] -= dt;
         if (this.quality && fast && this.ghostT[p.idx] <= 0) {
           this.ghostT[p.idx] = 0.04;
@@ -1198,18 +1299,21 @@
         ctx.beginPath(); ctx.rect(-50, this.gy, this.W + 100, this.H); ctx.clip();
         ctx.translate(0, 2 * this.gy); ctx.scale(1, -1);
         ctx.globalAlpha = v.glossy;
-        for (const p of humans) this.drawCharAt(ctx, p, this.lookOf(m, p.idx), this.charOpts(p, m));
+        for (const p of humans) { const lk = this.lookOf(m, p.idx); if (!(YY.SkillFX && YY.SkillFX.pose(this, ctx, p, lk, m))) this.drawCharAt(ctx, p, lk, this.charOpts(p, m)); }
         ctx.globalAlpha = 1;
         ctx.restore();
       }
 
+      if (YY.SkillFX && m.ents) YY.SkillFX.ground(this, ctx, m, o, dt);
       for (const p of humans) this.drawShadow(ctx, p);
       this.drawColumns(ctx, dt);
       this.drawNet(ctx);
+      if (YY.SkillFX && m.ents) YY.SkillFX.net(this, ctx, m, o, dt);
       this.netWob = Math.max(0, this.netWob - dt * 1.8);
 
       const s = m.shuttle;
-      if (s.live) {
+      if (!(dt > 0)) { /* 暂停时拖尾保持原样（镜像假球的拖尾同样只在时间推进时更新） */ }
+      else if (s.live) {
         this.trail.push({ x: s.x, y: s.y, v: s.speed || 0 });
         if (this.trail.length > 22) this.trail.shift();
       } else if (this.trail.length) this.trail.splice(0, 2);
@@ -1228,18 +1332,8 @@
           this.drawCharAt(ctx, gh.p, look, this.charOpts(gh.p, m, { flat: look.shirt }));
         }
         ctx.globalAlpha = 1;
-        this.drawCharAt(ctx, p, look, this.charOpts(p, m));
+        if (!(YY.SkillFX && YY.SkillFX.pose(this, ctx, p, look, m))) this.drawCharAt(ctx, p, look, this.charOpts(p, m));
         this.drawSwoosh(ctx, p, look);
-        if (p.buff && p.buff.laugh > 0) {
-          // 被冷笑话击中：头顶冒出“哈哈”
-          const fs = Math.round(Math.max(12, 0.22 * this.sc) * this.hudK);
-          ctx.font = `900 ${fs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          for (let j = 0; j < 3; j++) {
-            const u = (this.time * 0.9 + j / 3) % 1, X = this.sx(p.x + (j - 1) * 0.35), Y = this.sy(p.y + 2.1 + u * 0.8);
-            ctx.globalAlpha = Math.sin(u * Math.PI); ctx.fillStyle = '#7fd6ff'; ctx.fillText(j % 2 ? '哈' : '哈哈', X, Y);
-          }
-          ctx.globalAlpha = 1;
-        }
         if (o.labels && o.labels[p.idx]) {
           const X = this.sx(p.x), Y = this.sy(p.y + 2.2);
           const fs = Math.round(Math.max(11, 0.19 * this.sc) * this.hudK);
@@ -1251,20 +1345,12 @@
           ctx.fillText(o.labels[p.idx], X, Y - fs / 2 - 3);
         }
       }
-      this.trailFire = !!(s.live && s.fire);
-      this.trailKind = s.live ? (s.meteor ? 'meteor' : s.shot) : null;
+      this.trailFire = false;
+      this.trailKind = s.live ? s.shot : null;
       this.drawTrail(ctx);
-      if (s.live && s.feint > 0) {
-        // 假动作：两个幻影球向不同方向分叉
-        const e = 0.55 - s.feint, L = Math.hypot(s.vx, s.vy) || 1;
-        for (const sg of [-1, 1]) {
-          const off = e * 2.4 * sg;
-          ctx.globalAlpha = clamp(s.feint / 0.55, 0, 1) * 0.6;
-          this.drawShuttle(ctx, { x: s.x + (-s.vy / L) * off, y: Math.max(0.1, s.y + (s.vx / L) * off), vx: s.vx, vy: s.vy + sg * 4, live: true, speed: 0 });
-        }
-        ctx.globalAlpha = 1;
-      }
+      if (YY.SkillFX && m.ents) YY.SkillFX.air(this, ctx, m, o, dt);
       this.drawShuttle(ctx, s);
+      if (YY.SkillFX && m.ents) YY.SkillFX.top(this, ctx, m, o, dt);
       this.drawParts(ctx, dt);
       if (m.phase === 'serve' && !m.serving && o.meterFor && o.meterFor.includes(m.server)) this.drawServeMeter(ctx, m, o.serveLabel);
       this.drawTexts(ctx, dt);
@@ -1272,23 +1358,20 @@
       // 屏幕空间
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       if (o.dark) this.drawDark(ctx, m, o.dark);
-      if (m.slowT > 0) {
-        const a = Math.min(1, m.slowT / 0.3) * 0.16;
-        ctx.fillStyle = `rgba(120,90,255,${a})`; ctx.fillRect(0, 0, this.W, this.H);
-      }
+      if (YY.SkillFX && m.ents) YY.SkillFX.screen(this, ctx, m, o, dt);
       if (m.env && m.env.wind) this.drawWind(ctx, m.env.wind, dt);
       if (v.drawFront && this.quality) v.drawFront(ctx, this, this.time, this.vst, dt);
       this.drawSpeedLines(ctx, dt);
-      if (s.live && this.sy(s.y) < 4) {
-        const X = this.sx(s.x);
-        ctx.fillStyle = '#ffd23f';
-        ctx.beginPath(); ctx.moveTo(X, 6); ctx.lineTo(X - 8, 20); ctx.lineTo(X + 8, 20); ctx.closePath(); ctx.fill();
-        ctx.font = `bold ${Math.round(12 * this.hudK)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.fillText(s.y.toFixed(1) + 'm', X, 22);
-      }
       if (!o.noHud) {
+        ctx.save();
+        const hb = this.scoreboardBounds(), high = [s,...(m.ents||[]).filter(e=>e.k==='fake')].some(q=>{
+          const pt=this.screenPoint(q.x,q.y);
+          return pt.x>hb.x-22 && pt.x<hb.x+hb.w+22 && pt.y>0 && pt.y<hb.y+hb.h+22;
+        });
+        if (!o.dark && s.live && !s.hide && !(s.veil>0) && high) ctx.globalAlpha=.28;
         if (o.practice) this.drawPracticeHUD(ctx, o.practice);
         else this.drawScoreboard(ctx, m);
+        ctx.restore();
       }
       this.drawBanner(ctx, dt);
       this.drawCutIn(ctx, dt);
@@ -1318,8 +1401,21 @@
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.fillText(o.overlayText, this.W / 2, y + (fs + 12) / 2);
       }
+      if (!o.dark) {
+        this.drawHighShuttle(ctx,m);
+        // 镜像假球同样优先显示，不能用 HUD 遮挡泄露哪只是真球。
+        for(const e of m.ents||[]) if(e.k==='fake') this.drawHighShuttle(ctx,m,
+          {x:e.x,y:e.y,vx:e.vx,vy:e.vy,live:true,held:false,shot:e.kind||s.shot,speed:Math.hypot(e.vx,e.vy)},this.fakeTrails?.[e.id]||[]);
+      }
     }
   }
 
+  /** 击球震动强度：重杀 / 扑球最重，发力球与平抽中等，吊、搓、放网只轻点一下 */
+  YY.hitWeight = (e) => {
+    if (!e || e.feed) return null;
+    if (e.shot === 'smash' || e.shot === 'kill') return 'heavy';
+    if (e.shot === 'halfsmash' || e.shot === 'drive' || e.shot === 'push' || e.q >= 0.85) return 'medium';
+    return 'light';
+  };
   YY.Renderer = Renderer;
 })(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);

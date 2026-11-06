@@ -31,7 +31,7 @@ test('room waits for both confirmations of the current revision, counts down, an
   assert.equal(room.match, null); h.advance(.02);
   assert.equal(room.phase, 'playing'); assert.deepEqual(room.chars, ['xiaohong', 'zhu']);
   assert.equal(room.round, 1);
-  assert.deepEqual(room.match.players.map(p => p.skill), ['lieyan', 'jiaoke']);
+  assert.deepEqual(room.match.players.map(p => p.skill), ['fanshe', 'jiezou']);
   r.message(a, { t: 'configure', char: 'lu', skills: false, revision: room.revision });
   assert.deepEqual(room.chars, ['xiaohong', 'zhu']); assert.equal(room.rules.skills, true);
 });
@@ -67,7 +67,7 @@ test('rules apply on server; results count once; changing character for a rematc
   r.message(b, { t: 'configure', char: 'lu', revision: room.revision });
   r.message(a, { t: 'configure', skills: true, revision: room.revision });
   h.ready(); r.start(room); assert.notEqual(room.id, id); assert.equal(room.round, 2);
-  assert.equal(room.match.players[1].skill, 'lengxiao'); assert.deepEqual(room.wins, [0, 1]);
+  assert.equal(room.match.players[1].skill, 'fuzhi'); assert.deepEqual(room.wins, [0, 1]);
   r.message(a, { t: 'in', matchId: id, seq: 2, move: 1, presses: [] }); assert.equal(a.slot.seq, 1);
 });
 
@@ -182,7 +182,7 @@ test('two native clients can select, confirm, cancel, start without skills and c
   a.click('room-next'); a.click('room-rules'); a.click('room-ready'); b.click('room-ready');
   time += 3; for (const ws of [wa, wb]) r.message(ws, { t: 'ping', active: true }); r.step();
   assert.equal(room.round, 2); assert.equal(a.app.onlineChars[0], 'ranran');
-  assert.ok(a.app.ui.controls.some(c => c.action === 'skill' && c.label === '缓时'));
+  assert.ok(a.app.ui.controls.some(c => c.action === 'skill' && c.label === a.YY.SKILLS.tangqiu.short));
   assert.deepEqual(room.wins, [0, 1]);
   a.app.destroy(); b.app.destroy();
 });

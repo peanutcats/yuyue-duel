@@ -1,5 +1,9 @@
 # 羽跃对决
 
+2026-11-06 体验更新：微信本地版本 1.3.0。高远球不再被计分板遮挡；故事默认采用新手难度，原强度可在地图中切换为挑战难度；新增 52 个 SVG 技能图标并修复过期被动关联。详见 [1.3 更新与技能审查](UPDATE_1_3_NOTES.md)，图标可在 [技能图鉴](assets/skills/index.html) 中查看。
+
+2026-11-06 动作升级：微信本地版本 1.2.0，重做 15 种球路的肩髋发力、步法与收拍，增加显示插值、落地起跳缓存并缩短击球停顿。详见 [动作升级与玩法审查](MOTION_UPGRADE_AND_GAMEPLAY_REVIEW.md)；可直接打开 [动作检视台](tools/motion-lab.html) 慢放检查。下文部分早期角色、技能、体力介绍尚待与当前数据表统一，以游戏内说明为准。
+
 侧视 1v1 网页羽毛球对战游戏。纯 HTML5 Canvas + 原生 JS，无需构建、无外部素材，打开即玩，适配电脑与手机。
 
 已新增微信小游戏工程，AppID 为 `wx4c24e883bac82367`。微信开发者工具导入本仓库根目录即可读取 `project.config.json`；完整迁移、预览和验收说明见 [WECHAT_MIGRATION.md](WECHAT_MIGRATION.md)，在线对战服务器见 [deploy/README.md](deploy/README.md)。网页端运行方式保持如下。

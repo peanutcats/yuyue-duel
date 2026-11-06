@@ -2,6 +2,22 @@
 (function (G) {
   'use strict';
   const YY=G.YY, C=YY.C;
+  YY.STORY_DIFFICULTIES = {
+    story: { name: '故事难度', tip: '对手反应较慢、扣杀较少，适合练习' },
+    challenge: { name: '挑战难度', tip: '对手反应更快、进攻更积极 · 星级单独记录' },
+  };
+  YY.storyAI = function (step, difficulty) {
+    const level = YY.AI_LEVELS[step.level] ? step.level : 'normal';
+    if (difficulty === 'challenge') return { level, tuning: null, skillInterval: 0 };
+    const rank = { easy:0, normal:1, boss:2, hard:3, nightmare:4 }[level] || 0;
+    // 保持角色、器材和物理一致，仅降低判断、侵略性与技能频率。
+    return { level, skillInterval: 9-rank*.7, tuning: {
+      react: .52-rank*.035, err: .95-rank*.065, timing: .07-rank*.005,
+      recover: .55+rank*.04, recDelay: .38-rank*.025, smash: .06+rank*.035,
+      tactical: .15+rank*.035, read: 0, brain: 0, judgeOut: .35+rank*.055,
+      serveQ: .6+rank*.025, longServe: .8, name:'故事陪练',
+    } };
+  };
   const defaults = { promise:'训练要有计划，也要允许失误。',houzi:'这次别一个人扛着。',encourage:'先打深，我们有时间。',guoge:'说清楚，你到底站哪边？',lineup:'猴子',future:'新手友好开放日',ending:'这里永远有你的位置。' };
   YY.storyText = (text, ctx) => text.replace(/\{(\w+)\}/g, (_,key) => ctx?.choices?.[key] || YY.Profile.d.campaign?.choices?.[key] || defaults[key] || '');
   YY.voiceKey = (who,text) => { let h=2166136261; for(const c of who+'|'+text) h=Math.imul(h^c.charCodeAt(0),16777619); return 'v'+(h>>>0).toString(16); };
@@ -13,9 +29,19 @@
   };
   YY.labTrajectory = (experiment,index) => { const set=YY.LABS[experiment].setups[index]; const a=set.angle*Math.PI/180; return YY.simulate(-4.5,1.8,set.speed*Math.cos(a),set.speed*Math.sin(a),8,true,false,{drag:set.drag??C.DRAG}); };
   YY.storyActions = {
+    setStoryDifficulty(value) {
+      if (!YY.STORY_DIFFICULTIES[value]) return;
+      YY.Profile.d.campaign.difficulty = value; YY.Profile.save();
+      this.ui?.reset(); this.renderStory?.();
+    },
+    resumeStoryCheckpoint() {
+      const cp=YY.Profile.d.campaign.checkpoint;
+      if(!cp || !YY.stage(cp.stage))return;
+      this.setStoryDifficulty(cp.difficulty==='challenge'?'challenge':'story');this.startStage(cp.stage);
+    },
     saveStoryCheckpoint(extra) {
       const s=this.story;if(!s)return;
-      const cp={version:1,stage:s.st.id,index:s.i,stars:s.stars,ctx:s.ctx,...extra};
+      const cp={version:1,stage:s.st.id,index:s.i,stars:s.stars,ctx:s.ctx,difficulty:s.difficulty,...extra};
       YY.Profile.d.campaign.checkpoint=JSON.parse(JSON.stringify(cp));YY.Profile.save();
     },
     storyLine() {
@@ -35,14 +61,19 @@
     },
     bestStoryStep(stars) {
       const s=this.story;if(!s)return stars;
-      const key=s.st.id+':'+s.i, best=YY.Profile.d.campaign.best;
+      const key=s.st.id+':'+s.i, best=YY.Profile.d.campaign[s.difficulty==='challenge'?'challengeBest':'best'];
       best[key]=Math.max(best[key]||0,stars);YY.Profile.save();return best[key];
     },
     storyStageStars() {
-      const s=this.story, values=s.st.steps.map((step,i)=> ['dialog','pick'].includes(step.t)?null:YY.Profile.d.campaign.best[s.st.id+':'+i]).filter(v=>v!=null);
+      const s=this.story, best=YY.Profile.d.campaign[s.difficulty==='challenge'?'challengeBest':'best'];
+      const values=s.st.steps.map((step,i)=> ['dialog','pick'].includes(step.t)?null:best[s.st.id+':'+i]).filter(v=>v!=null);
       return Math.max(1,Math.min(3,values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):3));
     },
-    completeStorySave() { YY.Profile.d.campaign.checkpoint=null;YY.Profile.save(); },
+    completeStorySave() {
+      const s=this.story,c=YY.Profile.d.campaign;
+      if(s?.difficulty==='challenge') c.challengeStages[s.st.id]=Math.max(c.challengeStages[s.st.id]||0,this.storyStageStars());
+      c.checkpoint=null;YY.Profile.save();
+    },
     playInspect(step) {
       const cp=YY.Profile.d.campaign.checkpoint;
       this.activity={step,found:cp?.activity?.found?.filter(id=>step.items.some(item=>item.id===id))||[],selected:null};this.show('inspect');

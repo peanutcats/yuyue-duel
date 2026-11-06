@@ -31,185 +31,208 @@
   ];
   YY.LOOKS = LOOKS;
 
-  // 挥拍关键帧：[时间, 手臂总方向角(度)]
-  const SWING_KEYS = {
-    over: [[0, 150], [0.05, 172], [C.SW_SWEET, 72], [0.2, -35], [0.3, 40]],
-    side: [[0, 160], [0.05, 178], [C.SW_SWEET, 12], [0.2, -55], [0.3, 45]],
-    under: [[0, -130], [0.05, -158], [C.SW_SWEET, -30], [0.2, 75], [0.3, 55]],
-    smash: [[0, 155], [0.07, 182], [C.SW_SWEET, 82], [0.18, -62], [0.4, -45], [0.56, 45]],
+  const smooth = (a, b, t) => { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+  const mixPoint = (a, b, w) => [lerp(a[0], b[0], w), lerp(a[1], b[1], w)];
+  // 每一种球路共用发力顺序，但有独立的引拍、拍头滞后、随挥与步幅。
+  // 角度均为局部坐标：0 朝网，90 朝上。肩→肘→腕→拍分别采样，不再把整条手臂当一根杆。
+  const CLIPS = {
+    clear:     { family: 'over', power: .85, contact: 82, follow: -58, turn: 1, lunge: 0 },
+    flatclear: { family: 'over', power: .75, contact: 67, follow: -42, turn: .9, lunge: 0 },
+    drop:      { family: 'over', power: .34, contact: 84, follow: 38, turn: .72, lunge: 0 },
+    slice:     { family: 'over', power: .53, contact: 74, follow: -8, turn: .9, lunge: 0 },
+    halfsmash: { family: 'over', power: .85, contact: 73, follow: -64, turn: 1, lunge: 0 },
+    smash:     { family: 'over', power: 1, contact: 80, follow: -78, turn: 1.15, lunge: 0 },
+    drive:     { family: 'side', power: .72, contact: 8, follow: -32, turn: .8, lunge: .15 },
+    push:      { family: 'short', power: .4, contact: 15, follow: 5, turn: .25, lunge: .55 },
+    kill:      { family: 'short', power: .85, contact: 28, follow: -28, turn: .4, lunge: .48 },
+    net:       { family: 'short', power: .15, contact: -8, follow: 16, turn: .15, lunge: 1 },
+    tumble:    { family: 'short', power: .18, contact: 4, follow: 20, turn: .2, lunge: .95 },
+    block:     { family: 'short', power: .22, contact: -14, follow: 0, turn: .22, lunge: .7 },
+    lift:      { family: 'under', power: .75, contact: -32, follow: 94, turn: .6, lunge: .85 },
+    lserve:    { family: 'under', power: .65, contact: -32, follow: 72, turn: .65, lunge: .12 },
+    sserve:    { family: 'short', power: .16, contact: -28, follow: 5, turn: .2, lunge: .08 },
   };
-  function keyAngle(keys, t) {
+  YY.SWING_STYLES = Object.keys(CLIPS);
+  YY.MOTION_CLIPS = CLIPS;
+  function channel(keys, t) {
     if (t <= keys[0][0]) return keys[0][1];
-    for (let i = 1; i < keys.length; i++) {
-      if (t <= keys[i][0]) {
-        const [t0, a0] = keys[i - 1], [t1, a1] = keys[i];
-        const u = (t - t0) / (t1 - t0);
-        return lerp(a0, a1, u * u * (3 - 2 * u));
-      }
-    }
+    for (let i = 1; i < keys.length; i++) if (t <= keys[i][0])
+      return lerp(keys[i - 1][1], keys[i][1], smooth(keys[i - 1][0], keys[i][0], t));
     return keys[keys.length - 1][1];
   }
-  YY.swingAngle = function (p, time) {
+  function motionFrame(p) {
     const sw = p.swing;
     if (!sw) return null;
-    const keys = sw.dur > 0.4 ? SWING_KEYS.smash : SWING_KEYS[sw.kind] || SWING_KEYS.over;
-    const end = keys[keys.length - 1][0];
-    // Handling changes recovery time, not the active contact window. Finish
-    // the same follow-through pose even with a faster/slower racket.
-    const t = sw.t <= C.SW_W1 ? sw.t : C.SW_W1 +
-      (end - C.SW_W1) * clamp((sw.t - C.SW_W1) / Math.max(C.DT, sw.dur - C.SW_W1), 0, 1);
-    return keyAngle(keys, t);
-  };
+    const style = CLIPS[sw.style] ? sw.style : sw.kind === 'under' ? 'lift' : sw.kind === 'side' ? 'drive' : 'clear';
+    const c = CLIPS[style], over = c.family === 'over', under = c.family === 'under', side = c.family === 'side';
+    // 收拍按球拍操控属性伸缩；有效判定窗口和引拍时间始终一致。
+    const t = sw.t <= C.SW_SWEET ? sw.t : C.SW_SWEET + (.3 - C.SW_SWEET) *
+      clamp((sw.t - C.SW_SWEET) / Math.max(C.DT, sw.dur - C.SW_SWEET), 0, 1);
+    const weight = smooth(0, .032, t) * (1 - smooth(.205, .3, t));
+    const hipDrive = smooth(.043, .103, t), chestDrive = smooth(.062, .125, t);
+    const coil = smooth(0, .047, t), release = smooth(.072, .115, t);
+    const ready = [0, 78, 82];
+    const backs = over ? [108, 188, 235] : under ? [-85, -130, -158] : side ? [115, 175, 205]
+      : style === 'kill' ? [42, 85, 108] : style === 'sserve' ? [-44, -63, -85] : [-18, -8, -32];
+    const hit = [c.contact - (over ? 15 : 12), c.contact - 2, c.contact];
+    const follow = [c.follow + 18, c.follow, c.follow - (over ? 12 : -5)];
+    const arm = ready.map((v, i) => channel([[0, v], [.052 + i * .006, backs[i]], [.11 + (i - 2) * .004, hit[i]], [.175 + i * .008, follow[i]], [.3, v]], t));
+    // 肩髋依次释放，拍头最后加速。负手先指球、再收肘帮助转体。
+    const hipYaw = weight * c.turn * lerp(-.72, .5, hipDrive);
+    const chestYaw = weight * c.turn * lerp(-1.06, .72, chestDrive);
+    const lean = weight * (over ? lerp(-.22, .12 + c.power * .19, chestDrive) : under ? .06 : c.lunge * .2);
+    const load = weight * (over ? .075 * (1 - hipDrive) - .018 * release : .025);
+    const lunge = c.lunge * smooth(0, .085, t) * (1 - smooth(.16, .3, t));
+    const off = over ? channel([[0,22],[.045,112],[.085,116],[.15,-46],[.3,22]],t)
+      : channel([[0,22],[.075,-100],[.17,-66],[.3,22]],t);
+    const offBend = over ? channel([[0,.6],[.05,.2],[.1,.45],[.16,1.6],[.3,.6]],t) : .6 + .3 * weight;
+    const frame = { style, family: c.family, overhead: over ? 1 : 0, power: c.power, t, weight, hipYaw, chestYaw, lean, load, lunge, off, offBend,
+      hipX: weight * (over ? lerp(-.065, .11, hipDrive) : .1 * c.lunge), arm, scissor: chestDrive,
+      // 长随挥只属于重杀，疲劳延长普通挥拍不应变成杀球动作。
+      smash: style === 'smash', face: style === 'slice' || style === 'tumble' ? .48 + .52 * Math.abs(Math.cos(t * 32)) : 1 };
+    if (sw.fromStyle && (sw.fromStyle !== style || sw.fromDur !== sw.dur) && sw.contact && sw.t < sw.contact.t + .065) {
+      const from = motionFrame({ ...p, swing: { ...sw, style: sw.fromStyle, fromStyle: null, dur: sw.fromDur || sw.dur } });
+      const blend = smooth(sw.contact.t, sw.contact.t + .065, sw.t);
+      for (const key of ['weight','overhead','hipYaw','chestYaw','lean','load','lunge','off','offBend','hipX','scissor']) frame[key] = lerp(from[key],frame[key],blend);
+      frame.arm = from.arm.map((v,i) => lerp(v,frame.arm[i],blend));
+    }
+    return frame;
+  }
+  YY.motionFrame = motionFrame;
+  // 保留供调试、旧调用方使用的总方向；最后一帧统一回到准备位。
+  YY.swingAngle = p => { const m = motionFrame(p); return m ? lerp(m.arm[2], 45, smooth(.205, .3, m.t)) : null; };
 
-  // 两段 IK：给定根、目标与两段长度，返回中间关节（bend=+1 时关节朝 +x 弯）
   function ik(ax, ay, bx, by, l1, l2, bend) {
     let dx = bx - ax, dy = by - ay;
-    let d = Math.hypot(dx, dy);
-    const maxd = l1 + l2 - 1e-4;
+    let d = Math.max(1e-6, Math.hypot(dx, dy));
+    const maxd = l1 + l2 - 1e-5;
     if (d > maxd) { dx *= maxd / d; dy *= maxd / d; d = maxd; }
-    const a = Math.atan2(dy, dx);
-    const c = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
-    const off = Math.acos(c) * bend;
-    return [ax + Math.cos(a + off) * l1, ay + Math.sin(a + off) * l1];
+    const a = Math.atan2(dy, dx), c = clamp((l1*l1 + d*d - l2*l2)/(2*l1*d), -1, 1);
+    return [ax + Math.cos(a + Math.acos(c)*bend)*l1, ay + Math.sin(a + Math.acos(c)*bend)*l1];
   }
-
-  // 各种情绪下的身体前倾与歪头（剧情演出、得分庆祝共用）
   const MOOD_LEAN = { sad: 0.28, happy: -0.06, cheer: -0.1, fist: 0.04, surprise: -0.16, shy: 0.16, think: 0.04, angry: 0.14, point: 0.05, tired: 0.34, wave: -0.04, smile: 0, talk: 0.02, rest: -0.02 };
   const MOOD_HEAD = { sad: 0.45, happy: -0.15, cheer: -0.22, fist: -0.05, surprise: -0.12, shy: 0.38, think: -0.28, angry: 0.12, point: -0.04, tired: 0.4, wave: -0.08, smile: -0.06, talk: 0, rest: -0.04 };
   YY.MOODS = Object.keys(MOOD_HEAD);
-  /** 计算姿态 */
-  function pose(p, t, o) {
-    const sw = p.swing;
-    const run = clamp(Math.abs(p.vx) / 4.5, 0, 1);
-    const fwd = Math.sign(p.vx * p.dir) || 0;
-    const air = !p.onGround;
-    const ph = p.runPhase * 1.15;
-    const smash = sw && sw.dur > 0.4;
-    const mood = o.mood || 'play';
-    let crouch = 0.07 + (p.land > 0 ? 0.13 : 0);
-    const lowSwing = sw && sw.kind === 'under' && sw.t < 0.28;
-    const lunge = lowSwing ? 0.2 * Math.sin(Math.min(1, sw.t / 0.12) * Math.PI * 0.5) : 0;
-    crouch += lunge * 0.5;
-    if (mood === 'sad') crouch += 0.04;
-    if (mood === 'tired') crouch += 0.1;
-    if (mood === 'cheer') crouch -= 0.03;
-    const breathe = Math.sin(t * 3.2 + p.idx) * 0.008 * (1 - run);
-    let hipY = 0.93 - crouch + breathe;
 
-    let F1, F2;
-    if (air) {
-      const up = clamp(p.vy / C.JUMP_V, -1, 1);
-      F1 = [0.16, hipY - 0.58 + up * 0.08];
-      F2 = [-0.26, hipY - 0.66 - up * 0.06];
-    } else if (run > 0.08) {
-      const st = 0.34 * run;
-      hipY -= Math.abs(Math.sin(ph)) * 0.035 * run;
-      F1 = [0.07 + st * Math.sin(ph), Math.max(0, Math.cos(ph)) * 0.17 * run];
-      F2 = [-0.07 + st * Math.sin(ph + Math.PI), Math.max(0, Math.cos(ph + Math.PI)) * 0.17 * run];
-    } else {
-      F1 = [0.23 + lunge * 1.3, 0];
-      F2 = [-0.21 - lunge * 0.4, 0];
-    }
-    const H = [0, hipY];
-    const K1 = ik(H[0], H[1], F1[0], F1[1], 0.47, 0.47, 1);
-    const K2 = ik(H[0], H[1], F2[0], F2[1], 0.47, 0.47, 1);
-
-    // 躯干前倾
-    let lean = 0.1 + run * 0.14 * fwd + lunge * 0.9;
-    if (smash) lean += sw.t < 0.08 ? -0.28 : sw.t < 0.3 ? 0.32 : 0.12;
-    else if (sw && sw.kind === 'over' && sw.t < 0.08) lean -= 0.12;
-    if (air && !sw) lean -= 0.08;
-    if (!sw) lean += MOOD_LEAN[mood] || 0;
-    const ux = Math.sin(lean), uy = Math.cos(lean);
-    const N = [H[0] + ux * 0.56, H[1] + uy * 0.56];
-    const S = [H[0] + ux * 0.5 - uy * 0.0, H[1] + uy * 0.5];
-    const headTilt = MOOD_HEAD[mood] != null ? MOOD_HEAD[mood] + Math.sin(t * 2.1 + p.idx) * 0.03 : clamp((o.gazeY || 0) * 0.12, -0.2, 0.35) * -1;
-    const hd = [N[0] + Math.sin(lean + headTilt * 0.5) * 0.16, N[1] + Math.cos(lean + headTilt * 0.5) * 0.16];
-
-    // 持拍手
-    let A = YY.swingAngle(p, t);
-    let bend;
-    if (A == null) {
-      if (mood === 'happy') { A = 118 + Math.sin(t * 9) * 12; bend = 0.25; }
-      else if (mood === 'sad') { A = -70; bend = 0.15; }
-      else if (mood === 'cheer') { A = 100 + Math.sin(t * 10) * 10; bend = 0.1; }
-      else if (mood === 'fist') { A = 70 + Math.sin(t * 14) * 6; bend = 1.9; }
-      else if (mood === 'surprise') { A = 30; bend = 0.6; }
-      else if (mood === 'shy') { A = -95; bend = 0.35; }
-      else if (mood === 'think') { A = -60; bend = 0.4; }
-      else if (mood === 'angry') { A = 132 + Math.sin(t * 7) * 4; bend = 0.2; }
-      else if (mood === 'point') { A = 8 + Math.sin(t * 3) * 3; bend = 0.05; }
-      else if (mood === 'tired') { A = -78; bend = 0.1; }
-      else if (mood === 'rest') { A = -82 + Math.sin(t * 1.6 + p.idx) * 3; bend = 0.3; }
-      else if (mood === 'wave' || mood === 'smile' || mood === 'talk') { A = 40 + Math.sin(t * 3 + p.idx) * 4; bend = 1.05; }
-      else if (air) { A = 125; bend = 0.9; }
-      else { A = 52 + Math.sin(t * 3 + p.idx) * 4 - run * 18; bend = 1.05; }
-    } else {
-      const s = sw.t;
-      bend = s < C.SW_SWEET ? lerp(1.15, 0.05, s / C.SW_SWEET) : Math.min(0.55, (s - C.SW_SWEET) * 2.4);
-    }
-    let Ar = A * D2R, rs = 1;
-    // 击球接触与发球：解算手臂，使拍面中心精确落在物理接触点上，再平滑收拍
-    let T = null, w = 0;
-    if (sw && sw.contact && sw.t >= sw.contact.t) {
-      T = [(sw.contact.x - p.x) * p.dir, sw.contact.y - p.y];
-      let u = clamp((sw.t - sw.contact.t - 0.035) / 0.12, 0, 1);
-      w = 1 - u * u * (3 - 2 * u);
-    } else if (sw && sw.serve) {
-      T = [0.42, 0.9 - p.y];
-      w = clamp((sw.t - 0.04) / 0.06, 0, 1);
-    }
-    if (T && w > 0) {
-      const r = Math.hypot(T[0] - S[0], T[1] - S[1]);
-      let lo = 0, hi = 1.3;
-      for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (Math.hypot(...armVec(mid)) > r) lo = mid; else hi = mid; }
-      const bc = (lo + hi) / 2, v = armVec(bc);
-      const sc = r / Math.hypot(v[0], v[1]);
-      const Ac = Math.atan2(T[1] - S[1], T[0] - S[0]) - Math.atan2(v[1], v[0]);
-      let d = Ac - Ar;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      Ar = w >= 1 ? Ar + d : Ar + d * w;
-      bend += (bc - bend) * w;
-      rs = 1 + (sc - 1) * w;
-    }
-    const U = Ar - bend * 0.75, Fa = Ar + bend * 0.55, Rk = Ar + bend * 0.62;
-    const E = [S[0] + Math.cos(U) * 0.29 * rs, S[1] + Math.sin(U) * 0.29 * rs];
-    const W = [E[0] + Math.cos(Fa) * 0.27 * rs, E[1] + Math.sin(Fa) * 0.27 * rs];
-
-    // 非持拍手
-    let O, ob = 0.6;
-    if (sw && (sw.kind === 'over' || smash) && sw.t < 0.13) { O = 105; ob = 0.2; }
-    else if (sw) O = -55;
-    else if (mood === 'happy') { O = 60 + Math.sin(t * 9 + 1) * 15; ob = 1.4; }
-    else if (mood === 'sad') O = -80;
-    else if (mood === 'cheer') { O = 105 + Math.sin(t * 10 + 1.5) * 10; ob = 0.15; }
-    else if (mood === 'fist') { O = -40; ob = 0.9; }
-    else if (mood === 'surprise') { O = 150; ob = 1.8; }
-    else if (mood === 'shy') { O = -100; ob = 0.5; }
-    else if (mood === 'think') { O = 70; ob = 2.75; }
-    else if (mood === 'angry') { O = -30; ob = 1.6; }
-    else if (mood === 'point') { O = -50; ob = 0.8; }
-    else if (mood === 'tired') { O = -84; ob = 0.05; }
-    else if (mood === 'rest') { O = -95; ob = 2.2; }
-    else if (mood === 'wave') { O = 125 + Math.sin(t * 8) * 22; ob = 0.35; }
-    else if (mood === 'talk') { O = 20 + Math.sin(t * 5) * 18; ob = 1.3; }
-    else if (air) O = 80;
-    else O = 22 + Math.sin(ph + Math.PI) * 40 * run;
-    const S2 = [S[0] - uy * 0.04 - ux * 0.02, S[1] - 0.02];
-    const Or = O * D2R;
-    const E2 = [S2[0] + Math.cos(Or - ob * 0.6) * 0.27, S2[1] + Math.sin(Or - ob * 0.6) * 0.27];
-    const W2 = [E2[0] + Math.cos(Or + ob * 0.5) * 0.25, E2[1] + Math.sin(Or + ob * 0.5) * 0.25];
-
-    return { H, K1, K2, F1, F2, N, S, S2, E, W, E2, W2, hd, lean, Rk, rs, A: Ar, ux, uy, air, run, smash, mood, ph };
+  // 支撑相脚底线性向后，摆动相抬膝前送；位移驱动步频，避免恒速“太空步”。
+  function foot(phase, direction) {
+    const u = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+    return u < .5 ? [direction * (.604 - 2.416*u), 0]
+      : [direction * lerp(-.604, .604, smooth(.5, 1, u)), .19 * Math.sin((u-.5)*Math.PI*2)];
   }
-  // 手臂链（上臂 + 前臂 + 拍头偏移）在弯曲度 b 下、方向角为 0 时的向量
-  function armVec(b) {
-    return [
-      0.29 * Math.cos(-0.75 * b) + 0.27 * Math.cos(0.55 * b) + RK_OFF * Math.cos(0.62 * b),
-      0.29 * Math.sin(-0.75 * b) + 0.27 * Math.sin(0.55 * b) + RK_OFF * Math.sin(0.62 * b),
-    ];
+  function pose(p, t, o = {}) {
+    const sw = p.swing, motion = p.motion || {}, shot = motionFrame(p), air = !p.onGround;
+    const speed = motion.speed == null ? p.vx * p.dir : motion.speed;
+    const run = smooth(.05, 3.9, Math.abs(speed)), fwd = Math.sign(speed) || 1;
+    const ph = p.runPhase || 0, mood = o.mood || 'play', play = mood === 'play';
+    const tiredK = p.stamina == null ? 0 : clamp((40 - p.stamina)/40,0,1);
+    const landing = motion.land == null ? clamp((p.land || 0)/.08,0,1) : Math.sin(Math.PI * clamp(1-motion.land/.2,0,1));
+    const split = play && !sw && !air ? Math.sin(Math.PI * clamp(1-(motion.split||0)/.18,0,1)) * (1-run*.7) : 0;
+    const lunge = shot && !air ? shot.lunge * (shot.style==='lift' && Math.abs(p.x)>2.8 ? .55 : 1) : 0;
+    const weight = shot ? shot.weight : 0;
+    const brake = clamp(motion.accel || 0, -1, 1);
+    const breathe = Math.sin(t*(3.2+tiredK*4)+p.idx)*(.008+tiredK*.012)*(1-run);
+    let hipY = .86 + breathe - .13*landing - .055*split - tiredK*.04 - lunge*.17 - (shot ? shot.load : 0);
+    if (mood==='sad') hipY-=.04;
+    if (mood==='tired') hipY-=.1;
+    if (mood==='cheer') hipY+=.025;
+    let F1=[.23,0], F2=[-.21,0];
+    if (!air) {
+      const gait1=foot(ph,fwd),gait2=foot(ph+Math.PI,fwd), stride=run*(1-lunge*.85)*(1-weight*.7);
+      F1=mixPoint(F1,[gait1[0]+.06,gait1[1]],stride);
+      F2=mixPoint(F2,[gait2[0]-.06,gait2[1]],stride);
+      hipY-=.025*Math.sin(ph*2)**2*stride;
+      F1[0]+=.43*lunge+.05*split; F2[0]-=.12*lunge+.05*split;
+      if(shot&&shot.overhead>0) {
+        // 后脚承重 → 脚跟抬起 → 前脚接住重心，不是整个人僵直前倾。
+        F1[0]+=.09*weight*shot.overhead; F2[0]-=.1*weight*shot.overhead;
+        F2[1]+=.1*weight*shot.overhead*shot.scissor;
+      }
+    } else {
+      const age = motion.air == null ? .2 : motion.air;
+      const tuck = smooth(0,.12,age) * (p.vy<0 ? smooth(0,.24,p.y) : 1);
+      const kick = shot ? shot.scissor*shot.overhead*(1-smooth(.205,.3,shot.t)) : 0;
+      F1=mixPoint(F1,[lerp(-.28,.34,kick),.21+.08*(1-kick)],tuck);
+      F2=mixPoint(F2,[lerp(.26,-.32,kick),.14+.13*kick],tuck);
+      hipY+=.025*tuck;
+    }
+    const H=[(shot?shot.hipX:0)+lunge*.09+brake*.025,hipY];
+    const hipYaw=shot?shot.hipYaw:-run*fwd*.15;
+    const chestYaw=shot?shot.chestYaw:-run*fwd*.28;
+    const H1=[H[0]+Math.sin(hipYaw)*.055,H[1]],H2=[H[0]-Math.sin(hipYaw)*.055,H[1]-.012];
+    // 跨步时压低重心，让脚踝和髋部保持在腿长可达范围。
+    const reach=Math.max(Math.hypot(F1[0]-H1[0],F1[1]-H1[1]),Math.hypot(F2[0]-H2[0],F2[1]-H2[1]));
+    if(reach>.925&&!air){const drop=Math.min(.16,reach-.925);H[1]-=drop;H1[1]-=drop;H2[1]-=drop;}
+    const K1=ik(...H1,...F1,.47,.47,1),K2=ik(...H2,...F2,.47,.47,1);
+    let lean=.1+run*.12*fwd+brake*.055+lunge*.24+tiredK*.1+(shot?shot.lean:0);
+    if(air)lean-=.07*(1-weight);
+    if(!sw)lean+=MOOD_LEAN[mood]||0;
+    const ux=Math.sin(lean),uy=Math.cos(lean), shoulderTurn=Math.sin(chestYaw)*.14;
+    const N=[H[0]+ux*.56,H[1]+uy*.56];
+    const S=[H[0]+ux*.5+shoulderTurn*uy,H[1]+uy*.5-shoulderTurn*ux];
+    const S2=[H[0]+ux*.5-shoulderTurn*uy-.025,H[1]+uy*.5+shoulderTurn*ux-.025];
+    const tilt=MOOD_HEAD[mood]!=null?MOOD_HEAD[mood]+Math.sin(t*2.1+p.idx)*.03:-clamp((o.gazeY||0)*.12,-.2,.35);
+    const hd=[N[0]+Math.sin(lean+tilt*.5)*.16,N[1]+Math.cos(lean+tilt*.5)*.16];
+
+    let A=45, bend=1.05, O=22, ob=.6;
+    if(!shot){
+      if(mood==='happy'){A=118+Math.sin(t*9)*12;bend=.25;O=60+Math.sin(t*9+1)*15;ob=1.4;}
+      else if(mood==='sad'){A=-70;bend=.15;O=-80;}
+      else if(mood==='cheer'){A=100+Math.sin(t*10)*10;bend=.1;O=105+Math.sin(t*10+1.5)*10;ob=.15;}
+      else if(mood==='fist'){A=70+Math.sin(t*14)*6;bend=1.9;O=-40;ob=.9;}
+      else if(mood==='surprise'){A=30;bend=.6;O=150;ob=1.8;}
+      else if(mood==='shy'){A=-95;bend=.35;O=-100;ob=.5;}
+      else if(mood==='think'){A=-60;bend=.4;O=70;ob=2.75;}
+      else if(mood==='angry'){A=132+Math.sin(t*7)*4;bend=.2;O=-30;ob=1.6;}
+      else if(mood==='point'){A=8+Math.sin(t*3)*3;bend=.05;O=-50;ob=.8;}
+      else if(mood==='tired'){A=-78;bend=.1;O=-84;ob=.05;}
+      else if(mood==='rest'){A=-82+Math.sin(t*1.6+p.idx)*3;bend=.3;O=-95;ob=2.2;}
+      else if(mood==='wave'||mood==='smile'||mood==='talk'){A=40+Math.sin(t*3+p.idx)*4;O=mood==='wave'?125+Math.sin(t*8)*22:mood==='talk'?20+Math.sin(t*5)*18:22;ob=mood==='wave'?.35:1.3;}
+      else if(air){A=105;bend=1.2;O=90;ob=.25;}
+      else {A+=Math.sin(t*3+p.idx)*2-run*10;O+=Math.sin(ph+Math.PI)*24*run;}
+    } else {O=shot.off;ob=shot.offBend;}
+    let U=shot?shot.arm[0]*D2R:A*D2R-bend*.75;
+    let Fa=shot?shot.arm[1]*D2R:A*D2R+bend*.55;
+    let Rk=shot?shot.arm[2]*D2R:A*D2R+bend*.62;
+    if (shot) {
+      const rest = air ? [105,1.2,90,.25] : [45+Math.sin(t*3+p.idx)*2-run*10,1.05,22+Math.sin(ph+Math.PI)*24*run,.6];
+      const blend = smooth(0,.025,shot.t)*(1-smooth(.205,.3,shot.t));
+      U=lerp(rest[0]*D2R-rest[1]*.75,U,blend);
+      Fa=lerp(rest[0]*D2R+rest[1]*.55,Fa,blend);
+      Rk=lerp(rest[0]*D2R+rest[1]*.62,Rk,blend);
+      O=lerp(rest[2],O,blend); ob=lerp(rest[3],ob,blend);
+    }
+    let rs=1;
+    let E=[S[0]+Math.cos(U)*.29,S[1]+Math.sin(U)*.29];
+    let W=[E[0]+Math.cos(Fa)*.27,E[1]+Math.sin(Fa)*.27];
+    // 触球点为硬约束；收拍立即离开接触点，避免原来 35ms 钉住拍面再拖走的粘滞感。
+    // 来球预瞄只影响显示，不扩大甜区，不改变物理判定。
+    let target=null, lock=0;
+    if(sw&&sw.contact&&sw.t>=sw.contact.t){
+      target=[(sw.contact.x-p.x)*p.dir,sw.contact.y-p.y];
+      lock=1-smooth(0,.085,sw.t-sw.contact.t);
+    } else if(sw&&sw.serve){target=[.42,.9-p.y];lock=smooth(.035,.1,sw.t);}
+    else if(sw&&o.aim){target=[(o.aim.x-p.x)*p.dir,o.aim.y-p.y];lock=.72*smooth(.045,.1,sw.t)*(1-smooth(.14,.205,sw.t));}
+    if(target&&lock>0){
+      const current=[W[0]+Math.cos(Rk)*RK_OFF,W[1]+Math.sin(Rk)*RK_OFF];
+      const T=mixPoint(current,target,lock),dx=T[0]-S[0],dy=T[1]-S[1],r=Math.hypot(dx,dy);
+      // 优先弯肘，只有超出肢体总长的扑救才适度拉伸整条链。
+      rs=Math.max(1,r/(.29+.27+RK_OFF-.006));
+      const angle=Math.atan2(dy,dx);
+      const wrist=[T[0]-Math.cos(angle)*RK_OFF*rs,T[1]-Math.sin(angle)*RK_OFF*rs];
+      E=ik(...S,...wrist,.29*rs,.27*rs,dy>0?-1:1);W=wrist;Rk=angle;
+    }
+    const Or=O*D2R;
+    let E2=[S2[0]+Math.cos(Or-ob*.6)*.27,S2[1]+Math.sin(Or-ob*.6)*.27];
+    let W2=[E2[0]+Math.cos(Or+ob*.5)*.25,E2[1]+Math.sin(Or+ob*.5)*.25];
+    if(sw?.serve) {
+      const hold=smooth(0,.035,sw.t)*(1-smooth(.1,.19,sw.t));
+      W2=mixPoint(W2,[.38,.95-p.y],hold); E2=ik(...S2,...W2,.27,.25,1);
+    }
+    return {H,H1,H2,K1,K2,F1,F2,N,S,S2,E,W,E2,W2,hd,lean,Rk,rs,A:Rk,ux,uy,air,run,
+      smash:!!(shot && shot.smash),mood,ph,style:shot?.style,hipYaw,chestYaw,face:shot?.face||1,motion:shot};
   }
-  YY.charPose = pose;
+  YY.charPose=pose;
 
   // ---------- 绘制工具 ----------
   function capsule(ctx, a, b, r1, r2) {
@@ -297,6 +320,7 @@
     ctx.save();
     ctx.translate(hc[0], hc[1]);
     ctx.rotate(P.Rk);
+    ctx.scale(1, P.face || 1); // 劈吊、搓球显示拍面转动
     if (glow > 0 && !flat) {
       ctx.fillStyle = `rgba(255,250,210,${glow})`;
       ctx.beginPath(); ctx.ellipse(0, 0, 0.24, 0.2, 0, 0, Math.PI * 2); ctx.fill();
@@ -688,7 +712,12 @@
     const { H, ux, uy } = P;
     const rx = uy, ry = -ux; // 指向前方的法向量
     const tw = look.slim ? 0.78 : look.buff ? 1.2 : 1;
-    const pt = (u, r) => [H[0] + ux * u + rx * r * tw, H[1] + uy * u + ry * r * tw];
+    const pt = (u, r) => {
+      const yaw = lerp(P.hipYaw || 0, P.chestYaw || 0, clamp(u / .5, 0, 1));
+      const width = (1 - .34 * Math.abs(Math.sin(yaw))) * tw;
+      const turn = Math.sin(yaw) * .035 * clamp(u / .5, 0, 1);
+      return [H[0] + ux * u + rx * (r * width + turn), H[1] + uy * u + ry * (r * width + turn)];
+    };
     const wl = pt(-0.03, -0.115), wr = pt(-0.03, 0.12);
     const cl = pt(0.3, -0.215), cr = pt(0.3, 0.215);
     const sl = pt(0.5, -0.135), sr = pt(0.5, 0.14);
@@ -769,7 +798,7 @@
    * 返回姿态（供拍面轨迹使用）。
    */
   YY.drawCharacter = function (ctx, p, look, o) {
-    const P = pose(p, o.time || 0, o);
+    const P = o.pose || pose(p, o.time || 0, o);
     const lw = 0.018;
     const flat = o.flat || null;
     const bw = look.slim ? 0.72 : look.buff ? 1.22 : 1, hs = look.headScale || 1;
@@ -778,7 +807,7 @@
     ctx.lineJoin = 'round';
 
     // 后腿
-    limb(ctx, P.H, P.K2, 0.075 * bw, 0.062 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
+    limb(ctx, P.H2, P.K2, 0.075 * bw, 0.062 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
     limb(ctx, P.K2, P.F2, 0.06 * bw, 0.045 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
     if (!flat) limb(ctx, [lerp(P.K2[0], P.F2[0], 0.72), lerp(P.K2[1], P.F2[1], 0.72)], P.F2, 0.05, 0.047, shade(look.sock, 0.85), null, lw, look.outline);
     shoe(ctx, P.F2, P.K2, look, lw, flat ? flat : null);
@@ -800,7 +829,7 @@
     // 躯干
     torso(ctx, P, look, lw, flat, o.f);
     // 前腿
-    limb(ctx, P.H, P.K1, 0.078 * bw, 0.064 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.22)', lw, flat ? null : look.outline);
+    limb(ctx, P.H1, P.K1, 0.078 * bw, 0.064 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.22)', lw, flat ? null : look.outline);
     limb(ctx, P.K1, P.F1, 0.062 * bw, 0.046 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.2)', lw, flat ? null : look.outline);
     if (!flat) limb(ctx, [lerp(P.K1[0], P.F1[0], 0.72), lerp(P.K1[1], P.F1[1], 0.72)], P.F1, 0.051, 0.048, look.sock, null, lw, look.outline);
     shoe(ctx, P.F1, P.K1, look, lw, flat ? flat : null);

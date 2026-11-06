@@ -104,8 +104,9 @@ test('mute and background cancel old audio; stale callbacks cannot silence a new
   h.A.enabled = true; h.A.hit(.7, false); old.listeners.end(); old.listeners.error();
   assert.equal(h.A.diagnostics().voices, 1);
   assert.equal(h.A.diagnostics().webAudio, true);
-  h.A.suspend(); h.A.skill('lieyan'); assert.equal(h.A.diagnostics().voices, 0);
-  h.A.resume(); h.A.skill('chaoxi'); assert.equal(h.plays.at(-1).name, 'skill-flow');
+  h.A.suspend(); h.A.skill('yati'); assert.equal(h.A.diagnostics().voices, 0);
+  globalThis.YY = { SKILLS: { chaolai: { sfx: 'skill-flow' } } }; // 技能音效取自技能表的 sfx 字段
+  h.A.resume(); h.A.skill('chaolai'); assert.equal(h.plays.at(-1).name, 'skill-flow'); delete globalThis.YY;
   h.A.destroy(); h.A.hit(.7, false); assert.equal(h.A.diagnostics().contexts, 0);
 });
 

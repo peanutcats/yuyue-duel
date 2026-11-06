@@ -498,6 +498,10 @@ body.touch #netInfo { bottom: max(4px, var(--safe-bottom)); font-size: 10px; max
 .skill-box b { display: flex; align-items: center; gap: 6px; color: var(--sk); font-size: 15px; }
 .skill-box b svg { width: 16px; height: 16px; }
 .skill-box span { font-size: 13px; line-height: 1.6; color: rgba(255,255,255,.88); }
+.rt-key, .rt-op, .rt-risk { font-style: normal; font-weight: 800; }
+.rt-key { color: #ffcf4a; }
+.rt-op { white-space: nowrap; color: #5fd4ff; background: rgba(95,212,255,.16); border-radius: 4px; padding: 0 3px; }
+.rt-risk { color: #ff7f8a; font-weight: 700; }
 .cd-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .cd-tags i { font-style: normal; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 7px; background: rgba(255,255,255,.08); color: var(--txt2); }
 .cd-tags i.g { background: rgba(92,255,168,.14); color: #7dffb0; }
@@ -627,3 +631,5 @@ body.touch #netInfo { bottom: max(4px, var(--safe-bottom)); font-size: 10px; max
 .story-voice-controls { position:absolute; top:18px; right:150px; display:flex; gap:8px; }
 .story-voice-controls button { font-size:12px; padding:7px 12px; }
 @media(max-width:640px) { .activity-layout { grid-template-columns:1fr; } .activity-visual { max-height:220px; } }
+
+.story-difficulty{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px}.story-difficulty .btn{flex:1;min-width:180px}

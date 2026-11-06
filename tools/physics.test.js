@@ -119,13 +119,12 @@ test('a late press is buffered exactly once, an early press expires, and point r
   m.phase = 'rally'; m.handlePress(p, { btn: 'invalid' }); assert.equal(p.swing, null);
 });
 
-test('near-net attacks cannot create negative stamina; zero-cost skill and sufficient stamina still allow kills', () => seeded(() => {
-  for (const stamina of [0, 4, 8.4, 100]) for (const free of [false, true]) {
+test('near-net attacks cannot create negative stamina; sufficient stamina still allows kills', () => seeded(() => {
+  for (const stamina of [0, 4, 8.4, 100]) {
     const { m, p } = rally(-1, .5, 1.9, 5); p.x = -1; p.stamina = stamina;
-    if (free) p.buff.chaoxi = 1;
     p.swing.btn = 'smash'; m.doHit(p, p.swing, 0, C.REACH);
     assert.ok(p.stamina >= 0 && p.stamina <= 100);
-    assert.equal(m.shuttle.shot === 'kill', free || stamina >= C.SMASH_COST * .35);
+    assert.equal(m.shuttle.shot === 'kill', stamina >= C.SMASH_COST * .35);
   }
 }));
 
@@ -136,8 +135,10 @@ test('jump trajectory matches the height used by contact planning; tired/affecte
     for (let t = 0; t < duration - 1e-10; t += dt) m.updatePlayer(p, dt);
     assert.ok(Math.abs(p.y - (v * duration - C.G * duration ** 2 / 2)) < 1e-9);
   }
-  const { m, p } = rally(); p.stamina = 0; p.buff.laugh = 1;
-  assert.equal(m.jumpVelocity(p), C.JUMP_V_LOW * .75);
+  const { m, p } = rally(); p.stamina = 0;
+  assert.equal(m.jumpVelocity(p), C.JUMP_V_LOW);
+  p.buff.shensuo = 1; const vy0 = p.vy; m.handlePress(p, { btn: 'jump' }); // 伸着长拍时不能起跳
+  assert.equal(p.vy, vy0); assert.equal(p.onGround, true);
   const hint = YY.findContact(m, p.idx, ['smash', 'over', 'low']); assert.notEqual(hint?.band, 'smash');
   for (const handling of [.75, 1, 1.25]) {
     p.st.handling = handling; m.beginSwing(p, 'clear');

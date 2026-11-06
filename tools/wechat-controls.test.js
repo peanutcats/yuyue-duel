@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const { loadGame } = require('./wechat-test-harness');
 
 function startSolo(opts) {
-  const h = loadGame(opts); h.click('ai'); h.click('normal');
+  const h = loadGame(opts); h.click('battle'); h.click('ai'); h.click('level-normal'); h.click('ai-start');
   const m = h.app.match; m.server = 1; m.resetPoint(); m.phase = 'idle'; m.shuttle.held = false;
   return h;
 }

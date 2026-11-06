@@ -1,5 +1,6 @@
 'use strict';
 const ControlLayout = require('./control-layout');
+const createGearArt = require('./gear-art');
 /*
  * 羽跃对决 · 微信小游戏 Canvas 界面
  * 逻辑坐标以 380 高（或 700 宽）为基准，手机横屏下约 1 逻辑像素 = 1pt，正文 ≥ 14pt。
@@ -12,17 +13,21 @@ const C = {
   red: '#ff5d6c', cyan: '#5fd4ff', green: '#5fe3a1', purple: '#b59cff', orange: '#ff9a52',
 };
 const HELP = [
-  '左手按住方向区移动：按在左半边向左，右半边向右；手指在方向区内左右滑动即可换向，不必松开。',
+  '左手移动有两种方案（设置或键位编辑里切换）：「方向键」按住左/右半边即全速移动，在区内左右滑动即可换向；「浮动摇杆」在移动区任意处按下，推得越远跑得越快，轻推可小碎步调整站位。',
   '右手点「跳」起跳；点「高远」「吊球」「扣杀」击球。支持多指同时操作。',
   '发球时观察头顶指针：靠近中间时点高远或吊球，发球更稳。',
   '球必须过网并进入己方半场，靠近肩部甜区时挥拍。太早、太晚都会落空。',
-  '扣杀需要先起跳，在足够高的位置击球。起跳与扣杀消耗体力，稍作停顿就会恢复。',
+  '体力会贯穿整场比赛：冲刺跑动、急停折返、起跳和扣杀消耗最多，高远、挑球与弓步救球也会消耗。回合中站稳回位能慢慢回气，每分结束只恢复一部分。体力条变黄后移动、挥拍、起跳变慢，高远和挑球打不深，杀球变慢；变红时请多打高远过渡、少跳杀。',
   '向球网移动时击球，可打出平高、劈吊或近网扣杀；向后移动时扣杀打得更深。',
-  '每名角色有 1 个被动和 3 个主动技能，赛前在「角色装备 · 技能」里选 2 个携带；能量环达到技能消耗即可按对应技能键。故事模式可以解锁新角色、球拍、球线和球鞋。',
+  '每名角色有 1 个被动和 3 个主动技能，赛前在「角色装备 · 技能」里选 2 个携带；「器械库」可以预览并更换球拍、球线、磅数和球鞋；能量环达到技能消耗即可按对应技能键；带“再按”的技能（拖拽、牵引、月亮、飞拍等）再按一次同一个键即可释放或取消。分身、假球和投影只是干扰，场上只有一只带拖尾的真球会计分。故事模式可以解锁新角色、球拍、球线和球鞋。',
   '快速对战为 7 分制，需领先 2 分，10:10 后先得 11 分者获胜。压线算界内。',
+  '「自由对战」里集中了快速对战、训练场与专项课程。训练场可任选角色（未解锁的也能试用），自由调整发球机的球路、落点、高度、速度和节奏，并可开启无能耗、无限体力专门练技能；对局中点左上角齿轮随时修改。快速对战可以自选你和 AI 对手的角色与携带技能。',
   '同屏和在线对战采用相同基础能力，不带入装备加成；角色技能按赛前确认的规则启用。',
 ];
 const PAD = 20;
+// 技能说明富文本：{关键效果} 金色加粗、[操作] 青色按键底、<代价> 红色
+const RICH = { key: [C.gold, 800], op: [C.cyan, 700], risk: ['#ff7f8a', 700] };
+const NO_HEAD = '，。、；：！？）》」』,.;:!?)';
 const KIND = { inspect:['调查','eye',C.gold], board:['战术板','map',C.cyan], lab:['实验','spark',C.purple], combo:['三拍战术','racket',C.green], pick:['选择','book',C.gold], drill: ['训练', 'target', C.cyan], quiz: ['问答', 'help', C.purple], match: ['比赛', 'racket', C.red], footwork: ['步法', 'steps', C.green], serve: ['发球', 'up', C.orange], special: ['特殊', 'spark', C.gold] };
 const DRILL_LOOK = { receive: ['target', C.cyan], clear: ['up', C.gold], drop: ['down', C.green], net: ['spark', C.purple], smash: ['bolt', C.red] };
 
@@ -31,6 +36,7 @@ class UI {
     this.YY = YY; this.app = app; this.P = platform;
     this.buttons = []; this.regions = []; this.scroll = {}; this.pointers = new Map(); this.portraits = new Map();
     this.now = 0;
+    this.GA = createGearArt(YY);
     this.savedControls = ControlLayout.clean(platform.read(ControlLayout.KEY, null));
     this.resize();
   }
@@ -149,6 +155,76 @@ class UI {
     ls.forEach((l, i) => this.text(l, x, y + i * leading, size, color, weight));
     return ls.length * leading;
   }
+  /** 在给定区域内排版：放不下就逐步缩小字号（不低于 min）；仍放不下则截断并返回 false */
+  fitWrap(text, x, y, width, height, color = C.sub, { size = 12, min = 9.5, weight = 500, lead = 1.36 } = {}) {
+    for (let s = size; s >= min - 1e-6; s -= 0.5) {
+      const ls = this.lines(text, width, s, weight), lh = Math.round(s * lead * 10) / 10;
+      if (ls.length * lh <= height + 0.5) { ls.forEach((l, i) => this.text(l, x, y + i * lh, s, color, weight)); return true; }
+    }
+    const lh = Math.round(min * lead * 10) / 10;
+    this.wrap(text, x, y, width, min, color, lh, Math.max(1, Math.floor((height + 0.5) / lh)), weight);
+    return false;
+  }
+  /** 富文本分行：按字测宽，中文标点不放行首；每行是若干 { t, k } 文字段 */
+  richLines(text, width, size, weight = 500) {
+    const YY = this.YY, segs = YY.richText ? YY.richText(text) : [{ t: String(text == null ? '' : text), k: null }];
+    const g = this.g, cache = {}, lines = [];
+    let line = [], lw = 0;
+    const wOf = (c, k) => {
+      const key = (k || '') + c;
+      if (cache[key] == null) { this.font(size, k ? RICH[k][1] : weight); cache[key] = g.measureText(c).width; }
+      return cache[key];
+    };
+    const add = (c, k, w) => { const last = line[line.length - 1]; if (last && last.k === k) last.t += c; else line.push({ t: c, k }); lw += w; };
+    const br = () => { lines.push(line); line = []; lw = 0; };
+    for (const sg of segs) {
+      // 操作标记（如“前进 / 后退”）尽量不拆行：整段放不下就先换行
+      if (sg.k === 'op' && line.length) {
+        let sw = 0; for (const c of sg.t) sw += wOf(c, sg.k);
+        if (lw + sw > width && sw <= width * .7) br();
+      }
+      for (const c of sg.t) {
+      if (c === '\n') { br(); continue; }
+      const w = wOf(c, sg.k);
+      if (line.length && lw + w > width) {
+        if (NO_HEAD.includes(c)) { add(c, sg.k, w); br(); continue; }
+        br();
+      }
+      add(c, sg.k, w);
+      }
+    }
+    if (line.length) lines.push(line);
+    return lines;
+  }
+  /** 画富文本行（y 为首行中线）；操作段带一层浅色按键底 */
+  richDraw(lines, x, y, lh, size, color, weight = 500) {
+    const g = this.g;
+    lines.forEach((ln, i) => {
+      let cx = x; const cy = y + i * lh;
+      for (const sg of ln) {
+        const st = sg.k && RICH[sg.k];
+        this.font(size, st ? st[1] : weight);
+        const w = g.measureText(sg.t).width;
+        if (sg.k === 'op') this.rect(cx - 2, cy - size * .62, w + 4, size * 1.24, 'rgba(95,212,255,.16)', 4);
+        g.fillStyle = st ? st[0] : color; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText(sg.t, cx, cy); cx += w;
+      }
+    });
+  }
+  /** fitWrap 的富文本版：逐步缩小字号直到放下；仍放不下就截断加“…”并返回 false */
+  fitRich(text, x, y, width, height, color = C.sub, { size = 12, min = 9.5, weight = 500, lead = 1.4 } = {}) {
+    for (let s = size; s >= min - 1e-6; s -= 0.5) {
+      const ls = this.richLines(text, width, s, weight), lh = Math.round(s * lead * 10) / 10;
+      if (ls.length * lh <= height + 0.5) { this.richDraw(ls, x, y, lh, s, color, weight); return true; }
+    }
+    const lh = Math.round(min * lead * 10) / 10, max = Math.max(1, Math.floor((height + 0.5) / lh));
+    const ls = this.richLines(text, width - this.measure('…', min), min, weight).slice(0, max), last = ls[ls.length - 1];
+    if (last && last.length) last[last.length - 1].t += '…'; else ls.push([{ t: '…', k: null }]);
+    this.richDraw(ls, x, y, lh, min, color, weight);
+    return false;
+  }
+  /** 富文本总高度（用于弹窗量尺寸） */
+  richHeight(text, width, size, lh, weight = 500) { return this.richLines(text, width, size, weight).length * lh; }
   /** 玻璃卡片：投影 + 竖向渐变 + 顶部高光 + 细描边 */
   card(x, y, w, h, opt = {}) {
     const g = this.g, r = opt.radius != null ? opt.radius : 18;
@@ -286,6 +362,7 @@ class UI {
   }
   /** 矢量图标，s 为外框尺寸 */
   icon(name, x, y, s, color = C.text) {
+    if (this.YY.SkillIcons?.paths[name]) return this.YY.SkillIcons.draw(this.g,name,x,y,s,color);
     const g = this.g; g.save(); g.translate(x, y); const k = s / 24; g.scale(k, k);
     g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
     const P = pts => { g.beginPath(); pts.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); };
@@ -396,10 +473,17 @@ class UI {
     const kitOf = (i) => mode === 'duo' ? list(Array.isArray(kits) ? kits[i] : null) : i === 0 ? list(kits) : [];
     const skillKey = (id, slot, player, x, y, r) => {
       const sk = SK[kitOf(player)[slot]];
-      if (sk || preview) circle(id, slot ? 'skill2' : 'skill', player, x, y, r, preview ? (slot ? '技能二' : '技能一') : sk.short, sk?.color || C.purple, { cost: sk?.cost || 100 });
+      if (sk || preview) circle(id, slot ? 'skill2' : 'skill', player, x, y, r, preview ? (slot ? '技能二' : '技能一') : sk.short, sk?.color || C.purple, { cost: sk?.cost || 100, skillId:kitOf(player)[slot] });
     };
     // 方向区：左右两半共用一块大判定区，手指在区内左右滑动即换向，压在中缝也不会丢方向。
+    const stick = this.app.settings?.moveCtrl === 'stick';
     const pad = (prefix, player, cx, cy, r, off, zone) => {
+      if (stick) {
+        // 摇杆方案：同一块区域换成浮动摇杆，底盘半径与原方向键宽度相当，推得越远跑得越快
+        const R = Math.round(r * 1.15);
+        controls.push({ id: prefix + 'move', player, x: cx, y: cy, r: R, stick: true, label: '摇杆', zone: { ...zone, rest: { x: cx, y: cy } } });
+        return;
+      }
       zone.cx = cx;
       controls.push({ id: prefix + 'left', player, x: cx - off, y: cy, r, dir: -1, label: '‹', zone, pad: { cx, cy, r, off } });
       controls.push({ id: prefix + 'right', player, x: cx + off, y: cy, r, dir: 1, label: '›', zone, pad: { cx, cy, r, off } });
@@ -476,8 +560,9 @@ class UI {
     this.button('layout-reset', '恢复默认', W - PAD - 100, 62, 100, 28, () => {
       this.cancel(); e.draft[e.mode] = {}; e.selected = null; this.refreshControlEditor();
     }, { size: 12, radius: 10 });
+    this.seg('movectl-editor', 244, 62, 150, 28, [['pad', '方向键'], ['stick', '摇杆']], this.app.settings.moveCtrl === 'stick' ? 'stick' : 'pad', v => { this.cancel(); this.app.setMoveCtrl(v); }, { size: 12 });
     const hint = e.conflicts.size ? '位置重叠，松手将回到原位' : e.adapted ? '当前屏幕使用默认布局，可重新拖动调整' : '拖动按键 · 移动区整体调整';
-    this.text(hint, 262, 76, 12, e.conflicts.size ? C.red : C.sub, 500, 'left', W - 390);
+    this.text(hint, 404, 76, 12, e.conflicts.size ? C.red : C.sub, 500, 'left', W - 520);
     g.save(); g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
     for (let x = PAD; x < W; x += 32) { g.beginPath(); g.moveTo(x, 100); g.lineTo(x, H - 12); g.stroke(); }
     for (let y = 100; y < H; y += 32) { g.beginPath(); g.moveTo(PAD, y); g.lineTo(W - PAD, y); g.stroke(); }
@@ -487,7 +572,7 @@ class UI {
     for (const item of e.groups) {
       const color = e.conflicts.has(item.id) ? C.red : item.id === e.selected ? C.gold : 'rgba(220,235,255,.48)';
       this.rect(item.x - item.off - item.r - 4, item.y - item.r - 4, (item.off + item.r + 4) * 2, (item.r + 4) * 2, null, item.r + 4, color, item.id === e.selected ? 2 : 1);
-      if (item.off) this.text(e.mode === 'duo' ? `P${item.player + 1} 移动` : '移动区', item.x, item.y, 11, color, 700, 'center');
+      if (item.off || item.buttons[0]?.stick) this.text(e.mode === 'duo' ? `P${item.player + 1} 移动` : '移动区', item.x, item.y - (item.off ? 0 : item.r + 12), 11, color, 700, 'center');
     }
   }
   drawControls(controls = this.controls, editing = false) {
@@ -496,6 +581,7 @@ class UI {
     const held = b => { if (editing) return false; for (const p of a.input.pointers.values()) if (p.hit?.id === b.id || (b.dir && p.hit?.player === b.player && p.dir === b.dir)) return true; for (const k of a.input.keys.values()) if (b.dir ? k.hit?.player === b.player && k.dir === b.dir : false) return true; return false; };
     const pads = new Set();
     for (const b of controls) {
+      if (b.stick) { this.drawStick(b, editing); continue; }
       if (b.dir) {
         if (pads.has(b.zone)) continue; pads.add(b.zone);
         const { cx, cy, r, off } = b.pad, left = controls.find(c => c.zone === b.zone && c.dir < 0), right = controls.find(c => c.zone === b.zone && c.dir > 0);
@@ -524,7 +610,10 @@ class UI {
         this.circle(b.x, b.y, r, this.grad(0, b.y - r, 0, b.y + r, on ? [[0, this.alpha(color, .55)], [1, this.alpha(color, .3)]] : [[0, 'rgba(34,48,86,.80)'], [1, 'rgba(10,16,34,.84)']]));
         this.circle(b.x, b.y, r - 1.5, null, color, on ? 3.5 : 2.2);
         const isSkill = b.action === 'skill' || b.action === 'skill2';
-        this.text(b.label, b.x, b.y + (isSkill && !editing ? -4 : 1), isSkill ? (b.label.length > 2 ? 11 : 13) : Math.round(r * .46), on ? '#fff' : color, 800, 'center');
+        if (isSkill && b.skillId && !editing) {
+          this.YY.SkillIcons.draw(g,b.skillId,b.x,b.y-8,r*.95,on?'#ffffff':color);
+          this.text(b.label,b.x,b.y+9,b.label.length>2?9:10,on?'#fff':color,800,'center');
+        } else this.text(b.label, b.x, b.y + 1, isSkill ? 11 : Math.round(r * .46), on ? '#fff' : color, 800, 'center');
       }
       if ((b.action === 'skill' || b.action === 'skill2') && !editing) {
         const m = a.isOnline() ? a.view : a.match, energy = m?.players[a.isOnline() ? a.playerIndex : b.player]?.energy || 0;
@@ -532,12 +621,36 @@ class UI {
         if (ready) { g.save(); g.globalAlpha = .35 + .3 * Math.sin(this.now * 8); this.circle(b.x, b.y, b.r + 9, null, color, 3); g.restore(); }
         else { g.save(); g.globalAlpha = .45; this.circle(b.x, b.y, b.r - 2, 'rgba(0,0,0,.5)'); g.restore(); }
         g.lineCap = 'round'; g.beginPath(); g.arc(b.x, b.y, b.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, energy / cost)); g.strokeStyle = color; g.lineWidth = 4; g.stroke(); g.lineCap = 'butt';
-        this.text(String(cost), b.x, b.y + b.r * .48, 10, ready ? '#fff' : 'rgba(255,255,255,.6)', 800, 'center');
+        this.text(String(cost), b.x, b.y + b.r * .77, 9, ready ? '#fff' : 'rgba(255,255,255,.6)', 800, 'center');
         if (a.input.layout !== 'duo' && b.action === 'skill2') this.text('能量 ' + Math.floor(energy), b.x - b.r - 10, b.y, 13, C.gold, 800, 'right');
       }
     }
     if (!editing) this.button('pause', '', PAD - 6, 10, 42, 40, () => a.togglePause(), { icon: 'pause', iconSize: 18, radius: 14 });
+    if (!editing && a.isTraining?.()) this.button('train-open', '', PAD - 6, 58, 42, 40, () => a.openTrainer(), { icon: 'gear', iconSize: 18, radius: 14 });
     if (!editing && a.isOnline()) this.chip(a.net.connectionText(), this.W / 2, this.H - 14, a.net.reconnectRemaining() != null ? C.red : C.green, { align: 'center' });
+  }
+
+  /** 浮动摇杆：松手时停在默认位置；按住时底盘出现在按下处，摇杆头跟随手指（横向决定移动） */
+  drawStick(b, editing) {
+    const g = this.g, a = this.app;
+    let held = null;
+    if (!editing) for (const p of a.input.pointers.values()) if (p.hit === b || p.hit?.id === b.id) { held = p; break; }
+    const R = b.r, ox = held ? held.ox : b.x, oy = held ? held.oy : b.y;
+    const dx = held ? Math.max(-R, Math.min(R, held.x - ox)) : 0;
+    const dy = held ? Math.max(-R * .35, Math.min(R * .35, (held.y - oy) * .35)) : 0;
+    this.circle(ox, oy + 3, R, 'rgba(0,0,0,.22)');
+    this.circle(ox, oy, R, this.grad(0, oy - R, 0, oy + R, [[0, 'rgba(210,230,255,.10)'], [1, 'rgba(12,18,38,.20)']]), held ? 'rgba(255,207,74,.75)' : 'rgba(210,230,255,.42)', held ? 2 : 1.2);
+    // 速度刻度：死区与全速位置
+    g.save(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1;
+    for (const k of [-.85, -.12, .12, .85]) { g.beginPath(); g.moveTo(ox + k * R, oy - 6); g.lineTo(ox + k * R, oy + 6); g.stroke(); }
+    g.restore();
+    const v = held ? held.dir || 0 : 0;
+    for (const d of [-1, 1]) this.icon(d < 0 ? 'left' : 'right', ox + d * R * .7, oy, R * .26, v * d > 0 ? C.gold : 'rgba(235,242,255,.7)');
+    if (v) { g.save(); g.globalAlpha = .25 + .45 * Math.abs(v); this.rect(v < 0 ? ox + dx : ox, oy - 4, Math.abs(dx), 8, C.gold, 4); g.restore(); }
+    const kr = R * .46;
+    this.circle(ox + dx, oy + dy + 2, kr, 'rgba(0,0,0,.3)');
+    this.circle(ox + dx, oy + dy, kr, this.grad(0, oy + dy - kr, 0, oy + dy + kr, held ? [[0, C.goldHi], [1, C.goldLo]] : [[0, 'rgba(236,242,255,.92)'], [1, 'rgba(160,176,210,.88)']]));
+    this.circle(ox + dx, oy + dy - kr * .25, kr * .62, 'rgba(255,255,255,.18)');
   }
 
   draw() {
@@ -594,9 +707,9 @@ class UI {
     this.button('kit-close', '', cx, y + 12, 40, 40, () => this.closeKitPicker(), { icon: 'cross', radius: 14 });
     const py = y + 72;
     this.rect(x + 14, py, w - 28, 44, 'rgba(255,255,255,.05)', 12, 'rgba(255,255,255,.1)');
-    this.chip('被动 · ' + pas.name, x + 24, py + 22, pas.color || C.gold, { size: 12, h: 24 });
-    const pw = this.measure('被动 · ' + pas.name, 12, 700) + 30;
-    this.wrap(pas.desc, x + 24 + pw, py + 13, w - 62 - pw, 12, C.sub, 17, 2);
+    this.chip('被动 · ' + pas.name, x + 24, py + 22, pas.color || C.gold, { size: 12, h: 24, icon:char.passive });
+    const pw = this.measure('被动 · ' + pas.name, 12, 700) + 54;
+    this.fitRich(pas.desc, x + 24 + pw, py + 22 - (this.richLines(pas.desc, w - 62 - pw, 13).length > 1 ? 8.5 : 0), w - 62 - pw, 34, C.sub, { size: 13, min: 10.5, lead: 1.3 });
     // 中部：三张主动技能卡
     const footH = 54, cy = py + 54, chH = h - (cy - y) - footH, gap = 10, cw = (w - 28 - gap * 2) / 3;
     (char.acts || []).forEach((k, i) => {
@@ -606,11 +719,11 @@ class UI {
       g.globalAlpha = dim ? .5 : 1;
       this.card(bx, by, cw, chH, { radius: 14, accent: on >= 0 ? sk.color : null, glow: on >= 0 ? this.alpha(sk.color, .2) : null, stroke: on >= 0 ? this.alpha(sk.color, .85) : 'rgba(255,255,255,.12)', flat: pressed });
       if (!pk.readOnly) this.buttons.push({ id, x: bx, y: cy, w: cw, h: chH, onClick: () => this.pickSkill(k), disabled: false });
-      this.rect(bx + 12, by + 13, 4, 20, sk.color, 2);
-      this.text(sk.name, bx + 22, by + 23, 15, on >= 0 ? C.gold : C.text, 800, 'left', cw - 84);
-      this.chip('能量 ' + sk.cost, bx + cw - 10, by + 23, sk.color, { align: 'right', size: 11, h: 20 });
-      const lines = Math.max(1, Math.floor((chH - 82) / 17));
-      this.wrap(sk.desc, bx + 12, by + 48, cw - 24, 12, on >= 0 ? C.text : C.sub, 17, lines);
+      this.icon(k,bx+27,by+25,32,sk.color);
+      this.text(sk.name, bx + 50, by + 20, 14, on >= 0 ? C.gold : C.text, 800, 'left', cw - 60);
+      this.text('能量 '+sk.cost,bx+50,by+38,11,sk.color,700);
+      const full = this.fitRich(sk.desc, bx + 12, by + 52, cw - 24, chH - 52 - 44, on >= 0 ? C.text : C.sub, { size: 14, min: 10.5 });
+      if (!full) this.button('pick-info-' + k, '', bx + cw - 38, by + chH - 38, 34, 34, () => { pk.detail = k; }, { icon: 'info', iconSize: 16, radius: 10 });
       const ly = by + chH - 20;
       if (on >= 0) this.chip((pk.readOnly ? '携带 · ' : '已选 · ') + (on ? '技能二' : '技能一'), bx + cw / 2, ly, C.green, { align: 'center', size: 12, h: 24 });
       else this.text(pk.readOnly ? '未携带' : '点击选择', bx + cw / 2, ly, 12, C.dim, 600, 'center');
@@ -627,6 +740,22 @@ class UI {
       this.button('kit-cancel', '取消', x + w - 290, fy, 120, 42, () => this.closeKitPicker(), { size: 15 });
       this.button('kit-ok', '确认携带', x + w - 160, fy, 146, 42, () => { const kit = pk.sel.slice(); this.closeKitPicker(); if (pk.onDone) pk.onDone(kit); }, { primary: true, disabled: n !== 2, size: 15, icon: 'check' });
     }
+    // 技能详情：卡片里放不下的完整说明与应对方法
+    const dk = pk.detail && YY.SKILLS[pk.detail];
+    if (dk) {
+      g.fillStyle = 'rgba(4,8,20,.6)'; g.fillRect(x, y, w, h);
+      this.buttons.push({ id: 'pick-detail-bg', x, y, w, h, onClick: () => { pk.detail = null; }, disabled: false });
+      const dw = Math.min(w - 40, 560), dx = x + (w - dw) / 2, tw = dw - 40;
+      const body = this.richHeight(dk.desc, tw, 15, 23) + (dk.tip ? this.lines('应对：' + dk.tip, tw, 13).length * 19 + 12 : 0);
+      const dh = Math.min(h - 24, 70 + body + 58), dy = y + (h - dh) / 2;
+      this.card(dx, dy, dw, dh, { radius: 16, glow: this.alpha(dk.color, .22), stroke: this.alpha(dk.color, .85) });
+      this.icon(pk.detail,dx+22,dy+29,28,dk.color);
+      this.text(dk.name, dx + 44, dy + 29, 17, C.text, 800, 'left', dw - 150);
+      this.chip('能量 ' + dk.cost, dx + dw - 18, dy + 29, dk.color, { align: 'right', size: 12, h: 22 });
+      const ty = dy + 64, ls = this.richLines(dk.desc, tw, 15); this.richDraw(ls, dx + 20, ty, 23, 15, C.text);
+      if (dk.tip) this.wrap('应对：' + dk.tip, dx + 20, ty + ls.length * 23 + 12, tw, 13, C.sub, 19);
+      this.button('pick-detail-ok', '知道了', dx + dw / 2 - 60, dy + dh - 50, 120, 38, () => { pk.detail = null; }, { primary: true, size: 14 });
+    }
   }
   portraitHint() {
     const g = this.g, x = -this.originX / this.scale, y = -this.originY / this.scale;
@@ -636,70 +765,86 @@ class UI {
     this.rect(-30, -50, 60, 100, 'rgba(255,255,255,.06)', 12, C.gold, 3); this.rect(-10, -43, 20, 4, C.gold, 2);
     g.restore();
     this.text('请横屏游玩', cx, cy + 90, 26, C.gold, 800, 'center');
-    this.text('旋转手机，展开你的羽毛球场', cx, cy + 126, 16, C.sub, 500, 'center');
   }
 
   // ---------- 页面 ----------
-  menu() {
-    const a = this.app, YY = this.YY, W = this.W, H = this.H, split = Math.max(250, W * .42);
-    const hy = Math.max(0, (H - 380) / 2);
-    // 左侧主视觉
-    this.rect(PAD, 30 + hy, 22, 4, C.gold, 2);
-    this.text('BADMINTON DUEL', PAD + 30, 32 + hy, 12, C.gold, 800);
-    this.text('羽跃', PAD - 3, 88 + hy, 60, C.text, 900);
-    const g = this.g; this.font(60, 900); g.fillStyle = this.grad(0, 124 + hy, 0, 180 + hy, [[0, C.goldHi], [1, C.goldLo]]); g.textAlign = 'left'; g.fillText('对决', PAD - 3, 152 + hy);
-    const bob = Math.sin(this.now * 1.8) * 5;
-    this.shuttle(PAD + 170, 112 + hy + bob, 96);
-    this.text('每一次跃起，都有新的可能。', PAD, 202 + hy, 16, C.sub, 500, 'left', split - PAD - 10);
-    const done = YY.STAGES.filter(s => YY.Profile.stars(s.id)).length, stars = YY.STAGES.reduce((n, s) => n + YY.Profile.stars(s.id), 0);
-    const cw = Math.min(260, split - PAD - 6), cy = 226 + hy;
-    this.card(PAD, cy, cw, 66, { radius: 16 });
-    this.icon('trophy', PAD + 24, cy + 24, 20, C.gold);
-    this.text('星光回响', PAD + 42, cy + 24, 14, C.sub, 600);
-    this.text(`${done}/${YY.STAGES.length} 关`, PAD + cw - 14, cy + 24, 15, C.text, 800, 'right');
-    this.bar(PAD + 14, cy + 44, cw - 28 - 46, 7, done / YY.STAGES.length);
-    this.icon('star', PAD + cw - 40, cy + 47.5, 12, C.gold); this.text(String(stars), PAD + cw - 14, cy + 48, 13, C.gold, 700, 'right');
-    this.icon('map', PAD + 9, 316 + hy, 15, C.dim);
-    this.text(YY.VENUES[a.R.venueId].name, PAD + 24, 316 + hy, 14, C.dim, 500);
-    this.text('v' + a.net.config.version, PAD, H - 14, 12, 'rgba(160,175,205,.55)', 500);
-    // 右侧入口
-    const x = split + 8, w = W - x - PAD, top = Math.max(56, this.capB + 8, (H - 304) / 2), gw = (w - 10) / 2;
-    const chap = (YY.STAGES.find(s => !YY.Profile.stars(s.id)) || YY.STAGES[YY.STAGES.length - 1]).chapter;
-    this.tile('story', x, top, w, 92, { primary: true, icon: 'book', title: '故事模式', sub: chap.title.replace(' · ', '  ·  '), titleSize: 24, onClick: () => a.show('story') });
-    this.tile('ai', x, top + 102, gw, 70, { icon: 'bolt', title: '快速对战', sub: '三档 AI 对手', color: C.red, onClick: () => a.show('ai') });
-    this.tile('practice', x + gw + 10, top + 102, gw, 70, { icon: 'target', title: '自由练习', sub: '训练与战术教学', color: C.cyan, onClick: () => a.show('practice') });
-    this.tile('friend', x, top + 182, gw, 70, { icon: 'users', title: '好友对战', sub: '同屏 · 在线', color: C.green, onClick: () => a.show('friend') });
-    this.tile('team', x + gw + 10, top + 182, gw, 70, { icon: 'shirt', title: '角色装备', sub: `${YY.CHARS.filter(c => YY.Profile.has('char', c.id)).length}/${YY.CHARS.length} 位角色`, color: C.purple, onClick: () => a.show('team') });
-    const sw = (w - 20) / 3;
-    this.button('codex', '图鉴', x, top + 262, sw, 42, () => a.show('codex'), { icon: 'cards', size: 15 });
-    this.button('help', '玩法', x + sw + 10, top + 262, sw, 42, () => a.show('help'), { icon: 'help', size: 15 });
-    this.button('settings', '设置', x + 2 * (sw + 10), top + 262, sw, 42, () => a.show('settings'), { icon: 'gear', size: 15 });
+  /** 分段选择：options 为 [[值, 文字], ...]；当前值金色高亮 */
+  seg(id, x, y, w, h, options, current, onPick, opt = {}) {
+    const n = options.length, gap = 3, bw = (w - 8 - gap * (n - 1)) / n, size = opt.size || 13;
+    this.rect(x, y, w, h, 'rgba(0,0,0,.28)', Math.min(12, h / 2), 'rgba(255,255,255,.08)');
+    options.forEach(([value, label], i) => {
+      const sel = value === current, bx = x + 4 + i * (bw + gap), bid = id + '-' + value, dis = !!opt.disabled;
+      this.g.globalAlpha = dis ? .45 : 1;
+      if (sel) this.rect(bx, y + 3, bw, h - 6, this.grad(0, y, 0, y + h, [[0, this.alpha(opt.color || C.gold, .3)], [1, this.alpha(opt.color || C.gold, .12)]]), Math.min(10, (h - 6) / 2), opt.color || C.gold);
+      else if (!dis && this.isPressed(bid)) this.rect(bx, y + 3, bw, h - 6, 'rgba(255,255,255,.08)', Math.min(10, (h - 6) / 2));
+      this.text(label, bx + bw / 2, y + h / 2 + .5, size, sel ? (opt.color || C.gold) : C.sub, sel ? 800 : 600, 'center', bw - 6);
+      this.g.globalAlpha = 1;
+      this.buttons.push({ id: bid, x: bx, y, w: bw, h, onClick: () => onPick(value), disabled: dis });
+    });
+  }
+  /** 带勾选状态的小开关按钮 */
+  switchBtn(id, label, x, y, w, h, on, onClick, opt = {}) {
+    this.button(id, label, x, y, w, h, onClick, { selected: on, icon: on ? 'check' : 'cross', size: opt.size || 13, disabled: opt.disabled, color: on ? C.gold : C.sub });
   }
   ai() {
-    const a = this.app, YY = this.YY, W = this.W, H = this.H; this.header('快速对战', '7 分制 · 10:10 后先得 11 分者胜');
-    const venueY = H - 54, rowY = venueY - 72, top = 64, cardH = rowY - 12 - top, cardW = (W - 2 * PAD - 24) / 3;
-    [['easy', '轻松热身', '慢一点，看清落点。', C.green], ['normal', '认真切磋', '变换球路，寻找空当。', C.gold], ['hard', '高手过招', '抓住每一个击球窗口。', C.red]].forEach(([id, title, text, color], i) => {
-      const x = PAD + i * (cardW + 12), pressed = this.isPressed(id), y = top + (pressed ? 2 : 0);
-      this.card(x, y, cardW, cardH, { accent: color, glow: this.alpha(color, .14), flat: pressed });
-      this.text('0' + (i + 1), x + 16, y + 28, 22, color, 900);
-      for (let k = 0; k < 3; k++) this.rect(x + cardW - 18 - (2 - k) * 14, y + 24, 10, 10, k <= i ? color : 'rgba(255,255,255,.14)', 3);
-      this.text(title, x + 16, y + 62, 20, C.text, 800, 'left', cardW - 32);
-      this.wrap(text, x + 16, y + 90, cardW - 32, 14, C.sub, 20, cardH > 150 ? 2 : 1);
-      const by = y + cardH - 44;
-      if (i === 1) { this.rect(x + 14, by, cardW - 28, 32, this.grad(0, by, 0, by + 32, [[0, C.goldHi], [1, C.goldLo]]), 16); this.text('开始对战', x + cardW / 2, by + 16.5, 15, C.ink, 800, 'center'); }
-      else { this.rect(x + 14, by, cardW - 28, 32, this.alpha(color, .14), 16, this.alpha(color, .5)); this.text('开始对战', x + cardW / 2, by + 16.5, 15, color, 800, 'center'); }
-      this.buttons.push({ id, x, y: top, w: cardW, h: cardH, onClick: () => a.startAI(id), disabled: false });
+    const a = this.app, YY = this.YY, W = this.W, H = this.H, q = a.quick, me = a.myChar();
+    this.header('快速对战', '自选双方角色与技能 · 7 分制，10:10 后先得 11 分', () => this.app.show('battle'));
+    const top = 62, rowY = H - 108, cardH = rowY - 12 - top, vs = 50, cw = (W - 2 * PAD - vs) / 2, skills = a.settings.skills;
+    const owned = a.quickOwned();
+    [0, 1].forEach(i => {
+      const x = i ? PAD + cw + vs : PAD, rand = i === 1 && q.opp === 'random', id = i ? q.opp : me;
+      const look = rand ? null : YY.lookOf(id), c = rand ? null : YY.char(id), tone = i ? C.red : C.gold;
+      this.card(x, top, cw, cardH, { glow: this.alpha(look ? look.shirt : C.cyan, .18), stroke: this.alpha(look ? look.shirt : C.cyan, .45), accent: tone });
+      this.chip(i ? 'AI 对手' : '你', x + 14, top + 22, tone, { size: 12, h: 24, icon: i ? 'bolt' : 'users' });
+      const pre = i ? 'opp' : 'me';
+      this.button(pre + '-prev', '', x + cw - 92, top + 9, 38, 30, () => i ? a.quickCycleOpp(-1) : a.quickCycleMe(-1), { icon: 'back', iconSize: 16, radius: 10, disabled: !i && owned.length < 2 });
+      this.button(pre + '-next', '', x + cw - 48, top + 9, 38, 30, () => i ? a.quickCycleOpp(1) : a.quickCycleMe(1), { icon: 'next', iconSize: 16, radius: 10, disabled: !i && owned.length < 2 });
+      const ps = Math.min(76, cardH - 120), py = top + 40, tx = x + 14 + ps + 14, tw = x + cw - 14 - tx;
+      if (rand) {
+        this.rect(x + 14, py, ps, ps, this.grad(0, py, 0, py + ps, [[0, '#2c4374'], [1, '#162544']]), ps * .22, C.cyan, 2);
+        this.text('?', x + 14 + ps / 2, py + ps / 2 + 2, ps * .5, C.cyan, 900, 'center');
+        this.text('随机对手', tx, py + 16, 19, C.text, 800, 'left', tw);
+        this.text(`每局从 ${YY.CHARS.length - 1} 位角色中抽取`, tx, py + 40, 12, C.sub, 600, 'left', tw);
+        this.wrap('对手的风格与技能组合都不固定，适合检验临场应变。', x + 14, py + ps + 22, cw - 28, 12, C.dim, 17, 2);
+      } else {
+        this.portrait(id, x + 14, py, ps, look.shirt);
+        this.text(look.name, tx, py + 14, 19, C.text, 800, 'left', tw);
+        this.text(c.title, tx, py + 36, 12, C.sub, 600, 'left', tw);
+        const pas = YY.SKILLS[c.passive];
+        if (i) { const st = YY.AI_STYLES[id]; if (st) this.chip(st.name, tx, py + 60, C.red, { size: 11, h: 20 }); }
+        else this.text(`已解锁 ${owned.indexOf(id) + 1} / ${owned.length}`, tx, py + 60, 11, C.dim, 600, 'left', tw);
+        const note = i ? (YY.AI_STYLES[id]?.weakness || '') : pas ? '被动 · ' + pas.name + '：' + YY.plainText(pas.desc) : '';
+        this.wrap(note, x + 14, py + ps + 22, cw - 28, 12, C.dim, 17, Math.max(1, Math.floor((cardH - ps - 40 - 22 - 48) / 17) + 1));
+      }
+      const ky = top + cardH - 46, kw = cw - 28;
+      if (!skills) { this.button(pre + '-kit-off', '角色技能已关闭', x + 14, ky, kw, 34, () => { a.settings.skills = true; a.saveSettings(); }, { size: 13, icon: 'spark', color: C.dim }); return; }
+      if (!i) {
+        const kit = YY.Profile.kit(id);
+        this.button('loadout', '携带 ' + kit.map(k => YY.SKILLS[k].name).join(' + ') + '  ›', x + 14, ky, kw, 34, () => this.openKitPicker({ char: id, kit, title: '快速对战 · 你携带的 2 个技能', onDone: k => YY.Profile.setKit(id, k) }), { icon: 'spark', size: 13, align: 'left', iconColor: YY.SKILLS[kit[0]]?.color });
+      } else if (rand) this.button('opp-kit', '随机携带 2 个技能', x + 14, ky, kw, 34, () => {}, { icon: 'spark', size: 13, disabled: true });
+      else {
+        const kit = q.kit || null, rw = kit ? 40 : 0;
+        this.button('opp-kit', (kit ? '携带 ' + kit.map(k => YY.SKILLS[k].name).join(' + ') : '技能 · 随机 3 选 2') + '  ›', x + 14, ky, kw - rw - (rw ? 6 : 0), 34, () => this.openKitPicker({ char: id, kit: kit || YY.Profile.kit(id), title: 'AI 对手 · 指定携带的 2 个技能', onDone: k => { q.kit = k; a.saveQuick(); } }), { icon: 'spark', size: 13, align: 'left', iconColor: kit ? YY.SKILLS[kit[0]]?.color : C.dim });
+        if (kit) this.button('opp-kit-random', '', x + 14 + kw - rw, ky, rw, 34, () => { q.kit = null; a.saveQuick(); }, { icon: 'retry', iconSize: 16, radius: 12 });
+      }
     });
-    const id = YY.Profile.sel.char, kit = YY.skillSet(id, YY.Profile.kit(id)), skill = YY.SKILLS[kit.act[0]];
-    this.card(PAD, rowY, W - 2 * PAD, 60, { radius: 16 });
-    this.portrait(id, PAD + 10, rowY + 8, 44, 'rgba(255,255,255,.35)');
-    const bx = W - PAD - 10, sx = bx - 112 - 10 - 168;
-    this.text(YY.charName(id), PAD + 66, rowY + 21, 17, C.text, 800);
-    this.text('携带 ' + kit.act.map(k => YY.SKILLS[k].name).join(' + '), PAD + 66, rowY + 42, 13, skill.color || C.gold, 600, 'left', sx - PAD - 76);
-    this.button('loadout', '选择技能', bx - 112, rowY + 10, 112, 40, () => this.openKitPicker({ char: id, kit: kit.act, title: '快速对战 · 选择携带的 2 个技能', onDone: k => YY.Profile.setKit(id, k) }), { icon: 'spark', size: 14 });
-    this.button('skills', '角色技能', sx, rowY + 10, 168, 40, () => { a.settings.skills = !a.settings.skills; a.saveSettings(); }, { align: 'left', icon: 'spark', size: 14, iconColor: a.settings.skills ? C.gold : C.dim });
-    this.toggle(sx + 168 - 54, rowY + 30 + (this.isPressed('skills') ? 2 : 0), a.settings.skills);
-    this.venues(venueY);
+    this.circle(W / 2, top + cardH / 2, 22, 'rgba(8,13,30,.85)', 'rgba(255,207,74,.55)', 1.5);
+    this.text('VS', W / 2, top + cardH / 2 + 1, 17, C.gold, 900, 'center');
+    // 难度 + 技能开关
+    this.icon('stats', PAD + 9, rowY + 22, 15, C.dim); this.text('难度', PAD + 22, rowY + 22, 13, C.dim, 600);
+    const sw = 168, segW = W - 2 * PAD - 60 - sw - 12;
+    this.seg('level', PAD + 60, rowY, segW, 44, [['easy', '轻松热身'], ['normal', '认真切磋'], ['hard', '高手过招'], ['nightmare', '噩梦']], q.level, v => { q.level = v; a.saveQuick(); }, { size: 14, color: { easy: C.green, normal: C.gold, hard: C.red, nightmare: C.purple }[q.level] });
+    this.button('skills', '角色技能', W - PAD - sw, rowY, sw, 44, () => { a.settings.skills = !a.settings.skills; a.saveSettings(); }, { align: 'left', icon: 'spark', size: 14, iconColor: skills ? C.gold : C.dim });
+    this.toggle(W - PAD - 54, rowY + 22 + (this.isPressed('skills') ? 2 : 0), skills);
+    // 场馆 + 开始
+    const by = H - 56, ids = ['random', ...YY.VENUE_IDS], vi = Math.max(0, ids.indexOf(a.settings.venue)), vname = vi ? YY.VENUES[ids[vi]].name : '随机场馆';
+    this.icon('map', PAD + 9, by + 22, 15, C.dim); this.text('场馆', PAD + 22, by + 22, 13, C.dim, 600);
+    const vw = Math.min(260, W - 2 * PAD - 60 - 232);
+    this.rect(PAD + 60, by, vw, 44, 'rgba(0,0,0,.28)', 14, 'rgba(255,255,255,.08)');
+    this.button('venue-prev', '', PAD + 64, by + 4, 36, 36, () => a.setVenueSetting(ids[(vi - 1 + ids.length) % ids.length]), { icon: 'back', iconSize: 15, radius: 10, flat: true });
+    this.button('venue-next', '', PAD + 60 + vw - 40, by + 4, 36, 36, () => a.setVenueSetting(ids[(vi + 1) % ids.length]), { icon: 'next', iconSize: 15, radius: 10, flat: true });
+    this.text(vname, PAD + 60 + vw / 2, by + 22.5, 14, C.text, 700, 'center', vw - 90);
+    this.button('ai-start', '开始对战', W - PAD - 220, by, 220, 44, () => a.startQuick(), { primary: true, icon: 'play', size: 17 });
   }
   venues(y) {
     const a = this.app, ids = ['random', ...this.YY.VENUE_IDS], names = ['随机', ...this.YY.VENUE_IDS.map(id => this.YY.VENUES[id].name)];
@@ -714,8 +859,72 @@ class UI {
       this.buttons.push({ id: 'venue-' + id, x: bx, y, w: bw, h: 40, onClick: () => a.setVenueSetting(id), disabled: false });
     });
   }
-  practice() {
-    this.header('自由练习', '跟随落点与挥拍提示，找到你的节奏');
+  /** 训练场：开训前的设置页 */
+  practice() { this.trainPanel(false); }
+  /** 训练中暂停打开的设置面板 */
+  trainer() { this.trainPanel(true); }
+  trainPanel(live) {
+    const a = this.app, YY = this.YY, W = this.W, H = this.H, d = a.trainDraft || a.trainCfg;
+    if (live) this.header('训练设置', '已暂停 · 修改后点「应用」', () => a.closeTrainer());
+    else {
+      this.header('训练场', '自选角色 · 调发球机 · 试用技能', () => a.show('battle'));
+      this.button('drills', '专项课程', this.capL - 124, 12, 124, 36, () => { a.drillsBack = 'practice'; a.show('drills'); }, { icon: 'target', size: 13 });
+    }
+    const top = 62, barY = H - 54, bodyH = barY - 10 - top, LW = Math.min(240, Math.round(W * .31)), x = PAD;
+    // ---- 左：训练角色与技能 ----
+    const id = d.char, look = YY.lookOf(id), c = YY.char(id), owned = YY.Profile.has('char', id), ids = YY.CHARS.map(ch => ch.id);
+    this.card(x, top, LW, bodyH, { glow: this.alpha(look.shirt, .2), stroke: this.alpha(look.shirt, .45) });
+    this.text('训练角色', x + 14, top + 18, 12, C.dim, 700);
+    this.text(`${ids.indexOf(id) + 1} / ${ids.length}`, x + LW - 14, top + 18, 12, C.dim, 700, 'right');
+    const ps = Math.min(58, bodyH - 194), pcx = x + LW / 2, py = top + 32;
+    this.portrait(id, pcx - ps / 2, py, ps, look.shirt);
+    this.button('train-prev', '', x + 12, py + ps / 2 - 20, 40, 40, () => a.trainCycle(-1), { icon: 'back', iconSize: 17, radius: 12 });
+    this.button('train-next', '', x + LW - 52, py + ps / 2 - 20, 40, 40, () => a.trainCycle(1), { icon: 'next', iconSize: 17, radius: 12 });
+    const ny = py + ps + 16;
+    this.text(look.name, pcx, ny, 17, C.text, 800, 'center', LW - 28);
+    this.text(c.title + (owned ? '' : ' · 试用'), pcx, ny + 20, 12, owned ? C.sub : C.cyan, 600, 'center', LW - 28);
+    // 空间富余（平板）时技能区贴底，中间放被动说明
+    const pas = YY.SKILLS[c.passive], spare = Math.max(0, top + bodyH - 12 - (ny + 36 + 72 + 34));
+    const ky = ny + 36 + spare;
+    if (pas && spare > 40) this.fitRich(pas.desc, x + 16, ny + 46, LW - 32, spare - 20, C.sub, { size: 12.5, min: 10.5, lead: 1.4 });
+    this.rect(x + 14, ky, LW - 28, 1, 'rgba(255,255,255,.08)', 0);
+    this.text('携带技能', x + 14, ky + 14, 12, C.dim, 700);
+    if (pas) this.text('被动 · ' + pas.name, x + LW - 14, ky + 14, 11, pas.color || C.gold, 700, 'right', LW - 100);
+    const kit = YY.Profile.kit(id);
+    kit.forEach((k, i) => {
+      const sk = YY.SKILLS[k], ry = ky + 36 + i * 24;
+      this.g.globalAlpha = d.skills ? 1 : .4;
+      this.icon(k,x+23,ry,20,sk.color);
+      this.text(sk.name, x + 38, ry, 14, C.text, 700, 'left', LW - 118);
+      this.text((i ? '技能二' : '技能一') + ' · ' + sk.cost, x + LW - 14, ry, 11, C.dim, 600, 'right');
+      this.g.globalAlpha = 1;
+    });
+    const bh = Math.min(34, top + bodyH - (ky + 72) - 10);
+    this.button('train-kit', d.skills ? '更换技能 · 看说明' : '查看技能说明', x + 14, ky + 72, LW - 28, bh, () => this.openKitPicker({ char: id, kit, title: '训练场 · ' + look.name + ' 携带的 2 个技能', onDone: k => YY.Profile.setKit(id, k) }), { icon: 'spark', size: 13 });
+    // ---- 右：发球机 ----
+    const rx = x + LW + 12, rw = W - PAD - rx, O = YY.TRAIN_OPTIONS;
+    this.card(rx, top, rw, bodyH, { glow: 'rgba(95,212,255,.12)' });
+    const cw = this.chip('发球机', rx + 14, top + 20, C.cyan, { size: 12, h: 24, icon: 'target' });
+    const tip = d.type === 'mix' ? '各种球路随机出球，练习判断与回位' : YY.FEED_TYPES[d.type].tip;
+    this.text(tip, rx + 24 + cw, top + 20, 12, C.sub, 500, 'left', rw - cw - 38);
+    const rows = [['type', '球路'], ['depth', '落点'], ['height', '高度'], ['speed', '速度'], ['gap', '节奏']];
+    const rh = Math.min(64, (bodyH - 40) / rows.length), sh = Math.min(42, rh - 6);
+    rows.forEach(([key, label], i) => {
+      const y = top + 38 + i * rh + (rh - sh) / 2;
+      this.text(label, rx + 16, y + sh / 2, 13, C.sub, 700);
+      this.seg('train-' + key, rx + 56, y, rw - 70, sh, O[key], d[key], v => a.setTrain(key, v), { size: O[key].length > 5 ? 12.5 : 13 });
+    });
+    // ---- 底部：训练开关 + 开始 / 应用 ----
+    const goW = live ? 176 : 196, tw = (W - 2 * PAD - goW - 12 - 18) / 4;
+    [['freeEnergy', '无能耗'], ['freeStamina', '无限体力'], ['hint', '落点提示'], ['skills', '角色技能']].forEach(([key, label], i) => {
+      this.switchBtn('train-' + key, label, PAD + i * (tw + 6), barY, tw, 44, !!d[key], () => a.setTrain(key, !d[key]), { disabled: key === 'freeEnergy' && !d.skills });
+    });
+    if (live) this.button('train-apply', '应用并继续', W - PAD - goW, barY, goW, 44, () => a.applyTrainer(), { primary: true, icon: 'check', size: 16 });
+    else this.button('train-start', '开始训练', W - PAD - goW, barY, goW, 44, () => a.startTrainingFromSetup(), { primary: true, icon: 'play', size: 17 });
+  }
+  /** 专项课程：固定目标的分项练习与三拍战术教学 */
+  drills() {
+    this.header('专项课程', '按落点与挥拍提示练习', () => this.app.show(this.app.drillsBack || 'battle'));
     const W = this.W, H = this.H, entries = Object.entries(this.YY.DRILLS), venueY = H - 54, top = 64;
     const cols = entries.length > 4 ? 3 : 2, rows = Math.ceil(entries.length / cols);
     const w = (W - 2 * PAD - 12 * (cols - 1)) / cols, h = (venueY - 12 - top - 12 * (rows - 1)) / rows;
@@ -734,7 +943,7 @@ class UI {
   }
   tacticsComplete() {
     const a = this.app, W = this.W, H = this.H;
-    this.header('三拍战术 · 已掌握', '把三个动作连起来，制造属于你的进攻机会', () => { a.startAttract(); a.show('practice'); });
+    this.header('三拍战术 · 已掌握', '', () => { a.startAttract(); a.show('drills'); });
     const w = (W - PAD * 2 - 24) / 3, top = 68, h = H - 152;
     this.YY.TACTIC_LESSON.forEach((step, i) => {
       const x = PAD + i * (w + 12);
@@ -744,29 +953,9 @@ class UI {
       this.wrap(step.why, x + 16, top + 100, w - 32, 14, C.sub, 22, Math.floor((h - 100) / 22) + 1);
     });
     const bw = (W - PAD * 2 - 24) / 3;
-    this.button('tactics-back', '返回训练', PAD, H - 62, bw, 46, () => { a.startAttract(); a.show('practice'); }, { icon: 'back' });
+    this.button('tactics-back', '返回课程', PAD, H - 62, bw, 46, () => { a.startAttract(); a.show('drills'); }, { icon: 'back' });
     this.button('tactics-retry', '再练一遍', PAD + bw + 12, H - 62, bw, 46, () => a.startPractice('tactics'), { icon: 'retry' });
     this.button('tactics-match', '实战试一试', PAD + 2 * (bw + 12), H - 62, bw, 46, () => a.startAI('easy'), { primary: true, icon: 'play' });
-  }
-  friend() {
-    const a = this.app, W = this.W, H = this.H; this.header('好友对战', '同样的能力，只比拼操作与判断');
-    const top = 64, w = (W - 2 * PAD - 14) / 2, h = H - top - 46, online = a.net.configured();
-    this.card(PAD, top, w, h, { glow: 'rgba(255,207,74,.16)' });
-    this.rect(PAD + 18, top + 18, 46, 46, 'rgba(255,207,74,.18)', 14, 'rgba(255,207,74,.45)'); this.icon('users', PAD + 41, top + 41, 26, C.gold);
-    this.text('同屏切磋', PAD + 78, top + 41, 22, C.text, 800);
-    this.wrap('和身边的好友共用一块屏幕，左右各一套按键，各自选择角色、发动技能。', PAD + 20, top + 92, w - 40, 15, C.sub, 23, 3);
-    this.button('local', '选择角色', PAD + 18, top + h - 66, w - 36, 48, () => a.show('duo'), { primary: true, size: 17, icon: 'users' });
-    const x = PAD + w + 14;
-    this.card(x, top, w, h, { glow: 'rgba(95,212,255,.14)' });
-    this.rect(x + 18, top + 18, 46, 46, 'rgba(95,212,255,.18)', 14, 'rgba(95,212,255,.45)'); this.icon('share', x + 41, top + 41, 24, C.cyan);
-    this.text('在线约球', x + 78, top + 41, 22, C.text, 800);
-    if (!online) this.chip('即将开放', x + w - 18, top + 41, C.cyan, { align: 'right', size: 12 });
-    this.wrap(online ? '创建房间，把邀请发给好友；或输入好友的 4 位房间码加入。' : '在线房间即将开放。先和 AI 练练手，或邀请身边的好友同屏切磋。', x + 20, top + 92, w - 40, 15, C.sub, 23, 3);
-    const bw = (w - 46) / 2;
-    this.button('host', '创建房间', x + 18, top + h - 66, bw, 48, () => a.hostOnline(), { disabled: !online, size: 16 });
-    this.button('join', '加入房间', x + 28 + bw, top + h - 66, bw, 48, () => { a.roomInput = ''; a.show('join'); }, { disabled: !online, size: 16 });
-    this.icon('info', PAD + 8, H - 20, 14, C.dim);
-    this.text('统一基础能力，不计装备加成；在线房间由双方确认技能规则', PAD + 22, H - 20, 13, C.dim);
   }
   duo() {
     const a = this.app, YY = this.YY, W = this.W, H = this.H, { pick } = a.duoChars();
@@ -848,23 +1037,36 @@ class UI {
     this.button('room-ready', ready ? '取消准备' : '确认角色与规则 · 准备', PAD + 182, H - 62, W - PAD * 2 - 182, 46, () => a.roomReady(), { primary: !ready, disabled: !online || !room || !!room.players[me]?.away, icon: ready ? 'cross' : 'check', size: 17 });
   }
   story() {
-    const YY = this.YY, a = this.app, W = this.W, H = this.H, total = YY.STAGES.reduce((n, s) => n + YY.Profile.stars(s.id), 0);
+    const YY = this.YY, a = this.app, W = this.W, H = this.H, total = YY.STAGES.reduce((n, s) => n + YY.Profile.storyStars(s.id), 0);
     this.header('星光回响', `12 章故事  ★ ${total} / ${YY.STAGES.length * 3}`);
     this.button('story-journal','球馆手记',this.capL-116,12,110,36,()=>a.show('journal'),{size:13,icon:'book'});
-    const railW = 172, ch = YY.STORY.find(ch => ch.id === a.storyChap) || YY.STORY[0], top = 62;
+    const difficulty=YY.Profile.d.campaign.difficulty;
+    this.seg('story-difficulty', PAD, 62, 220, 32, [['story','故事'],['challenge','挑战']], difficulty, v=>a.setStoryDifficulty(v), {size:13});
+    this.text(YY.STORY_DIFFICULTIES[difficulty].tip, PAD+234,78,12,C.sub,500,'left',W-PAD*2-234);
+    const railW = 172, ch = YY.STORY.find(ch => ch.id === a.storyChap) || YY.STORY[0], top = 108;
     this.scrollArea('chapters', PAD, top, railW, H - top - 12, YY.STORY.length * 60 - 8, y => YY.STORY.forEach((c, i) => {
       const open = YY.stageOpen(c.stages[0].id), parts = c.title.split(' · '), sel = ch.id === c.id;
-      const got = c.stages.reduce((n, s) => n + YY.Profile.stars(s.id), 0);
+      const got = c.stages.reduce((n, s) => n + YY.Profile.storyStars(s.id), 0);
       this.button('chapter-' + c.id, open ? parts.pop() : '未解锁', PAD, y + i * 60, railW, 52, () => { a.storyChap = c.id; this.scroll.stages = 0; }, { selected: sel, disabled: !open, size: 15, align: 'left', sub: open ? `${parts[0]} · ★ ${got}/${c.stages.length * 3}` : parts[0], icon: open ? null : 'lock' });
     }));
     const x = PAD + railW + 16, w = W - x - PAD;
-    const parts = ch.title.split(' · ');
-    this.chip(parts[0], x, top + 12, C.gold, { size: 12 });
-    this.text(parts.slice(1).join(' · ') || ch.title, x + this.measure(parts[0], 12, 700) + 28, top + 12, 18, C.text, 800, 'left', w - 100);
-    this.wrap(ch.blurb, x, top + 40, w, 14, C.sub, 20, 2);
-    const ly = top + 80, ih = 70;
+    // 章节横幅：金色渐层 + 章节水印 + 本章进度
+    const parts = ch.title.split(' · '), g = this.g, bh = 70, ci = YY.STORY.indexOf(ch);
+    const got = ch.stages.reduce((n, s) => n + YY.Profile.storyStars(s.id), 0), cleared = ch.stages.filter(s => YY.Profile.storyStars(s.id)).length;
+    this.card(x, top - 4, w - 6, bh, { radius: 16, top: 'rgba(78,62,30,.92)', bottom: 'rgba(30,30,48,.95)', stroke: 'rgba(255,207,74,.45)', glow: 'rgba(255,207,74,.22)' });
+    g.save(); this.YY.rr(g, x, top - 4, w - 6, bh, 16); g.clip();
+    this.font(58, 900); g.fillStyle = 'rgba(255,207,74,.08)'; g.textAlign = 'right'; g.fillText('CH.' + String(ci).padStart(2, '0'), x + w - 20, top + 34);
+    g.restore();
+    this.chip(parts[0], x + 14, top + 14, C.gold, { size: 11.5, h: 22 });
+    this.text(parts.slice(1).join(' · ') || ch.title, x + this.measure(parts[0], 11.5, 700) + 38, top + 14, 18, C.text, 900, 'left', w - 220);
+    this.fitWrap(ch.blurb, x + 14, top + 38, w - 150, 26, C.sub, { size: 12.5, min: 10.5, lead: 1.4 });
+    const px = x + w - 128, pw = 104;
+    this.text(`${cleared}/${ch.stages.length} 关`, px, top + 40, 11.5, C.sub, 700);
+    this.icon('star', px + pw - 32, top + 40, 11, C.gold); this.text(`${got}/${ch.stages.length * 3}`, px + pw, top + 40, 11.5, C.gold, 800, 'right');
+    this.bar(px, top + 53, pw, 5, cleared / ch.stages.length);
+    const ly = top + 76, ih = 70;
     this.scrollArea('stages', x, ly, w - 6, H - ly - 12, ch.stages.length * (ih + 10) - 10, y => ch.stages.forEach((st, i) => {
-      const open = YY.stageOpen(st.id), stars = YY.Profile.stars(st.id), id = 'stage-' + st.id, pressed = open && this.isPressed(id), yy = y + i * (ih + 10) + (pressed ? 2 : 0);
+      const open = YY.stageOpen(st.id), stars = YY.Profile.storyStars(st.id), id = 'stage-' + st.id, pressed = open && this.isPressed(id), yy = y + i * (ih + 10) + (pressed ? 2 : 0);
       const [kindName, kindIcon, kindColor] = KIND[st.kind] || KIND.special, cw = w - 6;
       this.g.globalAlpha = open ? 1 : .55;
       this.card(x, yy, cw, ih, { radius: 16, flat: pressed, glow: open && !stars ? 'rgba(255,207,74,.12)' : null });
@@ -873,7 +1075,7 @@ class UI {
       this.text(st.id, x + 34, yy + 48, 11, open ? kindColor : C.dim, 800, 'center');
       const tx = x + 68, right = x + cw - 14;
       this.text(st.title, tx, yy + 25, 16, open ? C.text : C.dim, 800, 'left', cw - 68 - 150);
-      const continuing=YY.Profile.d.campaign.checkpoint?.stage===st.id;
+      const continuing=YY.Profile.d.campaign.checkpoint?.stage===st.id && YY.Profile.d.campaign.checkpoint.difficulty===difficulty;
       this.text(open ? `${continuing?'继续上次 · ':kindName+' · '}${st.desc}` : '完成上一关后解锁', tx, yy + 48, 13, continuing?C.gold:C.dim, 500, 'left', cw - 68 - 120);
       if (open) {
         this.stars(stars, right - 52, yy + 25, 13, 'right', 3);
@@ -887,14 +1089,14 @@ class UI {
   }
   journal() {
     const a=this.app,YY=this.YY,W=this.W,H=this.H,save=YY.Profile.d.campaign;
-    this.header('球馆手记',`${save.clues.length} 条线索 · 选择与阶段进度自动保存`,()=>a.show('story'));
+    this.header('球馆手记',`${save.clues.length} 条线索`,()=>a.show('story'));
     const items=YY.STAGES.flatMap(st=>st.steps.filter(s=>s.t==='inspect').flatMap(s=>s.items)).filter(i=>save.clues.includes(i.clue));
     const cp=save.checkpoint, current=cp&&YY.stage(cp.stage);
-    const text=[current?'正在进行：'+current.title+'（第 '+(cp.index+1)+' 个环节）':'尚无进行中的关卡。',...Object.entries(save.choices).map(([k,v])=>'我们的约定：'+v),...items.map(i=>i.label+'\n'+i.text)].join('\n\n');
+    const text=[current?'正在进行：'+current.title+' · '+YY.STORY_DIFFICULTIES[cp.difficulty||'story'].name+'（第 '+(cp.index+1)+' 个环节）':'尚无进行中的关卡。',...Object.entries(save.choices).map(([k,v])=>'我们的约定：'+v),...items.map(i=>i.label+'\n'+i.text)].join('\n\n');
     const top=70,tw=W-PAD*2-40;
     this.card(PAD,top,W-PAD*2,H-top-76,{radius:18});
     this.scrollArea('journal',PAD+20,top+15,tw,H-top-110,this.lines(text,tw,15).length*24+8,y=>this.wrap(text,PAD+20,y+12,tw,15,C.sub,24));
-    this.button('journal-return',current?'继续：'+current.title:'返回故事地图',PAD,H-54,W-PAD*2,40,()=>current?a.startStage(current.id):a.show('story'),{primary:true,size:15});
+    this.button('journal-return',current?'继续：'+current.title:'返回故事地图',PAD,H-54,W-PAD*2,40,()=>current?a.resumeStoryCheckpoint():a.show('story'),{primary:true,size:15});
   }
   dialog() {
     const a = this.app, d = a.dlg; if (!d) return;
@@ -926,7 +1128,10 @@ class UI {
     const doneTyping = d.progress >= text.length;
     this.button('advance', doneTyping ? (d.i + 1 < d.lines.length ? '继续' : '完成') : '显示全文', px + pw - 120, py + ph - 42, 108, 32, () => a.dlgAdvance(), { size: 14, icon: doneTyping ? 'next' : null, primary: doneTyping });
     this.text(`${d.i + 1} / ${d.lines.length}`, tx, py + ph - 24, 12, C.dim, 600);
-    this.text(a.settings.voice===false?'配音已关闭 · 自动存进度':YY.Audio.speech?.state==='loading'?'配音加载中 · 可继续阅读':YY.Audio.speech?.failed?'配音暂不可用 · 字幕可继续':'合成配音 · 自动存进度', tx+60, py+ph-24, 11, C.dim, 500);
+    if (a.settings.voice!==false) {
+      const voiceNote=YY.Audio.speech?.state==='loading'?'配音加载中':YY.Audio.speech?.failed?'配音暂不可用':'';
+      if (voiceNote) this.text(voiceNote, tx+60, py+ph-24, 11, C.dim, 500);
+    }
     if (doneTyping) { const bob = Math.sin(this.now * 6) * 2; this.text('▼', px + pw - 132, py + ph - 26 + bob, 11, C.gold, 800, 'center'); }
     // 整块对话框都可以点击推进；显式按钮优先命中。
     this.buttons.unshift({ id: 'dialogue', x: px, y: staged ? 0 : py - 30, w: pw, h: staged ? py + ph - 46 : ph - 14, onClick: () => a.dlgAdvance() });
@@ -942,7 +1147,7 @@ class UI {
     this.card(PAD,panelY,W-PAD*2,91,{radius:16,top:'rgba(12,23,39,.94)',bottom:'rgba(10,18,33,.96)'});
     const item=v.step.items.find(i=>i.id===v.selected);
     this.text(item?item.label:'从可以确认的事实开始',PAD+18,panelY+23,17,C.gold,800);
-    this.wrap(item?item.text:'点击三个标记，阅读线索与知识。每次发现会自动保存，回来可以接着调查。',PAD+18,panelY+51,W-PAD*2-36,14,C.text,21,2);
+    this.wrap(item?item.text:'点击场景标记，收集线索。',PAD+18,panelY+51,W-PAD*2-36,14,C.text,21,2);
     this.text('已收集 '+this.YY.Profile.d.campaign.clues.length+' 条球馆线索',PAD,H-30,12,C.sub,500);
     this.button('inspect-done','整理线索 · 继续',W-PAD-235,H-52,235,40,()=>a.finishInspect(),{primary:true,disabled:v.found.length!==v.step.items.length,size:15});
   }
@@ -996,7 +1201,7 @@ class UI {
   }
   step() {
     const a = this.app, r = a.stepRes; if (!r) return;
-    const W = this.W, H = this.H; this.header(r.win ? '挑战成功！' : '再试一次', a.story?.st.title, () => a.quit());
+    const W = this.W, H = this.H; this.header(r.win ? (a.story?.difficulty==='challenge'?'挑战成功！':'练习完成！') : '再试一次', a.story?.st.title, () => a.quit());
     const { x, w } = this.resultCard(H - 62 - 76);
     this.stars(r.stars, W / 2, 104, 38, 'center', 10);
     this.text(r.main, W / 2, 148, 20, C.text, 800, 'center', w - 40);
@@ -1011,7 +1216,7 @@ class UI {
     this.button('continue-step', '继续故事', x + 2 * (bw + 12), by, bw, 46, () => a.stepContinue(), { primary: true, disabled: !r.win, icon: 'next', size: 15 });
   }
   clear() {
-    const a = this.app, r = a.clearResult, W = this.W, H = this.H; this.header('关卡完成', r.title, () => a.show('story'));
+    const a = this.app, r = a.clearResult, W = this.W, H = this.H; this.header((this.YY.STORY_DIFFICULTIES[r.difficulty||'story']?.name||'故事')+' · 完成', r.title, () => a.show('story'));
     const { x, w } = this.resultCard(H - 62 - 76);
     this.stars(r.stars, W / 2, 100, 34, 'center', 10);
     this.text('获得奖励', x + 24, 136, 13, C.dim, 700);
@@ -1027,89 +1232,6 @@ class UI {
     const bw = (w - 12) / 2;
     this.button('map', '返回地图', x, H - 60, bw, 46, () => a.show('story'), { icon: 'map', size: 16 });
     this.button('next-stage', a.clearNextId ? '下一关' : '重温故事', x + bw + 12, H - 60, bw, 46, () => a.clearNext(), { primary: true, icon: 'next', size: 16 });
-  }
-  team() {
-    const YY = this.YY, a = this.app, p = YY.Profile, W = this.W, H = this.H, char = YY.char(a.teamPeek || p.sel.char), owned = p.has('char', char.id), skill = YY.SKILLS[char.skill], passive = YY.SKILLS[char.passive] || skill;
-    this.header('角色与装备', '通过故事解锁队友与装备', () => { a.show(a.teamBack || 'menu'); a.teamBack = null; });
-    const rail = 150, top = 62;
-    this.scrollArea('roster', PAD, top, rail, H - top - 12, YY.CHARS.length * 56 - 8, y => YY.CHARS.forEach((c, i) => {
-      const has = p.has('char', c.id), yy = y + i * 56, sel = char.id === c.id, inUse = p.sel.char === c.id;
-      this.button('char-' + c.id, '', PAD, yy, rail, 48, () => { a.teamPeek = c.id; if (has) p.choose('char', c.id); this.scroll.gear = 0; }, { selected: sel });
-      this.g.globalAlpha = has ? 1 : .5;
-      this.portrait(c.id, PAD + 7, yy + 7, 34);
-      if (!has) { this.rect(PAD + 7, yy + 7, 34, 34, 'rgba(0,0,0,.45)', 8); this.icon('lock', PAD + 24, yy + 24, 13, C.text); }
-      this.text(has ? YY.charName(c.id) : '未解锁', PAD + 50, yy + (inUse ? 17 : 24), 14, sel ? C.gold : C.text, 700, 'left', rail - 58);
-      if (inUse) this.text('出战中', PAD + 50, yy + 34, 11, C.green, 600);
-      this.g.globalAlpha = 1;
-    }));
-    const x = PAD + rail + 16, w = W - x - PAD;
-    this.portrait(char.id, x, top, 60, skill.color || C.gold);
-    this.text(YY.charName(char.id), x + 74, top + 16, 20, C.text, 800, 'left', w - 190);
-    this.chip('被动 · ' + passive.name, x + 74, top + 44, passive.color || C.gold, { icon: 'spark', size: 12 });
-    this.button('character-bio', '角色介绍', x + w - 100, top, 100, 34, () => a.message(YY.charName(char.id), char.title + '\n' + char.bio + '\n被动「' + passive.name + '」：' + passive.desc + '\n主动：' + (char.acts || []).map(k => YY.SKILLS[k].name).join('、'), 'team'), { size: 13, icon: 'info' });
-    this.wrap(owned ? passive.desc : YY.lockText(char.lock), x, top + 82, w, 13, C.sub, 19, 2);
-    const tabs = ['skills', 'racket', 'string', 'tension', 'shoe', 'stats'], names = Object.assign({ skills: '技能', stats: '能力' }, YY.GEAR_CATS);
-    a.gearTab = a.gearTab || 'skills';
-    const ty = top + 112, tw = (w - 8) / tabs.length;
-    this.rect(x, ty, w, 38, 'rgba(0,0,0,.28)', 13, 'rgba(255,255,255,.08)');
-    tabs.forEach((tab, i) => {
-      const sel = a.gearTab === tab, bx = x + 4 + i * tw;
-      if (sel) this.rect(bx, ty + 4, tw, 30, this.grad(0, ty, 0, ty + 34, [[0, 'rgba(255,207,74,.28)'], [1, 'rgba(255,207,74,.12)']]), 10, C.gold);
-      this.text(names[tab], bx + tw / 2, ty + 19.5, 14, sel ? C.gold : C.sub, sel ? 800 : 600, 'center');
-      this.buttons.push({ id: 'tab-' + tab, x: bx, y: ty, w: tw, h: 38, onClick: () => { a.gearTab = tab; this.scroll.gear = 0; }, disabled: false });
-    });
-    const cy = ty + 50, chH = H - cy - 12;
-    if (a.gearTab === 'skills') {
-      // 三张技能卡并排：点卡片切换携带（始终携带 2 个，对应对局里的两个技能键）
-      const acts = char.acts || [], kit = p.kit(char.id), gap = 8, cw = (w - gap * 2) / 3;
-      acts.forEach((k, i) => {
-        const sk = YY.SKILLS[k], on = kit.includes(k), bx = x + i * (cw + gap), id = 'kit-' + k;
-        const pressed = this.isPressed(id), yy = cy + (pressed ? 2 : 0);
-        this.card(bx, yy, cw, chH, { radius: 14, accent: on ? sk.color : null, glow: on ? this.alpha(sk.color, .16) : null, stroke: on ? this.alpha(sk.color, .7) : 'rgba(255,255,255,.1)', flat: pressed });
-        this.buttons.push({ id, x: bx, y: cy, w: cw, h: chH, onClick: () => { if (owned) p.toggleKit(char.id, k); else this.P.toast(YY.lockText(char.lock)); }, disabled: false });
-        this.g.globalAlpha = owned ? 1 : .55;
-        this.rect(bx + 12, yy + 12, 4, 20, sk.color, 2);
-        this.text(sk.name, bx + 22, yy + 22, 14, on ? C.gold : C.text, 800, 'left', cw - 74);
-        this.chip(String(sk.cost), bx + cw - 10, yy + 22, sk.color, { align: 'right', size: 11, h: 18, icon: 'spark' });
-        const lines = Math.max(1, Math.floor((chH - 68) / 16));
-        this.wrap(sk.desc, bx + 12, yy + 46, cw - 24, 12, on ? C.sub : C.dim, 16, lines);
-        if (on) this.chip('携带 · 技能' + (kit.indexOf(k) ? '二' : '一'), bx + cw / 2, yy + chH - 16, C.green, { align: 'center', size: 11, h: 20 });
-        else this.text(owned ? '点击携带' : '未解锁', bx + cw / 2, yy + chH - 16, 12, C.dim, 600, 'center');
-        this.g.globalAlpha = 1;
-      });
-    } else if (a.gearTab === 'tension') {
-      const can = p.canTune(), val = can ? p.sel.tension : 24;
-      this.card(x, cy, w, chH, { radius: 16 });
-      this.button('tension-minus', '−', x + 16, cy + 14, 56, 46, () => p.choose('tension', Math.max(20, p.sel.tension - 1)), { disabled: !can || p.sel.tension <= 20, size: 26 });
-      this.button('tension-plus', '+', x + w - 72, cy + 14, 56, 46, () => p.choose('tension', Math.min(30, p.sel.tension + 1)), { disabled: !can || p.sel.tension >= 30, size: 26 });
-      this.text(val, x + w / 2 - 14, cy + 37, 34, C.gold, 900, 'center'); this.text('磅', x + w / 2 + 22, cy + 41, 14, C.sub, 600, 'center');
-      this.bar(x + 90, cy + 66, w - 180, 5, (val - 20) / 10);
-      this.wrap(can ? YY.tensionNote(val) : '完成故事 2-2 后，可以调整球线磅数。', x + 16, cy + 90, w - 32, 13, C.sub, 19, Math.max(1, Math.floor((chH - 90) / 19)));
-    } else if (a.gearTab === 'stats') {
-      const stats = p.stats(), cols = 3, cw = (w - 12) / cols, rh = Math.min(42, (chH - 4) / 3);
-      YY.STAT_VIEW.forEach(([label, fn], i) => {
-        const bx = x + (i % cols) * (cw + 6), by = cy + Math.floor(i / cols) * rh, v = Math.round(fn(stats) * 100);
-        this.rect(bx, by, cw, rh - 6, 'rgba(0,0,0,.24)', 10);
-        this.text(label, bx + 12, by + (rh - 6) / 2 - 6, 13, C.sub, 600);
-        this.text(v, bx + cw - 12, by + (rh - 6) / 2 - 6, 15, v > 100 ? C.green : v < 100 ? C.orange : C.text, 800, 'right');
-        this.bar(bx + 12, by + (rh - 6) / 2 + 8, cw - 24, 4, v / 140, v > 100 ? C.green : v < 100 ? C.orange : C.gold);
-      });
-    } else {
-      const gear = YY.GEAR[a.gearTab], ih = 60;
-      this.scrollArea('gear', x, cy, w - 6, chH, gear.length * (ih + 8) - 8, y => gear.forEach((item, i) => {
-        const has = p.has('gear', item.id), selected = p.sel[a.gearTab] === item.id, yy = y + i * (ih + 8), cw = w - 6;
-        this.button('gear-' + item.id, '', x, yy, cw - 46, ih, () => { if (has) p.choose(a.gearTab, item.id); else this.P.toast(YY.lockText(item.lock)); }, { selected });
-        this.g.globalAlpha = has ? 1 : .55;
-        this.text(item.name, x + 14, yy + 20, 15, selected ? C.gold : C.text, 800, 'left', cw * .42);
-        if (selected) this.chip('使用中', x + cw - 58, yy + 20, C.green, { align: 'right', size: 11, h: 18 });
-        else if (!has) this.icon('lock', x + cw - 66, yy + 20, 13, C.dim);
-        const fx = has ? YY.fxTags(item.fx).map(t => t.text).join(' · ') || '均衡基础配置' : YY.lockText(item.lock);
-        this.text(has ? item.spec : '', x + 14 + Math.min(cw * .42, this.measure(item.name, 15, 800)) + 12, yy + 20.5, 12, C.dim, 500, 'left', cw - 200 - Math.min(cw * .42, this.measure(item.name, 15, 800)));
-        this.text(fx, x + 14, yy + 42, 13, selected ? C.gold : C.sub, 500, 'left', cw - 76);
-        this.g.globalAlpha = 1;
-        this.button('info-' + item.id, '', x + cw - 40, yy + 10, 40, 40, () => a.message(item.name, item.spec + '\n' + item.desc + '\n' + YY.fxTags(item.fx).map(t => t.text).join(' · '), 'team'), { icon: 'info', iconSize: 18 });
-      }));
-    }
   }
   codex() {
     const YY = this.YY, a = this.app, p = YY.Profile, W = this.W, H = this.H, selected = YY.card(a.codexSel);
@@ -1172,17 +1294,20 @@ class UI {
     this.card(x, y, w, h, { glow: 'rgba(255,207,74,.14)', radius: 22 });
     this.icon('pause', W / 2, y + 30, 20, C.gold);
     this.text('稍作休息', W / 2, y + 62, 24, C.text, 800, 'center');
-    this.text(a.isOnline() ? (a.net.reconnectRemaining() != null ? a.net.connectionText() : a.serverWait || '比赛已暂停，返回后继续') : '准备好了，就继续上场', W / 2, y + 90, 13, C.dim, 500, 'center', w - 30);
+    if (a.isOnline()) this.text(a.net.reconnectRemaining() != null ? a.net.connectionText() : a.serverWait || '比赛已暂停，返回后继续', W / 2, y + 90, 13, C.dim, 500, 'center', w - 30);
     this.button('resume', '继续比赛', x + 22, y + 112, w - 44, 50, () => a.togglePause(), { primary: true, size: 18, icon: 'play' });
     const bw = (w - 54) / 2;
     this.button('help-pause', '查看操作', x + 22, y + 174, bw, 44, () => { a.helpFromPause = true; a.show('help'); }, { icon: 'help', size: 15 });
     this.button('restart', '重新开始', x + 32 + bw, y + 174, bw, 44, () => a.restart(), { disabled: a.isOnline(), icon: 'retry', size: 15 });
-    this.button('layout-pause', '调整键位', x + 22, y + 230, w - 44, 44, () => this.openControlEditor('pause'), { icon: 'gear', size: 15 });
+    if (a.isTraining()) {
+      this.button('trainer-pause', '训练设置', x + 22, y + 230, bw, 44, () => a.openTrainer(), { icon: 'target', size: 15 });
+      this.button('layout-pause', '调整键位', x + 32 + bw, y + 230, bw, 44, () => this.openControlEditor('pause'), { icon: 'gear', size: 15 });
+    } else this.button('layout-pause', '调整键位', x + 22, y + 230, w - 44, 44, () => this.openControlEditor('pause'), { icon: 'gear', size: 15 });
     this.button('quit', '离开对局', x + 22, y + 282, w - 44, 44, () => a.quit(), { danger: true, icon: 'home', size: 15 });
   }
   help() {
     const a = this.app, W = this.W, H = this.H;
-    this.header('玩法说明', '先站对位置，再抓住击球时机', () => { a.show(a.helpFromPause ? 'pause' : 'menu'); a.helpFromPause = false; });
+    this.header('玩法说明', '', () => { a.show(a.helpFromPause ? 'pause' : 'menu'); a.helpFromPause = false; });
     const top = 62, tw = W - 2 * PAD - 70, size = 15, lead = 23;
     const heights = HELP.map(line => this.lines(line, tw, size).length * lead + 22);
     this.scrollArea('help-text', PAD, top, W - 2 * PAD - 6, H - top - 12, heights.reduce((s, h) => s + h + 8, -8), y => {
@@ -1197,20 +1322,25 @@ class UI {
     });
   }
   settings() {
-    const a = this.app, W = this.W, H = this.H; this.header('设置', '按你的习惯，调整每一场对局');
-    const w = (W - 2 * PAD - 12) / 2, top = 64;
+    const a = this.app, W = this.W, H = this.H; this.header('设置', '');
+    const w = (W - 2 * PAD - 12) / 2, top = 60;
     [['sound', '游戏音效', 'sound'], ['haptics', '击球振动', 'vibrate'], ['hint', '落点提示', 'eye'], ['skills', '对战角色技能', 'spark']].forEach(([key, label, icon], i) => {
-      const x = PAD + i % 2 * (w + 12), y = top + Math.floor(i / 2) * 64;
-      this.button('setting-' + key, label, x, y, w, 54, () => { a.settings[key] = !a.settings[key]; a.saveSettings(); }, { align: 'left', icon, size: 16, iconColor: a.settings[key] ? C.gold : C.dim });
-      this.toggle(x + w - 58, y + 27 + (this.isPressed('setting-' + key) ? 2 : 0), a.settings[key]);
+      const x = PAD + i % 2 * (w + 12), y = top + Math.floor(i / 2) * 58;
+      this.button('setting-' + key, label, x, y, w, 50, () => { a.settings[key] = !a.settings[key]; a.saveSettings(); }, { align: 'left', icon, size: 16, iconColor: a.settings[key] ? C.gold : C.dim });
+      this.toggle(x + w - 58, y + 25 + (this.isPressed('setting-' + key) ? 2 : 0), a.settings[key]);
     });
-    const by = top + 2 * 64 + 8;
-    this.button('data', '数据与隐私说明', PAD, by, w, 48, () => a.message('数据与隐私', '故事星级、角色和装备解锁、图鉴及装备选择会自动保存在本机。剧情会保存当前环节、对话位置、调查发现和人物选择；重新进入可继续该环节。未打完的比赛与训练从本环节开头重来。当前没有微信账号云存档，换手机不会自动同步，清除小游戏数据会丢失本机进度。当前版本不索取头像、昵称、手机号或位置。在线比赛处理房间码、操作指令和临时重连凭证；云通道可能附带微信身份信息，但本游戏没有用它保存个人进度。', 'settings'), { icon: 'shield', size: 15 });
-    this.button('share-game', '分享游戏', PAD + w + 12, by, w, 48, () => this.P.share(), { icon: 'share', size: 15 });
-    this.button('reset-save', '重置故事进度', PAD, by + 60, w, 46, () => this.P.confirm('重置故事进度', '这会清空已解锁的角色、装备和图鉴，无法撤销。', () => { this.YY.Profile.reset(); a.storyChap = null; a.teamPeek = null; a.codexSel = null; this.P.toast('故事进度已重置'); }), { danger: true, icon: 'trash', size: 15 });
-    this.button('layout-settings', '自定义键位', PAD + w + 12, by + 60, w, 46, () => this.openControlEditor('settings'), { icon: 'gear', size: 15 });
-    this.icon('info', PAD + 8, H - 20, 14, C.dim);
-    this.text(`本机自动存档 · 暂无跨设备同步 · v${a.net.config.version}`, PAD + 22, H - 20, 13, C.dim);
+    // 移动操作：方向键（按住左右）或浮动摇杆（推得越远跑得越快）
+    const my = top + 2 * 58;
+    this.card(PAD, my, W - 2 * PAD, 46, { radius: 14, flat: true });
+    this.icon('steps', PAD + 22, my + 23, 15, C.gold);
+    this.text('移动操作', PAD + 40, my + 23, 15, C.text, 700);
+    this.seg('movectl', PAD + 124, my + 6, 220, 34, [['pad', '左右方向键'], ['stick', '浮动摇杆']], a.settings.moveCtrl === 'stick' ? 'stick' : 'pad', v => a.setMoveCtrl(v), { size: 13 });
+    this.text(a.settings.moveCtrl === 'stick' ? '轻推慢移，推远加速' : '按住全速移动，松开停止', PAD + 356, my + 23, 12, C.dim, 500, 'left', W - 2 * PAD - 366);
+    const by = my + 56;
+    this.button('data', '数据与隐私说明', PAD, by, w, 46, () => a.message('数据与隐私', '故事星级、角色和装备解锁、图鉴及装备选择会自动保存在本机。剧情会保存当前环节、对话位置、调查发现和人物选择；重新进入可继续该环节。未打完的比赛与训练从本环节开头重来。当前没有微信账号云存档，换手机不会自动同步，清除小游戏数据会丢失本机进度。当前版本不索取头像、昵称、手机号或位置。在线比赛处理房间码、操作指令和临时重连凭证；云通道可能附带微信身份信息，但本游戏没有用它保存个人进度。', 'settings'), { icon: 'shield', size: 15 });
+    this.button('share-game', '分享游戏', PAD + w + 12, by, w, 46, () => this.P.share(), { icon: 'share', size: 15 });
+    this.button('reset-save', '重置故事进度', PAD, by + 56, w, 44, () => this.P.confirm('重置故事进度', '这会清空已解锁的角色、装备和图鉴，无法撤销。', () => { this.YY.Profile.reset(); a.storyChap = null; a.teamPeek = null; a.codexSel = null; this.P.toast('故事进度已重置'); }), { danger: true, icon: 'trash', size: 15 });
+    this.button('layout-settings', '自定义键位', PAD + w + 12, by + 56, w, 44, () => this.openControlEditor('settings'), { icon: 'gear', size: 15 });
   }
   message() {
     const a = this.app, m = a.messageData, W = this.W, H = this.H;
@@ -1221,4 +1351,6 @@ class UI {
     this.button('message-ok', '知道了', W / 2 - 120, H - 60, 240, 46, () => a.show(m.back), { primary: true, size: 16 });
   }
 }
+UI.C = C; UI.PAD = PAD;
+require('./ui-hub')(UI, C, PAD);
 module.exports = UI;

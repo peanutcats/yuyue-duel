@@ -4,7 +4,7 @@
 (function (G) {
   'use strict';
   const YY = (G.YY = G.YY || {});
-  YY.PHYSICS_VERSION = 2;
+  YY.PHYSICS_VERSION = 4;
 
   // Host services are supplied by the browser or the WeChat entry point.
   YY.platform = YY.platform || {
@@ -38,14 +38,26 @@
     JUMP_V: 4.4, JUMP_V_LOW: 2.7,
     X_NEAR: 0.45, X_FAR: 7.3,  // 离网可站位范围
 
-    STAM_MAX: 100, JUMP_COST: 12, SMASH_COST: 24, STAM_REGEN: 16, STAM_DELAY: 1.0,
+    // 体力：整场比赛持续累积，每分之间只恢复一部分。跑动、急停折返、起跳是主要消耗；
+    // 体力低于 STAM_FRESH 后，移动、加速、挥拍、起跳、发力球的深度与球速连续下降。
+    STAM_MAX: 100, JUMP_COST: 10, SMASH_COST: 16, STAM_REGEN: 16, STAM_DELAY: 0.8,
+    STAM_RUN: 0.9,      // 冲刺跑动：超过慢步速度的部分，每 (m/s) 每秒消耗
+    STAM_JOG: 1.6,      // 慢步速度：低于此速度移动不额外消耗
+    STAM_TURN: 4.5,     // 全速急停折返一次的消耗
+    STAM_LUNGE: 3,      // 跑动中弓步够球 / 下手救低球
+    STAM_POWER: 2,      // 高远、挑球、推后场等发力球（后场再加一点）
+    STAM_REST: 7,       // 回合中站稳（基本不动）每秒恢复
+    STAM_MOVE_REGEN: 1.2, // 回合中移动、发球准备时每秒恢复
+    STAM_POINT: 34,     // 每分结束后恢复量（不是回满）
+    STAM_FRESH: 60,     // 高于此值没有疲劳惩罚
 
     SW_W0: 0.035,       // 挥拍有效窗口起点
     SW_W1: 0.205,       // 挥拍有效窗口终点
     SW_SWEET: 0.11,     // 最佳击球时刻
     SW_DUR: 0.3,        // 普通挥拍总时长（含收拍）
-    SW_SMASH_DUR: 0.56, // 扣杀收拍较慢
-    SW_BUFFER: 0.10,    // 收拍将结束时，短暂保留最近一次击球按键
+    SW_SMASH_DUR: 0.44, // 重杀保留完整随挥，但更快衔接回位
+    SW_BUFFER: 0.13,    // 收拍将结束时，短暂保留最近一次击球按键
+    JUMP_BUFFER: 0.14,  // 即将落地 / 落地缓冲期间保留一次起跳输入
     SMASH_MIN_Y: 2.45,  // 扣杀最低击球点
 
     SPEED_DISPLAY: 2.4, // 显示球速的夸张倍率（游戏内速度做了放慢）
@@ -75,7 +87,8 @@
   };
 
   // 连续检测圆形球头与球网：先裁剪包围范围，再精确求网带顶端的圆形接触。
-  function netContact(px, py, x, y) {
+  function netContact(px, py, x, y, netH) {
+    const NH = netH || C.NET_H, NC = NH + C.SHUTTLE_R;
     const dx = x - px, dy = y - py;
     let lo = 0, hi = 1;
     if (dx === 0) {
@@ -86,17 +99,17 @@
       hi = Math.min(hi, Math.max(a, b));
     }
     if (dy === 0) {
-      if (py > C.NET_CLEAR) return null;
+      if (py > NC) return null;
     } else {
-      const f = (C.NET_CLEAR - py) / dy;
+      const f = (NC - py) / dy;
       if (dy < 0) lo = Math.max(lo, f);
       else hi = Math.min(hi, f);
     }
     if (lo > hi) return null;
-    if (py + dy * lo <= C.NET_H) return lo; // 网面侧边
+    if (py + dy * lo <= NH) return lo; // 网面侧边
     const a = dx * dx + dy * dy;
-    const b = 2 * (px * dx + (py - C.NET_H) * dy);
-    const c = px * px + (py - C.NET_H) ** 2 - C.SHUTTLE_R ** 2;
+    const b = 2 * (px * dx + (py - NH) * dy);
+    const c = px * px + (py - NH) ** 2 - C.SHUTTLE_R ** 2;
     if (c <= 0) return 0;
     const disc = b * b - 4 * a * c;
     if (a === 0 || disc < 0) return null;
@@ -111,6 +124,8 @@
     if (!Number.isFinite(dt) || dt <= 0) return null;
     const drag = Math.max(0, env && env.drag != null ? env.drag : C.DRAG);
     const wind = (env && env.wind) || 0;
+    // 技能环境：netH 临时网高（防火墙），g 重力倍率（重力换班，负值＝向上飘）
+    const netH = (env && env.netH) || C.NET_H, g = C.G * (env && env.g != null ? env.g : 1);
     let remaining = dt, result = null;
     while (remaining > 1e-10) {
       const rx = s.vx - wind, speed = Math.hypot(rx, s.vy);
@@ -119,13 +134,13 @@
       // Small substeps also prevent strong drag from reversing the velocity.
       const h = Math.min(remaining, C.DT, 0.2 / Math.max(1e-9, drag * speed));
       const k = drag * speed;
-      const mx = s.vx - k * rx * h / 2, my = s.vy + (-C.G - k * s.vy) * h / 2;
+      const mx = s.vx - k * rx * h / 2, my = s.vy + (-g - k * s.vy) * h / 2;
       const mk = drag * Math.hypot(mx - wind, my);
-      const vx = s.vx - mk * (mx - wind) * h, vy = s.vy + (-C.G - mk * my) * h;
+      const vx = s.vx - mk * (mx - wind) * h, vy = s.vy + (-g - mk * my) * h;
       const px = s.x, py = Math.max(C.SHUTTLE_R, s.y);
       const x = px + mx * h, y = py + my * h;
       const floor = y <= C.SHUTTLE_R ? clampFraction((py - C.SHUTTLE_R) / Math.max(1e-12, py - y)) : null;
-      const net = s.netHit ? null : netContact(px, py, x, y);
+      const net = s.netHit ? null : netContact(px, py, x, y, netH);
       s.vx = vx; s.vy = vy;
       if (floor !== null && (net === null || floor <= net)) {
         // Score at the first cork/ground contact, not the far end of a frame.

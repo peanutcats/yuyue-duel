@@ -10,7 +10,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
     mode: 'attract', screen: 'menu', match: null, practice: null, story: null,
     ais: [], ctrlFor: [null, null], paused: false, epoch: 0, elapsed: 0,
     deferred: [], acc: 0, tickN: 0, resultShown: false, level: 'normal', drill: 'receive',
-    settings: Object.assign({ sound: true, voice: true, hint: true, skills: true, haptics: true, venue: 'random' }, P.read('yuyue.settings', {})),
+    settings: Object.assign({ sound: true, voice: true, hint: true, skills: true, haptics: true, venue: 'random', moveCtrl: 'pad' }, P.read('yuyue.settings', {})),
     init() {
       this.R = new YY.Renderer(canvas); this.R.touch = true; this.R.hudK = 1.3; this.R.resize();
       this.ui = new UI(YY, this, P);
@@ -30,11 +30,14 @@ module.exports = function createApp(YY, platform, canvas, config) {
       this.net.onEnd = message => { this.roomState = null; this.startAttract(); this.message('连接已结束', message, 'friend'); };
       A.enabled = this.settings.sound !== false;
       A.init(); // Prime short local clips before entering the first rally; no sound is played.
+      P.wx.setPreferredFramesPerSecond?.(60);
+      this.trainCfg = YY.cleanTrain(this.settings.train || { char: this.myChar() });
+      this.quick = this.cleanQuick(this.settings.quick);
       this.startAttract(); this.show('menu');
       P.wx.onHide(() => this.hide());
       P.wx.onShow(options => this.wake(options));
       P.wx.onWindowResize?.(() => this.resize());
-      P.wx.onMemoryWarning?.(() => { this.R.quality = 0; this.R.portraitCache.clear(); this.ui.portraits.clear(); this.R.resize(); A.releaseCache(); });
+      P.wx.onMemoryWarning?.(() => { this.R.quality = 0; this.R.portraitCache.clear(); this.ui.portraits.clear(); this.ui.GA.clear(); this.R.resize(); A.releaseCache(); });
       P.wx.onNetworkStatusChange?.(event => { if (!event.isConnected && this.isOnline()) this.lobbyStatus = '网络已断开，正在等待恢复'; });
       P.wx.showShareMenu?.({ menus: ['shareAppMessage'] });
       P.wx.onShareAppMessage?.(() => ({ title: this.net.code ? `羽跃对决｜房间 ${this.net.code}，等你来挑战` : config.shareTitle, query: this.net.code ? `room=${this.net.code}` : '', imageUrl: 'assets/images/icon.png' }));
@@ -53,10 +56,70 @@ module.exports = function createApp(YY, platform, canvas, config) {
       if (screen === 'story' && !this.storyChap) this.storyChap = (YY.STAGES.find(s => !YY.Profile.stars(s.id)) || YY.STAGES[0]).chapter.id;
       if (screen === 'team') this.teamPeek = this.teamPeek || YY.Profile.sel.char;
       if (screen === 'codex') this.codexSel = this.codexSel || YY.Profile.d.cards[0];
+      if (screen === 'practice') this.trainDraft = { ...this.trainCfg };
+      if (screen === 'ai') this.quickFix();
     },
+    // ---------- 训练场 ----------
+    saveTrain(cfg) { this.trainCfg = YY.cleanTrain(cfg); this.settings.train = this.trainCfg; this.saveSettings(); return this.trainCfg; },
+    /** 训练场设置的改动：开训前直接保存；对局中先记在草稿里，点「应用」才生效 */
+    setTrain(key, value) {
+      const d = this.trainDraft || (this.trainDraft = { ...this.trainCfg }); d[key] = value;
+      if (this.screen === 'practice') this.saveTrain(d);
+    },
+    trainCycle(direction) {
+      const ids = YY.CHARS.map(c => c.id), d = this.trainDraft || this.trainCfg, at = Math.max(0, ids.indexOf(d.char));
+      this.setTrain('char', ids[(at + direction + ids.length) % ids.length]);
+    },
+    startTrainingFromSetup() { this.startTraining(this.saveTrain(this.trainDraft || this.trainCfg)); },
+    isTraining() { return this.mode === 'practice' && this.practice instanceof YY.Training; },
+    openTrainer() {
+      if (!this.isTraining() || (this.screen && this.screen !== 'pause')) return;
+      this.input.releaseAll(); this.paused = true; this.trainDraft = { ...this.practice.cfg }; this.show('trainer');
+    },
+    closeTrainer() { if (this.screen !== 'trainer') return; this.paused = false; this.show(null); this.last = P.now(); this.acc = 0; },
+    /** 应用训练设置：换角色、换技能或开关技能需要重新入场，其余（发球机、能量体力、提示）即时生效 */
+    applyTrainer() {
+      const d = YY.cleanTrain(this.trainDraft), cur = this.practice?.cfg, p = this.match?.players[0];
+      const kitNow = p?.kit ? p.kit.act.join() : '', kitWant = d.skills ? YY.Profile.kit(d.char).join() : '';
+      this.saveTrain(d);
+      if (!this.isTraining() || !cur || d.char !== cur.char || d.skills !== cur.skills || kitNow !== kitWant) return this.startTraining(d);
+      this.practice.setCfg(d); this.closeTrainer(); P.toast('发球机设置已更新');
+    },
+    // ---------- 快速对战：自选双方角色与技能 ----------
+    cleanQuick(q) {
+      q = q && typeof q === 'object' ? q : {};
+      const opp = YY.CHARS.some(c => c.id === q.opp) ? q.opp : 'random';
+      const kit = opp !== 'random' && Array.isArray(q.kit) ? YY.skillSet(opp, q.kit).act : null;
+      return { level: YY.AI_LEVELS[q.level] ? q.level : 'normal', opp, kit };
+    },
+    saveQuick() { this.quick = this.cleanQuick(this.quick); this.settings.quick = this.quick; this.saveSettings(); },
+    /** 对手不能与自己同一角色 */
+    quickFix() { if (this.quick.opp === this.myChar()) { this.quick.opp = 'random'; this.quick.kit = null; } },
+    quickOwned() { return YY.CHARS.filter(c => YY.Profile.has('char', c.id)).map(c => c.id); },
+    quickCycleMe(direction) {
+      const owned = this.quickOwned(), at = Math.max(0, owned.indexOf(this.myChar()));
+      YY.Profile.choose('char', owned[(at + direction + owned.length) % owned.length]);
+      this.quickFix(); this.saveQuick();
+    },
+    quickCycleOpp(direction) {
+      const ids = ['random', ...YY.CHARS.map(c => c.id).filter(id => id !== this.myChar())];
+      const at = Math.max(0, ids.indexOf(this.quick.opp));
+      this.quick.opp = ids[(at + direction + ids.length) % ids.length]; this.quick.kit = null; this.saveQuick();
+    },
+    startQuick() { this.saveQuick(); this.startAI(this.quick.level, { opp: this.quick.opp, kit: this.quick.kit }); },
     hitHaptic(type) { if (type && this.settings.haptics) P.vibrate(type); },
+    /** 打开器械库：cat 为要定位的分类（球拍/球线/磅数/球鞋），back 为返回页 */
+    openArmory(cat, back = 'menu') {
+      if (cat) this.gearCat = cat;
+      this.gearBack = back; this.gearPick = {}; this.show('gear');
+    },
     message(title, text, back = 'menu') { this.messageData = { title, text, back }; this.show('message'); },
     saveSettings() { P.write('yuyue.settings', this.settings); A.enabled = this.settings.sound; },
+    /** 移动操作方案：'pad' 左右方向键 / 'stick' 浮动摇杆 */
+    setMoveCtrl(v) {
+      this.settings.moveCtrl = v === 'stick' ? 'stick' : 'pad'; this.saveSettings();
+      this.input.releaseAll(); this.ui.layoutControls(); if (this.ui.editor) this.ui.refreshControlEditor();
+    },
     setVenueSetting(id) { this.settings.venue = id; this.saveSettings(); if (YY.VENUES[id]) this.R.setVenue(id); },
     pickVenue() { const ids = YY.VENUE_IDS; return YY.VENUES[this.settings.venue] ? this.settings.venue : ids[Math.floor(Math.random() * ids.length)]; },
     inGame() { return this.mode !== 'attract'; },
@@ -109,17 +172,19 @@ module.exports = function createApp(YY, platform, canvas, config) {
     },
     quit() {
       this.net.close(); this.roomState = null; const story = !!this.story || this.mode === 'story';
+      const back = story ? 'story' : this.mode === 'practice' ? (this.drill === 'train' ? 'practice' : 'drills') : this.mode === 'ai' ? 'battle' : this.mode === 'local' || this.mode === 'online' ? 'friend' : 'menu';
       this.story = null; this.dlg = null; this.quiz = null;
-      this.startAttract(); this.show(story ? 'story' : 'menu');
+      this.startAttract(); this.show(back);
     },
     restart() {
       if (this.isOnline()) { this.net.send({ t: 'rematch' }); if (this.result) this.result.note = '正在返回房间，换好角色后双方重新准备'; return; }
       if (this.mode === 'story') return this.stepRetry();
       if (this.mode === 'local') return this.startLocal();
-      if (this.mode === 'practice') return this.startPractice(this.drill);
+      if (this.mode === 'practice') return this.drill === 'train' ? this.startTraining() : this.startPractice(this.drill);
       return this.startAI(this.level);
     },
     togglePause() {
+      if (this.screen === 'trainer') return this.closeTrainer();
       if (!this.inGame() || (this.screen && this.screen !== 'pause' && this.screen !== 'help')) return;
       this.paused = !this.paused;
       this.show(this.paused ? 'pause' : null);
@@ -189,7 +254,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       }
       const next = YY.STAGES[YY.STAGES.indexOf(s.st) + 1];
       this.clearNextId = next?.id; this.storyChap = next?.chapter.id || s.st.chapter.id;
-      this.clearResult = { title: s.st.title, stars, rewards };
+      this.clearResult = { title: s.st.title, difficulty:s.difficulty||'story', stars, rewards };
       this.story = null; this.startAttract(s.st.chapter.venue); A.win(); this.show('clear');
     },
     showResult(m) {
@@ -226,14 +291,14 @@ module.exports = function createApp(YY, platform, canvas, config) {
       return `本房间胜场 · 你 ${wins[me]} : ${wins[1 - me]} 好友`;
     },
     async connectOnline(request) {
-      if (!this.net.configured()) return this.message('好友对战即将开放', '现在可以体验快速对战、故事模式，或和身边的好友同屏切磋。', 'friend');
+      if (!this.net.configured()) return this.message('在线对战暂未开放', '可选择同屏对战，与好友共用一台设备。', 'friend');
       this.net.close(); this.roomState = null; this.onlineRules = null; this.story = null; this.startAttract(); this.show('lobby');
-      this.lobbyStatus = '正在连接比赛服务器…'; const epoch = this.epoch;
-      try { await this.net.connect(request); if (!this.net.features.includes('ready-room-v1')) return this.net.fail('比赛服务需要更新，请部署 1.0.7 或更新版本后重试'); if (this.screen === 'lobby') this.lobbyStatus = '确认角色和规则，双方准备后开始'; }
+      this.lobbyStatus = '正在连接房间…'; const epoch = this.epoch;
+      try { await this.net.connect(request); if (!this.net.features.includes('ready-room-v1')) return this.net.fail('在线对战暂不可用，请稍后再试'); if (this.screen === 'lobby') this.lobbyStatus = '确认角色和规则，双方准备后开始'; }
       catch (e) { if (this.epoch === epoch && this.screen === 'lobby') this.message('连接失败', e.message, 'friend'); }
     },
     startOnline(d) {
-      if (!this.net.features.includes('ready-room-v1')) return this.net.fail('比赛服务需要更新，请部署 1.0.7 或更新版本后重试');
+      if (!this.net.features.includes('ready-room-v1')) return this.net.fail('在线对战暂不可用，请稍后再试');
       const resume = this.isOnline() && this.matchId === d.matchId;
       this.onlineRules = d.rules || { skills: false };
       this.onlineChars = d.chars || this.roomState?.players.map(p => p.char) || ['lingfeng', 'canglan'];
@@ -269,11 +334,10 @@ module.exports = function createApp(YY, platform, canvas, config) {
       for (const e of d.ev || []) {
         if (!Number.isSafeInteger(e.id) || e.id <= this.lastEventId) continue;
         this.lastEventId = e.id;
-        if (e.type === 'skill' || e.type === 'skillProc') {
-          // Restore the gameplay identifier only after deduplicating the wire ID.
-          // Older servers lost it; each confirmed character has one fixed skill.
-          const skillId = e.skillId ?? YY.CHARS.find(c => c.id === this.onlineChars[e.p])?.skill;
-          events.push({ ...e, id: skillId });
+        if (e.skillId != null) events.push({ ...e, id: e.skillId }); // 还原技能编号（线上 id 用于去重）
+        else if (e.type === 'skill' || e.type === 'skillProc') {
+          // Older servers lost it; fall back to the character's signature skill.
+          events.push({ ...e, id: YY.CHARS.find(c => c.id === this.onlineChars[e.p])?.skill });
         } else events.push(e);
       }
       d.ev = events;
@@ -297,7 +361,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       if (this.isOnline()) { this.sendT -= dt; if (this.sendT <= 0) this.sendInput(); return; }
       const m = this.match; if (!m) return;
       for (let i = 0; i < 2; i++) if (this.ctrlFor[i]) { m.inputs[i].move = this.ctrlFor[i].move(); for (const btn of this.ctrlFor[i].drain()) m.inputs[i].presses.push({ btn }); }
-      this.ais.forEach(ai => ai.update(dt)); this.practice?.update(dt); m.step(dt);
+      this.ais.forEach(ai => ai.update(dt)); this.practice?.update(dt); this.R.capture(m); m.step(dt);
       for (const e of m.events.splice(0)) { this.practice?.onEvent(e); if (this.mode === 'attract') this.attractEvent(e, m); else this.handleEvent(e, m); }
       if (this.mode === 'attract' && m.phase === 'over') this.startAttract();
     },
@@ -327,6 +391,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       }
       if (this.storyDark) { const d = this.storyDark; if (!this.paused) { d.t -= dt; if (d.t <= 0) { d.flash = 1; d.t = 4 + Math.random() * 5; } d.flash = Math.max(0, d.flash - dt * 3.2); } o.dark = d; }
       if (this.isOnline()) o.waitText = this.net.reconnectRemaining() != null ? this.net.connectionText() : this.serverWait;
+      else o.alpha = this.paused ? 1 : this.acc / YY.C.DT;
       this.R.draw(m, o, this.paused ? 0 : dt);
     },
     frame() {

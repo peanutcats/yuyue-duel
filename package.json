@@ -6,6 +6,8 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build:wechat": "node tools/build-wechat.js",
+    "icons:skills": "node tools/gen-skill-icons.js",
+    "doc:skills": "node tools/gen-skill-doc.js",
     "build:cloudrun": "node tools/build-cloudrun.js",
     "check:cloudrun": "node tools/check-cloudrun.js",
     "start": "node server/index.js",

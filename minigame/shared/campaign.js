@@ -210,7 +210,7 @@ houzi|fist|新同学，借你的手用用。我教你一招：闪现。
 me|surprise|这也是游戏里学来的？
 houzi|smile|打球学来的。我不爱跑，就练怎么一步到位。技能条满了按一下，球飞到哪，我就在哪。
 mm|point|闪现只帮你站到位置上，挥拍时机还得自己来。`),
-    match('xiaohong', 'normal', { as: 'houzi', target: 5, cap: 7, stars: [SKILL('猴子'), NO_ERR()], rule: '能量够 35 就放闪现：先到位，再挥拍' }),
+    match('xiaohong', 'normal', { as: 'houzi', target: 5, cap: 7, stars: [SKILL('猴子'), NO_ERR()], rule: '能量够 30 就能闪现：先按挥拍，够不着时再闪过去，这一拍照样打到' }),
     D('gym', `nar||最后一球落在白线附近。看台上，两边同时喊了出来。|cheer
 xiaohong|angry|出界！我看得很清楚！
 ruibao|think|你站在另一头，真的看清了？
@@ -406,12 +406,12 @@ me|talk|那就让真实的数字涨起来。
 lu|think|……行，我改模型。对了，你们说的那盘旧录像，拿来我看看。`),
   ], { cards: ['c_data'] });
 
-  S('4-2', '笑声打乱节奏', '路先森开局就攒满了冷笑话：别笑，专注下一拍。', ['c_focus', 'c_mental'], [
+  S('4-2', '笑声打乱节奏', '路先森开局就攒满了能量：防火墙、撤销接连上，专注下一拍。', ['c_focus', 'c_mental'], [
     D('lab', `lu|fist|修录像之前，先打一局。我的模型需要实测数据。
 laochen|wave|我在场边记。别紧张，他讲冷笑话的时候，你别笑就行。
 lu|happy|我已经提前攒好了三个。开局就讲。
 mm|point|笑声会打乱节奏。专注下一拍：站位、来球、体力，一样一样确认。`),
-    match('lu', 'normal', { oppEnergy: 100, rule: '他开局就能讲冷笑话：被逗乐时少跑动，先求稳' }),
+    match('lu', 'normal', { oppEnergy: 100, rule: '他开局就能放技能：防火墙升起时挑高越墙，被撤销后先回中路' }),
     D('lab', `lu|happy|实测完毕：你的模型需要加一个新变量——“不笑”。
 laochen|smile|补充一条：他输球的时候，冷笑话讲得最多。这个我有统计。
 lu|shy|……老陈，这种数据不要公开。
@@ -460,7 +460,7 @@ ruibao|talk|那今晚呢？老陈，你还只坐在场边记吗？
 laochen|shy|我……想打一局。就一局。
 lu|cheer|老陈上场！我给你讲冷笑话加油！
 laochen|smile|你别讲，我会笑软的。`),
-    match('ruibao', 'easy', { as: 'laochen', stars: [SKILL('老陈'), NO_ERR()], rule: '透视开启后，对手连续同类球路，你的下一拍必定完美' }),
+    match('ruibao', 'easy', { as: 'laochen', stars: [SKILL('老陈'), NO_ERR()], rule: '把球打过去后押题：押中会起步加速、这一拍更好，押错会卡一下——看准对手的习惯再押' }),
     D('gym', `laochen|happy|我赢了？我真的……在场上赢了一局？
 ruibao|smile|你一直在等我往哪打。我连换三次方向，都被你提前等着。
 laochen|smile|因为你连着吊了两拍。整理数据的人，最先看出来的就是重复。
@@ -690,7 +690,7 @@ canglan|smile|去吧。门，我们看着。`),
     D('stadium', `tianchu|point|你看到的，未必是真的。
 me|talk|那我就等球真的飞过来。
 mm|point|他同一个准备动作能打出不同的球。站稳，看清，再出发。`),
-    match('tianchu', 'boss', { target: 7, cap: 11, rule: '假动作骗不了站稳的人：看球，不看手' }),
+    match('tianchu', 'boss', { target: 7, cap: 11, rule: '镜像会分出三只一模一样的球，落点提示也有三个：假球下落到一人高时会碎，盯到最后一刻再扑' }),
     D('stadium', `nar||最后一球落地。记分牌停住，看台上的人全站了起来。|cheer
 tianchu|smile|恭喜。这一次，比赛打完了。
 me|happy|谢谢你，也谢谢你外公。
@@ -812,7 +812,7 @@ lu|surprise|……那我就讲新的。
 xiaohong|point|表演赛之后，我们讲双打：进攻时一前一后，防守时一左一右。
 dingding|talk|还有，先说清楚再配合。别像打团时那样，五个人抢一个人头。
 mm|point|这一局，你来当路先森！`),
-    match('laochen', 'normal', { as: 'lu', stars: [SKILL('路先森'), NO_ERR()], rule: '老陈会看穿重复球路：多变化，再用冷笑话打乱他' }),
+    match('laochen', 'normal', { as: 'lu', stars: [SKILL('路先森'), NO_ERR()], rule: '老陈会押你的线路、预约回球：别连续打同一边，再用防火墙和撤销打乱他' }),
     D('community', `laochen|happy|你最后那个冷笑话，我真没听过。
 lu|happy|我昨晚现编的。这叫版本更新。
 lu|shy|老陈……其实你现在打得比我好。

@@ -8,13 +8,17 @@
   section.querySelector('button').onclick=()=>name==='journal'?app.show('story'):app.quit();mount.appendChild(section);
  }
  const show=app.show;app.show=function(name){show.call(this,name);if(['inspect','board','lab'].includes(name))this.drawStoryActivity();if(name==='journal')this.drawStoryJournal();};
+ const difficulty=document.createElement('div');difficulty.className='story-difficulty';
+ for(const [value,def] of Object.entries(YY.STORY_DIFFICULTIES)){const b=document.createElement('button');b.className='btn';b.dataset.difficulty=value;b.textContent=def.name;b.title=def.tip;b.onclick=()=>app.setStoryDifficulty(value);difficulty.appendChild(b);}
+ document.querySelector('#scr-story .ph').after(difficulty);
+ const renderStory=app.renderStory;app.renderStory=function(){renderStory.call(this);difficulty.querySelectorAll('button').forEach(b=>{const on=b.dataset.difficulty===YY.Profile.d.campaign.difficulty;b.classList.toggle('primary',on);b.setAttribute('aria-pressed',String(on));});};
  const notebook=document.createElement('button');notebook.className='btn';notebook.textContent='球馆手记';notebook.onclick=()=>app.show('journal');document.querySelector('#scr-story .ph').appendChild(notebook);
  app.drawStoryJournal=function(){
   const root=document.querySelector('#scr-journal');root.querySelector('h2').textContent='球馆手记';const body=root.querySelector('.activity-body');body.replaceChildren();
   const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;body.appendChild(el);return el;};
   const save=YY.Profile.d.campaign,cp=save.checkpoint,stage=cp&&YY.stage(cp.stage);
-  add('p',stage?'上次停在：'+stage.title+' · 第 '+(cp.index+1)+' 个环节':'新的发现与约定会记录在这里。');
-  if(stage){const b=add('button','继续上次');b.className='btn primary';b.onclick=()=>app.startStage(stage.id);}
+  add('p',stage?'上次停在：'+stage.title+' · '+YY.STORY_DIFFICULTIES[cp.difficulty||'story'].name+' · 第 '+(cp.index+1)+' 个环节':'新的发现与约定会记录在这里。');
+  if(stage){const b=add('button','继续上次');b.className='btn primary';b.onclick=()=>app.resumeStoryCheckpoint();}
   add('h3','我们的约定');Object.values(save.choices).forEach(text=>add('p',text));if(!Object.keys(save.choices).length)add('p','故事中的回应会留在这里。');
   add('h3','发现的线索');const listed=new Set();for(const st of YY.STAGES)for(const step of st.steps)for(const item of step.items||[])if(save.clues.includes(item.clue)&&!listed.has(item.clue)){listed.add(item.clue);add('p',item.label+'：'+item.text);}if(!listed.size)add('p','留意场景中的可调查物件，慢慢拼出完整的故事。');
  };

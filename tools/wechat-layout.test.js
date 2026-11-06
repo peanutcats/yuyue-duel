@@ -13,7 +13,7 @@ test('portrait safe-area coordinates reported in a landscape window reserve the 
   assert.ok(Math.abs(u.originX + u.W * u.scale / 2 - 422) < .01);
   assert.ok(u.originX >= 59); assert.ok(u.W * u.scale > 720);
   h.click('story'); assert.equal(h.app.screen, 'story');
-  h.click('back'); h.click('ai'); h.click('normal');
+  h.click('back'); h.click('battle'); h.click('ai'); h.click('level-normal'); h.click('ai-start');
   const right = h.app.ui.controls.find(b => b.id === 'right');
   h.touch('Start', [[1, right.x, right.y]]); assert.equal(h.app.ctrlFor[0].move(), 1);
   h.touch('End', [[1, right.x, right.y]]); assert.equal(h.app.ctrlFor[0].move(), 0);

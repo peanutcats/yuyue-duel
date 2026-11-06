@@ -238,11 +238,13 @@
       for (const a of ['clear', 'drop', 'smash', 'jump']) arc.appendChild(makeBtn(ctrls[0], a));
       if (opt && opt.skill) {
         const sb = makeBtn(ctrls[0], 'skill', null, opt.skill);
+        if (opt.skillId && YY.SkillIcons) sb.querySelector('svg').outerHTML = YY.SkillIcons.svg(opt.skillId);
         sb.style.setProperty('--sk', opt.color || '#ffd23f');
         arc.appendChild(sb);
       }
       if (opt && opt.skill2) {
         const sb = makeBtn(ctrls[0], 'skill2', null, opt.skill2);
+        if (opt.skillId2 && YY.SkillIcons) sb.querySelector('svg').outerHTML = YY.SkillIcons.svg(opt.skillId2);
         sb.style.setProperty('--sk', opt.color2 || '#ffd23f');
         arc.appendChild(sb);
       }

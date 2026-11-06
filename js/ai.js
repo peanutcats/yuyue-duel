@@ -27,12 +27,14 @@
     const p = match.players[idx];
     const s = match.shuttle;
     if (!s.live || s.netHit) return null;
-    const sim = YY.simulate(s.x, s.y, s.vx, s.vy, 5, true, s.netHit, match.env);
+    const sim = YY.simulate(s.x, s.y, s.vx, s.vy, 5, true, s.netHit, match.physEnv ? match.physEnv() : match.env);
     const now = match.time;
     const side = p.side, dir = p.dir;
     const st = p.st || {};
     const rt = (t) => (match.realT ? match.realT(t) : t); // 缓时技能：换算真实时间
     const jv = match.jumpVelocity ? match.jumpVelocity(p) : C.JUMP_V * (st.jump || 1);
+    // 疲劳会降低移动速度：判断能否赶到击球点时按当前体能计算
+    const mvK = match.maxSpeed ? match.maxSpeed(p) / C.MOVE : st.move || 1;
     const jh = jv * JUMP_LEAD - 0.5 * C.G * JUMP_LEAD * JUMP_LEAD;
     const bands = {
       smash: { lo: 2.85 + (jh - jumpH(JUMP_LEAD)), hi: 3.3 + (jh - jumpH(JUMP_LEAD)), ideal: 3.08 + (jh - jumpH(JUMP_LEAD)), sh: C.SHOULDER + jh, lead: JUMP_LEAD },
@@ -52,7 +54,7 @@
         const sx = standFor(pt.x, pt.y, dir, b.sh);
         const sd = clamp(side * sx, C.X_NEAR, C.X_FAR);
         if (Math.abs(sd - side * sx) > 0.35) continue;
-        const need = travel(Math.abs(side * sd - p.x), st.move) + b.lead;
+        const need = travel(Math.abs(side * sd - p.x), mvK) + b.lead;
         if (need > rt(pt.t)) continue;
         // 高段选最接近理想高度；低段选最早（最高）可达点
         const score = b.ideal < 50 ? Math.abs(pt.y - b.ideal) : pt.t;
@@ -71,10 +73,13 @@
   };
 
   const LEVELS = {
-    easy: { react: 0.36, err: 0.75, timing: 0.055, recover: 0.6, recDelay: 0.3, smash: 0.15, tactical: 0.3, read: 0, judgeOut: 0.45, serveQ: 0.5, longServe: 0.7, name: '简单' },
-    normal: { react: 0.25, err: 0.5, timing: 0.036, recover: 0.85, recDelay: 0.16, smash: 0.62, tactical: 0.65, read: 0.45, judgeOut: 0.8, serveQ: 0.72, longServe: 0.55, name: '普通' },
-    boss: { react: 0.2, err: 0.36, timing: 0.027, recover: 0.93, recDelay: 0.1, smash: 0.75, tactical: 0.8, read: 0.65, judgeOut: 0.88, serveQ: 0.8, longServe: 0.5, name: '强敌' },
-    hard: { react: 0.15, err: 0.24, timing: 0.018, recover: 1, recDelay: 0.05, smash: 0.88, tactical: 0.9, read: 0.85, judgeOut: 0.95, serveQ: 0.88, longServe: 0.45, name: '困难' },
+    // brain：战术大脑（打空当、反跑、调动体能、球路变化、发球针对）的使用概率
+    easy: { react: 0.36, err: 0.75, timing: 0.055, recover: 0.6, recDelay: 0.3, smash: 0.15, tactical: 0.3, read: 0, judgeOut: 0.45, serveQ: 0.5, longServe: 0.7, brain: 0, name: '简单' },
+    normal: { react: 0.25, err: 0.5, timing: 0.036, recover: 0.85, recDelay: 0.16, smash: 0.62, tactical: 0.65, read: 0.45, judgeOut: 0.8, serveQ: 0.72, longServe: 0.55, brain: 0.2, name: '普通' },
+    boss: { react: 0.2, err: 0.36, timing: 0.027, recover: 0.93, recDelay: 0.1, smash: 0.75, tactical: 0.8, read: 0.65, judgeOut: 0.88, serveQ: 0.8, longServe: 0.5, brain: 0.45, name: '强敌' },
+    hard: { react: 0.15, err: 0.24, timing: 0.018, recover: 1, recDelay: 0.05, smash: 0.88, tactical: 0.9, read: 0.85, judgeOut: 0.95, serveQ: 0.88, longServe: 0.45, brain: 0.6, name: '困难' },
+    // 噩梦：反应与手感接近极限，几乎每拍都在算你的站位、移动方向和体能
+    nightmare: { react: 0.1, err: 0.13, timing: 0.011, recover: 1, recDelay: 0.02, smash: 0.9, tactical: 0.98, read: 1, judgeOut: 0.99, serveQ: 0.94, longServe: 0.4, brain: 1, name: '噩梦' },
   };
   YY.AI_LEVELS = LEVELS;
 
@@ -90,7 +95,7 @@
     dingding: { name: '快节奏调动', tip: '前后交替，偏爱平快球路', weakness: '高远拉长节奏，等他提前前压', clear: 1.3, drop: 1.4, smash: .7, jump: .75, home: -.15, delay: 0, read: .9 },
     lu: { name: '后场突袭', tip: '先高远稳住，再突然点杀', weakness: '贴网短球让他离开舒服的后场', clear: 1.5, drop: .65, smash: 1.5, jump: .8, home: .6, delay: .14, read: .65 },
     tianchu: { name: '虚实变换', tip: '避免重复球路，抓站位变化', weakness: '用深球限制选择，保持回位耐心', clear: 1.1, drop: 1.5, smash: 1.2, jump: 1, home: 0, delay: .06, read: 1.05 },
-    houzi: { name: '闪现反打', tip: '守住中场，靠手快把快球挡回去', weakness: '多打深远高球，逼他挪动大肚子', clear: 1.2, drop: 1.2, smash: .7, jump: .45, home: .15, delay: .12, read: .9 },
+    houzi: { name: '腾空反打', tip: '守住中场，靠手快把快球挡回去', weakness: '多打深远高球，逼他挪动大肚子', clear: 1.2, drop: 1.2, smash: .7, jump: .45, home: .15, delay: .12, read: .9 },
     laochen: { name: '数据控球', tip: '记录你的落点，球路稳定少失误', weakness: '突然加力：他的回球偏轻，压不住重杀', clear: 1.4, drop: 1.4, smash: .45, jump: .7, home: 0, delay: .02, read: 1.15 },
     guoge: { name: '投机爆发', tip: '平时省力过渡，看到机会球就全力重扣', weakness: '多拉几个长回合，他的体能先撑不住', clear: 1.4, drop: .7, smash: 1.9, jump: 1.1, home: .3, delay: .2, read: .6, reserve: 45 },
     zhu: { name: '读球控场', tip: '观察重复球路，提前守住落点', weakness: '打破连续同类球，突然改变前后节奏', clear: 1.5, drop: 1.6, smash: .45, jump: .35, home: 0, delay: .08, read: 1.25 },
@@ -113,7 +118,7 @@
     }
     get p() { return this.m.players[this.i]; }
 
-    press(btn) { this.m.inputs[this.i].presses.push({ btn }); }
+    press(btn, aim) { this.m.inputs[this.i].presses.push(aim == null ? { btn } : { btn, aim }); }
 
     moveTo(x, tol) {
       const p = this.p;
@@ -122,6 +127,9 @@
       const inp = this.m.inputs[this.i];
       if (Math.abs(dx) < t) inp.move = 0;
       else inp.move = clamp((dx * p.dir) / 0.35, -1, 1);
+      // 标志桶挡在要去的方向上：跳过去
+      const cone = this.m.ents && this.m.ents.find(e => e.k === 'cone' && e.o !== this.i);
+      if (cone && p.onGround && inp.move && Math.abs(p.x - cone.x) < 0.55 && Math.sign((cone.x - p.x) * p.dir) === Math.sign(inp.move) && Math.abs(x - p.x) > Math.abs(cone.x - p.x)) this.press('jump');
     }
 
     update(dt) {
@@ -129,13 +137,19 @@
       const inp = m.inputs[this.i];
       if (m.phase === 'serve') {
         this.plan = null;
+        if (m.skillsOn && p.kit && !m.serving) this.thinkPre();
         if (m.server === this.i) {
           inp.move = 0;
           if (m.serving) return;
           if (m.serveT < this.lastServeT) this.serveWait = rand(0.7, 1.4);
           this.lastServeT = m.serveT;
           if (m.serveT < this.serveWait) return;
-          if (!this.serveBtn) this.serveBtn = Math.random() < clamp(L.longServe + this.style.home * .3, .15, .85) ? 'clear' : 'drop';
+          if (!this.serveBtn) {
+            const o = m.players[1 - this.i], od = Math.abs(o.x);
+            // 战术发球：接发站得靠后就发网前，压得靠前就发后场
+            if (Math.random() < L.brain * 0.8) this.serveBtn = od > 3.05 ? 'drop' : od < 2.6 ? 'clear' : Math.random() < 0.5 ? 'clear' : 'drop';
+            else this.serveBtn = Math.random() < clamp(L.longServe + this.style.home * .3, .15, .85) ? 'clear' : 'drop';
+          }
           const q = 1 - Math.abs(m.serveMeter() - 0.5) * 2;
           if (q >= L.serveQ - Math.random() * 0.08) { this.press(this.serveBtn); this.serveBtn = null; }
         } else this.moveTo(p.side * 2.9);
@@ -143,26 +157,49 @@
       }
       if (m.phase !== 'rally') { this.moveTo(p.side * 3); return; }
 
+      const toss = s.selfToss === this.i;
       if (m.hitCount !== this.seenHit) {
         this.seenHit = m.hitCount;
         this.plan = null;
-        if (s.lastHitter !== this.i) {
-          this.reactAt = m.time + L.react * rand(0.8, 1.25);
-          this.err = gauss() * L.err;
-          if (s.feint > 0 && !(p.buff.shuju > 0)) { this.reactAt += 0.38; this.err += gauss() * 0.9; } // 被假动作骗到
-          else if (s.hide && !(p.buff.shuju > 0)) this.reactAt += 0.06; // 看不到落点：判断慢一点
-          if (s.veil > 0 && !(p.buff.shuju > 0)) this.reactAt += 0.03; // 同一引拍
-          if (s.meteor || s.crawl) this.reactAt += 0.16; // 流星坠 / 搓网：起动慢半拍
-          if (p.buff.laugh > 0) this.reactAt += 0.12;
+        if (s.lastHitter !== this.i || toss) {
+          this.reactAt = m.time + (toss ? 0.02 : L.react * rand(0.8, 1.25));
+          this.err = toss ? 0 : gauss() * L.err;
+          if (s.shot === 'tumble') this.reactAt += 0.05;
+          if (m.entsOf('shadow').some(e => e.o !== this.i)) this.reactAt += 0.05; // 残影晃了一下
           this.resid = gauss() * L.err * (0.3 + Math.min(1, s.speed / 18) * 0.5);
-          this.wantSmash = Math.random() < clamp(L.smash * this.style.jump, 0, .95) && p.stamina >= (this.style.reserve || 0);
+          // 体能管理：聪明的对手只在体力富余、或对手已失位时才起跳重杀
+          const o = m.players[1 - this.i], open = o.slow > 0 || !o.onGround || Math.abs(o.x) < 2.6 || o.stamina < 30;
+          const reserve = Math.max(this.style.reserve || 0, L.brain * (open ? 22 : 48));
+          this.wantSmash = toss || (Math.random() < clamp(L.smash * this.style.jump, 0, .95) && p.stamina >= reserve);
         } else this.setHome();
       }
 
-      const incoming = s.live && !s.netHit && s.lastHitter !== this.i;
-      if (m.skillsOn && p.kit && p.kit.act.length && p.energy >= m.minCost(p)) this.thinkSkill(incoming);
+      const incoming = s.live && !s.netHit && (s.lastHitter !== this.i || toss);
+      if (s.live && s.ctl && s.ctl.k !== 'tether') { // 球被挂网 / 绕月 / 哨停 / 倒流：先到附近等
+        if (m.skillsOn && p.kit) this.thinkSkill(false);
+        const c = s.ctl;
+        if (c.k === 'cradle' && c.o === this.i) { this.moveTo(p.side * this.homeD, 0.15); return; } // 持球：边走边看站位
+        if (!(c.o === this.i && c.k === 'orbit')) this.moveTo(p.side * clamp(Math.abs(s.x) + (c.k === 'stick' ? 1.0 : 0.6), 1.0, 4.5), 0.1);
+        return;
+      }
+      if (p.fooled && !incoming) { // 假回球：被骗着往假球的落点挪了几步
+        p.fooled = false;
+        const f = m.ents.find(e => e.k === 'fake' && e.o !== this.i);
+        if (f && Math.random() < 0.45 - this.L.read * 0.3) this.fakeChase = { x: p.side * clamp(p.side * (p.x + (f.vx * p.side > 0 ? 1.2 : -1.2)), 1, 5.5), until: m.time + 0.45 };
+      }
+      // 记下对手最近几拍落在前场还是后场（押题用）
+      if (m.hitCount !== this.seenHit) { this.seenHit = m.hitCount; if (s.live && s.lastHitter !== this.i && m.pred) (this.oppZones = (this.oppZones || []).slice(-3)).push(p.side * m.pred.landX < 3.35); }
+      if (m.skillsOn && p.kit && p.kit.act.length) this.thinkSkill(incoming);
+      // 机械回收：收招那一下往回带一步，把球拍收回来（不是每次都想得起来）
+      const rc = p.cnt.recall;
+      if (rc && !rc.done && this.recallSeen !== rc) { this.recallSeen = rc; this.recallTry = Math.random() < 0.45 + L.tactical * 0.4; }
+      if (rc && !rc.done && this.recallTry) { inp.move = -rc.ref; return; }
+      // 长拍伸着、悠悠甩在外面：站定，别把拍头带偏
+      const dv = m.entOf('pole', this.i) || m.entOf('yoyo', this.i);
+      if (dv && (dv.k === 'pole' ? dv.ph === 0 : dv.ph < 2)) { inp.move = 0; return; }
       if (!incoming) {
-        if (m.time >= this.homeAt) this.moveTo(p.side * this.homeD, 0.12);
+        if (this.fakeChase && m.time < this.fakeChase.until) this.moveTo(this.fakeChase.x, 0.1);
+        else if (m.time >= this.homeAt) this.moveTo(p.side * this.homeD, 0.12 + L.brain * 0.13); // 回位后站稳：少挪碎步，回合中才能回气
         else inp.move = 0;
         return;
       }
@@ -185,12 +222,15 @@
       }
       if (!pl.swung && m.time >= pl.swingAt) {
         pl.swung = true;
+        this.shotMod = 0;
         const btn = this.decideShot(pl);
         // Only bias a shot when already in position; do not abandon a chase.
-        if (Math.abs(pl.standX - p.x) < .12 && this.character === 'dingding' && btn === 'clear') pl.pressForwardUntil = m.time + C.SW_W1;
+        if (Math.abs(pl.standX - p.x) < .12 && this.character === 'dingding' && btn === 'clear') this.shotMod = .6;
+        if (this.shotMod && Math.abs(pl.standX - p.x) < .2) { pl.modUntil = m.time + C.SW_W1; pl.mod = this.shotMod; }
         this.press(btn);
       }
-      if (pl.pressForwardUntil > m.time && Math.abs(pl.standX - p.x) < .5) inp.move = .6;
+      // 击球瞬间的方向键：向网 = 平高 / 劈吊 / 杀短；向后 = 杀深
+      if (pl.modUntil > m.time && Math.abs(pl.standX - p.x) < .5) inp.move = pl.mod;
     }
 
     makePlan() {
@@ -203,7 +243,7 @@
       const c = YY.findContact(m, this.i, prefs, this.err);
       if (!c) { this.plan = null; return; }
       // 判断出界：明显出界则放球
-      const out = Math.abs(c.landX) > C.HALF + 0.25 && Math.sign(c.landX) === p.side;
+      const out = Math.abs(c.landX) > (m.halfOf ? m.halfOf(this.i) : C.HALF) + 0.25 && Math.sign(c.landX) === p.side;
       if (out && (old ? old.leave : Math.random() < L.judgeOut)) {
         this.plan = { leave: true, replanAt: m.time + 0.3 };
         return;
@@ -221,6 +261,62 @@
     }
 
     decideShot(pl) {
+      const smart = Math.random() < this.L.brain ? this.brainShot(pl) : null;
+      if (smart) return smart;
+      return this.basicShot(pl);
+    }
+
+    /**
+     * 战术大脑：根据对手站位、移动方向、是否失去平衡、双方体能决定球路。
+     * 返回按键（可同时设定 this.shotMod 改变球路细节）；没有明确机会时返回 null，交给常规判断。
+     */
+    brainShot(pl) {
+      const m = this.m, p = this.p, L = this.L, o = m.players[1 - this.i];
+      if (m.sk && m.sk.netUp > 0.2) return 'clear';
+      if (m.ents && m.ents.length) return null; // 场上有技能装置：交给原有的针对逻辑
+      const oD = Math.abs(o.x), oV = o.vx * o.dir; // oV > 0：对手正在向网前移动
+      const h = pl.y != null ? pl.y : m.shuttle.y, myD = Math.abs(pl.x != null ? pl.x : p.x);
+      const myTired = p.stamina < 35, oTired = o.stamina < 40;
+      const offBalance = o.slow > 0 || !o.onGround || o.land > 0 || (o.swing && o.swing.t > C.SW_W1);
+      const cost = C.SMASH_COST * m.costMul(p, false);
+      const canKill = h >= 1.78 && myD < 1.9 && p.stamina >= cost * 0.35;
+      // 1) 网前高球：直接扑死
+      if (canKill) return 'smash';
+      // 2) 起跳点：对手失位或站位靠前就重杀，并朝空当（远离对手的一侧）压
+      if (pl.band === 'smash' && !p.onGround) {
+        if (p.stamina >= cost && (offBalance || oD < 3.4 || oTired || Math.random() < 0.55)) {
+          this.shotMod = oD < 3.4 ? -0.8 : 0.8; return 'smash';
+        }
+        this.shotMod = oD > 4 ? 0.7 : 0; return oD > 4 ? 'drop' : 'clear';
+      }
+      // 3) 反跑：对手正往前冲就打他身后，往后退就吊网前
+      if (Math.abs(oV) > 1.6) {
+        if (oV > 0) { if (h >= 1.7) this.shotMod = oD < 2.6 ? 0.7 : 0; return 'clear'; }
+        if (h >= 1.7) this.shotMod = 0.7; return 'drop';
+      }
+      // 4) 自己体能吃紧：打又高又深的高远，给自己站稳回气的时间
+      if (myTired && h >= 1.0) { this.shotMod = 0; return 'clear'; }
+      // 5) 高点但没起跳：对手靠后就劈吊 / 点杀，靠前就平高压底线
+      if (pl.band === 'over') {
+        if (oD > 4.3) { if (p.stamina >= cost * 0.35 && Math.random() < 0.4) { this.shotMod = -0.7; return 'smash'; } this.shotMod = 0.7; return 'drop'; }
+        if (oD < 2.7) { this.shotMod = 0.7; return 'clear'; }
+        if (offBalance && p.stamina >= cost * 0.35) return 'smash';
+      }
+      // 6) 对手体能告急：前后对角调动，逼他折返跑
+      if (oTired || L.brain >= 1) {
+        const last = m.history[this.i][m.history[this.i].length - 1];
+        if (oD > 3.6 || last === 'clear') { if (h >= 1.7) this.shotMod = 0.7; return 'drop'; }
+        return 'clear';
+      }
+      // 7) 低手球：对手压在网前就推/挑后场，退在后场就放网
+      if (pl.band === 'low') {
+        if (myD < 2.4 && h >= 1.1 && oD < 3) { this.shotMod = 0.7; return 'clear'; } // 推后场
+        return oD > 3.4 ? 'drop' : 'clear';
+      }
+      return null;
+    }
+
+    basicShot(pl) {
       const m = this.m, p = this.p, L = this.L;
       const opp = m.players[1 - this.i];
       const oppD = Math.abs(opp.x);
@@ -228,6 +324,10 @@
       const myLast = m.history[this.i].slice(-2);
       let w;
       const tactical = Math.random() < L.tactical;
+      // 应对技能装置：防火墙升起就挑高越墙；对面立着反射板时少打平快的杀球
+      if (m.sk && m.sk.netUp > 0.2 && Math.random() < 0.55 + L.read * 0.45) return 'clear';
+      const board = m.ents && m.ents.some(e => e.k === 'board' && e.o !== this.i) && Math.random() < 0.5 + L.read * 0.4;
+      if (pl.band === 'smash' && board) return Math.random() < 0.5 ? 'clear' : 'drop';
       if (pl.band === 'smash') {
         if (p.stamina >= C.SMASH_COST * m.costMul(p, false) && !p.onGround) return 'smash';
         w = { clear: 1, drop: 1 };
@@ -262,42 +362,191 @@
         const k = myLast[0] === 'clear' ? 'clear' : myLast[0] === 'drop' ? 'drop' : null;
         if (k && w[k]) w[k] *= 0.35;
       }
+      if (board && w.smash) w.smash *= 0.15;
+      // 对面网前蹲着小猴：少放网前，多挑高；中场小猴：少打平快的杀球
+      const mini = m.ents && m.ents.find(e => e.k === 'mini' && e.o !== this.i && !e.used);
+      if (mini && Math.random() < 0.45 + L.read * 0.45) { if (mini.mid) { if (w.smash) w.smash *= 0.2; } else { if (w.drop) w.drop *= 0.15; w.clear = (w.clear || 0.5) * 1.3; w.smash = (w.smash || 0) * 1.5; } }
       return YY.pick(w);
     }
 
-    /** 何时发动技能：按技能的 ai 分类判断时机；能量够时偶尔攒着放更贵的那个 */
+    /** 按技能 id 找到对应的按键并发动（aim：+1 向网 / -1 向后） */
+    castId(id, aim) {
+      const p = this.p, slot = p.kit ? p.kit.act.indexOf(id) : -1;
+      if (slot < 0 || p.skillCd > 0) return false;
+      this.press(slot ? 'skill2' : 'skill', aim);
+      if (this.storySkillInterval) this.storySkillAt = this.m.time + this.storySkillInterval;
+      this.skillWait = null;
+      return true;
+    }
+    /** 发球前的规则类技能：坐标平移、看涨期权 */
+    thinkPre() {
+      const m = this.m, p = this.p, o = m.players[1 - this.i];
+      if (this.storySkillInterval && m.time < (this.storySkillAt ?? this.storySkillInterval)) return;
+      if (this.preDone === m.score.join()) return;
+      this.preDone = m.score.join();
+      if (Math.random() > 0.35 + this.L.tactical * 0.3) return;
+      for (const [slot, id] of p.kit.act.entries()) {
+        if (!m.canUse(p, slot) || m.castCheck(p, id)) continue;
+        const behind = m.score[this.i] < m.score[o.idx];
+        if (id === 'qiquan' && (behind || Math.random() < 0.4)) return this.castId(id, [1, 0, -1][Math.floor(Math.random() * 3)]);
+        if (id === 'pingyi') return this.castId(id, this.style.home > 0.2 ? -1 : 1);
+      }
+    }
+
+    /** 何时发动技能：先处理正在进行中的第二段，再按每个技能的使用时机判断 */
     thinkSkill(incoming) {
-      const m = this.m, p = this.p, s = m.shuttle, pl = this.plan, o = m.players[1 - this.i];
-      if (this.skillWait == null) this.skillWait = m.time + rand(0.4, 1.8) / (0.5 + this.L.tactical);
-      if (m.time < this.skillWait) return;
-      const soon = pl && !pl.leave && pl.tContact - m.time < 0.7 && pl.tContact - m.time > 0.15;
-      const afterHit = !incoming && s.live && s.lastHitter === this.i;
-      const ready = (when) => {
-        switch (when) {
-          case 'attack': return incoming && soon && pl.band !== 'none';
-          case 'smash': return incoming && soon && pl.band === 'smash';
-          case 'net': return incoming && soon && pl.band !== 'none' && Math.abs(p.x) < 4.2;
-          case 'defend': return incoming && (s.speed > 13 || (pl && pl.band === 'none'));
-          case 'stamina': return p.stamina < 45;
-          case 'chase': return incoming && pl && !pl.leave && Math.abs(pl.standX - p.x) > 1.5;
-          case 'afterHit': return afterHit && Math.random() < 0.7;
-          case 'rally': return m.rally >= 3 && s.live;
-          case 'cleanse': return Object.keys(o.buff).some((k) => o.buff[k] > 0 && YY.SKILLS[k]) || o.energy >= 60;
-          case 'any': return s.live && Math.random() < 0.5;
+      const m = this.m, p = this.p, s = m.shuttle, pl = this.plan, o = m.players[1 - this.i], b = p.buff, c = s.ctl;
+      const has = (id) => p.kit.act.includes(id);
+      // —— 第二段 / 回收 ——
+      if (c && c.o === this.i) {
+        if (c.k === 'tether' && c.t < 0.75) return this.castId('hongxian');
+        if (c.k === 'orbit') { const ty = Math.cos(c.a) * Math.sign(c.w), tx = -Math.sin(c.a) * Math.sign(c.w); if ((tx * p.dir > 0.25 && ty > 0.3) || c.t < 0.3) return this.castId('yueliang'); }
+        // 回潮：倒流过网后，对手离球远就松手
+        if (c.k === 'rewind' && o.side * s.x > 0.4 && (Math.abs(o.x - s.x) > 1.8 || Math.random() < 0.02)) return this.castId('huichao');
+        // 停一下：看准对手站位再出手——他靠前就打底线，靠后就放网前
+        if (c.k === 'cradle' && (c.t < 0.75 - this.L.tactical * 0.3 || Math.abs(o.vx) < 0.4 && c.t < 0.85)) {
+          const od = o.side * o.x; this.press(od < 3.2 ? 'clear' : 'drop', od < 3.2 ? -1 : 1); return;
         }
-        return false;
+      }
+      // 筋斗云：球到头顶就空中暴扣
+      if (p.cnt.cloud && incoming && !c && this.cloudHit !== m.hitCount) {
+        const dx = (s.x - p.x) * p.dir, dy = s.y - (p.y + YY.C.SHOULDER);
+        if (Math.hypot(dx - 0.25, dy - 0.75) < 0.55 && (dx * s.vx * p.dir < 0 || dx < 0.6)) { this.cloudHit = m.hitCount; this.press(p.cnt.cloud.hi ? 'smash' : 'clear'); }
+      }
+      // 荡藤：摆到最高点、离要去的地方不远就松手
+      const vine = p.cnt.vine;
+      if (vine) {
+        const goal = pl && !pl.leave ? pl.standX : m.pred && m.pred.landX != null ? m.pred.landX - p.dir * 0.5 : p.side * (this.homeD || 3);
+        if (Math.abs(p.x - goal) < 0.8 || (Math.abs(vine.w) < 0.5 && (p.x - goal) * vine.w > 0) || b.vine < 0.4) return this.castId('dangteng');
+        return;
+      }
+      // 水中月：过网后挑个时机变轨
+      if (m.entOf('ripple', this.i) && Math.random() < 0.05) return this.castId('shuizhong', [1, 0, -1][Math.floor(Math.random() * 3)]);
+      // 回锅再炒：对手已经在落点等好、或者压上来抢截，就趁他碰到之前收回来
+      if (s.wok && s.wok.o === this.i && !s.wok.used && s.lastHitter === this.i && !c) {
+        const gap = m.racketGap(o, s.x, s.y), lx = m.pred ? m.pred.landX : s.x;
+        const ready = Math.abs(o.x - (lx - o.dir * 0.6)) < 0.8 || (o.side * o.x < 2.2 && o.side * lx > 3.2);
+        if (gap > 1.7 && gap < 3.4 && ready) return this.castId('huiguo');
+      }
+      // 超大肉包球：对手跑到落点等慢球了，就拆包
+      if (s.bun && s.bun.o === this.i && !(s.bun.crack > 0)) {
+        const gap = m.racketGap(o, s.x, s.y), lx = m.pred ? m.pred.landX : s.x;
+        if (gap > 2.5 && gap < 5 && (Math.abs(o.x - lx) < 1.3 || Math.random() < 0.01)) return this.castId('baozi');
+      }
+      // 伸缩长拍：拍头碰到球就出手
+      const pole = m.entOf('pole', this.i);
+      if (pole && pole.ph === 0 && (Math.hypot(pole.x - s.x, pole.y - s.y) < 0.45 || !incoming || (s.vy < 0 && s.y < pole.y - 0.8) || (s.x - p.x) * p.dir < -0.3)) return this.castId('shensuo'); // 碰到就打；球已经过去了就赶紧收
+      // 悠悠球拍：球已经从拍头和人之间穿过去，就拉回来从背后捞
+      const yo = m.entOf('yoyo', this.i);
+      if (yo && yo.ph < 2 && incoming && !yo.used && (s.x - yo.x) * (s.x - p.x) < 0 && Math.abs(s.y - yo.y) < 0.8) return this.castId('youyou');
+      const mate = m.entOf('partner', this.i);
+      if (mate && incoming && pl && !pl.leave && Math.abs(mate.x - pl.standX) + 1.2 < Math.abs(p.x - pl.standX)) return this.castId('shuangji');
+      // —— 新发动 ——
+      if (this.storySkillInterval && m.time < (this.storySkillAt ?? this.storySkillInterval)) return;
+      if (p.energy < m.minCost(p)) return;
+      if (this.skillWait == null) this.skillWait = m.time + rand(0.2, 1.2) / (0.5 + this.L.tactical);
+      if (m.time < this.skillWait) return;
+      const afterHit = !incoming && s.live && s.lastHitter === this.i;
+      const cat = YY.SHOT_CAT[s.shot];
+      const once = (k, pr) => { // 每一拍只掷一次骰子，不按帧反复尝试
+        const memo = this.onceMemo || (this.onceMemo = {});
+        if (!memo[k] || memo[k].h !== m.hitCount) memo[k] = { h: m.hitCount, v: Math.random() < pr };
+        return memo[k].v;
+      };
+      const lost = incoming && !s.ctl && m.time >= (this.reactAt || 0) + 0.05 && (!pl || pl.band === 'none') && p.side * s.x > -1;
+      const close = (r) => Math.hypot(s.x - p.x, s.y - (p.y + 1.4)) < r;
+      const pred = m.pred, land = pred ? pred.landX : 0, landMine = pred && p.side * land > 0.3 && p.side * land < m.halfOf(this.i) + 0.1;
+      const want = {
+        yuyue: () => incoming && p.onGround && landMine && s.y < 1.7 && s.vy < 0 && Math.abs(land - p.x) > 1.0 && Math.abs(land - p.x) < 3.2 && (lost || (pl && Math.abs(pl.standX - p.x) > 1.0 && pl.tContact - m.time < 0.5)), // 只在跑不到时才扑
+        tafeng: () => incoming && !p.onGround && s.y > p.y + 2.5 && Math.abs(s.x - p.x) < 1.6,
+        fengkou: () => incoming && landMine && p.side * land > m.halfOf(this.i) - 1.2,
+        chaolai: () => afterHit && o.onGround && (cat === 'drop' || cat === 'clear'),
+        tongyin: () => p.stamina < 40 && o.stamina > 65,
+        huichao: () => incoming && s.crossedNet && p.side * s.x > 0.6 && (s.path || []).length > 40 && (lost || Math.random() < 0.01),
+        fanshe: () => (incoming && s.speed > 9 && s.vy < 1.5 && p.side * s.x < 0 && landMine) || (afterHit && cat === 'clear' && !m.entOf('board', this.i) && o.side * s.x > 2.5),
+        zipao: () => incoming && !s.ctl && pl && pl.band !== 'smash' && pl.band !== 'none' && s.y < 1.7 && close(1.3) && p.stamina > 40 && p.onGround,
+        tangqiu: () => afterHit && cat === 'drop' && Math.abs(s.x) > 0.8,
+        hongxian: () => incoming && lost && close(1.7),
+        jiewang: () => (c && (c.k === 'stick' || (c.k === 'tether' && c.o === this.i))) || (afterHit && cat === 'drop' && !s.crossedNet),
+        jindou: () => incoming && !s.ctl && s.vx * p.side > 0 && pred && pred.apex > 3.0 && landMine && p.side * land > 2.2 && once('jindou', 0.45),
+        fuzhi: () => incoming && !s.ctl && (cat === 'smash' || s.speed > 14 || cat === 'drop') && once('fuzhi', 0.5),
+        bug: () => afterHit && once('bug', 0.35),
+        diban: () => incoming && s.crossedNet && p.onGround && s.y > 0.5 && s.y < 2.2 && close(1.3) && pl && pl.band !== 'none' && pl.band !== 'smash' && (o.side * o.x < 2.2 || o.side * o.x > 3.8) && once('diban', 0.4), // 对手站位偏了才用
+        huiguo: () => afterHit && !s.crossedNet && (cat === 'clear' || cat === 'drop') && m.time - (s.hitAt || 0) < 0.3 && once('huiguo', 0.35),
+        baozi: () => (incoming && s.crossedNet && lost && s.y > 0.8) || afterHit && !s.crossedNet && m.time - (s.hitAt || 0) < 0.4 && (cat === 'clear' || cat === 'drop') && (Math.abs(p.x - p.side * 3) > 1.3 || o.side * o.x < 2.4) && once('baozi', 0.5), // 自己被调开了要回位，或对手压在网前
+        yueliang: () => incoming && s.speed > 9 && p.side * s.x < 0,
+        xingmen: () => incoming && pl && pl.band !== 'none' && once('xingmen', 0.3),
+        zhongli: () => incoming && lost && s.y < 1.2 && p.side * s.x > 0.4,
+        shensuo: () => incoming && lost && this.devReach('pole'),
+        xuanpai: () => incoming && lost && this.devReach('spin'),
+        youyou: () => incoming && lost && this.devReach('yoyo'),
+        dangteng: () => incoming && p.onGround && lost && landMine && s.y > 2.2 && s.vy < 0 && Math.abs(land - p.x) > 1.8 && Math.abs(land - p.x) < 4, // 只在够不着高球时荡过去
+        haomao: () => afterHit && !m.entOf('mini', this.i),
+        fanghuo: () => afterHit && cat === 'clear',
+        yati: () => afterHit && !p.cnt.guess && (this.oppZones || []).length >= 2 && once('yati', 0.5),
+        yueqiu: () => afterHit && once('yueqiu', 0.4),
+        shuangji: () => afterHit && !mate && once('shuangji', 0.3),
+        ganggan: () => afterHit && p.stamina > 30 && once('ganggan', 0.3),
+        jiepan: () => incoming && pl && !pl.leave && pl.tContact - m.time > 0.25 && pl.tContact - m.time < 0.6,
+        qiquan: () => (afterHit || incoming) && !m.sk.option && once('qiquan', 0.25),
+        jingxiang: () => afterHit && Math.abs(s.x - s.hitX) < 2.2 && s.y > 1.2,
+        meida: () => incoming && s.crossedNet && pl && pl.band !== 'smash' && pl.band !== 'none' && s.y < 2.2 && close(1.4) && p.stamina > 30 && p.onGround,
+        shuizhong: () => afterHit && (cat === 'clear' || cat === 'drop'),
+        jiezou: () => (incoming && pl && pl.band !== 'none' && once('jiezou', 0.35)) || (afterHit && once('jiezou2', 0.2)),
+        biaozhi: () => afterHit && (cat === 'drop' || cat === 'clear') && o.onGround,
+        tingyixia: () => incoming && s.crossedNet && pl && pl.band !== 'smash' && pl.band !== 'none' && close(1.5) && once('tingyixia', 0.5),
+      };
+      const zs = this.oppZones || [], front = zs.filter(Boolean).length * 2 > zs.length;
+      const r3 = () => [1, 0, -1][Math.floor(Math.random() * 3)];
+      const aims = { // 方向键：+1 向网 / -1 向后
+        fengkou: -1, // 风口：把压底线的来球朝后场吹出界
+        chaolai: cat === 'clear' ? -1 : 1, // 吊网前后涨潮把人冲回底线；打后场后退潮把人拖到网前
+        dangteng: Math.sign((land - p.x) * p.dir), haomao: Math.random() < 0.5 ? -1 : 0,
+        yati: front ? 1 : -1, yueqiu: front ? 1 : -1, jiewang: o.side * o.x < 2.6 ? -1 : 1, qiquan: r3(), jingxiang: r3(), jiezou: r3(), biaozhi: cat === 'clear' ? -1 : 1,
+        diban: o.side * o.x < 2.6 ? -1 : 1, // 对手压在网前：弹高弹深；对手在后场：贴地突袭
+        xuanpai: this.devAim || 1, youyou: this.devAim || 1,
       };
       const opts = [];
       p.kit.act.forEach((id, slot) => {
         const def = YY.SKILLS[id];
-        if (def && m.canUse(p, slot) && !(p.buff[id] > 0) && ready(def.ai)) opts.push({ slot, cost: def.cost || 100 });
+        if (!def || !m.canUse(p, slot) || m.castCheck(p, id) || !want[id] || !want[id]()) return;
+        opts.push({ id, cost: def.cost || 100 });
       });
       if (!opts.length) return;
-      // 更贵的通常更强：有得选时偏向贵的
-      opts.sort((a, b) => b.cost - a.cost);
-      const pick = opts.length > 1 && Math.random() < 0.35 ? opts[1] : opts[0];
-      this.press(pick.slot ? 'skill2' : 'skill');
-      this.skillWait = null;
+      const pick = opts.length > 1 && Math.random() < 0.4 ? opts[1] : opts[0];
+      // 攒能量：总是放同一个技能时，偶尔留着给另一个携带技能用
+      const used = this.skillUse || (this.skillUse = {});
+      const other = p.kit.act.find(id => id !== pick.id), oc = other && YY.SKILLS[other] ? YY.SKILLS[other].cost : 0;
+      if (other && (used[pick.id] || 0) > (used[other] || 0) + 3 && p.energy - pick.cost < oc && Math.random() < 0.5) { this.skillWait = m.time + 0.8; return; }
+      used[pick.id] = (used[pick.id] || 0) + 1;
+      this.castId(pick.id, aims[pick.id]);
+    }
+
+    /** 丁丁的球拍装置：按预测球路，看接下来这段时间里拍头能不能碰到球（顺便记下该朝哪边） */
+    devReach(kind) {
+      const m = this.m, p = this.p, pr = m.pred;
+      if (!pr || !pr.pts || m.shuttle.ctl) return false;
+      const el = m.time - (pr.t0 == null ? m.time : pr.t0), rt = (t) => (m.realT ? m.realT(t) : t);
+      const ax = p.x, ay = p.y;
+      for (const k of pr.pts) {
+        const dt = rt(k.t - el); if (dt < 0.05) continue; if (dt > 1.3) break;
+        if (p.side * k.x < 0.1 || k.y < 0.2) continue;
+        if (kind === 'pole') { // 拍头沿身前 41° 斜线伸长，每秒 2.2 米
+          const L = Math.min(3.0, 0.45 + 2.2 * dt), hx = ax + p.dir * (0.25 + L * 0.75), hy = ay + 1.35 + L * 0.66;
+          if (L > 1.0 && Math.hypot(k.x - hx, k.y - hy) < 0.35) return true;
+        } else if (kind === 'spin') { // 半径 1.15 的圆，0.5 秒转一圈
+          if (dt > 0.45) break;
+          if (Math.abs(Math.hypot(k.x - ax, k.y - ay - 1.25) - 1.15) < 0.3) { this.devAim = (k.x - ax) * p.dir > 0 ? 1 : -1; return true; }
+        } else { // 悠悠：拍头飞出 4.2 米（11 m/s）→ 停 0.5 秒 → 收回（13 m/s）
+          const d = dt < 0.355 ? 0.3 + 11 * dt : dt < 0.855 ? 4.2 : Math.max(0.3, 4.2 - 13 * (dt - 0.855));
+          const hy = ay + 1.5 + 0.35 * Math.sin(Math.PI * Math.min(1, d / 4.2));
+          for (const sg of [1, -1]) {
+            const hx = ax + sg * p.dir * d;
+            if (p.side * hx > 0.25 && Math.hypot(k.x - hx, k.y - hy) < 0.4) { this.devAim = sg; return true; }
+          }
+        }
+      }
+      return false;
     }
 
     setHome() {
@@ -319,6 +568,17 @@
         else if (t === 'smash') h = 3.7;
         if (t === 'drop' || t === 'clear' || t === 'smash') m.emit({ type: 'read', p: this.i, cat: t });
       }
+      // 战术大脑：按对手最近 4 拍的落点倾向预站位；自己累了就守中路少跑动
+      if (Math.random() < L.brain) {
+        const recent = m.history[1 - this.i].slice(-4), n = recent.length;
+        if (n >= 3) {
+          const front = recent.filter(c => c === 'drop').length / n, back = recent.filter(c => c === 'clear').length / n;
+          h += (back - front) * 0.6;
+        }
+        if (p.stamina < 30) h = YY.lerp(h, 3.1, 0.6);
+      }
+      const op = m.sk && m.sk.option; // 对手的期权快涨满了：守中路，求稳先把这一分拿下
+      if (op && op.o !== this.i && op.n >= 2) h = YY.lerp(h, 3.1, 0.5);
       h = YY.lerp(Math.abs(p.x), h, L.recover);
       this.homeD = clamp(h, 1.2, 5.5);
       this.homeAt = m.time + L.recDelay + (cat === 'smash' ? .2 + this.style.delay : this.style.delay * .3);

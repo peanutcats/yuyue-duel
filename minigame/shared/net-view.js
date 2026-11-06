@@ -9,10 +9,11 @@
       this.opt = { target: 7, cap: 11 }; this.names = ['房主', '你']; this.practice = false; this.time = 0;
       this.landMark = null; this.pred = null; this.hint = null; this.winner = -1;
       this.buf = []; this.clockOff = null; this.stats = null; this.longest = 0;
-      this.pendingEvents = []; this.events = [];
+      this.pendingEvents = []; this.events = []; this.ents = []; this.sk = null;
       this.delay = 0.025; this.jitter = 0; this.lastArrival = null; this.lastStamp = null; this.renderStamp = -Infinity;
     }
     serveMeter() { const u = this.serveT * 1.15; return 1 - Math.abs((u % 2) - 1); }
+    halfOf(i) { return this.sk && this.sk.half ? this.sk.half[i] : YY.C.HALF; }
     push(sn, now = YY.platform.now() / 1000) {
       const time = stamp(sn);
       // 同一连接晚到的旧快照不能把画面倒回去。
@@ -63,9 +64,17 @@
         const sameSwing = pa[6] && pb[6] && pb[6][0] >= pa[6][0] && pa[6][1] === pb[6][1];
         p.swing = sw ? {
           t: sameSwing ? L(pa[6][0], pb[6][0]) : sw[0], kind: KIND[sw[1]] || 'over', dur: sw[2], serve: !!sw[3],
-          contact: sw[4] ? { x: sw[4][0], y: sw[4][1], t: sw[4][2] } : null,
+          contact: sw[4] ? { x: sw[4][0], y: sw[4][1], t: sw[4][2] } : null, style: sw[5] || null, fromStyle: sw[6] || null, fromDur: sw[7] || null, // 技术动作（旧服务器没有该字段）
         } : null;
         p.runPhase = reset ? pc[7] : L(pa[7], pb[7]); p.flash = pc[8]; p.land = pc[9];
+        p.motion = null;
+        if (pc[10]) {
+          p.motion = {};
+          ['speed', 'accel', 'air', 'land', 'split'].forEach((key, k) => {
+            const blend = !reset && pa[10] && pb[10] && pa[4] === pb[4] && Math.abs(pb[10][k] - pa[10][k]) < .1;
+            p.motion[key] = blend ? L(pa[10][k], pb[10][k]) : pc[10][k];
+          });
+        }
       }
       const s = this.shuttle, sa = a.s, sb = b.s;
       const sc = cur.s;
@@ -74,7 +83,7 @@
       // 只在同一次飞行内插值，禁止跨发球、触拍、撞网或重置连出虚假的穿网轨迹。
       s.x = sameFlight ? L(sa[0], sb[0]) : sc[0]; s.y = sameFlight ? L(sa[1], sb[1]) : sc[1];
       s.vx = sc[2]; s.vy = sc[3]; s.live = !!sc[4]; s.held = !!sc[5]; s.speed = sc[6]; s.lastHitter = sc[7];
-      s.netHit = !!sc[8]; s.crossedNet = !!sc[9];
+      s.netHit = !!sc[8]; s.crossedNet = !!sc[9]; s.shot = sc[10] || null; // 球路类型：好友端据此绘制搓球翻滚等
       this.landMark = cur.lm ? { x: cur.lm[0], inB: !!cur.lm[1], t: cur.lm[2] } : null;
       this.pred = cur.pl != null ? { landX: cur.pl } : null;
       if (cur.fx) {
@@ -86,6 +95,8 @@
         this.slowT = cur.fx[1]; this.slowFor = cur.fx[2];
         s.fire = !!cur.fx[3]; s.feint = cur.fx[4]; s.meteor = !!cur.fx[5]; this.skillsOn = !!cur.fx[6];
       }
+      // 技能装置、规则改动（短场 / 平移 / 防火墙…）、受控球与完整状态
+      if (YY.skUnpack) YY.skUnpack(this, a.k, cur === a ? a.k : b.k, u);
       if (cur.ch && YY.lookOf) { if (this.chars !== cur.ch.join()) { this.chars = cur.ch.join(); this.looks = cur.ch.map((id) => YY.lookOf(id)); this.charIds = cur.ch.slice(); } }
       while (this.pendingEvents.length && this.pendingEvents[0].t <= this.renderStamp) {
         this.events.push(...this.pendingEvents.shift().events);

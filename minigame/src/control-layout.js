@@ -20,7 +20,7 @@ function groups(controls) {
     id: b.dir ? b.id.replace(/left$/, 'move') : b.id,
     player: b.player, x: b.dir ? b.pad.cx : b.x, y: b.y,
     r: b.r, off: b.dir ? b.pad.off : 0,
-    label: b.dir ? '移动区' : b.action === 'skill' || b.action === 'skill2' ? '技能' : b.label,
+    label: b.dir || b.stick ? '移动区' : b.action === 'skill' || b.action === 'skill2' ? '技能' : b.label,
     buttons: b.dir ? controls.filter(c => c.zone === b.zone) : [b],
   }));
 }
@@ -33,6 +33,13 @@ function move(g, x, y, W, H, mode, custom = true) {
   g.x = clamp(x, b.left, b.right); g.y = clamp(y, b.top, b.bottom);
   for (const c of g.buttons) {
     c.x = g.x + (c.dir ? c.dir * g.off : 0); c.y = g.y;
+    if (c.stick && custom) {
+      // 摇杆的浮动区域随底盘一起移动
+      const span = mode === 'duo' ? W / 2 : W, base = mode === 'duo' ? g.player * span : 0;
+      const left = Math.max(base, g.x - g.r - 70), right = Math.min(base + span, g.x + g.r + 70);
+      const top = Math.max(90, g.y - g.r - 50), bottom = Math.min(H, g.y + g.r + 30);
+      Object.assign(c.zone, { x: left, y: top, w: right - left, h: bottom - top });
+    }
     if (c.dir) {
       c.pad.cx = g.x; c.pad.cy = g.y;
       if (custom) {

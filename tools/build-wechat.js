@@ -5,7 +5,8 @@ const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'minigame');
 const write = (name, data) => { const dest = path.join(out, name); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, data); };
-const shared = ['core', 'roster', 'match', 'ai', 'practice', 'char', 'venues', 'render', 'scenes', 'campaign', 'knowledge', 'story', 'story-play', 'story-art', 'gameplay'];
+require('./gen-skill-icons')();
+const shared = ['core', 'roster', 'skill-icons', 'match', 'ai', 'practice', 'char', 'venues', 'render', 'skillfx', 'scenes', 'campaign', 'knowledge', 'story', 'story-play', 'story-art', 'gameplay'];
 const hashes = {};
 for (const name of shared) {
   const data = fs.readFileSync(path.join(root, 'js', name + '.js'));
