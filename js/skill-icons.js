@@ -81,21 +81,16 @@
     chaolai:[F(ell(16,26.2,13.2,3.6),'d',null,0,.85),S(ell(16,26.2,13.2,3.6),'b',1.2),S(ell(16,26.2,7,1.8),'l',1,.8),
       F('M 3 21 Q 6.4 21 8.2 17 C 11 9.4 18 6.2 24 9 C 27.6 10.8 28.6 14.6 27 17.2 C 25.4 13.6 21 13.6 19.6 16.6 C 18.6 18.8 20 21 23 21 Z','b','d',1.1),
       S('M 11 13.6 C 14 9.4 19 8.4 23 10.2','w',1.4),F(circ(6,13.6,1.1),'l'),F(circ(3.6,17.4,.8),'l',null,0,.8),F(circ(29,8,1),'w',null,0,.8)],
-    tongyin:[F('M 3.5 7 L 13.5 7 L 12 27.5 L 5 27.5 Z','k',null,0,.6),F('M 4.2 16 Q 6.5 14.6 8.6 16 Q 10.7 17.4 12.8 16 L 12 27.5 L 5 27.5 Z','b'),S('M 3.5 7 L 13.5 7 L 12 27.5 L 5 27.5 Z','l',1.4),
-      F('M 18.5 7 L 28.5 7 L 27 27.5 L 20 27.5 Z','k',null,0,.6),F('M 19.2 16 Q 21.5 14.6 23.6 16 Q 25.7 17.4 27.8 16 L 27 27.5 L 20 27.5 Z','b'),S('M 18.5 7 L 28.5 7 L 27 27.5 L 20 27.5 Z','l',1.4),
-      S('M 14.2 20.6 L 17.8 20.6 M 14.2 23.8 L 17.8 23.8','w',1.4),S('M 9.5 4.4 Q 16 -0.6 22.5 4.4','w',1.3),F(head(23,4.8,45,2.2),'w'),F(head(9,4.8,135,2.2),'w')],
+    tongyin:[F('M 2 25 Q 7 24 10 17 C 13 9.5 19.5 6.5 25.5 10 C 28 11.6 28.5 15 26.5 17 C 24.5 14 20.5 14.5 19.5 17.5 C 18.8 19.8 21 22.5 26 24.5 L 2 25 Z','b','d',1.1),
+      S('M 11.5 14 C 14.8 9.8 19.8 8.8 24.2 10.8','w',1.6),S('M 4 27.5 Q 11 25.5 18 27.5 Q 24 29 29.5 27.2','l',1.5),
+      S('M 20 5.5 L 28.5 5.5','w',1.5),F(head(29.5,5.5,0,2.6),'w'),F(circ(6.5,14.5,1.2),'l'),F(circ(9.2,10.2,.9),'w',null,0,.85)],
     huichao:flat([arrowArc(16,16,11.6,30,-232,'b',2.4,3.4),S('M 6.5 17.4 Q 11 12.4 15.5 17.4 Q 20 22.4 25.5 17.4','l',2.2),S('M 9.6 22.4 Q 13 19 16.4 22.4','w',1.4,.8),F(circ(23.2,10.2,1.2),'w',null,0,.8)]),
     // —— 小红 ——
-    biaochi:[F('M 3 25 '+arcPath(16,25,13,180,360,false)+' Z','d',null,0,.6),S('M 3 25 '+arcPath(16,25,13,180,360,false)+' Z','b',1.4),
-      S([30,60,90,120,150].map(a=>`M ${16+Math.cos(-a*D2R)*10.4} ${25+Math.sin(-a*D2R)*10.4} L ${16+Math.cos(-a*D2R)*13} ${25+Math.sin(-a*D2R)*13}`).join(' '),'l',1.1),
-      S(arcPath(16,25,5.6,180,360),'l',.9,.8),S('M 16 25 L 27.6 13.8','w',1.7),S('M 16 25 L 12.2 11.4','b',1.5),S('M 16 25 L 4.8 18.4','l',1.3),F(circ(16,25,1.6),'w','d',.6),S('M 1.5 25.2 L 30.5 25.2','b',1.6)],
-    fanshe:flat([S('M 2 28 L 9 11 L 22 21.5 L 28.6 6.4','w',1.6),F(head(29.4,4.6,-66,3),'w'),
-      F(tf(poly(Array.from({length:6},(_,i)=>[Math.cos(i*60*D2R)*4.8,Math.sin(i*60*D2R)*4.8])),9,11,1,15),'l','b',1.3,.85),S(tf('M -2.4 -4.2 L 0 0 L 2.4 -4.2 M 0 0 L 0 4.8',9,11,1,15),'w',.8,.7),
-      F(tf(poly(Array.from({length:6},(_,i)=>[Math.cos(i*60*D2R)*4.8,Math.sin(i*60*D2R)*4.8])),22,21.5,1,-10),'l','b',1.3,.85),S(tf('M -2.4 -4.2 L 0 0 L 2.4 -4.2 M 0 0 L 0 4.8',22,21.5,1,-10),'w',.8,.7),
-      F(circ(9,11,1.3),'w'),F(circ(22,21.5,1.3),'w'),F(star(4,4,1.8,.6,4),'w',null,0,.8)]),
-    zipao:flat([racket(3.6,29,4.8,-58),[[12.4,18.6],[13.6,14.6],[15.2,11.2],[17.2,8.4]].map(([x,y],i)=>F(circ(x,y,.75+i*.12),'l',null,0,.55+i*.12)),
-      shuttle(19.4,6.4,3.6,-60),F(poly([[21.6,9.4],[27.4,9.4],[24.6,15.4],[29,15.4],[20.8,28.6],[23,18.6],[18.8,18.6]]),'b','d',1.1),S('M 22.6 11.6 L 25 11.6','w',1.1,.8)]),
-    pingyi:flat([S(arcPath(16,22,11.5,180,360),'b',2),S(arcPath(16,22,7.7,190,350),'l',1),S('M 3 24 L 29 24 M 6 18 L 8 19 M 11 12 L 12 15 M 21 12 L 20 15 M 26 18 L 24 19','w',1.4),F(circ(11,5,2.2),'w','b',.8),F(circ(21,5,2.2),'w','b',.8),S('M 12 21 L 15 24 L 21 17','b',2.4)]),
+    biaochi:[S('M 5 25 L 15 5 L 27 24 Z','b',1.2,.5),F(circ(5,25,3),'w','b',1),F(circ(15,5,3),'w','b',1),F(circ(27,24,3),'w','b',1)],
+    fanshe:[F('M 10 6 L 22 10 L 22 27 L 10 23 Z','d','b',1.5),S('M 2 24 L 16 15 L 29 4','w',1.7),F(head(29,4,-45,3),'w'),F(circ(16,15,2.3),'b','w',1)],
+    zipao:[S('M 4 26 L 10 9 L 25 23 L 29 5','w',2.1),F(circ(10,9,3),'b','l',1),F(circ(25,23,3),'b','l',1),F(head(29,4,-80,3.2),'w')],
+    pingyi:[F('M 3 26 L 13 5 L 24 26 Z','d','w',1.5),S('M 1 19 L 9 17 L 16 16','w',1.8),
+      ...['#ff685e','#ffa044','#ffe55d','#75e781','#58dfdc','#639bff','#c78afa'].map((color,i)=>S('M 16 16 L 31 '+(8+i*2.2),color,1.4))],
     // —— 冉冉 ——
     hudie:[F(rrect(2,15.6,28,3.2,1.2),'d','b',1),S('M 5 18.8 L 5 29 M 10.4 18.8 L 10.4 29 M 15.8 18.8 L 15.8 29 M 21.2 18.8 L 21.2 29 M 26.6 18.8 L 26.6 29 M 2 24 L 30 24','d',1,.7),
       F('M 15 14.4 L 11.6 22.6 L 14 21.6 L 15 24.2 L 16.6 15 Z','b','d',.8),F('M 17 14.4 L 20.4 22.6 L 18 21.6 L 17 24.2 L 15.4 15 Z','b','d',.8),
@@ -106,7 +101,7 @@
       S('M 4 26.4 C 10 27 8 17.6 14 16.4 C 20 15.2 19 24.4 24 20.4 C 28 17.4 27.6 11 23.6 11','b',2.8),S('M 4 26.4 C 10 27 8 17.6 14 16.4 C 20 15.2 19 24.4 24 20.4','l',.8,.8),
       S(tf(ell(0,0,5,2.6),24.4,8,1,-28),'b',1.6),F(heart(4.4,25.6,1.3),'l','d',.8),F(star(14,6,1.8,.6,4),'w',null,0,.8)]),
     jiewang:flat([F('M 3 29 L 7 18 L 25 18 L 29 29 Z','d','b',1.3,.7),S('M 5 24 L 27 24 M 11 18 L 9 29 M 21 18 L 23 29','l',.8,.8),S('M 6 19 L 6 8 L 26 8 L 26 19','b',1.7),S('M 6 14 L 26 14 M 12 8 L 12 18 M 20 8 L 20 18','l',.8,.7),F('M 6 7 C -1 1 1 13 6 9 C 14 1 15 13 6 9 Z','b','d',.8),F('M 26 7 C 19 1 21 13 26 9 C 34 1 34 13 26 9 Z','l','d',.8),shuttle(16,23,3,-65),S('M 15 21 Q 13 16 17 12','w',1.5),F(head(17,12,-60,2),'w')]),
-    // —— 磐岩 ——
+    // —— 瑞宝 ——
     zheteng:flat([arrowArc(16,17,13.2,-170,-112,'l',1.5,2.6),arrowArc(16,17,13.2,10,68,'l',1.5,2.6),
       F('M 16 3 C 18 8 24 10 24 18 C 24 24 20 28 16 28 C 12 28 8 24 8 18 C 8 13 12 12 12 7 C 14 9 14 11 14 12 C 15 9 16 6 16 3 Z','b','d',1.1),
       F('M 16 14 C 18 17 20 18 20 22 C 20 25 18 26.6 16 26.6 C 14 26.6 12 25 12 22 C 12 19 15 18 16 14 Z','w')]),
@@ -142,8 +137,7 @@
       F(circ(4,10,1.5),'w'),F(circ(16,5.6,1.7),'w'),F(circ(28,10,1.5),'w'),F(circ(10.4,26,1),'l'),F(ell(16,26,1.6,1.2),'w'),F(circ(21.6,26,1),'l'),S('M 10.6 20 L 13 17.6 M 19 17.6 L 21.4 20','l',1.1,.7)],
     jindou:[S('M 1.5 28.6 L 11 28.6 M 14 28.6 L 21 28.6','l',1.4,.7),F('M 7 24 C 2 24 2 17 7 17 C 7 11 15 10 17 14 C 19 9 27 10 27 16 C 31 17 31 24 26 24 Z','w','b',1.4),
       S('M 9.6 20.6 Q 9.6 17.8 12.2 17.8 Q 14.4 17.8 14.4 19.8 Q 14.4 21.4 12.8 21.4','b',1.1),S('M 19.4 18.6 Q 19.4 15.6 22.2 15.6 Q 24.6 15.6 24.6 17.8 Q 24.6 19.6 22.8 19.6','b',1.1),F(star(26,5,2.4,.8,4),'l'),F(star(9,7,1.5,.5,4),'w',null,0,.8)],
-    dangteng:flat([S('M 1 3 L 13 3','d',2),S('M 5 3 Q 6.4 16 19.6 21.6','d',2.2),F(leaf(5.6,7.6,1,-30),'b'),F(leaf(7.2,13,1,10),'l'),F(leaf(11.4,17.4,1,-50),'b'),F(leaf(15,20.6,.9,30),'l'),
-      F(circ(21.4,22.6,2.8),'l','d',.9),S('M 24 21.4 Q 27.4 19.6 28.4 16.4','w',1.4),F(head(28.8,15.2,-72,2.6),'w'),S(arcPath(5,3,26,62,32),'l',1.1,.45)]),
+    dangteng:[S('M 5 5 Q 16 12 27 5 M 5 5 L 16 27 L 27 5','b',2.4),S('M 5 5 Q 16 30 27 5','l',1.2),F(circ(16,18,3),'w','d',1),S('M 9 11 L 23 9 M 11 17 L 20 15','l',1)],
     haomao:[F(circ(6,14.4,3.6),'d','b',1),F(circ(26,14.4,3.6),'d','b',1),F(circ(6,14.4,1.6),'l'),F(circ(26,14.4,1.6),'l'),F(circ(16,15.6,9.2),'d','b',1.2),
       F('M 9 16.6 C 9 11.6 13 11.6 16 13.6 C 19 11.6 23 11.6 23 16.6 C 24 22.6 20 26.6 16 26.6 C 12 26.6 8 22.6 9 16.6 Z','w'),
       F(circ(13,17,1.25),'k'),F(circ(19,17,1.25),'k'),S('M 13.6 21.6 Q 16 23.6 18.4 21.6','d',1.2),S('M 16 6.4 C 16.6 3.4 19.6 3 21 0.8','w',1.4),F(star(24.6,4,1.5,.5,4),'l')],
@@ -195,6 +189,18 @@
     tingyixia:flat([S('M 5 27 L 5 5 L 28 5 M 16 5 L 16 27','d',2),S(ell(25,26,5,2.8),'b',1.7),S(ell(25,9,5,2.8),'l',1.7),S('M 4 24 Q 8 11 16 15 L 23 10 M 16 15 Q 25 15 25 23','w',1.6),F(head(24,9,-30,2.5),'l'),F(head(25,24,90,2.5),'b'),F(circ(16,15,2.5),'b','d',.8),shuttle(5,24,3.4,-60)]),
   };
   Object.assign(paths, {
+    suxieben:[F(rrect(6,5,21,23,2),'d','l'),S('M 10 3 L 10 9 M 17 3 L 17 9 M 23 3 L 23 9','w',2),F(circ(17,14,2.5),'b'),S('M 12 24 Q 12 17 18 18 L 22 23','b',2)],
+    nuoxiang:[F(circ(11,8,3),'b','l'),S('M 11 12 L 10 19 L 6 26 M 10 19 L 16 25 M 11 14 L 17 13','w',2),S('M 17 17 L 29 17 M 24 12 L 29 17 L 24 22','b',3)],
+    gaifeng:[S('M 3 25 Q 12 6 28 9 M 6 27 Q 15 15 24 20','b',2),F('M 18 20 L 27 11 L 29 14 L 21 23 L 17 25 Z','w','l')],
+    jiebi:[S('M 5 27 L 23 7 M 10 28 L 26 10','b',2),F('M 18 10 Q 21 3 27 4 L 29 7 Q 27 13 21 14 Z','w','l'),S('M 4 17 Q 6 10 13 11 M 9 7 L 13 11 L 8 15','l',2)],
+    jiyao:[F('M 3 5 L 29 5 L 23 15 L 18 12 L 16 16 L 12 12 L 8 16 Z','d','l'),S('M 8 24 Q 16 31 24 21 M 12 22 L 16 25 L 22 18','w',2)],
+    tianan:[F('M 2 12 L 23 12 L 29 8 L 26 21 L 6 21 Z','b','l'),F('M 5 13 L 15 19 L 25 13 Z','l'),F(circ(9,24,3),'d','w'),F(circ(24,24,3),'d','w')],
+    jiaoyan:[F('M 6 11 L 8 4 L 13 6 L 18 3 L 23 10 Z','b','w'),F(ell(15,13,5,4),'w','d'),F('M 11 16 L 19 16 L 23 26 L 8 26 Z','b','l'),S('M 5 21 L 10 18 M 19 19 L 24 15 L 28 7 M 12 26 L 9 30 M 18 26 L 22 30','l',2)],
+    fanlun:[F('M 10 27 L 16 17 L 23 27 Z','d','l'),F('M 2 19 L 26 8 L 30 10 L 5 23 Z','b','w'),S('M 4 14 Q 7 7 15 5 M 11 4 L 16 5 L 14 9','l',1.8)],
+    wuhou:[S('M 5 28 Q 17 32 28 27 M 16 28 Q 13 17 17 8','l',1.6),F('M 15 24 Q 4 24 4 17 Q 12 15 15 24 Z','b','l'),F('M 16 19 Q 17 9 26 10 Q 27 18 16 19 Z','l','w'),F('M 17 9 Q 10 8 13 3 Q 19 1 20 6 Z','b','l'),S('M 8 21 L 14 24 M 20 15 L 17 18','w',.8),F(circ(6,9,1),'l'),F(circ(27,23,1),'w')],
+    luchao:[F('M 16 3 C 14 9 8 13 10 18 C 12 24 23 23 23 16 C 23 12 18 6 16 3 Z','l','w'),S('M 13 12 Q 11 16 14 18','w',1.4),F('M 16 29 Q 2 27 3 20 Q 13 20 16 29 M 17 29 Q 20 19 30 20 Q 29 27 17 29','b','l'),S('M 16 28 L 16 23','w',1.2)],
+    qianhua:[S('M 6 29 C 16 23 8 21 15 16 M 11 23 Q 4 20 4 16 Q 11 16 13 20','l',1.8),F('M 15 16 Q 9 10 14 7 Q 13 1 20 4 Q 27 1 27 8 Q 33 12 26 15 Q 25 22 20 18 Q 17 22 15 16 Z','b','l'),S('M 20 12 L 15 8 M 20 12 L 25 7 M 20 12 L 27 14 M 20 12 L 21 18','w',1),F(circ(20,12,2),'w')],
+    xingyin:[F('M 15 24 L 5 16 Q 0 10 7 5 Q 13 1 16 8 Q 20 1 27 5 Q 34 10 27 16 Z','b','l'),S('M 16 29 L 15 23 M 15 23 Q 9 18 7 10 M 15 23 Q 13 16 14 9 M 15 23 Q 20 17 24 10 M 15 23 L 19 10','w',1),S('M 29 21 Q 30 30 21 29 L 24 26','l',1.7),F(circ(5,25,1),'l')],
     kejian:[F(rrect(4,3,24,26,3),'d','b'),S('M 8 9 L 24 9 M 8 14 L 18 14','l'),F(star(19,21,7,3.2),'b','w'),S('M 6 23 L 10 23','w',2)],
     dixia:[S('M 16 2 L 16 18 M 11 3 L 21 3 M 11 8 L 21 8 M 11 13 L 21 13','l',1.4),S('M 3 27 L 29 27 M 3 23 Q 20 28 25 16','b',2.2),F(head(25,16,-65,3),'w'),...shuttle(8,22,3,0)],
     chuanmen:[S('M 17 2 L 17 21 M 12 4 L 22 4 M 12 10 L 22 10 M 12 16 L 22 16','l'),F(circ(9,16,3),'w'),S('M 8 19 L 13 22 L 8 27 M 12 22 L 20 25 M 4 20 L 1 23','b',2.6),S('M 22 9 L 29 9 M 26 6 L 29 9 L 26 12','w',2)],
@@ -231,6 +237,25 @@
     kuorong:[F('M 4 17 Q 0 10 8 9 Q 8 1 16 6 Q 23 0 27 9 Q 34 12 28 18 Z','d','b'),S('M 3 22 L 10 22 M 14 22 L 21 22 M 25 22 L 30 22 M 7 27 L 25 27','l',2)],
     rongzai:[F('M 16 2 L 28 7 L 26 19 Q 22 27 16 30 Q 10 27 6 19 L 4 7 Z','d','b'),S('M 7 15 L 25 15 M 19 9 L 25 15 L 19 21','w',2.5),S('M 10 6 L 14 10 M 10 24 L 14 20','l',1.6)],
   });
+  // Botanical silhouettes also form the mature crowns on the court.
+  const stalk=[S('M 16 28 Q 19 20 16 12','d',2.3),F(leaf(15,25,1.35,-155),'b','d'),F(leaf(17,21,1.3,-32),'l','d')];
+  const blossoms=(x,y,r,n)=>Array.from({length:n},(_,i)=>F(tf('M 0 0 Q -4 -3 -2 -8 Q 0 -10 2 -8 Q 4 -3 0 0 Z',x,y,r,i*360/n),'b','l',.8));
+  const botanical={
+    carpet:[...stalk,...[-1,1].flatMap(side=>[0,1,2].map(i=>F(leaf(16+side*i*2,16+i*2,1.7,side>0?-34:214),'b','d'))),...blossoms(16,10,.52,9),F(circ(16,10,1.7),'w')],
+    glider:[S('M 17 29 Q 13 23 16 16','d',2),...[-10,-5,0,5,10].map(n=>S('M 16 17 Q '+(16+n)+' 12 '+(16+n*1.24)+' '+(6+Math.abs(n)*.4),'l',1.2)),...[-10,-5,0,5,10].map(n=>F(ell(16+n*1.24,6+Math.abs(n)*.4,2.5,1.6),'w','b',.8)),F(ell(16,19,2.3,4),'b','d')],
+    cannon:[...stalk,F('M 7 21 Q 4 13 11 10 L 23 6 L 26 13 L 17 22 Q 11 25 7 21 Z','b','d'),F(ell(24,9,3.6,4.2),'d','l'),F(circ(26,8,1.4),'w'),S('M 9 19 Q 14 18 19 13','l',1.5)],
+    gate:[...stalk,...[-58,-29,0,29,58].map(a=>F(tf('M 0 0 Q -4 -4 0 -12 Q 5 -4 0 0 Z',16,18,1,a),'b','l')),F(ell(16,19,9,2.6),'d','l'),F(circ(16,13,2),'w')],
+    bellows:[...[-6,2,8].map((x,i)=>F(rrect(11+x,5+i*3,5.5,22-i*3,1.5),'b','d')),S('M 5 13 L 11 13 M 13 18 L 18 18 M 20 22 L 25 22','w',1.5),F(leaf(17,16,1.65,-42),'l','d')],
+    belt:[F('M 3 21 Q 5 14 11 17 Q 17 8 24 15 Q 28 13 30 20 Q 23 29 9 27 Z','b','d'),S('M 6 22 Q 16 17 26 19 M 17 15 L 23 18 L 18 23','w',1.7),F(leaf(8,17,1,-72),'l'),F(leaf(22,15,.8,-46),'l')],
+    pitcher:[...stalk,F('M 9 11 Q 14 13 23 9 Q 19 14 22 20 Q 24 29 16 28 Q 7 27 11 18 Z','b','d'),F(ell(16,11,7.6,3.2),'d','l'),F(leaf(13,8,1.5,-28),'l','d'),S('M 14 17 Q 12 23 16 25','w',1.1)],
+    burr:[...stalk,F(star(16,13,11,7,11,0),'b','d'),F(ell(16,14,6,5),'d','l'),...[[-3,0],[1,-2],[3,1],[-1,3]].map(([x,y])=>F(circ(16+x,13+y,1),'w'))],
+    roller:[F(circ(16,17,11),'b','d'),S('M 22 10 Q 12 4 8 13 Q 4 22 15 25 Q 24 27 25 18 Q 25 10 17 11 Q 11 11 11 17 Q 12 21 17 20 Q 21 19 18 15','l',2),F(leaf(21,8,1.35,-28),'l','d')],
+    graft:[...stalk,...[-58,-25,16,55,145].map(a=>F(tf('M 0 0 Q -6 -4 -2 -11 Q 0 -13 2 -10 Q 6 -4 0 0 Z',16,15,.94,a),'b','l')),...blossoms(16,16,.44,3),F(circ(16,15,2.0),'d','w')],
+    jaw:[F('M 4 15 Q 5 5 16 5 Q 26 4 29 13 L 24 12 L 23 16 L 20 12 L 17 15 L 14 11 L 12 15 L 9 12 Z','b','d'),F('M 4 18 L 10 19 L 12 16 L 15 21 L 18 18 L 20 21 L 24 17 L 28 17 Q 24 29 12 26 Z','b','d'),F(circ(20,8,2),'w'),F(circ(21,8,1),'k'),F(leaf(12,26,1.65,160),'l','d')],
+  };
+  paths.qianhua=botanical.jaw;
+  paths.luchao=[F('M 4 20 Q 7 12 16 17 Q 24 9 29 17 Q 25 29 14 28 Q 6 27 4 20 Z','d','l'),F(leaf(16,18,1.6,-65),'b','w'),F(circ(7,8,2.6),'l'),F(circ(15,5,2.6),'b'),F(circ(23,7,2.6),'w')];
+  paths.xingyin=[S('M 5 3 Q 13 9 7 15 Q 2 22 9 26 M 16 3 Q 23 9 16 18 Q 10 27 17 29 M 25 4 Q 31 10 25 16 Q 21 22 27 25','b',2.6),F(leaf(8,11,.8,32),'w'),F(drop(17,22,.22),'l'),F(star(25,14,3.2,1.4,5),'w')];
   // —— 着色：技能主色派生亮/暗/白/墨四档 ——
   function hex(c){const v=parseInt(c.slice(1),16);return [v>>16&255,v>>8&255,v&255];}
   function mix(c,t,k){const a=hex(c),b=hex(t);return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*k).toString(16).padStart(2,'0')).join('');}
@@ -239,14 +264,14 @@
   const commands={M:['moveTo',2],L:['lineTo',2],Q:['quadraticCurveTo',4],C:['bezierCurveTo',6],Z:['closePath',0]};
   const cache={};
   function compile(d){const tokens=d.match(/[MLQCZ]|-?\d*\.?\d+(?:e-?\d+)?/g),out=[];let i=0;while(i<tokens.length){const key=tokens[i++],def=commands[key];if(!def)throw Error('Invalid icon command '+key);out.push([def[0],tokens.slice(i,i+def[1]).map(Number)]);i+=def[1];}return out;}
-  function svg(id,color){const ls=paths[id];if(!ls)return '';const t=tones(baseColor(id,color));
+  function svg(id,color){const ls=paths[id]||botanical[id];if(!ls)return '';const t=tones(baseColor(id,color));
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+(YY.SKILLS?.[id]?.name||id)+'">'+
-      ls.map(l=>'<path d="'+l.d+'" fill="'+(l.f?t[l.f]:'none')+'"'+(l.s?' stroke="'+t[l.s]+'" stroke-width="'+l.w+'"':'')+(l.o!=null?' opacity="'+l.o+'"':'')+'/>').join('')+'</svg>';}
-  function draw(ctx,id,x,y,size,color){const ls=paths[id];if(!ls)return false;const t=tones(baseColor(id,color));
+      ls.map(l=>'<path d="'+l.d+'" fill="'+(l.f?t[l.f]:'none')+'"'+(l.s?' stroke="'+(t[l.s]||l.s)+'" stroke-width="'+l.w+'"':'')+(l.o!=null?' opacity="'+l.o+'"':'')+'/>').join('')+'</svg>';}
+  function draw(ctx,id,x,y,size,color){const ls=paths[id]||botanical[id];if(!ls)return false;const t=tones(baseColor(id,color));
     const cs=cache[id]||(cache[id]=ls.map(l=>compile(l.d)));ctx.save();ctx.translate(x-size/2,y-size/2);ctx.scale(size/32,size/32);ctx.lineCap='round';ctx.lineJoin='round';
     const a0=ctx.globalAlpha==null?1:ctx.globalAlpha;
     ls.forEach((l,i)=>{ctx.globalAlpha=a0*(l.o==null?1:l.o);ctx.beginPath();for(const [fn,args]of cs[i])ctx[fn](...args);
-      if(l.f){ctx.fillStyle=t[l.f];ctx.fill();}if(l.s){ctx.strokeStyle=t[l.s];ctx.lineWidth=l.w;ctx.stroke();}});
+      if(l.f){ctx.fillStyle=t[l.f];ctx.fill();}if(l.s){ctx.strokeStyle=t[l.s]||l.s;ctx.lineWidth=l.w;ctx.stroke();}});
     ctx.restore();return true;}
-  YY.SkillIcons={paths,svg,draw,tones};
+  YY.SkillIcons={paths,botanical,svg,draw,tones};
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

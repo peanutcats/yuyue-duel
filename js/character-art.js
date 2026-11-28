@@ -19,7 +19,7 @@
   const style=Object.freeze({revision:'face-foot-20261114',head2D:.166,head3D:.166,headLift:.018,headBounds:.39,outline:2.6,seam:1.5,fold:1.1,targetHeads:4.98});
   // Width belongs to the whole head, so hair, ears, eyes and glasses keep
   // their alignment when moving from full cheeks to a tapered adult face.
-  const faceWidths={'凌风':.86,'沧澜':.83,'小红':.85,'冉冉':.86,'磐岩':.93,'星星':.84,'丁丁':.85,'猴子':.90,'路先森':.90,'老陈':.87,'果哥':.91,'田楚':.84,'静川':.89,'波波':.88,'苗苗':.85,'逐晨':.87,'老南':.87,'朱朱':.79,'腾岳':.94,'云衡':.89,'小学生':.89};
+  const faceWidths={'小管':.90,'凌风':.86,'沧澜':.83,'小红':.85,'冉冉':.86,'瑞宝':.93,'星星':.84,'丁丁':.85,'猴子':.90,'路先森':.90,'老陈':.87,'果哥':.91,'田楚':.84,'静川':.89,'波波':.88,'苗苗':.85,'逐晨':.87,'老南':.87,'朱朱':.79,'孙大帅':.94,'云衡':.89,'小学生':.89};
   const headScale=look=>Math.max(.96,Math.min(1.12,1+((look.headScale||1)-1)*.35));
   const brushGrip=Object.freeze({x:.028,y:-.003,tilt:-.12,butt:-.21,tip:.39});
   function brushEnds(P){
@@ -28,11 +28,14 @@
     return [brushGrip.butt,brushGrip.tip].map(t=>[x+Math.cos(angle+brushGrip.tilt)*t,y+Math.sin(angle+brushGrip.tilt)*t]);
   }
   const rows=[
+    ['小管','sketchbook',.99,.95,1.02,1.01,-.017,'painter'],
+    ['霖余','candles',1.02,.93,1,.98,-.013,'analyst'],
+    ['沐秋','ginkgo',.92,.89,.96,1.01,.012,'botanist'],
     ['凌风','wing',.94,.92,1.04,.97,-.018,'knee'],
     ['沧澜','wave',.91,.84,.96,1.01,-.008,'sash'],
     ['小红','prism',.98,.91,1,1.01,-.01,'ruler'],
     ['冉冉','bow',.88,.84,.94,1.04,.014,'bow'],
-    ['磐岩','bun',1.17,1.24,1.12,1.06,.025,'apron'],
+    ['瑞宝','bun',1.17,1.24,1.12,1.06,.025,'apron'],
     ['星星','star',.89,.86,.92,1.02,.006,'star'],
     ['丁丁','gear',.94,.9,.92,1.02,-.016,'tool'],
     ['猴子','cloud',1.13,1.2,1.08,.88,.035,'wrap'],
@@ -46,19 +49,22 @@
     ['逐晨','tie',1.02,.99,.98,1,.018,'office'],
     ['老南','shutter',.98,.97,.96,.99,.014,'coat'],
     ['朱朱','brush',.94,.80,.92,.94,-.025,'silk'],
-    ['腾岳','basket',1.25,1.5,1.2,1.08,.022,'jersey'],
+    ['孙大帅','basket',1.25,1.5,1.2,1.08,.022,'jersey'],
     ['云衡','server',1.05,1.02,1.02,.99,.008,'circuit'],
     ['小学生','bell',.84,.94,.85,1.10,-.025,'school'],
   ];
   const profiles=Object.fromEntries(rows.map(([name,motif,shoulder,waist,limb,head,lean,detail])=>[name,Object.freeze({name,motif,shoulder,waist,limb,head,lean,detail})]));
   // Authored character acting: no shared catalogue pose or identical smile.
   const actingRows={
+    '小管':['serene',-.04,.075,.21,-.26,57,1.18,105,.65,1.02,.92,.16],
+    '霖余':['grin',-.07,.06,.28,-.21,70,1.05,128,.78,.98,.9,.2],
+    '沐秋':['serene',.07,-.045,.19,-.24,27,.75,82,1.52,.94,.89,.11],
     '小学生':['playful',-.16,.05,.29,-.20,90,1.1,125,.8,1.04,.94,.2],
     '凌风':['confident',-.10,.06, .30,-.26, 72,1.1,125,.55, .94,.86,.13],
     '沧澜':['serene',.08,-.06, .17,-.25, 18,.55,74,1.8, .94,.90,.08],
     '小红':['precise',-.06,.01, .21,-.18, 68,1.35,82,2.4, .94,.85,-.025],
     '冉冉':['playful',-.15,-.06, .31,-.12, 18,.55,136,.6, .96,.82,.19],
-    '磐岩':['laugh',.06,.09, .28,-.30, 56,.9,78,1.8, 1.12,1.08,.22],
+    '瑞宝':['laugh',.06,.09, .28,-.30, 56,.9,78,1.8, 1.12,1.08,.22],
     '星星':['wonder',.13,-.05, .13,-.24, 76,.7,115,.35, .97,.85,.10],
     '丁丁':['curious',-.12,.02, .24,-.16, 32,1.15,78,2.25, .98,.92,.07],
     '猴子':['grin',-.08,.09, .39,-.29, 118,1.4,32,.7, 1.06,1.04,.20],
@@ -72,7 +78,7 @@
     '逐晨':['tired',.07,.04, .18,-.22, -42,.45,80,2.1, .98,.98,.035],
     '老南':['knowing',.05,-.025, .22,-.24, 16,.8,58,1.8, .98,1.04,.075],
     '朱朱':['smirk',-.12,-.08, .17,-.09, 30,.8,135,1.5, .91,.80,.10],
-    '腾岳':['laugh',-.04,.06, .39,-.32, 105,1.55,28,.65, 1.15,1.13,.22],
+    '孙大帅':['laugh',-.04,.06, .39,-.32, 105,1.55,28,.65, 1.15,1.13,.22],
     '云衡':['stern',.03,.03, .25,-.22, 12,1.15,68,2.2, 1.05,1.03,-.02]
   };
   const acting=look=>{const v=actingRows[look?.name]||actingRows['凌风'];return{expression:v[0],tilt:v[1],hip:v[2],front:v[3],back:v[4],arm:v.slice(5,9),faceW:v[9],jaw:v[10],smile:v[11]};};
@@ -139,12 +145,15 @@
   // Display acting only: one planted leg, a relaxed knee, and hands with a
   // purpose. Coordinates are local to the hip; rackets remain gameplay props.
   const displayStances={
+    '小管':{hip:-.035,twist:.13,lean:.017,feet:[.25,-.14],knees:[.02,-.03],hand:[.39,1.10],racket:-.62,free:[-.34,1.21],prop:'sketchbook',freeGesture:'support'},
+    '霖余':{hip:.045,twist:-.09,lean:-.025,feet:[.2,-.23],knees:[.015,.07],hand:[.36,.98],racket:-.84,free:[-.35,1.25],prop:'none',freeGesture:'open'},
+    '沐秋':{hip:-.03,twist:.09,lean:.02,feet:[.19,-.13],knees:[.035,.015],hand:[.33,.83],racket:-1.25,free:[-.23,1.21],prop:'none',freeGesture:'support'},
     '小学生':{hip:.025,twist:-.12,lean:-.015,feet:[.17,-.22],knees:[.04,.055],hand:[.32,.89],racket:-.80,free:[-.28,1.12],prop:'clipboard',freeGesture:'point'},
     '凌风':{hip:.045,twist:-.10,lean:-.025,feet:[.12,-.25],knees:[.012,.075],hand:[.32,.91],racket:-1.12,free:[-.29,1.15],prop:'shuttle'},
     '沧澜':{hip:-.055,twist:.10,lean:.025,feet:[.25,-.14],knees:[-.045,-.008],hand:[.33,.96],racket:-.90,free:[-.28,1.22],prop:'shuttle'},
     '小红':{hip:-.025,twist:-.06,lean:.015,feet:[.21,-.13],knees:[.035,-.008],hand:[.08,1.20],racket:null,free:[-.14,1.05],prop:'plan',propOffset:[.065,.02],gesture:'point',freeFront:true},
     '冉冉':{hip:.065,twist:.14,lean:-.035,feet:[.13,-.19],knees:[.008,.085],hand:[.39,1.48],racket:null,free:[-.19,.98],prop:'none',gesture:'wave',freeGesture:'rest',freeFront:true},
-    '磐岩':{hip:-.025,twist:-.06,lean:.025,feet:[.26,-.19],knees:[.035,-.005],hand:[.23,.98],racket:null,free:[-.35,1.20],prop:'bun',gesture:'rest',freeGesture:'support'},
+    '瑞宝':{hip:-.025,twist:-.06,lean:.025,feet:[.26,-.19],knees:[.035,-.005],hand:[.23,.98],racket:null,free:[-.35,1.20],prop:'bun',gesture:'rest',freeGesture:'support'},
     '星星':{hip:.045,twist:.09,lean:-.025,feet:[.13,-.16],knees:[.008,.065],hand:[.03,1.19],racket:null,free:[-.17,1.24],prop:'starball',gesture:'support',freeFront:true},
     '丁丁':{hip:-.035,twist:-.10,lean:.025,feet:[.23,-.15],knees:[.045,-.008],hand:[.18,1.58],racket:null,free:[-.27,1.05],prop:'tool',gesture:'point'},
     '猴子':{hip:.045,twist:-.08,lean:-.025,feet:[.13,-.31],knees:[.01,.065],hand:[.37,1.28],racket:1.10,free:[-.33,1.15],prop:'thumb'},
@@ -158,7 +167,7 @@
     '逐晨':{hip:-.045,twist:.05,lean:.035,feet:[.22,-.14],knees:[.05,-.008],hand:[.22,.87],racket:null,free:[-.25,1.10],prop:'coffee',gesture:'relaxed'},
     '老南':{hip:.015,twist:.06,lean:-.015,feet:[.13,-.22],knees:[.008,.04],hand:[.14,1.22],racket:null,free:[-.12,1.16],prop:'camera',propOffset:[.11,.035],gesture:'grip',freeFront:true},
     '朱朱':{hip:.035,twist:.04,lean:-.015,feet:[.16,-.18],knees:[.008,.055],hand:[.39,1.34],racket:null,free:[-.14,1.08],prop:'scroll',propOffset:[.035,.015],gesture:'brush',freeGesture:'support',freeFront:true},
-    '腾岳':{hip:.035,twist:-.08,lean:-.015,feet:[.19,-.29],knees:[.012,.05],hand:[.32,.90],racket:-1.03,free:[-.36,1.02],prop:'basket',freeGesture:'support'},
+    '孙大帅':{hip:.035,twist:-.08,lean:-.015,feet:[.19,-.29],knees:[.012,.05],hand:[.32,.90],racket:-1.03,free:[-.36,1.02],prop:'basket',freeGesture:'support'},
     '云衡':{hip:-.025,twist:.05,lean:.02,feet:[.22,-.15],knees:[.025,-.008],hand:[.06,1.19],racket:null,free:[-.15,1.06],prop:'tablet',propOffset:[.07,.025],gesture:'point',freeFront:true}
   };
   function displayPose(p,time,look,base){
@@ -214,7 +223,8 @@
     const type=P.prop;if(!type||type==='none')return;
     const [x,y]=P.propAnchor||P.W2;g.save();g.translate(x,y);g.scale(1,-1);g.lineWidth=.008;g.lineJoin='round';g.lineCap='round';
     const box=(x,y,w,h,fill,stroke='#26384e')=>{Y.rr(g,x,y,w,h,.014);g.fillStyle=fill;g.fill();g.strokeStyle=stroke;g.stroke();};
-    if(['shuttle','starball'].includes(type)){
+    if(type==='sketchbook'){emblem(g,'sketchbook',.04,-.025,.14,'#ead5a2');}
+    else if(['shuttle','starball'].includes(type)){
       g.save();g.translate(-.01,-.045);g.rotate(-.18+Math.sin(time)*.04);g.fillStyle='#f7f2df';g.strokeStyle='#bdcbd5';g.beginPath();g.moveTo(-.034,0);g.lineTo(-.085,-.14);g.quadraticCurveTo(0,-.17,.085,-.14);g.lineTo(.034,0);g.closePath();g.fill();g.stroke();for(let i=-2;i<=2;i++){g.beginPath();g.moveTo(i*.014,-.01);g.lineTo(i*.036,-.14);g.stroke();}g.fillStyle='#ddb87b';g.beginPath();g.ellipse(0,.01,.036,.028,0,0,TAU);g.fill();g.restore();
     }else if(type==='bun'){g.fillStyle='#f4dcb2';g.strokeStyle='#b68c61';g.beginPath();g.ellipse(0,-.055,.10,.065,0,0,TAU);g.fill();g.stroke();for(let i=-1;i<=1;i++){g.beginPath();g.moveTo(i*.05,-.04);g.quadraticCurveTo(i*.02,-.12,0,-.10);g.stroke();}}
     else if(type==='basket'){g.fillStyle='#e49a50';g.strokeStyle='#664130';g.beginPath();g.arc(-.015,-.045,.145,0,TAU);g.fill();g.stroke();for(let i of[-1,1]){g.beginPath();g.moveTo(-.15,-.045);g.quadraticCurveTo(-.015,-.045+i*.16,.13,-.045);g.stroke();}g.beginPath();g.moveTo(-.015,-.19);g.lineTo(-.015,.10);g.stroke();}
@@ -229,58 +239,72 @@
     else if(type==='thumb'){g.strokeStyle=look.skin;g.lineWidth=.035;g.beginPath();g.moveTo(-.015,0);g.lineTo(-.025,-.09);g.stroke();}
     g.restore();
   }
-  function head2D(g,P,look,o={}){const a=acting(look),spinning=Number.isFinite(P.spinAngle);g.save();g.translate(P.hd[0],P.hd[1]+style.headLift);g.rotate((o.showcase?a.tilt+(P.headTilt||0)*.45:clamp(P.lean*.35,-.2,.2)));g.scale(style.head2D,-style.head2D);head(g,look,{back:spinning&&Math.cos(P.spinAngle)<-.15,turn:spinning?Math.sin(P.spinAngle)*.85:.22+(P.headTurn||0)*.5,time:o.time||0,focus:!!P.motion,gaze:clamp(o.gazeX||0,-1,1),expression:o.showcase?a.expression:undefined,mood:o.mood,quality:o.quality??1});g.restore();}
+  function head2D(g,P,look,o={}){
+    const a=acting(look),spinning=Number.isFinite(P.spinAngle),side=!o.showcase;
+    const pitch=side?clamp((o.gazeY||0)*.14,-.16,.24):0;
+    const rot=o.showcase?a.tilt+(P.headTilt||0)*.45:clamp(-P.lean*.22+pitch,-.24,.28);
+    g.save();g.translate(P.hd[0],P.hd[1]+style.headLift);g.rotate(rot);g.scale(style.head2D,-style.head2D);
+    head(g,look,{back:spinning&&Math.cos(P.spinAngle)<-.15,side:side&&!(spinning&&Math.cos(P.spinAngle)<-.15),turn:spinning?Math.sin(P.spinAngle)*.85:side?.72:.22+(P.headTurn||0)*.5,time:o.time||0,focus:!!P.motion,gaze:side?clamp(.55+(o.gazeX||0)*.35,-1,1):clamp(o.gazeX||0,-1,1),gazeY:clamp(o.gazeY||0,-1,1),expression:o.showcase?a.expression:undefined,mood:o.mood,quality:o.quality??1});
+    g.restore();
+  }
   const basic=Object.freeze({name:'球友',motif:'wing',shoulder:1,waist:1,limb:1,head:1,lean:0,detail:'jersey'});
   const profile=look=>profiles[look?.name]||basic;
   const motionRows={
+    '小管':[1.02,.96,1.09,.018,.065],
+    '霖余':[.97,1.03,1.06,.024,.09], '沐秋':[.85,.95,1.13,-.026,.035],
     '小学生':[.83,1.06,1.18,-.035,.16],
     '凌风':[1.13,1.08,.92,.05,.08], '沧澜':[.88,.9,1.14,-.04,-.05],
     '小红':[.78,.78,.86,.01,-.10], '冉冉':[.87,.91,1.08,-.05,.12],
-    '磐岩':[1.18,1.2,.85,.08,-.12], '星星':[.89,.84,1.18,-.08,.15],
+    '瑞宝':[1.18,1.2,.85,.08,-.12], '星星':[.89,.84,1.18,-.08,.15],
     '丁丁':[.8,.92,.9,.025,-.07], '猴子':[1.24,1.12,1.2,.09,.16],
     '路先森':[.93,1.02,.92,.03,-.11], '老陈':[.72,.78,.88,-.015,-.15],
     '果哥':[1.26,1.25,.82,.07,-.06], '田楚':[1.08,.88,1.16,-.06,.09],
     '静川':[.75,.82,.9,.02,-.08], '波波':[1.12,1.14,1.1,.04,.13],
     '苗苗':[1.22,.9,1.25,-.07,.10], '逐晨':[.82,1.04,.94,.08,-.04],
-    '老南':[.76,.87,.89,-.025,-.13], '朱朱':[.86,.86,1.24,-.04,.18], '腾岳':[1.23,1.24,1.05,.05,-.09], '云衡':[.8,.94,.91,-.01,-.12]
+    '老南':[.76,.87,.89,-.025,-.13], '朱朱':[.86,.86,1.24,-.04,.18], '孙大帅':[1.23,1.24,1.05,.05,-.09], '云衡':[.8,.94,.91,-.01,-.12]
   };
   const neutral={coil:1,stance:1,follow:1,lean:0,wrist:0};
   // Individual ready stances: arm attitude, racket position, free hand, tempo.
   // Stroke interpolation starts and ends at the same personal ready stance.
   const idleRows={
-    '凌风':[58,.85,18,.9, .40,1.66,.43, .22,1.17,-.36,3.4],
-    '沧澜':[18,.65,-24,1.2, .45,1.42,.39, .10,1.08,-.31,2.1],
-    '小红':[50,1.35,72,1.7, .31,1.62,.47, .28,1.35,-.30,2.5],
-    '冉冉':[65,.85,112,.7, .36,1.73,.44, .11,1.45,-.39,3.1],
-    '磐岩':[28,.9,-48,1.6, .48,1.40,.49, .06,.96,-.43,2.6],
-    '星星':[42,.75,46,1.3, .37,1.56,.37, .25,1.28,-.31,2.3],
-    '丁丁':[40,1.2,90,1.9, .32,1.51,.48, .28,1.43,-.29,2.8],
-    '猴子':[74,1.25,-10,.6, .46,1.78,.51, .18,1.02,-.46,3.6],
-    '路先森':[38,1.3,-25,1.8, .43,1.49,.52, .08,1.12,-.41,2.4],
-    '老陈':[22,.95,-40,1.4, .39,1.46,.38, .16,1.01,-.32,2.0],
-    '果哥':[54,1.15,-30,1.9, .46,1.60,.56, .12,1.16,-.48,2.7],
-    '田楚':[15,.72,56,1.85, .42,1.49,.39, .22,1.30,-.34,2.15],
-    '静川':[25,.9,20,1.2, .41,1.39,.42, .29,1.15,-.34,1.9],
-    '波波':[47,1.05,60,1.35, .43,1.55,.50, .25,1.28,-.38,2.65],
-    '苗苗':[72,.8,12,.75, .39,1.80,.47, .16,1.12,-.42,3.5],
-    '逐晨':[-8,1.0,-55,.6, .48,1.30,.43, .03,.91,-.36,1.85],
-    '老南':[20,.8,-15,1.55, .40,1.45,.46, .13,1.10,-.39,2.05],
-    '朱朱':[30,.7,-28,1.8, .35,1.55,.37, .06,1.08,-.28,2.25],
-    '腾岳':[67,1.2,15,1.1, .48,1.73,.55, .24,1.20,-.46,2.9],
-    '云衡':[20,.9,32,1.4, .39,1.43,.44, .24,1.23,-.35,1.95],
-    '小学生':[80,.95,105,.4, .34,1.84,.41, .14,1.44,-.31,3.8]
+    '小管':[37,1.02,13,.73,.48,1.45,.31,.35,1.17,-.28,2.86],
+    '霖余':[24,.93,10,.82,.46,1.61,.39,.28,1.26,-.34,3.12],
+    '沐秋':[16,.91,-16,.90,.47,1.53,.37,.21,1.14,-.37,2.18],
+    '凌风':[22,.96,-24,.88, .48,1.62,.38, .24,1.12,-.36,3.4],
+    '沧澜':[14,.88,-32,.92, .50,1.48,.36, .20,1.08,-.34,2.1],
+    '小红':[18,.98,-20,.94, .45,1.56,.38, .25,1.16,-.34,2.5],
+    '冉冉':[26,.94,  6,.86, .46,1.64,.38, .22,1.22,-.36,3.1],
+    '瑞宝':[16,.92,-38,.96, .50,1.46,.42, .20,1.02,-.40,2.6],
+    '星星':[22,.90, -8,.88, .46,1.56,.35, .24,1.16,-.34,2.3],
+    '丁丁':[18,.96, -4,.94, .45,1.52,.38, .26,1.18,-.34,2.8],
+    '猴子':[30,1.02,-26,.82, .50,1.68,.42, .24,1.06,-.42,3.6],
+    '路先森':[16,.96,-32,.98, .48,1.50,.42, .20,1.10,-.38,2.4],
+    '老陈':[12,.90,-38,.94, .46,1.48,.36, .22,1.04,-.34,2.0],
+    '果哥':[26,1.02,-30,.98, .50,1.58,.44, .22,1.12,-.42,2.7],
+    '田楚':[12,.88, -6,.92, .48,1.50,.36, .24,1.16,-.34,2.15],
+    '静川':[16,.92,-18,.88, .47,1.46,.38, .26,1.12,-.35,1.9],
+    '波波':[24,.96, -8,.90, .48,1.56,.40, .25,1.16,-.38,2.65],
+    '苗苗':[30,.94,-20,.84, .48,1.68,.40, .22,1.10,-.40,3.5],
+    '逐晨':[ 8,.88,-42,.82, .50,1.42,.38, .18,1.00,-.36,1.85],
+    '老南':[14,.90,-28,.94, .46,1.48,.38, .21,1.08,-.36,2.05],
+    '朱朱':[20,.90,-24,.88, .46,1.56,.35, .22,1.10,-.34,2.25],
+    '孙大帅':[28,1.00,-22,.90, .52,1.66,.44, .26,1.16,-.42,2.9],
+    '云衡':[14,.92,-20,.92, .46,1.48,.38, .24,1.14,-.35,1.95],
+    '小学生':[32,.96,  4,.80, .44,1.66,.36, .22,1.20,-.33,3.8]
   };
   const postureRows={
+    '小管':[.23,-.22,.018,-.014,.031,-.022],
+    '霖余':[.25,-.18,-.014,.022,-.022,.01], '沐秋':[.18,-.20,.025,.032,-.043,.026],
     '凌风':[.28,-.22,-.015,-.020,.020,0], '沧澜':[.18,-.12,.020,.040,-.035,.025],
     '小红':[.14,-.18,-.025,.055,-.060,.020], '冉冉':[.16,-.20,.025,.050,-.040,.040],
-    '磐岩':[.30,-.24,.020,.015,.020,0], '星星':[.12,-.18,.045,.050,-.080,.050],
+    '瑞宝':[.30,-.24,.020,.015,.020,0], '星星':[.12,-.18,.045,.050,-.080,.050],
     '丁丁':[.19,-.14,-.020,.040,-.035,.015], '猴子':[.36,-.29,0,-.055,.080,0],
     '路先森':[.18,-.11,-.040,.050,-.025,.025], '老陈':[.13,-.16,.020,.055,-.040,.020],
     '果哥':[.33,-.26,.025,.025,.015,0], '田楚':[.16,-.21,-.025,.065,-.060,.035],
     '静川':[.20,-.20,.015,.005,0,0], '波波':[.23,-.20,.035,-.015,.060,0],
     '苗苗':[.40,-.28,.035,-.045,.080,0], '逐晨':[.22,-.12,-.040,.005,.040,.010],
     '老南':[.17,-.19,.015,.035,-.030,.020], '朱朱':[.14,-.20,.045,.070,-.085,.045],
-    '腾岳':[.34,-.26,.020,.015,.040,0], '云衡':[.17,-.16,-.020,.025,-.025,.010],
+    '孙大帅':[.34,-.26,.020,.015,.040,0], '云衡':[.17,-.16,-.020,.025,-.025,.010],
     '小学生':[.20,-.17,.020,-.030,0,0]
   };
   const motionFor=(p,look)=>{
@@ -298,6 +322,9 @@
   };
   // family, racket arm / elbow, free arm / elbow: authored release for every active skill.
   const gestures={
+    suxieben:['focus',67,.69,108,.43],nuoxiang:['place',-19,.58,105,.72],gaifeng:['sweep',55,.57,129,.72],jiebi:['summon',97,.61,69,.68],
+    tianan:['place',-26,.54,33,.45],fanlun:['sweep',112,.56,34,.54],jiaoyan:['summon',92,.68,148,.45],
+    luchao:['place',-16,.76,68,.80],qianhua:['reach',38,.62,121,.68],xingyin:['sweep',115,.70,61,.72],
     dixia:['place',-30,.55,95,.8],chuanmen:['leap',-45,.45,135,.4],huanzuo:['focus',82,.9,145,1.1],
     feibai:['sweep',100,.5,138,.8],liubai:['sweep',-35,.75,130,1.45],luokuan:['place',-18,.55,82,.9],
     ouzhou:['leap',28,.85,112,.9],gongdan:['place',62,.4,72,.4],kongjie:['focus',95,1.3,110,1.2],
@@ -309,7 +336,7 @@
     diban:['sweep',138,.5,115,.35],huiguo:['sweep',-35,.9,55,1.1],baozi:['place',26,.3,-38,.8],
     yueliang:['summon',115,.5,145,.45],xingmen:['summon',65,.25,155,.25],zhongli:['focus',95,.55,100,.8],
     shensuo:['reach',28,.8,80,.7],xuanpai:['sweep',-25,.5,150,.6],youyou:['reach',8,.55,65,1.2],
-    jindou:['leap',138,.7,145,.5],dangteng:['leap',45,.8,165,.2],haomao:['summon',65,1.8,35,.45],
+    jindou:['leap',138,.7,145,.5],dangteng:['place',36,.7,118,.35],haomao:['summon',65,1.8,35,.45],
     fuzhi:['summon',45,.3,145,.3],jieli:['reach',30,.35,125,.45],zangshu:['place',-18,.7,28,.55],
     yati:['focus',70,1.6,95,1.7],yueqiu:['place',-32,.45,35,1.1],shuangji:['place',-64,.65,132,.65],
     ganggan:['focus',75,.55,40,1.5],jiepan:['place',45,.4,135,.45],qiquan:['focus',22,1.4,118,.8],
@@ -323,7 +350,7 @@
   const family=id=>gestures[id]?.[0]||Object.keys(families).find(k=>families[k].includes(id))||'focus';
   // Every active has its own deterministic gesture; the family sets the intent.
   // Anticipation, release and recovery are separate poses, not a frozen arm pulse.
-  function action(id,age){
+  function action(id,age,stage){
     if(!id||age<0||age>=.62)return null;
     const u=age/.62,k=family(id),e=Math.sin(Math.PI*u)**1.2;
     const hash=[...id].reduce((n,c)=>n+c.charCodeAt(0),0),variant=(hash%11-5)/5;
@@ -331,12 +358,40 @@
     const base=office||{reach:[32,1.05,75,.75],sweep:[10,.5,115,.7],summon:[125,.55,135,.35],place:[-20,.8,-35,1.05],focus:[65,1.4,82,1.15],leap:[100,.6,-15,.6]}[k];
     const ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v);},release=ease((age-.08)/.15),recover=ease((age-.3)/.32);
     const arm=(gestures[id]?.slice(1)||base).map((v,i)=>v+(i%2?variant*.06:variant*4));
+    if(['nuoxiang','gaifeng','jiebi','xingmen'].includes(id)){
+      const keys={nuoxiang:[72,-33,98,31],gaifeng:[118,8,76,143],jiebi:[40,126,145,57],xingmen:[126,50,72,156]}[id];
+      arm[0]=lerp(keys[0],keys[1],release);arm[2]=lerp(keys[2],keys[3],release);
+    }
+    if(id==='suxieben'){arm[0]=66+17*Math.sin(u*Math.PI*5);arm[1]=.57;arm[2]=105;arm[3]=.51;}
     if(office){
       if(id==='tongqin'){arm[0]=lerp(115,-12,release)*(1-recover)+42*recover;arm[1]=lerp(1.7,.3,release);arm[2]=105;arm[3]=.7;}
       if(id==='gongwei'){arm[0]=lerp(84,-8,release);arm[2]=lerp(96,142,release);arm[1]=.7;arm[3]=.65;}
       if(id==='jiaban'){arm[0]=lerp(72,-28,release);arm[2]=lerp(100,166,release);arm[1]=.75;arm[3]=.55;}
     }
     arm[0]+=lerp(-32,23,release)*(1-recover);arm[2]+=lerp(18,-24,release)*(1-recover);
+    if(['tianan','jiaoyan','fanlun'].includes(id)){
+      const recast=stage&&stage!=='cast';
+      const angles=recast?{tianan:[28,115,32,98],jiaoyan:[120,21,62,153],fanlun:[-45,139,-22,88]}:
+        {tianan:[90,-32,108,18],jiaoyan:[52,126,69,157],fanlun:[110,-46,73,38]};
+      const [ra,rb,fa,fb]=id==='jiaoyan'&&stage==='off'?[35,148,135,32]:
+        id==='jiaoyan'&&stage==='jump'?[36,145,48,126]:angles[id];
+      arm[0]=lerp(lerp(ra,rb,release),65,recover);
+      arm[2]=lerp(lerp(fa,fb,release),82,recover);
+    }
+    if(['luchao','qianhua','xingyin'].includes(id)){
+      const unfold=ease((age-.10)/.27),settle=ease((age-.39)/.23);
+      const poses={luchao:[108,-18,70,98],qianhua:[113,34,81,132],xingyin:[113,39,87,144]}[id];
+      arm[0]=lerp(lerp(poses[0],poses[1],unfold),68,settle);
+      arm[2]=lerp(lerp(poses[2],poses[3],unfold),88,settle);
+    }
+    if(['yuyue','tafeng','fengkou'].includes(id)){
+      const dive=id==='yuyue',step=id==='tafeng';
+      const pose=dive?[78,-16,110,152]:step?[25,132,125,38]:[144,-6,58,125];
+      arm[0]=lerp(lerp(pose[0],pose[1],release),62,recover);arm[2]=lerp(lerp(pose[2],pose[3],release),82,recover);
+      return {id,family:k,age,u,e,release,recover,variant,arm,
+        lean:(dive?.24:step?-.13:.14)*release*(1-recover),crouch:(step?.15:.11)*(1-release)*e,
+        yaw:lerp(step?-.25:-.63,step?.33:.73,release)*(1-recover),reach:(dive?.42:step?.18:.31)*release*(1-recover)};
+    }
     return {id,family:k,age,u,e,release,recover,variant,arm,
       lean:id==='liubai'?-.20:(k==='place'?.13:k==='reach'?.08:k==='summon'?-.07:variant*.04)*(release-.25),
       crouch:(k==='place'?.10:k==='leap'?.08:.025)*e,
@@ -344,19 +399,41 @@
       reach:lerp(-.13,.18,release)*(1-recover)};
   }
   function mechanical(m,p){
-    const e=m?.ents?.find(e=>e.o===p.idx&&e.k==='pole');if(!e)return null;
+    const e=m?.ents?.find(e=>e.o===p.idx&&(e.k==='pole'||e.k==='spin'));if(!e)return null;
+    if(e.k==='spin'){
+      const spin=Y.spinRacketFrame(p,e,m.courtMode==='3d');
+      const punch=e.hit?clamp(1-(e.age-e.hit.age)/.14,0,1):0;
+      return {entity:e,spin,head:spin.heads[0],punch,hold:1};
+    }
     const age=e.strokeAt==null?-1:m.time-e.strokeAt;
     const punch=age<0?0:Math.sin(Math.PI*clamp(age/.30,0,1));
     const head=[e.x,e.y,e.z??p.z??0];
     if(e.impact){const u=clamp((m.time-e.impact.t)/.14,0,1),k=u*u*(3-2*u);head[0]=lerp(e.impact.x,head[0],k);head[1]=lerp(e.impact.y,head[1],k);head[2]=lerp(e.impact.z,head[2],k);}
     return {entity:e,head,punch,hold:e.ph===0?1:Math.max(0,1-(e.age||0)/4)};
   }
+  function sketchAction(m,p){
+    const drawing=m.ents?.find(e=>e.k==='sketchDrawing'&&e.o===p.idx&&e.t>0);
+    if(!drawing)return null;
+    const a=action('suxieben',drawing.age);
+    if(!a)return null;
+    const ramp=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+    const draw=ramp((a.age-.1)/.34),wave=Math.sin(draw*Math.PI*5);
+    return {...a,e:ramp(a.age/.13)*(1-ramp((a.age-.46)/.16)),draw,wave,lean:.06,crouch:.035};
+  }
   // A small graphic on the shirt is readable at match scale and repeated on
   // the back. It is never a replacement for the character's original palette.
   function emblem(g,kind,x,y,r,color){
     g.save();g.translate(x,y);g.scale(r,r);g.strokeStyle=color;g.fillStyle=color;g.lineWidth=.12;g.lineCap='round';g.lineJoin='round';g.beginPath();
     if(kind==='bell'){g.moveTo(-.8,.55);g.quadraticCurveTo(-.45,.2,-.5,-.25);g.quadraticCurveTo(0,-1,.5,-.25);g.quadraticCurveTo(.45,.2,.8,.55);g.closePath();g.stroke();g.beginPath();g.arc(0,.75,.18,0,TAU);g.fill();g.beginPath();g.moveTo(-.1,-.85);g.lineTo(.1,-.85);g.stroke();}
+    else if(kind==='candles'){for(let i=0;i<3;i++){const x=-.63+i*.63,y=.45-i*.38;g.moveTo(x,y-.61);g.lineTo(x,y+.6);g.fillRect(x-.14,y-.31,.28,.58);}g.stroke();}
+    else if(kind==='ginkgo'){g.moveTo(0,.72);g.quadraticCurveTo(-1.44,.12,-.86,-.62);g.quadraticCurveTo(-.35,-1.14,0,-.59);g.quadraticCurveTo(.40,-1.14,.94,-.62);g.quadraticCurveTo(1.35,-.07,0,.72);g.fill();g.moveTo(0,.60);g.lineTo(.12,1);g.stroke();}
     else if(kind==='brush'){g.moveTo(-.65,.9);g.quadraticCurveTo(.05,.8,.15,.14);g.lineTo(.8,-.8);g.lineTo(.56,-1);g.lineTo(-.1,-.02);g.quadraticCurveTo(-.65,.05,-.65,.9);g.fill();g.stroke();}
+    else if(kind==='sketchbook'){
+      g.rotate(-.14);g.strokeRect(-.68,-.85,1.36,1.72);g.fillRect(-.68,.71,1.36,.13);
+      g.lineWidth=.09;g.beginPath();
+      for(const x of [-.42,0,.42]){g.moveTo(x,-.96);g.lineTo(x,-.66);}
+      g.moveTo(-.42,.47);g.quadraticCurveTo(.20,-.37,.39,-.14);g.lineTo(.1,.28);g.stroke();
+    }
     else if(kind==='basket'){g.arc(0,0,.92,0,TAU);g.moveTo(-.92,0);g.lineTo(.92,0);g.moveTo(0,-.92);g.lineTo(0,.92);g.moveTo(-.65,-.65);g.quadraticCurveTo(.15,0,-.65,.65);g.moveTo(.65,-.65);g.quadraticCurveTo(-.15,0,.65,.65);g.stroke();}
     else if(kind==='server'){for(let i=0;i<3;i++){g.rect(-.85,-.95+i*.68,1.7,.48);g.moveTo(-.6,-.71+i*.68);g.lineTo(-.4,-.71+i*.68);}g.stroke();}
     else if(kind==='star'){for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,t=i%2?.42:1;g.lineTo(Math.cos(a)*t,Math.sin(a)*t);}g.closePath();g.fill();}
@@ -373,18 +450,136 @@
     g.restore();
   }
   // Rounded SVG silhouettes and large, layered eyes, shared by every view.
-  function head(g,look,{back=false,turn=0,time=0,focus=false,gaze=0,quality=1,expression,mood}={}){
-    if(Y.CharacterSprites?.head(g,look,back))return;
+  function head(g,look,{back=false,side=false,turn=0,time=0,focus=false,gaze=0,gazeY=0,quality=1,expression,mood}={}){
+    if(!side&&Y.CharacterSprites?.head(g,look,back))return;
     const art=profile(look),act=acting(look),hair=look.hair;
     const expr=expression||(['happy','cheer','smile'].includes(mood)?'laugh':focus?'focused':act.expression);
-    const edge='#443440',hairC=look.hairC,hairHi=look.hairHi||Y.shade(hairC,1.6),hairEdge=Y.shade(hairC,.65);
-    const skinEdge=Y.shade(look.skin2,.78),tx=clamp(turn,-1,1)*.10,sway=Math.sin(time*2.2)*.055;
+    const edge=side?'#382934':'#443440',hairC=look.hairC,hairHi=look.hairHi||Y.shade(hairC,1.6),hairEdge=Y.shade(hairC,.65);
+    const skinEdge=Y.shade(look.skin2,.78),tx=side?.36:clamp(turn,-1,1)*.10,sway=Math.sin(time*2.2)*.055;
     const p=(d,f,s=null,w=.035)=>vectorPath(g,d,f,s,w),line=(d,c=edge,w=.035)=>p(d,null,c,w);
     const long=['long','bangs','side'].includes(hair)&&!look.shortHair,pony=hair==='ponytail',twin=hair==='twin';
     const elegant=look.identity==='calligraphy';
-    g.save();g.scale((faceWidths[look.name]||.87)*(1+(act.faceW-1)*.18),1);g.lineCap='round';g.lineJoin='round';
-    const hairFill=g.createLinearGradient(-.8,-1.2,.9,.9);
-    hairFill.addColorStop(0,Y.shade(hairC,1.16));hairFill.addColorStop(.55,hairC);hairFill.addColorStop(1,Y.shade(hairC,.86));
+    g.save();g.scale((faceWidths[look.name]||.87)*(side?1.04:1)*(1+(act.faceW-1)*.18),1);g.lineCap='round';g.lineJoin='round';
+    const hairFill=g.createLinearGradient(side?-.9:-.8,-1.2,.9,.9);
+    hairFill.addColorStop(0,Y.shade(hairC,side?1.18:1.16));hairFill.addColorStop(.55,hairC);hairFill.addColorStop(1,Y.shade(hairC,side?.84:.86));
+    if(side&&!back){
+      // 2D 3/4-profile head facing +x (toward the net): trailing hair, profile jaw,
+      // foreshortened far eye, single near ear, and directional shuttle gaze.
+      if(long){
+        p('M-.88 -.92 C-1.42 -.55 -1.46 .78 -1.32 1.62 Q-1.26 1.98 -1.52 2.18 Q-1.08 2.10 -.82 1.64 L-.44 1.32 L-.38 -.35 Z',hairFill,hairEdge,.048);
+        p('M-1.12 -.15 Q-1.24 .72 -1.24 1.72 Q-.88 1.32 -.90 .35 Z',Y.tint(hairHi,.72));
+      }
+      if(pony||twin){
+        g.save();g.translate(-1.02,-.34+sway*.3);g.rotate(.18+sway*.5);
+        p('M.12 -.28 C-.62 -.48 -.98 .24 -.76 1.05 Q-.62 1.56 -.94 1.92 Q-.34 1.72 -.22 1.04 C-.08 .56 -.16 .10 .14 -.05 Z',hairFill,hairEdge,.048);
+        p('M-.32 -.12 Q-.68 .30 -.46 1.08 Q-.38 .42 -.32 -.12 Z',hairHi);
+        oval(g,.08,-.12,.15,.14,look.band||look.trim,hairEdge,.028);g.restore();
+      }
+      if(hair==='bun'){
+        oval(g,-.32,-1.14,.48,.38,hairFill,hairEdge,.045);
+        line('M-.56 -1.24 Q-.28 -1.42 -.06 -1.16',hairHi,.055);
+      }
+      const skin=g.createLinearGradient(-.7,-.9,.95,1.0);
+      skin.addColorStop(0,Y.shade(look.skin,1.08));skin.addColorStop(.58,look.skin);skin.addColorStop(1,Y.shade(look.skin2,1.06));
+      const faceSide=elegant
+        ?'M-.92 -.16 C-.96 -.92 -.48 -1.14 .12 -1.12 C.68 -1.10 .98 -.78 .96 -.18 Q.98 .06 1.04 .24 Q1.06 .34 .95 .42 Q.90 .66 .76 .84 Q.52 1.04 .18 1.07 Q-.34 1.04 -.68 .68 Q-.90 .36 -.92 -.16 Z'
+        :'M-.94 -.18 C-.98 -.95 -.48 -1.14 .14 -1.12 C.72 -1.10 1.00 -.78 .98 -.16 Q1.00 .08 1.06 .26 Q1.08 .36 .97 .44 Q.91 .68 .76 .86 Q.50 1.06 .14 1.08 Q-.38 1.04 -.72 .66 Q-.92 .36 -.94 -.18 Z';
+      p(faceSide,skin,skinEdge,.042);
+      g.save();p(faceSide);g.clip();
+      p('M-.94 -.12 Q-.84 .46 -.48 .82 Q-.08 1.09 .46 .96 Q-.24 1.18 -.76 .66 Q-1.04 .28 -.94 -.12 Z',Y.tint(look.skin2,.22));
+      g.restore();
+      // Near ear on the -x side only; far ear is naturally occluded by the turned head.
+      oval(g,-.74,.20,look.bigEars?.24:.16,look.bigEars?.28:.22,look.skin,skinEdge,.034);
+      line('M-.78 .14 Q-.67 .08 -.72 .28',look.skin2,.032);
+      // Hair cap swept cleanly toward +x with full back skull coverage on -x.
+      if(hair==='receding'){
+        p('M-.96 -.46 C-1.18 -.04 -1.10 .64 -.76 .84 L-.62 .48 Q-.74 .06 -.72 -.26 Z',hairFill,hairEdge,.035);
+      }else{
+        const capSide=hair==='spiky'
+          ?'M-1.02 .28 C-1.26 -.38 -.96 -1.14 -.28 -1.28 L-.08 -1.46 L.18 -1.24 Q.56 -1.42 .74 -1.10 L1.04 -.92 Q1.14 -.64 .98 -.38 L.94 -.12 Q.70 -.42 .42 -.22 Q.20 -.48 -.08 -.20 Q-.36 -.42 -.58 -.12 L-.64 .38 Q-.88 .52 -1.02 .28 Z'
+          :hair==='buzz'||hair==='crew'
+          ?'M-1.00 .26 C-1.18 -.54 -.68 -1.22 .08 -1.22 C.72 -1.22 1.04 -.74 1.02 -.24 L.90 -.18 Q.52 -.44 .06 -.38 Q-.44 -.36 -.66 .02 L-.74 .42 Q-.94 .44 -1.00 .26 Z'
+          :hair==='bowl'||hair==='bangs'
+          ?'M-1.04 .34 C-1.24 -.58 -.70 -1.32 .10 -1.30 C.80 -1.28 1.08 -.68 1.02 -.14 L.90 -.06 Q.48 -.04 .12 -.16 L-.04 -.04 Q-.34 -.14 -.60 .04 L-.68 .46 Q-.94 .54 -1.04 .34 Z'
+          :'M-1.04 .34 C-1.26 -.56 -.72 -1.34 .12 -1.30 C.82 -1.28 1.12 -.66 1.02 -.16 L.90 -.08 Q.56 -.34 .22 -.14 Q-.12 -.32 -.46 -.08 L-.64 .46 Q-.92 .56 -1.04 .34 Z';
+        p(capSide,hairFill,hairEdge,.048);
+        if(quality){
+          g.save();p(capSide);g.clip();
+          p('M-.96 -.66 Q-.38 -1.22 .36 -1.02 Q.74 -.90 .88 -.62 Q.24 -.86 -.30 -.66 Q-.70 -.54 -.96 -.66 Z',Y.tint(hairHi,.78));
+          line('M-.74 -.74 Q-.36 -.98 .10 -.92',Y.shade(hairHi,1.2),.036);
+          g.restore();
+        }
+      }
+      if(long){
+        p('M-.70 .02 Q-.66 .66 -.48 1.12 Q-.82 .96 -.92 .44 Z',hairFill,hairEdge,.03);
+      }
+      if(look.headband||hair==='spiky'){
+        p('M-1.02 -.44 Q.04 -.62 1.00 -.42 L.98 -.24 Q.02 -.42 -1.02 -.24 Z',look.band,hairEdge,.028);
+        // Trailing headband ribbons streaming backward (-x).
+        p('M-.98 -.34 Q-1.28 -.32 -1.44 -.12 L-1.18 -.12 L-1.32 .12 Q-.96 -.04 -.94 -.26 Z',look.band,hairEdge,.026);
+      }
+      const blink=(time%4.7)>4.56,dx=clamp(.055+gaze*.035,-.04,.095),dy=clamp(-gazeY*.065,-.06,.05);
+      const gentle=['serene','calm','mysterious','knowing','smirk','tired'].includes(expr),happy=['laugh','grin'].includes(expr);
+      const mature=!!(look.mature||look.age),male=look.gender==='male'||['knee','tool','plaid','tank','office','field','circuit','jersey','apron','wrap'].includes(art.detail);
+      // Draw near eye (+0.12) and foreshortened far eye (+0.72), both focused toward the net.
+      for(const [ex,sx,far] of [[.12,1,false],[.72,.68,true]]){
+        const ey=elegant?.14:mature?.15:.17,eh=(elegant?.62:expr==='wonder'?.86:gentle?.70:.78)*(mature?.84:male?.94:1);
+        g.save();g.translate(ex,ey);g.scale((elegant?1.04:.94)*sx,eh);
+        if(blink||(expr==='playful'&&!far&&false)){
+          line('M-.22 .02 Q0 -.12 .22 .02',edge,.055);
+        }else{
+          const eye='M-.24 .01 C-.24 -.16 -.14 -.28 .03 -.28 C.20 -.28 .25 -.15 .24 .01 Q.22 .25 .03 .25 Q-.18 .24 -.24 .01 Z';
+          p(eye,'#fffaf0',Y.shade(skinEdge,1.05),.024);
+          g.save();g.clip();
+          const iris=g.createLinearGradient(0,-.24,0,.24);
+          iris.addColorStop(0,Y.shade(look.eye,.60));iris.addColorStop(.5,look.eye);iris.addColorStop(1,Y.shade(look.eye,1.9));
+          oval(g,dx,dy+.01,.155,.225,iris);oval(g,dx,dy-.01,.075,.145,'#252431');
+          oval(g,dx-.045,dy-.09,.042,.058,'#fffdf6');
+          g.restore();
+          line('M-.24 .00 C-.24 -.17 -.12 -.29 .04 -.29 Q.21 -.28 .24 -.03',edge,elegant?.06:look.lip?.054:.048);
+        }
+        g.restore();
+        const stern=['stern','bold','confident','focused'].includes(expr);
+        g.save();g.translate(ex,(elegant?-.21:mature?-.23:-.245)+dy*.4);g.scale(sx,1);g.rotate(stern?.12:0);
+        line('M-.20 .02 Q.02 -.06 .22 .02',Y.shade(hairC,1.18),look.brow?.072:.048);g.restore();
+      }
+      // Subtle cheek blush & clean 3/4 profile mouth shifted forward toward +x.
+      const blush=g.createRadialGradient(.05,.46,0,.05,.46,.22);blush.addColorStop(0,'#ec8d8b28');blush.addColorStop(1,'#ec8d8b00');
+      oval(g,.05,.46,.22,.11,blush);
+      line('M.64 .30 Q.76 .40 .62 .43',Y.shade(look.skin2,.95),.026);
+      if(happy){
+        p('M.24 .63 Q.46 .68 .64 .60 Q.58 .84 .40 .84 Q.26 .82 .24 .63 Z','#8c4950',edge,.028);
+        p('M.28 .66 Q.45 .69 .59 .64 L.56 .71 Q.44 .74 .31 .71 Z','#fff8e7');
+      }else{
+        line('M.26 .66 Q.46 .74 .65 .62',look.lip||'#88595a',look.lip?.046:.034);
+      }
+      if(look.glasses){
+        const frame=look.frame||(look.age?'#71615b':look.mature?'#55605c':'#343748');g.strokeStyle=frame;g.lineWidth=.048;
+        for(const [gx,gw] of [[.12,.58],[.74,.40]]){
+          g.beginPath();
+          if(look.glasses==='rect')Y.rr(g,gx-gw/2,-.09,gw,.50,.09);else g.ellipse(gx,.16,gw*.52,.28,0,0,TAU);
+          g.stroke();g.fillStyle='#bfe9ff18';g.fill();
+        }
+        line('M.41 .12 Q.48 .06 .54 .12',frame,.044);
+        line('M-.17 .11 L-.74 .16',frame,.046);
+      }
+      if(art.detail==='bow'){
+        g.save();g.translate(-.72,-.84);g.rotate(-.24);
+        p('M0 .02 Q-.28 -.34 -.48 -.28 Q-.54 -.02 -.42 .26 Q-.18 .25 0 .02 Z',look.band,hairEdge,.035);
+        p('M0 .02 Q.26 -.32 .44 -.24 Q.52 .02 .38 .26 Q.16 .24 0 .02 Z',look.band,hairEdge,.035);
+        oval(g,0,.02,.11,.12,Y.shade(look.band,1.12),hairEdge,.028);g.restore();
+      }
+      if(look.hairpin==='ginkgo')emblem(g,'ginkgo',-.64,-.61,.24,look.trim);
+      else if(look.hairpin){
+        g.save();g.translate(-.28,-.70);g.rotate(-.22);
+        line('M-.22 -.16 L.20 .18',look.trim,.045);
+        p('M0 0 Q-.20 -.29 -.03 -.32 Q.13 -.22 0 0 Z',look.trim,hairEdge,.018);
+        p('M.02 .015 Q.19 -.27 .31 -.15 Q.34 .02 .02 .015 Z',Y.shade(look.trim,1.13),hairEdge,.018);g.restore();
+      }
+      if(art.detail==='painter')p('M-.95 -.57 Q-1.14 -1.10 -.37 -1.42 Q.43 -1.63 .86 -1.25 Q.81 -.94 .15 -.88 Q-.55 -.84 -.95 -.57 Z','#364b93',hairEdge,.04);
+      if(art.detail==='star'){emblem(g,'star',-.32,-.36,.16,'#ffe09a');}
+      g.restore();return;
+    }
     if(long){
       // Side locks leave the neck open. A solid bridge below the chin would
       // turn long hair into a dark collar when drawn over the shirt.
@@ -534,7 +729,7 @@
         if(quality)line('M-.31 .79 Q-.36 .72 -.35 .65 M.33 .78 Q.37 .71 .35 .65',Y.tint(skinEdge,.38),.018);
       }
       if(look.glasses){
-        const frame=look.age?'#71615b':look.mature?'#55605c':'#343748';g.strokeStyle=frame;g.lineWidth=look.mature?.043:.049;
+        const frame=look.frame||(look.age?'#71615b':look.mature?'#55605c':'#343748');g.strokeStyle=frame;g.lineWidth=look.mature?.043:.049;
         for(const s of[-1,1]){
           const x=s*.43+tx;g.beginPath();
           if(look.glasses==='rect')Y.rr(g,x-.315,-.095,.63,.53,.10);else g.ellipse(x,look.mature?.17:.18,.325,look.mature?.285:.30,0,0,TAU);
@@ -552,13 +747,15 @@
       line('M-.40 -.13 L-.13 .01 M.36 -.11 L.13 .02',Y.tint('#fff8ed',.6),.028);
       oval(g,0,.02,.115,.13,Y.shade(look.band,1.12),hairEdge,.028);g.restore();
     }
-    if(look.hairpin){
+    if(look.hairpin==='ginkgo')emblem(g,'ginkgo',.90,-.56,.25,look.trim);
+    else if(look.hairpin){
       g.save();g.translate(.89,-.64);g.rotate(-.28);
       line('M-.24 -.19 L.22 .20',look.trim,.045);
       p('M0 0 Q-.22 -.31 -.03 -.35 Q.14 -.24 0 0 Z',look.trim,hairEdge,.018);
       p('M.02 .015 Q.20 -.29 .33 -.16 Q.36 .02 .02 .015 Z',Y.shade(look.trim,1.13),hairEdge,.018);
       line('M.14 .14 L.13 .43',look.trim,.018);oval(g,.13,.46,.045,.060,'#b65c76',hairEdge,.018);g.restore();
     }
+    if(art.detail==='painter')p('M-1.08 -.55 Q-1.21 -1.06 -.54 -1.36 Q.31 -1.66 .91 -1.28 Q.96 -.89 .28 -.88 Q-.48 -.85 -1.08 -.55 Z','#364b93',hairEdge,.04);
     if(art.detail==='star'){emblem(g,'star',.90,-.22,.17,'#ffe09a');oval(g,.90,-.22,.035,.035,'#fff7da');}
     g.restore();
   }
@@ -631,6 +828,36 @@
   // from the match IK rig. Each silhouette has its own weight-bearing leg,
   // shoulder line, arm curves and hand/prop attachment points (600 x 900).
   const figures={
+    '小管':{
+      head:[299,161,44,.045],neck:'M283 202 L320 201 L326 251 L281 252 Z',
+      body:'M282 239 Q255 243 233 268 L240 345 Q251 406 249 480 Q294 504 353 482 L351 392 L358 276 Q340 251 322 239 L300 253 Z',
+      backArm:'M240 266 Q222 269 213 301 L200 335 Q192 350 183 334 L167 299 L154 304 Q169 361 188 367 Q211 376 224 352 L251 287 Z',
+      frontArm:'M346 272 Q363 270 371 299 L380 338 Q383 348 398 334 L430 304 L442 315 Q406 365 380 371 Q361 374 352 341 L338 294 Z',
+      legs:['M256 475 L299 481 Q302 556 282 646 L245 791 L222 784 Q239 686 250 629 Q244 561 256 475 Z','M301 474 L349 468 Q363 565 347 635 L365 799 L340 803 Q318 691 320 638 L294 539 Z'],
+      shorts:'M250 472 Q295 491 355 471 L361 550 L311 561 L300 536 L281 559 L245 551 Z',
+      hands:[{w:[160,303],e:[200,344],racket:-2.17},{w:[436,309],e:[380,351],gesture:'support',prop:'sketchbook'}],
+      shoes:[[232,793,-.11],[352,807,.09]],detail:'painter',lean:.86
+    },
+    '霖余':{
+      head:[298,162,43,-.065],neck:'M281 201 L320 198 L330 253 L281 257 Z',
+      body:'M279 242 Q251 241 233 267 L239 345 Q256 414 249 486 Q295 509 357 486 L347 380 L353 275 Q337 250 319 239 L299 258 Z',
+      backArm:'M240 267 Q216 270 211 302 L207 343 Q203 365 184 351 L158 321 L145 331 Q171 379 201 384 Q224 386 233 360 L253 294 Z',
+      frontArm:'M345 275 Q372 280 375 312 L379 361 Q383 374 396 366 L440 347 L448 361 Q406 391 377 394 Q357 392 353 366 L337 311 Z',
+      legs:['M260 474 L304 480 Q309 563 287 645 L258 794 L230 788 Q244 694 252 636 Q242 563 260 474 Z','M302 477 L349 475 Q364 563 343 646 L359 806 L329 807 Q310 716 314 644 L293 550 Z'],
+      shorts:'M250 478 Q301 495 355 479 L361 555 L314 564 L300 538 L284 560 L244 547 Z',
+      hands:[{w:[152,326],e:[207,368],racket:-1.88},{w:[444,353],e:[375,385],gesture:'open'}],
+      shoes:[[243,796,-.14],[345,812,.08]],detail:'analyst',lean:1.05
+    },
+    '沐秋':{
+      head:[308,168,42,.06],neck:'M288 207 L325 206 L333 248 L279 255 Z',
+      body:'M279 243 Q248 250 240 278 L254 354 Q267 406 251 481 Q298 504 349 478 Q332 407 345 356 L356 271 Q337 248 323 241 Q300 261 279 243 Z',
+      backArm:'M246 270 Q221 286 221 327 L218 389 Q213 423 189 459 L203 470 Q237 434 245 399 L260 296 Z',
+      frontArm:'M348 274 Q368 279 376 317 L384 353 Q387 366 395 352 L414 299 L430 305 Q418 365 393 388 Q377 397 368 374 L340 309 Z',
+      legs:['M256 478 L299 485 Q309 566 290 648 L292 807 L264 807 L257 658 Q244 567 256 478 Z','M302 481 L342 476 Q359 567 340 636 L371 777 L343 787 Q315 728 311 651 L291 560 Z'],
+      shorts:'M251 477 Q298 495 350 476 Q355 531 377 553 Q315 585 230 557 Q247 511 251 477 Z',
+      hands:[{w:[196,463],e:[227,407],racket:1.92},{w:[422,302],e:[385,372],gesture:'support',prop:'ginkgo'}],
+      shoes:[[276,812,-.035],[359,791,.15]],detail:'botanist',lean:.72
+    },
     '凌风':{
       head:[308,163,43,-.055],neck:'M290 202 L331 201 L338 251 L286 256 Z',
       body:'M283 239 Q259 242 239 264 L250 349 Q260 406 251 492 Q295 516 365 487 L348 388 L350 270 Q333 244 329 239 Q306 256 283 239 Z',
@@ -672,7 +899,7 @@
       hands:[{w:[267,402],e:[218,432],gesture:'rest'},{w:[434,278],e:[403,378],gesture:'wave'}],
       shoes:[[254,814,.03],[317,797,-.3]],detail:'bow',lean:1.05
     },
-    '磐岩':{
+    '瑞宝':{
       head:[303,170,48,.035],neck:'M279 211 L325 211 L334 259 L272 261 Z',
       body:'M270 249 Q228 248 207 281 C218 329 211 368 209 401 Q207 462 233 512 Q304 548 377 501 Q391 450 380 394 L371 283 Q349 255 326 249 Q298 270 270 249 Z',
       backArm:'M215 282 Q194 292 192 328 L181 407 Q181 425 199 427 L243 401 L235 383 L207 403 L224 337 Z',
@@ -813,7 +1040,7 @@
       hands:[{w:[239,331],e:[204,412],gesture:'brush',scale:218},{w:[286,470],e:[398,435],gesture:'rest',scale:225}],
       shoes:[[260,821,-.04],[341,820,.07]],detail:'silk',lean:.65
     },
-    '腾岳':{
+    '孙大帅':{
       head:[306,168,48,-.035],neck:'M280 210 L330 210 L344 265 L270 267 Z',
       body:'M267 253 Q225 252 205 287 L215 374 Q208 432 230 520 Q305 549 385 512 Q401 460 385 389 L393 289 Q370 259 330 253 Q301 276 267 253 Z',
       backArm:'M213 287 Q188 301 181 332 L169 408 Q164 428 184 438 L229 431 L226 410 L193 414 L214 354 L235 311 Z',
@@ -917,8 +1144,9 @@
   function figureShoe(g,foot,look){
     g.save();g.translate(...foot.ankle);g.rotate(foot.angle);g.lineJoin='round';g.lineCap='round';
     const edge=Y.shade(look.outline,1.14),p=(d,f,c=edge,w=2.0)=>vectorPath(g,d,f,c,w);
-    const upper=g.createLinearGradient(-22,-24,24,31);upper.addColorStop(0,Y.shade(look.shoe,1.08));upper.addColorStop(.65,look.shoe);upper.addColorStop(1,Y.shade(look.shoe,.94));
-    if(look.dress){
+    const art=look.shoeArt;
+    const upper=g.createLinearGradient(-22,-24,24,31);upper.addColorStop(0,Y.shade(look.shoe,1.08));upper.addColorStop(.65,look.shoe);upper.addColorStop(1,art?.upper[1]||Y.shade(look.shoe,.94));
+    if(look.dress&&!art){
       // A closed-toe, low-heel pump belongs to her satin dress and stockings.
       p('M-14 -17 Q0 -24 14 -17 L17 2 Q17 15 9 25 L0 32 Q-9 26 -15 16 Q-20 6 -16 -5 Z',upper);
       p('M-14 -15 Q0 -5 14 -15 L12 -3 Q0 6 -12 -3 Z',look.stockings,edge,1.2);
@@ -928,13 +1156,17 @@
       oval(g,0,-4,2.3,2.8,look.trim);g.restore();return;
     }
     p('M-15 -22 Q0 -29 15 -22 Q20 -13 19 -3 L23 12 Q26 29 16 34 Q0 39 -16 34 Q-26 29 -23 12 L-19 -3 Q-20 -13 -15 -22 Z',upper);
-    p('M-24 23 Q0 34 24 23 L24 31 Q18 40 0 40 Q-18 40 -24 31 Z',Y.shade(look.sole,1.08),edge,1.8);
-    p('M-23 31 Q0 42 23 31 L21 36 Q0 46 -21 36 Z',Y.shade(look.sole,.88),null);
-    p('M-15 -21 Q0 -28 15 -21 L13 -10 Q0 -4 -13 -10 Z',look.shirt2,edge,1.2);
+    p('M-24 23 Q0 34 24 23 L24 31 Q18 40 0 40 Q-18 40 -24 31 Z',art?.mid[0]||Y.shade(look.sole,1.08),edge,1.8);
+    p('M-23 31 Q0 42 23 31 L21 36 Q0 46 -21 36 Z',art?.out||Y.shade(look.sole,.88),null);
+    p('M-15 -21 Q0 -28 15 -21 L13 -10 Q0 -4 -13 -10 Z',art?.trim||look.shirt2,edge,1.2);
     p('M-9 -17 Q0 -20 9 -17 L12 8 Q0 13 -12 8 Z',Y.shade(look.shoe,1.12),Y.tint(edge,.38),1.0);
-    p('M-10 -11 L10 -11 M-11 -4 L11 -4 M-11 3 L11 3',null,'#f5f0e3',1.8);
+    p('M-10 -11 L10 -11 M-11 -4 L11 -4 M-11 3 L11 3',null,art?.lace||'#f5f0e3',1.8);
     p('M-19 16 Q0 8 19 16',null,Y.tint(edge,.32),1.2);
-    p('M-17 -7 L-20 9 M17 -7 L20 9',null,look.trim,2.6);
+    p('M-17 -7 L-20 9 M17 -7 L20 9',null,art?.accent||look.trim,2.6);
+    if(art){
+      const seams={cage:'M-21 10 L-14 -4 L-9 13 M21 10 L14 -4 L9 13',wing:'M-20 15 L-13 6 M-21 8 L-15 1 M20 15 L13 6',moon:'M-16 12 Q-12 22 -4 16 Q-12 25 -16 12',route:'M-18 15 Q-7 5 3 12 Q13 19 18 9',butterfly:'M0 17 Q-15 2 -11 14 L0 17 Q13 1 11 14 Z'};
+      p(seams[art.logo]||'M-17 13 Q0 21 17 13',null,art.accent,3);
+    }
     p('M-9 22 Q0 25 9 22',null,Y.tint('#ffffff',.42),1.1);g.restore();
   }
   function figureProp(g,h,look,time){
@@ -942,6 +1174,7 @@
     if(h.racket!=null)figureRacket(g,x,y,h.racket,look);
     if(h.prop==='flywheel'){flywheel(g,x+8,y-26,24,time*.12,0,0);return;}
     if(!h.prop)return;
+    if(h.prop==='ginkgo'){emblem(g,'ginkgo',x+2,y-14,16,'#8eac68');return;}
     g.save();g.translate(x+(h.offset?.[0]||0),y+(h.offset?.[1]||0));g.rotate(h.rotation||-.065);
     if(['plan','clipboard','tablet','fossil'].includes(h.prop)){
       const tablet=h.prop==='tablet',fossil=h.prop==='fossil',w=fossil?75:82,hh=fossil?91:104;
@@ -973,6 +1206,7 @@
     }else if(h.prop==='bun'){
       oval(g,0,-17,33,23,'#f2d7a6','#b8956f',1.7);
       p('M-21 -18 Q-8 -39 0 -34 Q13 -40 22 -18 M-9 -11 Q-10 -30 0 -34 M10 -10 Q13 -29 0 -34',null,'#c7a47b',1.5);
+    }else if(h.prop==='sketchbook'){emblem(g,'sketchbook',13,-12,44,'#ecdcb5');
     }else if(h.prop==='basket'){
       oval(g,0,-35,43,43,'#dd9751','#6f4e3a',2.3);
       p('M-43 -35 L43 -35 M0 -78 L0 8 M-32 -64 Q14 -30 -31 -5 M32 -64 Q-14 -30 31 -5',null,'#805633',2);
@@ -1059,7 +1293,7 @@
     }
     if(a.detail==='coat')p(`M${mid-47} ${top+41} L${mid+42} ${top+219}`,null,'#9fb5c1',4);
   }
-  function drawFigure(g,look,time=0){
+  function drawFigure(g,look,time=0,drawEquippedRacket){
     const a=figures[look.name]||figures['凌风'],geo=figureGeometry(look),edge=Y.shade(look.outline,1.12);
     const p=(d,f,s=edge,w=style.outline)=>vectorPath(g,geo.path(d),f,s,w),clip=d=>{vectorPath(g,geo.path(d));g.clip();};
     const skin=g.createLinearGradient(180,240,420,500);skin.addColorStop(0,Y.shade(look.skin,1.045));skin.addColorStop(.68,look.skin);skin.addColorStop(1,Y.shade(look.skin2,1.08));
@@ -1107,8 +1341,13 @@
     };
     sleeve(a.backArm);drawLimb(a.frontArm,skin,armPad);sleeve(a.frontArm);
     // One coordinate transform moves wrist, prop and fingers together.
+    const grip=drawEquippedRacket && (a.hands.find(h=>h.racket!=null) || a.hands.find(h=>!h.prop) || a.hands[0]);
     for(const src of a.hands){
-      const h={...src,w:geo.map(...src.w),e:geo.map(...src.e)};figureProp(g,h,look,time);
+      const h={...src,w:geo.map(...src.w),e:geo.map(...src.e)};
+      if(src===grip){
+        h.racket=h.w[0]<geo.head[0]?2.14:1.00;
+        drawEquippedRacket(g,h.w,h.racket);
+      }else figureProp(g,h,look,time);
       const scale=src.scale?src.scale*1.17:275;
       g.save();g.translate(...h.w);g.scale(scale,scale);hand(g,[(h.e[0]-h.w[0])/scale,(h.e[1]-h.w[1])/scale],[0,0],look,h.racket!=null?{gesture:'grip',angle:h.racket}:h.gesture||'grip');g.restore();
     }
@@ -1124,5 +1363,16 @@
     return {x:ox+left*k,y:oy+top*k,w:(right-left)*k,h:(bottom-top)*k,pose:{authored:true,character:look.name,time,headCount:geo.headCount}};
   }
 
-  Y.CharacterArt={faceWidths,figureShoe,figureGeometry,figures,drawFigure,fitFigure,style,headScale,vectorPath,brushGrip,brushEnds,profiles,profile,emblem,head,head2D,ribbon,butterfly,flywheel,burst,limb,hand,acting,displayPose,action,family,uniform2D,motionFor,mechanical,gestures,displayStances,displayBounds,showcaseAccessory};
+  function matchAction(m,p,cast,time){
+    if(m.courtMode==='3d')return cast?action(cast.id,time-cast.start,cast.stage):null;
+    if((m.phase!=='rally'&&!(m.phase==='serve'&&['tianan','jiaoyan','fanlun'].includes(cast?.id)))||p.swing)return null;
+    const c=p.cnt||{},ctl=m.shuttle?.ctl;
+    const held=ctl?.o===p.idx?{tether:'hongxian',orbit:'yueliang',rewind:'huichao'}[ctl.k]:null;
+    const id=held||(c.cloud?'jindou':p.buff?.vine>0?'dangteng':null);
+    if(id){const pose=action(id,.24);return {...pose,e:.42,crouch:0,yaw:pose.yaw*.35,holding:true};}
+    if(!cast)return null;
+    const duration={tangqiu:.26,ouzhou:.27,liubai:.27,dianbu:.28,yuyue:.42,jieli_jump:.32}[cast.id]||.62;
+    return action(cast.id,(time-cast.start)*.62/duration,cast.stage);
+  }
+  Y.CharacterArt={faceWidths,figureShoe,figureGeometry,figures,drawFigure,fitFigure,style,headScale,vectorPath,brushGrip,brushEnds,profiles,profile,emblem,head,head2D,ribbon,butterfly,flywheel,burst,limb,hand,acting,displayPose,action,matchAction,sketchAction,family,uniform2D,motionFor,mechanical,gestures,displayStances,displayBounds,showcaseAccessory};
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

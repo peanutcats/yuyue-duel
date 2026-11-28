@@ -76,5 +76,5 @@ for(const space of[false,true])for(const seat of[0,1]){
 }
 test('copy for both courts reflects the balanced passive and feint costs',()=>{
  assert.equal(Y.SKILLS.meida.cost,22);assert.equal(Y.SKILLS.meida.dur,4.5);
- for(const mode of['2d','3d']){assert.match(Y.skillGuide('canying',mode).summary,/0.8米/);assert.match(Y.skillGuide('meida',mode).summary,/1.3米/);assert.match(Y.skillGuide('meida',mode).condition,/0.18秒/);}
+ for(const mode of['2d','3d']){assert.match(Y.skillGuide('canying',mode).summary,/0.8米/);assert.match(Y.skillGuide('meida',mode).summary,/1.3米/);assert.match(Y.skillDescription('meida',mode).prose,/0\.18秒/);}
 });

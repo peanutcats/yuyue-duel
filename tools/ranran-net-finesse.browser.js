@@ -14,10 +14,10 @@ async page=>{
    const after={net:m.pred.netHit,landing:m.pred.landX,lane:m.pred.landZ??0,charges:p.cnt.ribbon.shots};
    a.R.clearFx();a.pausedDrawn=false;a.R.capture(m);a.render(0);return{mode,physics:Y.PHYSICS_VERSION,before,after};
   },mode);
-  if(result.physics!==37||result.before.net||result.before.charges!==2||result.after.net||result.after.charges!==1||Math.abs(result.after.landing-.65)>.05)throw Error(JSON.stringify(result));checks.push(result);
+  if(result.before.net||result.before.charges!==2||result.after.net||result.after.charges!==1||Math.abs(result.after.landing-.65)>.05)throw Error(JSON.stringify(result));checks.push(result);
   await page.screenshot({path:'output/playwright/ranran-finesse-court-'+mode+'.png'});
   await page.evaluate(()=>{App.quit();App.show('team');document.querySelector('[data-web-skill=hudie]').click();});
  }
- const draws=await page.evaluate(()=>{const cv=document.getElementById('skillDemo'),g=cv.getContext('2d');let n=0;for(const id of['hudie','tangqiu','hongxian','jiewang'])for(const mode of['2d','3d'])for(const t of[.3,2.4,4.8]){YY.drawSkillGuidePreview(g,id,mode,0,0,cv.width,cv.height,t);n++;}return n;});
+ const draws=await page.evaluate(()=>{const cv=document.createElement('canvas');cv.width=760;cv.height=380;const g=cv.getContext('2d'),view=new YY.SkillReplayView();let n=0;for(const id of['hudie','tangqiu','hongxian','jiewang'])for(const mode of['2d','3d']){const replay=view.load(id,mode);for(const stage of[0,1,2]){view.draw(g,0,0,cv.width,cv.height,replay.cueTime(stage));n++;}}return n;});
  if(errors.length||missing.length)throw Error(JSON.stringify({errors,missing}));return{passed:true,checks,draws,errors,missing};
 }

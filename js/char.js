@@ -156,6 +156,7 @@
     const weight = shot ? shot.weight : 0, identity=o.identity||YY.CharacterArt?.motionFor(p)||{stance:1,lean:0};
     const personal=identity.idle?.posture,personalWeight=air?0:(1-run)*(1-weight)*(1-slide);
     const action=!sw?o.action:null, mechanical=o.mechanical;
+    const spin=mechanical?.spin,turnBeat=spin?Math.cos(spin.angle):0;
     const brake = clamp(motion.accel || 0, -1, 1);
     const breathe = Math.sin(t*(3.2+tiredK*4)+p.idx)*(.008+tiredK*.012)*(1-run);
     let hipY = .86 - slide*.12 + breathe - .13*landing - .055*split - tiredK*.04 - lunge*.17 - (shot ? shot.load : 0);
@@ -164,6 +165,7 @@
     if (mood==='tired') hipY-=.1;
     if (mood==='cheer') hipY+=.025;
     if(action)hipY-=action.crouch;
+    if(spin)hipY-=.045+.03*turnBeat;
     let F1=[.23*identity.stance,0], F2=[-.21*identity.stance,0];
     if(personal){F1=mixPoint(F1,[personal[0],0],personalWeight);F2=mixPoint(F2,[personal[1],personal[5]],personalWeight);}
     if (!air) {
@@ -186,6 +188,7 @@
       hipY+=.025*tuck;
     }
     F1=mixPoint(F1,[.48*slideDir,.02],slide*.65);F2=mixPoint(F2,[-.4*slideDir,.04],slide*.65);
+    if(spin&&!air){F1[0]+=.11;F2[0]-=.08;F2[1]+=.05*(1+turnBeat);}
     // Skill movement must change the limbs, not only translate a running sprite.
     if(action?.id==='tafeng'&&air){F1=mixPoint(F1,[.12,-.05],action.e);F2=mixPoint(F2,[-.24,.38],action.e);}
     if(p.cnt?.club?.dash?.id==='ouzhou'){
@@ -194,7 +197,7 @@
     }
     const H=[(shot?shot.hipX:0)+lunge*.09+brake*.025+(personal?personal[2]*personalWeight:0),hipY];
     const hipYaw=(shot?shot.hipYaw:-run*fwd*.15)+turn*.45;
-    const chestYaw=(shot?shot.chestYaw:-run*fwd*.28)+turn*.8+(action?.yaw||0)+(mechanical?.punch||0)*.32;
+    const chestYaw=(shot?shot.chestYaw:-run*fwd*.28)+turn*.8+(action?.yaw||0)+(mechanical?.punch||0)*.32+turnBeat*.54;
     const H1=[H[0]+Math.sin(hipYaw)*.055,H[1]],H2=[H[0]-Math.sin(hipYaw)*.055,H[1]-.012];
     // 跨步时压低重心，让脚踝和髋部保持在腿长可达范围。
     const reach=Math.max(Math.hypot(F1[0]-H1[0],F1[1]-H1[1]),Math.hypot(F2[0]-H2[0],F2[1]-H2[1]));
@@ -234,6 +237,14 @@
       else {A+=Math.sin(t*(identity.idle?.tempo||3)+p.idx)*2-run*10;O+=Math.sin(ph+Math.PI)*24*run;}
     } else {O=shot.off;ob=shot.offBend;}
     if(!shot&&o.action){const ac=o.action;A=lerp(A,ac.arm[0],ac.e);bend=lerp(bend,ac.arm[1],ac.e);O=lerp(O,ac.arm[2],ac.e);ob=lerp(ob,ac.arm[3],ac.e);}
+    if(!shot&&(p.buff?.dive>0||p.buff?.prone>0)){
+      // The entire 2D rig turns about the feet. Raise the arm in its local
+      // frame so the string bed extends just above the court after rotation.
+      const down=p.buff.dive>0?smooth(0,.13,.42-p.buff.dive):smooth(0,.18,p.buff.prone);
+      const facing=(p.cnt?.diveW||p.dir)*p.dir;
+      A=lerp(A,90+facing*13,down);bend=lerp(bend,.36,down);
+      O=lerp(O,90-facing*55,down);ob=lerp(ob,1.45,down);
+    }
     let U=shot?shot.arm[0]*D2R:A*D2R-bend*.75;
     let Fa=shot?shot.arm[1]*D2R:A*D2R+bend*.55;
     let Rk=shot?shot.arm[2]*D2R:A*D2R+bend*.62;
@@ -268,10 +279,26 @@
       const radial=Math.atan2(dy,dx),limit=Math.acos(clamp((r*r+(RK_OFF*rs)**2-(.558*rs)**2)/(2*Math.max(r,1e-6)*RK_OFF*rs),-1,1));
       const delta=Math.atan2(Math.sin(Rk-radial),Math.cos(Rk-radial));
       const angle=radial+clamp(delta,-limit,limit);
-      const wrist=[T[0]-Math.cos(angle)*RK_OFF*rs,T[1]-Math.sin(angle)*RK_OFF*rs];
-      E=ik(...S,...wrist,.29*rs,.27*rs,-1);W=wrist;Rk=angle;
+      let wrist=[T[0]-Math.cos(angle)*RK_OFF*rs,T[1]-Math.sin(angle)*RK_OFF*rs];
+      const wd=Math.hypot(wrist[0]-S[0],wrist[1]-S[1]);
+      if(wd<.20*rs){
+        // Keep a natural elbow bend instead of folding the wrist back into the shoulder.
+        const minLimit=Math.acos(clamp((r*r+(RK_OFF*rs)**2-(.22*rs)**2)/(2*Math.max(r,1e-6)*RK_OFF*rs),-1,1));
+        const sign=delta>=0?1:-1,safeAng=radial+sign*Math.min(limit,Math.max(Math.abs(delta),minLimit));
+        wrist=[T[0]-Math.cos(safeAng)*RK_OFF*rs,T[1]-Math.sin(safeAng)*RK_OFF*rs];
+        Rk=safeAng;
+      }else Rk=angle;
+      const eDown=ik(...S,...wrist,.29*rs,.27*rs,-1),eAlt=ik(...S,...wrist,.29*rs,.27*rs,1);
+      // Prefer an anatomically lower/rearward elbow so overhead windups never fold across the face.
+      const natural=[S[0]+(wrist[1]>S[1]+.18?-.10:.06),S[1]-.24];
+      const dDown=Math.hypot(eDown[0]-natural[0],eDown[1]-natural[1]),dAlt=Math.hypot(eAlt[0]-natural[0],eAlt[1]-natural[1]);
+      E=dDown<=dAlt+.08?eDown:eAlt;W=wrist;
     }
-    if(mechanical&&!sw){
+    if(spin){
+      W=[(spin.grip[0]-p.x)*p.dir,spin.grip[1]-p.y];
+      E=ik(...S,...W,.29,.27,-1);Rk=Math.atan2(spin.axis[1],spin.axis[0]*p.dir);rs=1;
+      O=118-32*turnBeat;ob=1.3;
+    }else if(mechanical&&!sw){
       const dx=(mechanical.head[0]-p.x)*p.dir-S[0],dy=mechanical.head[1]-p.y-S[1],a=Math.atan2(dy,dx),f=mechanical.punch;
       W=[S[0]+Math.cos(a)*(.43+.06*f),S[1]+Math.sin(a)*(.43+.06*f)];
       E=ik(...S,...W,.29,.27,-1);Rk=a;rs=1;
@@ -280,6 +307,15 @@
     const Or=O*D2R;
     let E2=[S2[0]+Math.cos(Or-ob*.6)*.27,S2[1]+Math.sin(Or-ob*.6)*.27];
     let W2=[E2[0]+Math.cos(Or+ob*.5)*.25,E2[1]+Math.sin(Or+ob*.5)*.25];
+    const sketch=o.action?.id==='suxieben'&&o.action;
+    if(sketch?.draw!=null){
+      W2=mixPoint(W2,[.29,1.15],sketch.e);
+      E2=ik(...S2,...W2,.27,.25,-1);
+      if(!sw){
+        W=mixPoint(W,[.43+.10*sketch.wave,1.43-.10*sketch.draw],sketch.e);
+        E=ik(...S,...W,.29,.27,-1);
+      }
+    }
     if (p.buff?.vine > 0) {
       const sway=clamp((p.vx||0)*.018,-.12,.12);
       W2=[sway,1.9];E2=ik(...S2,...W2,.27,.25,-1);
@@ -476,7 +512,6 @@
     }
     ctx.stroke();
     if (art && !flat) {
-      if(look.marketTier>=4){ctx.strokeStyle=look.marketColor;ctx.lineWidth=.009;ctx.beginPath();ctx.ellipse(0,0,rx+.055,ry+.045,0,.2,Math.PI*1.8);ctx.stroke();}
       // 拍框上的识别纹样与器械库共用同一外观定义；保持原拍头接触点。
       ctx.strokeStyle=art.accent;ctx.fillStyle=art.accent;ctx.lineWidth=.014;
       if (art.decal==='stars') {
@@ -511,7 +546,7 @@
 
   const smooth2 = (a, b, t) => { const u = clamp((t - a) / (b - a || 1e-6), 0, 1); return u * u * (3 - 2 * u); };
   function torso(ctx, P, look, lw, flat, f) {
-    if (look.marketTier >= 3 && !flat && YY.MarketArt) { YY.MarketArt.torso(ctx,P,look);return; }
+    if (look.marketTier >= 4 && !flat && YY.MarketArt) { YY.MarketArt.torso(ctx,P,look);return; }
     const { H, ux, uy } = P;
     const rx = uy, ry = -ux; // 指向前方的法向量
     const silhouette=YY.CharacterArt?.profile(look),tw=silhouette?.waist||(look.slim?.78:look.buff?1.2:1);
@@ -680,9 +715,13 @@
     }
     const lw = 0.0115;
     const flat = o.flat || null;
-    if(!flat&&YY.CharacterSprites?.rig2D(ctx,look,P,{shoe:look.shoeArt||look.marketTier>=0?index=>{
-      ctx.save();ctx.scale(1,-1);shoe(ctx,P[index?'F2':'F1'],P[index?'K2':'K1'],look,lw,null,o.shoePulse||0,o.time,!p.onGround,!!o.showcase);ctx.restore();
-    }:null})){
+    if(!flat&&YY.CharacterSprites?.rig2D(ctx,look,P,{
+      gazeX:o.gazeX,gazeY:o.gazeY,time:o.time||0,mood:o.mood,focus:!!p.swing,quality:o.quality??1,
+      back:Number.isFinite(P.spinAngle)&&Math.cos(P.spinAngle)<-.15,
+      shoe:look.shoeArt||look.marketTier>=0?index=>{
+        ctx.save();ctx.scale(1,-1);shoe(ctx,P[index?'F2':'F1'],P[index?'K2':'K1'],look,lw,null,o.shoePulse||0,o.time,!p.onGround,!!o.showcase);ctx.restore();
+      }:null
+    })){
       if(!o.hideRacket&&P.showRacket!==false&&!o.mechanical)racket(ctx,P,look,lw,null,o.glow||0,o.racketPulse||0);
       if(o.inkReady&&!o.mechanical){const h=YY.racketHead(P);ctx.save();ctx.translate(h[0],h[1]);ctx.scale(1,-1);YY.SkillFX?.inkRacket?.(ctx,0,0,1/42,o.time||0,-P.Rk);ctx.restore();}
       YY.CharacterSprites.grip2D(ctx,look,P);
@@ -702,17 +741,16 @@
       ctx.fillStyle='#fff1bc';ctx.beginPath();ctx.arc(bx+.13,by+.12,.035,0,Math.PI*2);ctx.fill();
     }
     // 后腿
-    if (!flat && look.marketTier >= 3) YY.MarketArt?.back(ctx,P,look,p,o);
+    if (!flat && look.marketTier >= 6) YY.MarketArt?.back(ctx,P,look,p,o);
     (YY.CharacterArt?.limb||jointFallback)(ctx,P.H2,P.K2,P.F2,[.086,.096,.054,.072,.042].map(v=>v*bw),dark(look.stockings||look.skin),flat?null:look.outline,lw);
     if (!flat) limb(ctx, [lerp(P.K2[0], P.F2[0], 0.72), lerp(P.K2[1], P.F2[1], 0.72)], P.F2, 0.05, 0.047, shade(look.sock, 0.85), null, lw, look.outline);
-    if(!flat && look.marketTier>=3) YY.MarketArt?.limb(ctx,P.K2,P.F2,look,'shin');
     shoe(ctx, P.F2, P.K2, look, lw, flat ? flat : null, o.shoePulse || 0, o.time, !p.onGround,!!o.showcase);
     // Resting hands can come in front of the shirt to actually hold a prop.
     const freeArm=()=>{
     (YY.CharacterArt?.limb||jointFallback)(ctx,P.S2,P.E2,P.W2,[.058,.068,.040,.052,.034].map(v=>v*bw),dark(look.skin),flat?null:look.outline,lw);
     if (!flat) {
       if (!look.tank) limb(ctx, P.S2, [lerp(P.S2[0], P.E2[0], 0.38), lerp(P.S2[1], P.E2[1], 0.38)], 0.066 * bw, 0.056 * bw, look.shirt2, null, lw, look.outline);
-      if(look.marketTier>=3){YY.MarketArt?.limb(ctx,P.S2,P.E2,look,'shoulder');YY.MarketArt?.limb(ctx,P.E2,P.W2,look,'arm');}
+      if(look.marketTier>=4){YY.MarketArt?.limb(ctx,P.S2,P.E2,look,'shoulder');YY.MarketArt?.limb(ctx,P.E2,P.W2,look,'arm');}
       ctx.fillStyle = dark(look.skin);
       if(!P.freeFront){if(YY.CharacterArt?.hand)YY.CharacterArt.hand(ctx,P.E2,P.W2,look,P.freeGesture||false);else{ctx.beginPath();ctx.arc(P.W2[0],P.W2[1],.04,0,Math.PI*2);ctx.fill();}}
     }
@@ -722,23 +760,22 @@
     const scaleHead = (fn) => { if (hs === 1) return fn(); ctx.save(); ctx.translate(P.hd[0], P.hd[1] - 0.06); ctx.scale(hs, hs); ctx.translate(-P.hd[0], -(P.hd[1] - 0.06)); fn(); ctx.restore(); };
     // 短裤
     const thigh = (K) => [lerp(P.H[0], K[0], 0.48), lerp(P.H[1], K[1], 0.48)];
-    shortsPanel(ctx,P.H2,P.K2,.10*bw,shade(look.shorts,.88),look,lw,flat);
+    if(!look.skirt)shortsPanel(ctx,P.H2,P.K2,.10*bw,shade(look.shorts,.88),look,lw,flat);
     // 躯干
     torso(ctx, P, look, lw, flat, o.f);
     // 前腿
     (YY.CharacterArt?.limb||jointFallback)(ctx,P.H1,P.K1,P.F1,[.090,.101,.056,.077,.044].map(v=>v*bw),flat||look.stockings||look.skin,flat?null:look.outline,lw);
     if (!flat) limb(ctx, [lerp(P.K1[0], P.F1[0], 0.72), lerp(P.K1[1], P.F1[1], 0.72)], P.F1, 0.051, 0.048, look.sock, null, lw, look.outline);
-    if(!flat && look.marketTier>=3) YY.MarketArt?.limb(ctx,P.K1,P.F1,look,'shin');
     shoe(ctx, P.F1, P.K1, look, lw, flat ? flat : null, o.shoePulse || 0, o.time, !p.onGround,!!o.showcase);
-    shortsPanel(ctx,P.H1,P.K1,.108*bw,look.shorts,look,lw,flat);
-    if (!flat) {
+    if(!look.skirt)shortsPanel(ctx,P.H1,P.K1,.108*bw,look.shorts,look,lw,flat);
+    if (!flat && !look.skirt) {
       // 短裤侧条
       const tk = thigh(P.K1);
       ctx.strokeStyle = look.stripe; ctx.lineWidth = 0.022;
       ctx.beginPath(); ctx.moveTo(P.H[0] - 0.02, P.H[1] + 0.05); ctx.lineTo(tk[0] - 0.05, tk[1]); ctx.stroke();
       if (look.prison) YY.MarketArt?.prisonLegs(ctx, P, look, o.time || 0);
     }
-    if(look.dress||['bow','star'].includes(art?.detail)){
+    if(look.dress||look.skirt||['bow','star'].includes(art?.detail)){
       const x=P.H[0],y=P.H[1],sway=clamp(p.vx||0,-5,5)*.006,hem=look.dress?.18:.25;
       ctx.beginPath();ctx.moveTo(x-.14,y+.025);ctx.lineTo(x+.15,y+.025);ctx.quadraticCurveTo(x+.21+sway,y-.12,x+hem+.01+sway,y-.30);ctx.quadraticCurveTo(x,y-.34,x-hem+.01+sway,y-.30);ctx.closePath();const skirtColor=look.dress?look.shirt:look.shorts,skirt=ctx.createLinearGradient(x-.22,y,x+.25,y-.3);skirt.addColorStop(0,shade(skirtColor,.94));skirt.addColorStop(.38,shade(skirtColor,1.10));skirt.addColorStop(1,skirtColor);ctx.fillStyle=flat||skirt;ctx.fill();
       if(!flat){ctx.strokeStyle=look.outline;ctx.lineWidth=lw;ctx.stroke();ctx.strokeStyle=look.trim;ctx.lineWidth=.007;ctx.beginPath();ctx.moveTo(x-hem+.015+sway,y-.29);ctx.quadraticCurveTo(x,y-.325,x+hem-.005+sway,y-.29);ctx.stroke();}
@@ -757,11 +794,11 @@
       limb(ctx, wb, [lerp(P.E[0], P.W[0], 0.92), lerp(P.E[1], P.W[1], 0.92)], 0.047, 0.045, look.wrist, null, lw, look.outline);
       // 袖口
       if (!look.tank) limb(ctx, P.S, [lerp(P.S[0], P.E[0], 0.35), lerp(P.S[1], P.E[1], 0.35)], 0.07 * bw, 0.06 * bw, look.shirt, null, lw, look.outline);
-      if(look.marketTier>=3){YY.MarketArt?.limb(ctx,P.S,P.E,look,'shoulder');YY.MarketArt?.limb(ctx,P.E,P.W,look,'arm');}
+      if(look.marketTier>=4){YY.MarketArt?.limb(ctx,P.S,P.E,look,'shoulder');YY.MarketArt?.limb(ctx,P.E,P.W,look,'arm');}
     }
     if(P.freeFront)freeArm();
     if (!o.hideRacket && P.showRacket!==false) {
-      if(!flat && look.marketTier>=3 && YY.MarketArt) YY.MarketArt.racket(ctx,P,look,o);
+      if(!flat && look.marketTier>=5 && YY.MarketArt) YY.MarketArt.racket(ctx,P,look,o,p.buff?.rocketReady>0);
       else if(!o.mechanical)racket(ctx, P, look, lw, flat, o.glow || 0, o.racketPulse || 0);
       if(!flat&&o.inkReady&&!o.mechanical){const h=YY.racketHead(P);ctx.save();ctx.translate(h[0],h[1]);ctx.scale(1,-1);YY.SkillFX?.inkRacket?.(ctx,0,0,1/42,o.time||0,-P.Rk);ctx.restore();}
     }
@@ -837,7 +874,6 @@
     g.fillStyle='#fff8e9';g.textBaseline='middle';g.font='700 '+Math.round(plateH*.52)+'px '+YY.FONT;
     g.fillText(look.name,pad*.7+plateH*.34,py+plateH*.52);
     g.restore();
-    g.save();g.globalAlpha=.5;g.fillStyle='#ffffff';g.font='600 '+Math.round(width*.024)+'px '+YY.FONT;g.fillText('Y U Y U E   /   C L U B',pad*.7,height*.075);g.restore();
     if(YY.CharacterSprites&&!YY.CharacterSprites.ready(look,'portrait'))YY.CharacterSprites.watch(look,'portrait',()=>{
       const painted=YY.characterIllustration(look,width,height);g.clearRect(0,0,width,height);g.drawImage(painted,0,0);
     });

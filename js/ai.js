@@ -94,17 +94,20 @@
   // Personalities change choices and positioning, never the player's physics.
   // Every strength leaves a readable opening; difficulty still controls execution.
   const STYLES = YY.AI_STYLES = {
+    xiaoguan:{name:'写生还原',tip:'记下对手的脚步和起拍，等他重演',weakness:'换移动方向或换一种起拍',clear:1.23,drop:1.48,smash:.86,jump:.94,home:0,delay:0,read:1},
+    linyu:{name:'踩点封线',tip:'踩点抢高球，架拍守另一侧',weakness:'打到步点和拦拍之间的空位',clear:1.35,drop:1.45,smash:.9,jump:.8,home:0,delay:0,read:1},
+    muqiu:{name:'花谱育种',tip:'记三拍育种，拍花过网，按序挂藤',weakness:'避开成熟花株，地面回球避藤',clear:1.25,drop:1.55,smash:.75,jump:.8,home:-.25,delay:0,read:1},
     pupil:{name:'课间捣蛋',tip:'网底球读站位弹起，钻网抢拍，粉笔换座位',weakness:'起跳躲换座位，挑高越过串门的小学生',clear:1.1,drop:2,smash:.35,jump:.5,home:-1.15,delay:0,read:1},
     lingfeng: { name: '均衡变奏', tip: '高远与吊球交替，抓半场球进攻', weakness: '用连续变速打乱他的回位', clear: 1.1, drop: 1, smash: 1, jump: 1, home: 0, delay: 0, read: 1 },
     canglan: { name: '耐心拉锯', tip: '深高远过渡，体力充足才进攻', weakness: '提前上网，抢他的保守过渡球', clear: 1.9, drop: .8, smash: .6, jump: .65, home: .35, delay: .04, read: .8, reserve: 55 },
-    xiaohong: { name: '抢点强攻', tip: '抢高点连杀，主动前压', weakness: '接杀挡网，利用他重杀后的回位空当', clear: .65, drop: .75, smash: 2.6, jump: 1.35, home: -.15, delay: .25, read: .55 },
+    xiaohong: { name: '几何折球', tip: '反射板连弹加速，借棱镜打彩虹球', weakness: '避开反射板，盯住最后一次转角', clear: .65, drop: .75, smash: 2.6, jump: 1.35, home: -.15, delay: .25, read: .55 },
     ranran: { name: '蝶域控网', tip: '穿花抢网，截流后搓放与扑压，挑深再压短', weakness: '高远压后场，边线绕开固定蝶域', clear: .7, drop: 2.8, smash: .35, jump: .35, home: -.65, delay: .07, read: .7 },
     ruibao: { name: '锅台连携', tip: '地板起锅选长短，回锅保馅后连续反攻', weakness: '提早截击回旋球，调动两侧，跳过地面震波', clear: 2, drop: 1.1, smash: .45, jump: .4, home: .25, delay: .05, read: .8, reserve: 35 },
     xingxing: { name: '追网抢攻', tip: '吊球后跟进，抢网前高球', weakness: '等她前压，再推挑到后场', clear: .8, drop: 2.1, smash: .85, jump: .65, home: -.45, delay: 0, read: .8 },
     dingding: { name: '快节奏调动', tip: '前后交替，偏爱平快球路', weakness: '高远拉长节奏，等他提前前压', clear: 1.3, drop: 1.4, smash: .7, jump: .75, home: -.15, delay: 0, read: .9 },
     lu: { name: '后场突袭', tip: '先高远稳住，再突然点杀', weakness: '贴网短球让他离开舒服的后场', clear: 1.5, drop: .65, smash: 1.5, jump: .8, home: .6, delay: .14, read: .65 },
     tianchu: { name: '虚实变换', tip: '避免重复球路，抓站位变化', weakness: '用深球限制选择，保持回位耐心', clear: 1.1, drop: 1.5, smash: 1.2, jump: 1, home: 0, delay: .06, read: 1.05 },
-    houzi: { name: '腾空反打', tip: '守住中场，靠手快把快球挡回去', weakness: '多打深远高球，逼他挪动大肚子', clear: 1.2, drop: 1.2, smash: .7, jump: .45, home: .15, delay: .12, read: .9 },
+    houzi: { name: '腾云摆阵', tip: '藤弓守线选长短，驾云回球后再追一拍', weakness: '绕开藤弓，拉开两拍落点，等追云机会结束', clear: 1.2, drop: 1.2, smash: .7, jump: .45, home: .15, delay: .12, read: .9 },
     laochen: { name: '数据控球', tip: '记录你的落点，球路稳定少失误', weakness: '突然加力：他的回球偏轻，压不住重杀', clear: 1.4, drop: 1.4, smash: .45, jump: .7, home: 0, delay: .02, read: 1.15 },
     guoge: { name: '投机爆发', tip: '平时省力过渡，看到机会球就全力重扣', weakness: '多拉几个长回合，他的体能先撑不住', clear: 1.4, drop: .7, smash: 1.9, jump: 1.1, home: .3, delay: .2, read: .6, reserve: 45 },
     bobo: { name:'骨翼猎手',tip:'高台连续高点压制，猎航追球接骨尾俯冲',weakness:'调动离开高台，留意猎航剩余羽片',clear:1.3,drop:1,smash:1.2,jump:1.2,home:.2,delay:.04,read:.9 },
@@ -211,7 +214,9 @@
       }
 
       const incoming = s.live && !s.netHit && (s.lastHitter !== this.i || toss);
-      if (s.live && s.ctl) { // 球被挂网 / 绕月 / 冻住 / 丝带牵着 / 倒流：先到附近等（丝带牵着的球靠再按甩出，不挥拍）
+      if(m.entOf('geoDash',this.i)){this.plan=null;return;}
+
+      if (s.live && s.ctl && s.ctl.k!=='geoLine') { // 折线使用已公开的出口预测；其他控球先到附近等。
         if (m.skillsOn && p.kit) this.thinkSkill(false);
         const c = s.ctl;
         if (c.k === 'cradle' && c.o === this.i) { this.moveTo(p.side * this.homeD, 0.15); return; } // 持球：边走边看站位
@@ -303,12 +308,19 @@
     airShot(incoming) {
       const m = this.m, p = this.p, s = m.shuttle, cl = p.cnt.cloud;
       this.plan = null;
-      if (!incoming || s.ctl || p.swing || p.cooldown > 0 || m.time < this.reactAt) return;
+      if (!incoming) { const pad=m.newcomerEnt?.(p,'jibei'); this.moveTo(pad?.x??p.side*this.homeD,.16); return; }
+      if (s.ctl || p.swing || p.cooldown > 0 || m.time < this.reactAt) { m.inputs[this.i].move=0; return; }
       const t = C.SW_SWEET, pr = YY.simulate(s.x, s.y, s.vx, s.vy, t + .03, true, s.netHit, m.physEnv());
       const k = pr.pts.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
       let x = p.x + p.vx * t, y = Math.max(0, p.y + p.vy*t - .5*C.G*t*t);
       if (cl) { const d=Math.hypot(cl.tx-p.x,cl.ty-p.y), f=Math.min(1,11*t/(d||1)); x=p.x+(cl.tx-p.x)*f; y=p.y+(cl.ty-p.y)*f; }
-      else {this.moveTo(k.x-p.dir*.65,.12);const wing=m.newcomerEnt?.(p,'yimo');if(wing)y=clamp(k.y-C.SHOULDER-.25,p.y-5.5*t,p.y+4.8*t);else if(p.cnt.nv?.platform)y=p.y;}
+      else {
+        const wing=m.newcomerEnt?.(p,'yimo'),pad=m.newcomerEnt?.(p,'jibei'),elapsed=m.time-(m.pred?.t0??m.time),speed=m.maxSpeed(p);
+        // Aim at a reachable future contact, not the ball while it is still on the other side.
+        const target=(m.pred?.pts||[]).find(q=>{const left=m.realT(q.t-elapsed),sx=q.x-p.dir*.55,inside=pad&&Math.abs(sx-pad.x)<=1.05,shoulder=inside?(pad.raised?1.25:0)+C.SHOULDER:C.SHOULDER;return left>.1&&p.side*q.x>.3&&Math.abs(sx-p.x)/speed+.08<left&&q.y>(wing?.6:shoulder-.7)&&q.y<(wing?4:shoulder+.9);});
+        this.moveTo(target?target.x-p.dir*.55:(m.pred?.landX??k.x)-p.dir*.55,.12);
+        if(wing)y=clamp(k.y-C.SHOULDER-.25,Math.max(.04,p.y-3.8*t),Math.min(2.1,p.y+3.5*t));else if(p.cnt.nv?.platform)y=p.y;
+      }
       const gap=Math.hypot(k.x-x-p.dir*.65,k.y-y-C.SHOULDER-.35);
       if (gap < .6 && p.side*k.x > .1) this.press(k.y >= C.SMASH_MIN_Y && p.stamina > 18 ? 'smash' : 'clear');
     }
@@ -455,7 +467,7 @@
       const p = this.p, slot = p.kit ? p.kit.act.indexOf(id) : -1;
       if (slot < 0 || p.skillCd > 0) return false;
       this.press(slot ? 'skill2' : 'skill', aim);
-      if (['dangteng','jindou','huiguo','zipao','meida','yimo'].includes(id)) this.motionQueued = true;
+      if (['jindou','huiguo','meida','yimo'].includes(id)) this.motionQueued = true;
       this.lastSkill = id;
       if (this.storySkillInterval) this.storySkillAt = this.m.time + this.storySkillInterval;
       this.skillWait = null;
@@ -476,6 +488,9 @@
     thinkSkill(incoming) {
       const m = this.m, p = this.p, s = m.shuttle, pl = this.plan, o = this.opponent(), b = p.buff, c = s.ctl;
       if(this.schoolTactics(incoming))return;
+      if(!p.swing&&!p.shotQueue3D&&p.cooldown<=0&&m.jawInReach(p)&&(!incoming||m.racketGap(p,s.x,s.y)>2.3)){
+        this.press('clear');return;
+      }
       const has = (id) => p.kit.act.includes(id);
       const planGap=pl?Math.hypot(pl.standX-p.x,m.courtMode==='3d'?(pl.standZ??p.z)-p.z:0):0;
       // 先准备、正常挥拍；二段移动拥有数秒窗口。
@@ -497,12 +512,11 @@
         if(fog&&!fog.lowered&&!incoming&&s.y>1.95&&s.y<2.65)return this.castId('kuorong');
         if(risk&&incoming&&this.clubRiskHit!==m.hitCount){const desired=Math.abs(o.x)>3.7?'net':'line';if(risk.mode!==desired){this.clubRiskHit=m.hitCount;return this.castId('luokuan');}}
       }
-      const gateFirst = c && c.k === 'orbit' && c.t > .65 && this.SL.combo && has('xingmen') && !b.xingmen && m.canUse(p, p.kit.act.indexOf('xingmen'));
-      if (c && c.o === this.i && c.k === 'orbit' && !gateFirst && p.skillCd <= 0 && has('yueliang') && m.orbitFling && m.time >= (this.orbitThinkAt || 0)) {
-        this.orbitThinkAt = m.time + Math.max(.055, this.SL.interval * .65);
-        const f = m.orbitFling(c), sim = YY.simulate(s.x, s.y, f.vx, f.vy, 3, false, false, m.physEnv()), land = o.side * sim.landX;
-        const good = !sim.netHit && land > .4 && land < m.halfOf(o.idx) - .15;
-        if (good && (f.turns >= (this.SL.combo ? 1.3 : .55) || c.t < 1.1) && (c.t<.2 || Math.random() < .5 + this.SL.combo * .2)) return this.castId('yueliang');
+      if(p.skillCd<=0&&c?.k==='vineBow'&&!c.miniId&&c.o===this.i&&c.t<.42)return this.castId('dangteng',{x:Math.abs(o.x)<3?-1:1,y:0});
+      if(p.skillCd<=0&&m.entOf('cloudRest',this.i)&&incoming&&!c&&(!pl||pl.band==='none'||pl.tContact-m.time>.35))return this.castId('jindou');
+      const gateFirst = c && c.k === 'orbit' && c.t > .65 && this.SL.combo && has('xingmen') && m.entsOf('gate').length<2 && (YY.skillRecastReady(m,p,'xingmen')||m.canUse(p, p.kit.act.indexOf('xingmen')));
+      if(c?.k==='orbit'&&c.o===this.i&&!c.escape&&!gateFirst&&p.skillCd<=0&&has('yueliang')){
+        if(((c.spun||0)>=(this.SL.combo?5.3:2.1)||c.t<.8)&&YY.moonForecast(m,p,false).good)return this.castId('yueliang');
       }
       if (p.skillCd > 0 || m.time < (this.skillThinkAt || 0)) return;
       this.skillThinkAt = m.time + this.SL.interval;
@@ -526,7 +540,7 @@
         if (c.k === 'tether' && c.t < .65) {const deep=o.side*o.x<2.8;if(m.courtMode==='3d')m.inputs[this.i].move=deep?1:-1;return this.castId('hongxian',deep?1:-1);} // 拉到拍前就自动甩向空当
         if (c.k === 'freeze' && s.lastHitter === this.i && o.swing && !o.swing.hit && Math.random() < .5) return this.castId('shuangji'); // 对手挥空的瞬间解冻
         if (c.k === 'orbit') {
-          if (c.t > .65 && this.SL.combo && (!this.storySkillInterval || m.time >= (this.storySkillAt || 0)) && has('xingmen') && !b.xingmen && m.canUse(p,p.kit.act.indexOf('xingmen'))) return this.castId('xingmen',o.side*o.x < 3.3 ? 1 : -1);
+          if (c.t > .65 && this.SL.combo && (!this.storySkillInterval || m.time >= (this.storySkillAt || 0)) && has('xingmen') && m.entsOf('gate').length<2 && (YY.skillRecastReady(m,p,'xingmen')||m.canUse(p,p.kit.act.indexOf('xingmen')))) return this.castId('xingmen',o.side*o.x < 3.3 ? 1 : -1);
         }
         // 回潮：倒流过网后，对手离球远就松手
         if (c.k === 'rewind' && o.side * s.x > 0.4 && (Math.abs(o.x - s.x) > 1.8 || Math.random() < 0.02)) return this.castId('huichao');
@@ -567,7 +581,30 @@
       const yo = m.entOf('yoyo', this.i);
       if (yo && yo.ph < 2 && incoming && !yo.used && (s.x - yo.x) * (s.x - p.x) < 0 && Math.abs(s.y - yo.y) < 0.8) return this.castId('youyou');
       const spin=m.entOf('spin',this.i);
-      if(spin && this.SL.combo && (spin.used || !spin.swept && spin.age>.2 && m.racketGap(p,s.x,s.y)<1.8)) return this.castId('xuanpai',{x:(s.x-p.x)*p.dir,y:s.y-p.y-1.25});
+      if(spin && this.SL.combo && (spin.used && spin.t<.25 || !spin.used && !spin.swept && spin.age>.2 && m.racketGap(p,s.x,s.y)<1.8)) return this.castId('xuanpai',{x:(s.x-p.x)*p.dir,y:s.y-p.y-1.25});
+      if(p.skillCd<=0&&incoming&&!s.isServe&&s.crossedNet){
+        const cart=m.entOf('paperCart',p.idx),doll=m.entOf('paperPuppet',p.idx),stage=m.entOf('paperStage',p.idx);
+        const near=(a,b,r)=>a&&b&&Math.hypot(a.x-b.x,(a.z||0)-(b.z||0))<r;
+        const next={x:s.x+s.vx*.09,z:(s.z||0)+(s.vz||0)*.09};
+        if(stage&&YY.skillRecastReady(m,p,'fanlun')&&((near(stage,next,1)&&s.y<1.15)||near(stage,cart,1.45)&&!cart.air&&cart.n>0||near(stage,doll,1.45)&&!doll.air&&s.y>2.2))return this.castId('fanlun');
+        if(doll&&!doll.rider&&YY.skillRecastReady(m,p,'jiaoyan')&&near(doll,next,1.35)&&s.y>2.55&&s.y<4.6)
+          return this.castId('jiaoyan',{x:0,y:1});
+        if(cart?.rolling&&YY.skillRecastReady(m,p,'tianan')&&near(cart,next,.9)&&s.y<1.35)return this.castId('tianan');
+      }
+      if(p.passive==='suxieben'&&!YY.captureReason(m,p)&&(!YY.sketchPhoto(m,p)||(!p.cnt.sketch.stroke&&o.swing))){
+        this.press('sketch');return;
+      }
+      if(p.cnt.garden&&p.skillCd<=0){
+        if(has('xingyin')&&YY.skillRecastReady(m,p,'xingyin'))return this.castId('xingyin');
+        if(has('luchao')&&YY.skillRecastReady(m,p,'luchao')&&this.lastPlantAction!==m.hitCount){
+          const root=YY.botanyTarget(m,p);
+          const gap=Math.hypot(s.x-root.x,m.courtMode==='3d'?(s.z||0)-root.z:0);
+          const useWind=root.recipe!=='bellows'||incoming&&s.vy<0&&gap<3.2||
+            m.ents.some(e=>e.k==='mouthFlower'&&!e.rooted&&Math.hypot(e.x-root.x,(e.z||0)-root.z)<YY.botanySpecies.bellows.radius);
+          const useGate=root.recipe!=='gate'||incoming&&pl&&Math.hypot(pl.standX-p.x,(pl.standZ||0)-(p.z||0))>1.8;
+          if(useWind&&useGate){this.lastPlantAction=m.hitCount;return this.castId('luchao');}
+        }
+      }
       // —— 新发动 ——
       if (this.storySkillInterval && m.time < (this.storySkillAt ?? this.storySkillInterval)) return;
       if (p.energy < m.minCost(p)) return;
@@ -605,15 +642,15 @@
         sanbu:()=>(afterHit||incoming&&landMine&&!s.ctl)&&once('sanbu',.8),
         yipai:()=>(afterHit||incoming&&!s.ctl&&landMine)&&once('yipai',.8),
         jingmo:()=>(afterHit||incoming&&!s.ctl&&landMine&&pl?.band!=='none')&&once('jingmo',.75),
-        yuyue: () => incoming && p.onGround && landMine && s.y < 1.7 && s.vy < 0 && Math.abs(land - p.x) > 1.0 && Math.abs(land - p.x) < 3.2 && (lost || (pl && Math.abs(pl.standX - p.x) > 1.0 && pl.tContact - m.time < 0.5)), // 只在跑不到时才扑
-        tafeng: () => incoming && !p.onGround && s.y > p.y + 2.5 && Math.abs(s.x - p.x) < 1.6,
-        fengkou: () => incoming && landMine && p.side * land > m.halfOf(this.i) - 1.2,
+        yuyue: () => incoming && p.onGround && landMine && s.y < 2.1 && s.vy < 0 && Math.abs(land - p.x) > 1.0 && Math.abs(land - p.x) < 4.4 && (lost || (pl && Math.abs(pl.standX - p.x) > 1.0 && pl.tContact - m.time < 0.5)), // 只在跑不到时才扑
+        tafeng: () => (b.prone > 0 && incoming) || (incoming && s.y > 2.2 && Math.abs(s.x - p.x) < 2.4 && once('tafeng', .55)) || (incoming && !p.onGround && s.y > p.y + 2.2 && Math.abs(s.x - p.x) < 1.8),
+        fengkou: () => incoming && landMine && (p.side*land>m.halfOf(this.i)-2.4||m.rally>=2&&s.y>2.6),
         chaolai: () => (incoming && lost && landMine) || (afterHit && once('chaolai', .3)),
-        tongyin: () => p.stamina < 40 && o.stamina > 65,
+        tongyin: () => (incoming && landMine && s.y < 2.2 && (lost || m.entsOf('drop', this.i).length >= 1)) || (afterHit && o.onGround && (m.entsOf('drop', this.i).length >= 1 || m.entOf('pool', this.i) || once('tongyin', .45))),
         huichao: () => incoming && s.crossedNet && p.side * s.x > 0.6 && (s.path || []).length > 40 && (lost || s.puddle && this.SL.combo || Math.random() < 0.01),
-        pingyi: () => (afterHit && p.cnt.calibrate || incoming && pl && (pl.band === 'smash' || lost || s.selfToss === this.i || p.stamina < 55)) && once('pingyi', .65),
-        fanshe: () => incoming && landMine && this.boardOpportunity(),
-        zipao: () => incoming && landMine && !s.ctl && pl && pl.band !== 'none' && close(2.6) && p.stamina > 28 && p.onGround && once('zipao',.6),
+        pingyi: () => incoming && landMine && (lost || m.geometryNodes(p).length>=2 || pl?.band==='smash' || this.SL.combo && m.entOf('geoLineReady',this.i)) && once('pingyi', .65),
+        fanshe: () => incoming && landMine && this.boardOpportunity() && once('fanshe',.65),
+        zipao: () => incoming && landMine && !s.ctl && pl && pl.band!=='none' && close(3.5) && once('zipao',.6),
         tangqiu: () => incoming && !s.ctl && p.onGround && (s.crossedNet || pl && pl.tContact-m.time<.7) && close(4.4) && (lost || planGap>.9),
         hongxian: () => incoming && s.crossedNet && (lost || this.SL.combo && once('hongxian', .3)) && p.side * s.x > .3 && close(3.4),
         jiewang: () => !(b.silkReady>0) && p.side*p.x<=2.8 && (afterHit || incoming && close(3.5)),
@@ -638,12 +675,20 @@
         shensuo: () => incoming && (lost || this.SL.combo) && this.devReach('pole'),
         xuanpai: () => incoming && (lost || this.SL.combo) && this.devReach('spin'),
         youyou: () => incoming && (lost || this.SL.combo) && this.devReach('yoyo'),
-        dangteng: () => incoming && p.onGround && landMine && p.stamina>25 && pl?.band!=='smash' && once('vine',.4) && this.vineOpportunity(),
+        dangteng: () => incoming && landMine && (lost||this.boardOpportunity()) && once('vine',.65),
         haomao: () => afterHit && !m.entOf('mini', this.i) && (p.stamina < 55 || Math.abs(p.x) > 3.5 || once('haomao', .4)),
         yati: () => afterHit && (cat === 'clear' || s.y > 2.6 || (this.oppZones || []).filter(z => !z).length >= 2) && once('yati', 0.5), // 送了高球、对手要进攻时
         yueqiu: () => afterHit && once('yueqiu', 0.4),
         shuangji: () => afterHit && Math.abs(o.vx)>1.3 && once('shuangji',.65) || incoming && once('shuangji',.3),
         // 果哥：有余钱、自己占优时押注；对手站稳在地上时撒红包；拿到能压的机会球前开金砖
+        nuoxiang:()=>!YY.photoReason(m,p,'nuoxiang')&&Math.abs(p.cnt.sketch.x-o.x)>.7,
+        gaifeng:()=>!YY.photoReason(m,p,'gaifeng'),jiebi:()=>!YY.photoReason(m,p,'jiebi'),
+        tianan:()=>!m.entOf('paperCart',p.idx)&&(afterHit||incoming&&landMine),
+        jiaoyan:()=>!m.entOf('paperPuppet',p.idx)&&(afterHit||incoming&&landMine),
+        fanlun:()=>!m.entOf('paperStage',p.idx)&&(afterHit||incoming&&landMine),
+        luchao:()=>incoming||afterHit,
+        qianhua:()=>incoming&&landMine,
+        xingyin:()=>p.onGround&&(incoming&&!lost||afterHit)&&Math.abs(p.vx)<2.6,
         ganggan: () => !!p.market && !p.market.bet && afterHit && p.market.coins > 240 && o.stamina < 45 && once('ganggan', .45),
         jiepan: () => !!p.market && afterHit && o.onGround && p.market.coins >= (this.SL.combo ? 90 : 160) && once('jiepan', .45),
         qiquan: () => !!p.market && incoming && pl && (pl.band === 'smash' || s.y > 2.4 && s.crossedNet) && p.market.coins >= (this.SL.combo ? 80 : 150) && once('qiquan', .55),
@@ -670,19 +715,19 @@
         if (!def || !m.canUse(p, slot) || m.castCheck(p, id) || !want[id] || !want[id]()) return;
         const filmCombo=['sanbu','yipai','jingmo'].includes(id)&&p.kit.act.some(k=>k!==id&&m.newcomerEnt(p,k));
         const officeCombo=['tongqin','gongwei','jiaban'].includes(id)&&p.kit.act.some(k=>k!==id&&m.newcomerEnt(p,k));
-        const combo = id==='jiewang'&&p.side*p.x<=2.8 || filmCombo || officeCombo || (id==='diban' && s.bun) || (id==='huichao' && s.puddle) || (id==='pingyi' && s.selfToss===this.i) || (id==='zhongli' && m.entOf('moon',this.i)) || (['shensuo','youyou','xuanpai'].includes(id) && b.overclock > 0);
+        const combo = id==='jiewang'&&p.side*p.x<=2.8 || filmCombo || officeCombo || (id==='diban' && s.bun) || (id==='huichao' && s.puddle) || (id==='pingyi' && (m.geometryBoards(p).length>0 || m.entOf('geoLineReady',this.i))) || (id==='zipao' && m.entOf('geoPlane',this.i)) || (id==='zhongli' && m.entOf('moon',this.i)) || (['shensuo','youyou','xuanpai'].includes(id) && b.overclock > 0);
         const rescue = incoming && lost && (['sanbu','tongqin'].includes(id)&&landMine&&!s.ctl || ['yuyue','huichao','chaolai','baozi','shensuo','youyou','yueliang','hongxian','shuangji','jindou','dangteng'].includes(id));
         if (!rescue && !once('decision-'+id,this.SL.chance)) return;
-        opts.push({ id, cost:def.cost || 100, score:(rescue ? 8 : 2) + (combo ? this.SL.combo*3 : 0) + (id === this.lastSkill ? 0 : 1), aim:this.skillAim(id,aims[id]) });
+        opts.push({ id, cost:YY.skillEnergyCost(p,id), score:(rescue ? 8 : 2) + (combo ? this.SL.combo*3 : 0) + (id === this.lastSkill ? 0 : 1), aim:this.skillAim(id,aims[id]) });
       });
       if (!opts.length) return;
       opts.sort((a,b)=>b.score-a.score);
       const pick = opts[0];
-      if (this.SL.combo >= 2 && !lost && pick.score < 5 && p.energy-pick.cost < this.SL.reserve) return;
+      if (pick.cost > 0 && this.SL.combo >= 2 && !lost && pick.score < 5 && p.energy-pick.cost < this.SL.reserve) return;
       // 攒能量：总是放同一个技能时，偶尔留着给另一个携带技能用
       const used = this.skillUse || (this.skillUse = {});
-      const other = p.kit.act.find(id => id !== pick.id), oc = other && YY.SKILLS[other] ? YY.SKILLS[other].cost : 0;
-      if (other && (used[pick.id] || 0) > (used[other] || 0) + 3 && p.energy - pick.cost < oc && Math.random() < 0.5) { this.skillWait = m.time + 0.8; return; }
+      const other = p.kit.act.find(id => id !== pick.id), oc = other && YY.SKILLS[other] ? YY.skillEnergyCost(p,other) : 0;
+      if (pick.cost > 0 && other && (used[pick.id] || 0) > (used[other] || 0) + 3 && p.energy - pick.cost < oc && Math.random() < 0.5) { this.skillWait = m.time + 0.8; return; }
       used[pick.id] = (used[pick.id] || 0) + 1;
       this.castId(pick.id, pick.aim);
     }
@@ -691,25 +736,25 @@
     boardOpportunity() {
       const m=this.m,p=this.p,t=m.skillTarget(p,'fanshe',{manual:false}),el=m.time-(m.pred?.t0 || 0);
       const onPath=!!m.pred?.pts?.some(k=>k.t>el+.4 && k.t<el+1.35 && Math.hypot(k.x-t.x,k.y-t.y)<.3);
-      return onPath && (m.entsOf('board',this.i).length>0 || Math.random()<.6);
+      return onPath && (m.geometryBoards(p).length>0 || Math.random()<.6);
     }
     moonAim() {
-      const m=this.m,p=this.p,el=m.time-(m.pred?.t0 || 0);
-      for(const k of m.pred?.pts || []) {
-        const dt=m.realT(k.t-el); if(dt<.14 || dt>1.1 || p.side*k.x<1 || k.y<.85 || k.y>5)continue;
-        const x=(k.x-p.x)*p.dir,y=k.y-p.y-1.35;
-        if(Math.hypot(x,y)<3.2) return {x:x/3.3,y:y/3.3};
-      }
-      return null;
+      const m=this.m,p=this.p;
+      return YY.moonIntercept(m,p)?{x:0,y:0}:null;
     }
     skillAim(id, fallback) {
       const m=this.m,p=this.p,s=m.shuttle;
+      if(id==='gaifeng')return m.courtMode==='3d'?{x:0,y:1}:{x:1,y:0};
+      if(['tianan','jiaoyan','fanlun'].includes(id)){
+        const cart=m.entOf('paperCart',p.idx),doll=m.entOf('paperPuppet',p.idx);
+        const ally=id==='tianan'?doll:cart;
+        const x=ally?(ally.toX??ally.x):m.pred?.landX*p.side>0?m.pred.landX:p.x+2*p.dir;
+        const depth=YY.clamp(1-2*(Math.abs(x)-.45)/(m.halfOf(p.idx)-.85),-1,1);
+        return m.courtMode==='3d'?{x:(ally?.toZ??ally?.z??p.z??0)/2.4,y:depth}:{x:depth,y:0};
+      }
       let v=id==='yueliang'?this.moonAim():this.devAims?.[id];
       if(id==='shuangji')return undefined;
-      if(id==='fanshe') {
-        const t=m.skillTarget(p,id,{manual:false}), range=id==='fanshe'?3.3:4.2;
-        return {x:((t.x-p.x)*p.dir+gauss()*this.SL.precision)/range,y:(t.y-p.y-1.35+gauss()*this.SL.precision)/range};
-      }
+      if(id==='fanshe'||id==='dangteng')return undefined;
       if(['zipao','pingyi','hongxian','diban','baozi'].includes(id)) return undefined; // 与玩家点按相同的保底辅助，时机与连招仍按档位判断。
       if(v && typeof v==='object') {
         const a=Math.atan2(v.y,v.x)+gauss()*this.SL.precision,n=Math.hypot(v.x,v.y);
@@ -734,7 +779,7 @@
         if(p.side*k.x<.1 || k.y<.2)continue;
         const dx=(k.x-p.x)*p.dir-(kind==='pole'?.25:0),dy=k.y-p.y-(kind==='pole'?1.35:1.5),d=Math.hypot(dx,dy);
         if(d<.1)continue;
-        if(kind==='spin') {if(dt<.6 && Math.abs(d-1.35)<.6){this.devAims.xuanpai=dx>0?1:-1;return true;}continue;}
+        if(kind==='spin') {if(dt<1.15 && d<2.6){this.devAims.xuanpai=dx>0?1:-1;return true;}continue;}
         if(kind==='pole' && Math.abs(d-Math.min(p.buff.overclock>0?4.2:3.8,.45+9.5*dt))<.55){this.devAims.shensuo={x:dx/d,y:dy/d};return true;}
         if(kind==='yoyo' && d>1 && d<4.9 && d<.3+15*dt+.4){const r=clamp((d-1.6)/3.2,.12,1);this.devAims.youyou={x:dx/d*r,y:dy/d*r};return true;}
       }
@@ -792,13 +837,13 @@
   const can=id=>p.kit.act.includes(id)&&m.canUse(p,p.kit.act.indexOf(id))&&!m.castCheck(p,id);
   const c=s.ctl;
   if(c?.k==='schoolRoll'&&c.o===this.i&&!c.pop){
-    if(Math.abs(o.x)>3.1||s.x*p.dir>Math.max(3.3,Math.abs(o.x)+.7))this.castId('dixia');
+    if(Math.abs(o.x)>3.1||s.x*p.dir>Math.max(3.3,Math.abs(o.x)+.7)){m.inputs[this.i].move=Math.abs(o.x)>3.4?-1:Math.abs(o.x)<2.2?1:0;this.castId('dixia');}
     else if(can('huanzuo')&&Math.abs(o.vx)<3.5)this.castId('huanzuo',{x:-1,y:0});
     else if(can('chuanmen'))this.castId('chuanmen');
     return true;
   }
   if(st?.visit)return true;
-  const saveForVisit=p.kit.act.includes('chuanmen')&&st?.last!=='chuanmen'&&p.energy<54;
+  const saveForVisit=p.kit.act.includes('chuanmen')&&st?.last!=='chuanmen'&&p.energy<44;
   if(incoming&&!saveForVisit&&can('dixia')&&m.shuttle.y<3.5){this.castId('dixia');return true;}
   if(s.live&&s.lastHitter===this.i&&can('chuanmen')&&s.y<3.2){this.castId('chuanmen');return true;}
   if(!saveForVisit&&can('huanzuo')&&(o.swing||Math.abs(o.vx)<1.4)&&s.live){this.castId('huanzuo');return true;}
@@ -815,9 +860,12 @@
   if(st?.visit){
    inp.move=0;inp.strafe=0;this.plan=null;
    if(st.visit.phase==='visit'){
-    const tx=p.dir*clamp(p.dir*(s.x+s.vx*.09)-.5,.55,3.5),tz=clamp((s.z||0)+(s.vz||0)*.09,-2.5,2.5);
+    const tx=p.dir*clamp(p.dir*(s.x+s.vx*.09)-.5,.45,4.1),tz=clamp((s.z||0)+(s.vz||0)*.09,-2.5,2.5);
     if(m.courtMode==='3d')this.moveTo3D(tx,tz,1);else this.moveTo(tx,.09);
-    if(m.schoolCanSteal(p,s)&&!p.swing&&!p.shotQueue3D&&p.cooldown<=0&&m.ringError(p,s)<m.reachFor(p)+.3)this.press('clear');
+    if(m.schoolCanSteal(p,s)&&!p.swing&&!p.shotQueue3D&&p.cooldown<=0&&m.ringError(p,s)<m.reachFor(p)+.3){
+      const o=m.players[1-this.i];
+      this.press(s.y>=1.75?'smash':Math.abs(o.x)>3.6?'drop':'clear');
+    }
     if(p.skillCd<=0&&s.lastHitter!==this.i&&s.x*p.side>.2)this.castId('chuanmen');
    }
    return true;
@@ -828,7 +876,7 @@
    if(m.courtMode==='3d')this.moveTo3D(x,z,.9);else this.moveTo(x,.09);
    return true;
   }
-  if(p.passive==='kejian'&&p.kit.act.includes('chuanmen')&&p.energy>=30&&s.live&&!s.netHit&&s.lastHitter===this.i){
+  if(p.passive==='kejian'&&p.kit.act.includes('chuanmen')&&p.energy>=24&&s.live&&!s.netHit&&s.lastHitter===this.i){
    this.schoolTactics(false);inp.move=0;inp.strafe=0;
    if(m.courtMode==='3d')this.moveTo3D(p.side*1.6,s.z||0,1);else this.moveTo(p.side*1.6,.08);
    return true;

@@ -281,8 +281,8 @@
       YY.Input.setCtrls([c]);
       const ids = Array.isArray(skill) ? skill : skill && skill.act ? skill.act : skill ? [skill] : [];
       const sk = YY.SKILLS[ids[0]], sk2 = YY.SKILLS[ids[1]];
-      this._kit = ids;
-      if (YY.isTouch()) YY.buildTouch($('touch'), [c], 'solo', sk ? { skill: sk.short, skillId: ids[0], color: sk.color, skill2: sk2 && sk2.short, skillId2: ids[1], color2: sk2 && sk2.color } : null);
+      this._kit = c.skillIds = ids;c.sketchbook=ids.some(id=>YY.SKILLS[id]?.portraitSkill);
+      if (YY.isTouch()) YY.buildTouch($('touch'), [c], 'solo', (sk||sk2) ? { skill: sk?.short, skillId: ids[0], color: sk?.color, skill2: sk2 && sk2.short, skillId2: ids[1], color2: sk2 && sk2.color } : null);
       return c;
     },
     /** 当前选择的角色 + 装备 */
@@ -536,7 +536,7 @@
       const m = this.match, sn = YY.snapshot(m, this.netEvents);
       sn.vn = this.R.venueId;
       if (m.phase === 'over') { sn.stats = m.stats; sn.longest = m.longest; }
-      YY.Net.send(sn); this.netEvents = [];
+      YY.Net.send(YY.matchViewForSeat(sn,1)); this.netEvents = [];
       if (now - (this.lastPingAt || 0) >= 1000) { YY.Net.ping(); this.lastPingAt = now; }
     },
     tick(dt) {
@@ -1074,22 +1074,53 @@
     },
     updateSkillBtn(m) {
       if (!m?.players) return;
+      const i=this.mode==='online'?this.playerIndex:this.mode==='guest'?1:0,ctrl=this.ctrlFor?.[i],painter=m.players[i];
+      if(ctrl?.sketchbook&&painter?.passive==='suxieben'){
+        const ids=painter.kit?.act?.length?painter.kit.act:this._kit;
+        if(ids&&ctrl.skillIds.join()!==ids.join()){
+          ctrl.skillIds=ids.slice();
+          if(YY.isTouch()){
+            if(ctrl.court3D)YY.buildTouch3D($('touch'),[ctrl],false,ids);
+            else YY.buildTouch($('touch'),[ctrl],'solo',{skill:YY.SKILLS[ids[0]]?.short,skillId:ids[0],color:YY.SKILLS[ids[0]]?.color,skill2:YY.SKILLS[ids[1]]?.short,skillId2:ids[1],color2:YY.SKILLS[ids[1]]?.color});
+          }
+        }
+        const book=document.querySelector('#touch .t-sketch');
+        if(book){const wait=Math.ceil((painter.cnt.drawReady||0)-m.time);book.querySelector('b').textContent=wait>0?wait+'秒':'写生';book.classList.toggle('ready',!YY.captureReason(m,painter));}
+      }
       document.querySelectorAll('#touch .t-skill, #touch .t-skill2').forEach(el => {
-        const group = el.closest('.court3d-control'), player = this.mode === 'online' ? this.playerIndex : this.mode === 'guest' ? 1 : group?.classList.contains('seat-1') ? 1 : 0;
+        const player = this.mode === 'online' ? this.playerIndex : this.mode === 'guest' || el.closest('.mini-arc.right') ? 1 : 0;
         const p = m.players[player], slot = el.classList.contains('t-skill2') ? 1 : 0;
-        const kit = p?.kit?.act || (this.mode === 'local' ? this._kit?.[player] : this._kit) || [];
-        const id = kit[slot], cost = YY.SKILLS[id]?.cost || 100, energy = p?.energy || 0;
+        const kit = p?.kit?.act?.length?p.kit.act:(this.mode === 'local' ? this._kit?.[player] : this._kit) || [];
+        const id = kit[slot], cost = YY.skillEnergyCost(p,id), energy = p?.energy || 0;
+        const board = id === 'fanshe' && YY.skillState(m,p,id);
+        const detail = (p?.cnt?.garden||['tianan','jiaoyan','fanlun','nuoxiang','gaifeng','jiebi','yueliang'].includes(id)) && YY.skillState(m,p,id);
+        if(id==='luchao'){
+          const recipe=YY.botanyButtonRecipe(m,p),icon=recipe?.species||id;
+          if(el.dataset.plantIcon!==icon){
+            el.dataset.plantIcon=icon;el.querySelector('svg').outerHTML=YY.SkillIcons.svg(icon,recipe?.color);
+            const name=recipe?.name||'育种';el.querySelector('b').textContent=name;
+            el.setAttribute('aria-label',name);el.style.setProperty('--sk',recipe?.color||YY.SKILLS[id].color);
+          }
+        }else delete el.dataset.plantIcon;
         const again = p && YY.skillRecastReady?.(m,p,id), prepared=p&&YY.skillPrepared?.(m,p,id), short = !again && !prepared && energy < cost;
-        const ready = !prepared && !short && (p?.skillCd || 0) <= (again ? .1 : 0);
-        const key=[id,Math.floor(energy),cost,!!again,!!prepared,YY.skillRecastText?.(m,p,id),short,ready].join(':');
+        const ready = detail ? detail.canAct : board ? board.canAct : !prepared && !short && (p?.skillCd || 0) <= (again ? .1 : 0);
+        const followUp=id==='xingyin'&&again||(again||board)&&YY.skillFollowUpAvailable(m,p,id,detail||board);
+        const key=[id,!!followUp,Math.floor(energy),cost,!!again,!!prepared,YY.skillRecastText?.(m,p,id),short,ready,board?.label,board?.charges,detail?.label,detail?.charges].join(':');
+        if(id==='xingyin'&&followUp)el.style.setProperty('--vine-sweep',Math.round((detail?.ratio??1)*360)+'deg');
+        if(id==='yueliang'&&m.shuttle.ctl?.k==='orbit'&&m.shuttle.ctl.o===p.idx)el.dataset.tangentRelease='1';
+        else delete el.dataset.tangentRelease;
+        el.classList.toggle('vine-window',id==='xingyin'&&!!followUp);
         if(el._energyState===key)return;el._energyState=key;
-        el.style.setProperty('--e', (again||prepared ? 100 : Math.min(100, energy / cost * 100)) + '%');
-        el.classList.toggle('ready', ready); el.classList.toggle('energy-low', short);
+        el.style.setProperty('--e', (board ? board.ratio * 100 : again||prepared||!cost ? 100 : Math.min(100, energy / cost * 100)) + '%');
+        if(board)el.dataset.reflectorCharges=String(board.charges);
+        else delete el.dataset.reflectorCharges;
+        el.classList.toggle('recast-ready',!!followUp);el.classList.toggle('ready', ready); el.classList.toggle('energy-low', short);
+        el.classList.toggle('portrait-ready',!!YY.SKILLS[id]?.portraitSkill&&ready);
         const state=YY.skillRecastText?.(m,p,id);
-        el.dataset.energy = (prepared||again)&&state ? state : Math.floor(energy) + '/' + cost;
+        el.dataset.energy = detail ? detail.label+(detail.maxCharges?' '+detail.charges+'/'+detail.maxCharges:'') : board ? board.label : (prepared||again)&&state ? state : Math.floor(energy) + '/' + cost;
         el.removeAttribute('aria-disabled'); // The button remains enabled to explain why the cast is unavailable.
-        el.setAttribute('aria-description', prepared?'已准备，使用普通击球键回球':short ? '能量不足，点击查看所需能量' : again ? '可再次释放，无需能量' : '能量充足');
-        el.title = prepared ? '已准备 · '+state : again ? (id==='yipai'?'再按切换近剪或深剪':'再次释放') : short ? '能量不足 · ' + Math.floor(energy) + '/' + cost : '点按释放';
+        el.setAttribute('aria-description', board ? '充能 '+board.charges+'/'+board.maxCharges : prepared?'已准备，使用普通击球键回球':short ? '能量不足，点击查看所需能量' : again ? '可再次释放，无需能量' : '能量充足');
+        el.title = board ? YY.SKILLS[id].name : prepared ? '已准备 · '+state : again ? (id==='yueliang'?'再按沿切线出球':id==='yipai'?'再按切换近剪或深剪':'再次释放') : short ? '能量不足 · ' + Math.floor(energy) + '/' + cost : '点按释放';
       });
     },
 

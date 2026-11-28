@@ -12,7 +12,7 @@ async page => {
  page.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=400)missing.push(r.status()+' '+r.url());});
  await page.setViewportSize({width:1440,height:900});await page.goto(origin+'/');await page.waitForFunction(()=>window.App?.screen==='menu');
  await page.evaluate(()=>{YY.Profile.choose('char','dingding');YY.Profile.setGear('ranran','tension',24);App.show('menu');});
- await assert(()=>YY.CHARS.length===21&&Object.keys(YY.SKILLS).length===84&&YY.PHYSICS_VERSION===36,'shared 21-character / 84-skill catalog and physics 36');
+ await assert(()=>YY.CHARS.length===24&&Object.keys(YY.SKILLS).length===96,'shared 24-character and 96-skill catalog');
  await shot('clubhouse-home');
  await click('#scr-menu [data-go=battle]');await assert(()=>App.screen==='battle','home opens the battle hub');
  await click('#scr-battle [data-go=ai]');await click('[data-quick-level=hard]');
@@ -32,7 +32,7 @@ async page => {
  await click('[data-web-kit=ranran]');
  await state(()=>{const k=App.webUI.kit;k.value=['tangqiu','hongxian'];document.getElementById('kitConfirm').disabled=false;});await click('#kitConfirm');
  await click('[data-web-skill=jiewang]');await click('[data-web-skill-mode="3d"]');await click('[data-web-stage="1"]');
- await assert(()=>!App.webUI.playing&&App.webUI.skillTime===2.5,'skill guide supports stage scrubbing and pause');
+ await assert(()=>!App.webUI.playing&&document.querySelector('[data-web-stage="1"]').getAttribute('aria-pressed')==='true','skill guide supports stage scrubbing and pause');
  await click('#skillSpeed');await click('#skillReplay');
  await assert(()=>App.webUI.playing&&App.webUI.speed===.5,'skill guide supports replay and half speed');
  await shot('clubhouse-skill');
@@ -71,8 +71,18 @@ async page => {
  await click('#trainingCharacter');await click('[data-web-pick=sun]');await click('#rosterConfirm');await click('#trainingStart');
  await assert(()=>App.match.courtMode==='3d'&&App.practice.cfg.char==='sun'&&App.practice.cfg.type==='net'&&App.practice.cfg.freeStamina,'training machine uses selected character, feed and assists');
  await state(()=>App.quit());await assert(()=>App.screen==='training','training exits to its setup');
- const guides=await state(()=>{const cv=document.createElement('canvas');cv.width=760;cv.height=350;const g=cv.getContext('2d');let n=0;for(const id of Object.keys(YY.SKILLS))for(const mode of ['2d','3d']){const info=YY.skillGuide(id,mode);if(!info?.steps?.length||!info.operation||!info.summary)throw Error(id+' missing lesson');for(const t of [.5,2.5,4.5])YY.drawSkillGuidePreview(g,id,mode,0,0,760,350,t);n++;}return n;});
- ok(guides===168,'all 168 skill/mode guides render their three stages');
+ const guides=await state(()=>{
+  const cv=document.createElement('canvas');cv.width=760;cv.height=380;
+  const g=cv.getContext('2d'),view=new YY.SkillReplayView();let n=0;
+  for(const id of Object.keys(YY.SKILLS))for(const mode of ['2d','3d']){
+   const replay=view.load(id,mode);
+   for(const stage of[0,1,2])view.draw(g,0,0,760,380,replay.cueTime(stage));
+   if(!replay.result)throw Error(id+' '+mode+' never reaches its effect');
+   n++;
+  }
+  return n;
+ });
+ ok(guides===192,'all 192 skill replays render their three stages');
  const screens=['menu','battle','ai','team','armory','training','settings','story','journal','codex','help','friend','matchmaking','challenges'];
  for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:844,height:390},{width:667,height:375}]){
   await page.setViewportSize(viewport);

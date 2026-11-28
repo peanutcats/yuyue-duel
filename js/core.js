@@ -4,7 +4,21 @@
 (function (G) {
   'use strict';
   const YY = (G.YY = G.YY || {});
-  YY.PHYSICS_VERSION = 37;
+  YY.PHYSICS_VERSION = 68;
+  YY.starGate = Object.freeze({ minSpacing:4, netClearance:1.2, minHeight:1.3, radius:.62, rearmRadius:.76, transitTime:.4, absorbTime:.09, exitSpeed:.88 });
+  YY.miniGuard=Object.freeze({life:12,returns:3,warm:.30,reach:1.12,vertical:1.10,lane:1.0,hop:.72,follow:.44});
+  YY.sketchRules = Object.freeze({
+    life: 12, cooldown: 3.2, window: 3,
+    directionTolerance: 55, shift: 2.7, shiftTime: .4,
+    borrow: 10, radius: 1.75, borrowShift: 2,
+  });
+  YY.siphonVine=Object.freeze({window:4,life:12,radius:2.85});
+  YY.mouthFlowerBite = Object.freeze({radius:.83, height:.52, bind:.65, slow:1.5, speed:.65, recoil:.18});
+  YY.mouthFlowerLife = Object.freeze({sprout:.28, mature:8, rootDelay:2.5, rootLife:12, bites:3});
+  YY.mouthFlowerGrowth = e => Math.min(1, Math.max(0, (e.age - YY.mouthFlowerLife.sprout) /
+    (YY.mouthFlowerLife.mature - YY.mouthFlowerLife.sprout)));
+  YY.mouthFlowerRootProgress = e => e.rooted ? 1 : e.rootStart == null || e.flying ? 0 :
+    Math.min(1, Math.max(0, (e.age - e.rootStart) / YY.mouthFlowerLife.rootDelay));
   // Free matches use these presets; story and training retain their own goals.
   YY.SCORE_RULES = Object.freeze({7: 11, 15: 21, 21: 30});
   YY.matchFormat = value => {
@@ -53,6 +67,7 @@
 
     // 体力：整场比赛持续累积，每分之间只恢复一部分。跑动、急停折返、起跳是主要消耗；
     // 体力低于 STAM_FRESH 后，移动、加速、挥拍、起跳、发力球的深度与球速连续下降。
+    ENERGY_MAX: 100, ENERGY_RETURN: 3, ENERGY_PERFECT: 2, ENERGY_SAVE: 3, ENERGY_WIN: 4, ENERGY_LOSS: 13,
     STAM_MAX: 100, JUMP_COST: 10, SMASH_COST: 16, STAM_REGEN: 16, STAM_DELAY: 0.8,
     STAM_RUN: 0.9,      // 冲刺跑动：超过慢步速度的部分，每 (m/s) 每秒消耗
     STAM_JOG: 1.6,      // 慢步速度：低于此速度移动不额外消耗
@@ -83,10 +98,10 @@
   YY.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   YY.lerp = (a, b, t) => a + (b - a) * t;
   YY.rand = (a, b) => a + Math.random() * (b - a);
-  YY.gauss = () => {
+  YY.gauss = (random = Math.random) => {
     let u = 0, v = 0;
-    while (u === 0) u = Math.random();
-    while (v === 0) v = Math.random();
+    while (u === 0) u = random();
+    while (v === 0) v = random();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   };
   YY.pick = (weights) => {
@@ -102,7 +117,7 @@
   };
 
   // 连续检测圆形球头与球网：先裁剪包围范围，再精确求网带顶端的圆形接触。
-  function netContact(px, py, x, y, netH) {
+  YY.netContact = function (px, py, x, y, netH) {
     const NH = netH || C.NET_H, NC = NH + C.SHUTTLE_R;
     const dx = x - px, dy = y - py;
     let lo = 0, hi = 1;
@@ -130,7 +145,7 @@
     if (a === 0 || disc < 0) return null;
     const f = (-b - Math.sqrt(disc)) / (2 * a);
     return f >= 0 && f <= 1 ? f : null;
-  }
+  };
 
   /** 推进一步羽毛球物理；返回 'net' | 'floor' | null。
    * env（可选）：{ drag: 阻力系数（高原空气稀薄更小）, wind: 水平风速 m/s（+x 吹向右场） } */
@@ -151,7 +166,7 @@
     return {drag:(paper.dart?.37:1)*(1-.3*wing)+fold*1.65,
       gravity:1-.86*wing+.88*fold,wing,fold};
   };
-  YY.stepShuttle = function (s, dt, env) {
+  function stepFree2D(s, dt, env) {
     s.stepTime = 0;
     if (!Number.isFinite(dt) || dt <= 0) return null;
     const drag = Math.max(0, env && env.drag != null ? env.drag : C.DRAG);
@@ -178,7 +193,7 @@
       const px = s.x, py = Math.max(C.SHUTTLE_R, s.y);
       const x = px + mx * h, y = py + my * h;
       const floor = y <= C.SHUTTLE_R ? clampFraction((py - C.SHUTTLE_R) / Math.max(1e-12, py - y)) : null;
-      const net = s.netHit ? null : netContact(px, py, x, y, netH);
+      const net = s.netHit ? null : YY.netContact(px, py, x, y, netH);
       s.vx = vx; s.vy = vy;
       if (floor !== null && (net === null || floor <= net)) {
         // Score at the first cork/ground contact, not the far end of a frame.
@@ -201,9 +216,9 @@
       s.stepTime += h; remaining -= h;
     }
     return result;
-  };
+  }
+  YY.stepShuttle = stepFree2D;
   const clampFraction = value => Math.max(0, Math.min(1, value));
-
   /** 从给定状态模拟到落地。record=true 时返回轨迹点（相对时间） */
   YY.simulate = function (x, y, vx, vy, maxT, record, netHit, env) {
     const s = { x, y, vx, vy, netHit: !!netHit };
@@ -232,7 +247,7 @@
   YY.solveSpeed = function (x0, y0, dir, angDeg, dist, env) {
     const a = (angDeg * Math.PI) / 180;
     const ca = Math.cos(a) * dir, sa = Math.sin(a);
-    let lo = 0.5, hi = 55;
+    let lo = 0.5, hi = env && env.drag > 0.12 ? 120 : 55;
     const range = (v) => (YY.simulate(x0, y0, v * ca, v * sa, 6, false, true, env).landX - x0) * dir;
     let rLo = range(lo), rHi = range(hi);
     if (rHi < dist) return hi;
@@ -273,6 +288,13 @@
   YY.netClear = function (x0, y0, vx, vy, env) {
     const r = YY.simulate(x0, y0, vx, vy, 6, false, true, env);
     return r.netY === null ? -Infinity : r.netY;
+  };
+
+  YY.bookSwipe = function(dx,dy,forward,shared=false,spatial=false){
+    const along=spatial?YY.courtAxes(dx,dy,shared).along*forward:
+      Math.abs(dy)>Math.abs(dx)?dy:dx*forward;
+    if(Math.hypot(dx,dy)<12||Math.abs(along)<(spatial?.27:8))return 0;
+    return {x:Math.sign(along),y:0};
   };
 
   YY.SHOT_NAMES = {

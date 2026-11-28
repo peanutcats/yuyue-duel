@@ -1,93 +1,255 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict');
-const Y=require('./shared-game');require('../js/practice');require('../js/skill-guide');
+const test=require('node:test'),assert=require('node:assert/strict'),Y=require('./shared-game');require('../js/skill-guide');
 const dt=Y.C.DT;
-function arena(space,seat,acts=['zipao','pingyi']){
- const kits=[Y.skillSet('lingfeng'),Y.skillSet('lingfeng')];kits[seat]=Y.skillSet('xiaohong',acts);
- const m=Y.createMatch({courtMode:space?'3d':'2d',skills:kits}),p=m.players[seat];m.phase='rally';m.shuttle.live=false;
- for(const q of m.players)Object.assign(q,{x:q.side*3,y:0,z:space?seat?.8:-.8:0,energy:100,stamina:50});
- return {m,p};
-}
-function feed(m,p,extra={}){Object.assign(m.shuttle,{x:p.x+p.dir*.65,y:1.8,z:p.z||0,vx:-p.dir*7,vy:-1,vz:0,speed:7,live:true,held:false,netHit:false,crossedNet:true,lastHitter:1-p.idx,selfToss:-1,tossSkill:null,ctl:null,shot:'drive',isServe:false,...extra});m.rePred();}
+function arena(mode,seat,acts=['fanshe','zipao']){const kits=[Y.skillSet('lingfeng'),Y.skillSet('lingfeng')];kits[seat]=Y.skillSet('xiaohong',acts);const m=Y.createMatch({courtMode:mode,skills:kits}),p=m.players[seat];m.phase='rally';m.shuttle.live=false;for(const q of m.players)Object.assign(q,{x:q.side*3.6,y:0,z:mode==='3d'?.7:0,energy:100,stamina:90,onGround:true});return {m,p};}
+function feed(m,p,extra={}){Object.assign(m.shuttle,{x:p.x+p.dir*.6,y:1.8,z:p.z||0,vx:-p.dir*8,vy:-1,vz:0,live:true,held:false,netHit:false,crossedNet:true,lastHitter:1-p.idx,selfToss:-1,tossSkill:null,isServe:false,ctl:null,shot:'drive',...extra});m.rePred();}
 function use(m,p,id,aim){p.skillCd=0;return m.useSkill(p,p.kit.act.indexOf(id),{aim});}
-function manual(m,p,btn='clear'){p.swing={btn,t:Y.C.SW_SWEET,dur:.45,style:btn,kind:'over'};const random=Math.random;Math.random=()=>.5;try{m.doHit(p,p.swing,.2,m.reachFor(p));}finally{Math.random=random;}return m.events.findLast(e=>e.type==='hit'&&e.p===p.idx&&!e.device);}
-function passive(m,p,q,ctx={}){feed(m,p);m.afterHit(p,{type:'clear'},q,ctx);}
-for(const space of[false,true])for(const seat of[0,1]){
- const tag=(space?'3D':'2D')+' seat '+seat;
- test(tag+' calibration works without a reflector, rewards stable play, and caps resource income',()=>{
-  const {m,p}=arena(space,seat);p.energy=0;p.stamina=40;
-  passive(m,p,.75);assert.equal(p.cnt.calibrate||0,0);passive(m,p,.75);assert.equal(p.cnt.calibrate,1);assert.equal(p.energy,9);assert.equal(p.stamina,45);
-  const stamina=p.stamina;for(let i=0;i<5;i++)passive(m,p,.9);assert.equal(p.cnt.calEarn,1);assert.equal(p.stamina,stamina,'holding calibration cannot farm resources');
-  for(let i=0;i<4;i++){p.cnt.calibrate=0;passive(m,p,.9);}assert.equal(p.cnt.calEarn,3);assert.equal(p.stamina,55);
-  m.resetPoint(false);m.phase='rally';p.cnt.calibrate=0;passive(m,p,.71);passive(m,p,.6);passive(m,p,.71);assert.equal(p.cnt.calibrate,0);passive(m,p,.71);assert.equal(p.cnt.calibrate,1);
-  m.resetPoint(false);assert.equal(p.cnt.calibrate,1);assert.equal(p.cnt.calEarn,undefined);assert.equal(p.cnt.calRally,undefined);
+function manual(m,p,btn='clear'){p.swing={btn,t:Y.C.SW_SWEET,dur:.45,style:btn,kind:'over'};const old=Math.random;Math.random=()=>.5;try{m.doHit(p,p.swing,.15,m.reachFor(p));}finally{Math.random=old;}return m.events.findLast(e=>e.type==='hit'&&e.p===p.idx&&!e.device);}
+for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+seat;
+ test(tag+' manual returns draw at most three distinct nodes and cannot farm serve/device/self-toss',()=>{
+  const {m,p}=arena(mode,seat);for(const ctx of [{serve:true},{device:true},{ownSide:true}]){feed(m,p);m.afterHit(p,{type:'clear'},.9,ctx);}assert.equal(m.geometryNodes(p).length,0);
+  feed(m,p,{lastHitter:seat,selfToss:seat});m.afterHit(p,{type:'clear'},.95,{});assert.equal(m.geometryNodes(p).length,0);
+  feed(m,p);m.afterHit(p,{type:'clear'},.54,{});assert.equal(m.geometryNodes(p).length,0);
+  feed(m,p);m.afterHit(p,{type:'clear'},.7,{});const first=m.geometryNodes(p)[0];assert.ok(first);assert.equal(first.t,10);
+  feed(m,p);m.afterHit(p,{type:'clear'},.7,{});assert.equal(m.geometryNodes(p).length,1);assert.equal(m.geometryNodes(p)[0].id,first.id);
+  for(const x of [.7,1.6,5.3])m.geometryNode(p,p.side*x,2,p.z);assert.equal(m.geometryNodes(p).length,3);assert.ok(!m.ents.includes(first));assert.equal(p.cnt.calibrate||0,0);
+  const nodes=m.geometryNodes(p);m.resetPoint(false);m.skStep(1);assert.equal(m.geometryNodes(p).length,3);assert.equal(nodes[0].t,10);
+  m.phase='rally';m.shuttle.live=false;m.skStep(10.1);assert.equal(m.geometryNodes(p).length,0);
  });
- test(tag+' passive excludes serves, devices and self-toss followups',()=>{
-  const {m,p}=arena(space,seat);
-  for(const ctx of[{serve:true},{device:true},{ownSide:true},{skill:'zipao'},{skill:'huiguo'},{skill:'jieli'},{skill:'youyou'},{geometryFollow:true}])passive(m,p,.95,ctx);
-  assert.ok(!p.cnt.calibrate);assert.equal(p.cnt.calEarn,undefined);
+ test(tag+' 22 energy pays for two separately aimed reflector boards across point breaks',()=>{
+  const {m,p}=arena(mode,seat);const x=p.x,spec=Y.REFLECTOR;
+  assert.equal(Y.reflectorCharges(p),2);p.energy=21;
+  assert.ok(!use(m,p,'fanshe'));assert.equal(p.energy,21);assert.equal(m.geometryBoards(p).length,0);
+  p.energy=22;assert.ok(use(m,p,'fanshe'));assert.equal(p.energy,0);assert.equal(p.x,x);
+  m.skStep(.5);p.skillCd=0;
+  const remote=arena(mode,seat).m;remote.players[seat].energy=0;
+  let snap=Y.skPack(m);Y.skUnpack(remote,snap,snap,1);
+  const ready=Y.skillState(remote,remote.players[seat],'fanshe');
+  assert.equal(ready.charges,1);assert.equal(ready.label,'');assert.equal(Y.skillEnergyCost(remote.players[seat],'fanshe'),0);assert.ok(ready.canAct);
+  m.resetPoint(false);m.skStep(20);
+  assert.equal(Y.reflectorCharges(p),1);assert.equal(m.geometryBoards(p).length,1);
+  m.phase='rally';assert.ok(use(m,p,'fanshe'));assert.equal(p.energy,0);
+  const boards=m.geometryBoards(p);assert.equal(boards.length,2);assert.notEqual(boards[0].id,boards[1].id);
+  assert.ok(Math.hypot(boards[0].x-boards[1].x,boards[0].y-boards[1].y,boards[0].z-boards[1].z)>=.8);
+  assert.equal(boards[1].t,spec.duration);assert.equal(boards[1].warm,spec.warmup);
+  assert.equal(Y.skillState(m,p,'fanshe').charges,0);assert.ok(!use(m,p,'fanshe'));assert.equal(m.hitCount,0);
+  m.skStep(5.5);assert.equal(Y.reflectorCharges(p),1);
+  assert.equal(Y.skillEnergyCost(p,'fanshe'),22);assert.ok(!use(m,p,'fanshe'));p.energy=22;
+  assert.ok(use(m,p,'fanshe'));assert.equal(m.geometryBoards(p).length,3);
+  snap=Y.skPack(m);Y.skUnpack(remote,snap,snap,1);
+  assert.equal(Y.reflectorCharges(remote.players[seat]),0);assert.equal(remote.players[seat].cnt.reflectorChargeTime,p.cnt.reflectorChargeTime);
+  m.skStep(.5);assert.equal(Y.reflectorCharges(p),0);assert.ok(!use(m,p,'fanshe'));assert.equal(Y.skillEnergyCost(p,'fanshe'),0);
+  m.skStep(5.5);assert.equal(Y.reflectorCharges(p),1);assert.equal(m.geometryBoards(p).length,3);
+  assert.ok(boards.every(board=>board.t>0),'the earlier boards last past 10 rally seconds');
+  assert.ok(!use(m,p,'fanshe'),'the field is still full');
+  m.skStep(boards[1].t+.01);assert.equal(m.geometryBoards(p).length,1);
+  assert.ok(use(m,p,'fanshe'));assert.equal(p.energy,0);assert.equal(Y.skillEnergyCost(p,'fanshe'),22);
  });
- test(tag+' reflector is affordable, automatically spends calibration, remains fixed and has a real warmup',()=>{
-  const {m,p}=arena(space,seat,['fanshe','pingyi']);p.energy=22;p.cnt.calibrate=1;assert.ok(use(m,p,'fanshe'));assert.equal(p.energy,0);assert.equal(p.cnt.calibrate,0);
-  const e=m.entOf('board',seat);assert.equal(e.n,2);assert.equal(e.t,12);assert.equal(e.warm,.25);assert.equal(e.radius,.55);
-  const target=[e.target,e.targetZ];m.players[1-seat].x=1;m.players[1-seat].z=2;assert.deepEqual([e.target,e.targetZ],target);
-  feed(m,p,{x:e.x,y:e.y,z:e.z||0});assert.equal(m.skShuttle({...m.shuttle,x:e.x+.1}),false);
-  e.age=.3;assert.ok(m.skShuttle({...m.shuttle,x:e.x+.1}));assert.equal(e.n,1);assert.equal(m.shuttle.lastHitter,seat);assert.ok(m.pred.landX*p.dir>.3);assert.ok(!m.pred.netHit);
+ for(const btn of ['clear','drop','smash'])test(tag+' line preserves '+btn+' target, shows a real corner, and consumes exactly one point',()=>{
+  const {m,p}=arena(mode,seat,['zipao','pingyi']);const node=m.geometryNode(p,p.side*5,2.6,mode==='3d'?-1:0);assert.ok(use(m,p,'zipao'));assert.equal(use(m,p,'zipao'),false);feed(m,p,{y:2.3});const from={x:m.shuttle.x,y:m.shuttle.y,z:m.shuttle.z};
+  const hit=manual(m,p,btn);assert.ok(hit);const c=m.shuttle.ctl;assert.equal(c?.k,'geoLine');assert.equal(m.entOf('geoLineReady',seat),undefined);assert.equal(m.ents.includes(node),false);assert.equal(m.shuttle.x,from.x);assert.equal(c.x,node.x);assert.equal(c.z,node.z);
+  const plan={...c},route=m.entOf('geoRoute',seat);assert.ok(route);assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>.3);if(mode==='3d')assert.ok(Math.abs(m.pred.landZ)<2.5);
+  const snap=Y.skPack(m),remote=arena(mode,seat).m;Y.skUnpack(remote,snap,snap,1);assert.deepEqual(remote.shuttle.ctl,{...c});remote.shuttle.ctl.x=99;assert.equal(snap.c.x,c.x);
+  m.players[1-seat].x=p.dir*.5;m.players[1-seat].z=-2;let prior={...m.shuttle};for(let i=0;i<100&&m.shuttle.ctl;i++){m.skControl(dt);assert.ok(Math.hypot(m.shuttle.x-prior.x,m.shuttle.y-prior.y,(m.shuttle.z||0)-(prior.z||0))<.2);prior={...m.shuttle};}
+  assert.equal(m.shuttle.ctl,null);assert.equal(m.shuttle.x,plan.x);assert.equal(m.shuttle.vx,plan.vx);assert.equal(m.shuttle.vy,plan.vy);assert.equal(m.shuttle.lastHitter,seat);assert.equal(m.shuttle.selfToss,-1);assert.ok(!m.pred.netHit);
  });
- test(tag+' self-toss can be prepared early and gives exactly one manual followup bonus',()=>{
-  const {m,p}=arena(space,seat);p.cnt.calibrate=1;p.energy=20;
-  assert.ok(use(m,p,'zipao'));const prep=m.entOf('geometryPrep',seat);assert.ok(prep);assert.equal(prep.t,4);assert.equal(p.cnt.calibrate,1,'calibration paid only on catch');assert.equal(p.energy,0);
-  assert.equal(use(m,p,'zipao'),false);assert.equal(prep.t,4);
-  feed(m,p);m.skPlayer(p,dt);assert.equal(m.entOf('geometryPrep',seat),undefined);assert.equal(m.shuttle.selfToss,seat);assert.equal(p.cnt.calibrate,0);assert.equal(m.shuttle.vz||0,0);
-  assert.equal(m.mods(p).jump,1.2);assert.equal(m.mods(p).reach,1.1);assert.equal(m.skHitQ(p,.1,{}),.95);
-  const e=manual(m,p);assert.ok(e.q>=.95);assert.equal(m.geometryFollow(p),false);assert.equal(p.buff.geometryFollow,0);assert.equal(p.cnt.calEarn||0,0);
-  assert.ok(p.swing.dur<.45);assert.ok(!m.pred.netHit);assert.ok(m.pred.landX*p.dir>0);
+ test(tag+' line works with no stored points and never spends on serves, device hits or empty swings',()=>{
+  const {m,p}=arena(mode,seat,['zipao','pingyi']);assert.ok(use(m,p,'zipao'));const ready=m.entOf('geoLineReady',seat);
+  for(const ctx of [{serve:true},{device:true},{ownSide:true}]){feed(m,p);m.skShot(p,{type:'clear',vx:p.dir*9,vy:8,vz:0},ctx);assert.equal(ctx.geoLine,undefined);assert.ok(m.ents.includes(ready));}
+  feed(m,p);manual(m,p);assert.equal(m.shuttle.ctl?.k,'geoLine');assert.equal(m.geometryNodes(p).length,1,'only the actual manual contact makes a lasting node');
  });
- test(tag+' self-toss cannot intercept remote, controlled, served or unreturned balls',()=>{
-  const {m,p}=arena(space,seat);assert.ok(use(m,p,'zipao'));const e=m.entOf('geometryPrep',seat);
-  const cases=[{x:p.x+p.dir*3},{lastHitter:seat},{crossedNet:false},{netHit:true},{held:true},{live:false},{ctl:{k:'rewind',o:1-seat}},{isServe:true},{y:.2},...(space?[{z:p.z+2}]:[])];
-  for(const extra of cases){feed(m,p,extra);assert.equal(m.geometryCatch(p,e),false,JSON.stringify(extra));assert.ok(m.entOf('geometryPrep',seat));}
-  m.shuttle.live=false;for(let i=0;i<500;i++)m.step(dt);assert.equal(m.entOf('geometryPrep',seat),undefined);assert.equal(p.buff.geometryFollow||0,0);
+ test(tag+' a two-point prism refracts two different incoming shots after warmup',()=>{
+  const {m,p}=arena(mode,seat,['pingyi','zipao']);m.geometryNode(p,p.side*2,1.6,-1);m.geometryNode(p,p.side*4.8,2.7,1.8);use(m,p,'pingyi');const e=m.entOf('geoPlane',seat);
+  assert.equal(e.n,2);assert.equal(e.t,7);assert.equal(m.geometryNodes(p).length,0);
+  const center={x:(e.ax+e.bx+e.cx)/3,y:mode==='3d'?1.8:(e.ay+e.by+e.cy)/3,z:(e.az+e.bz+e.cz)/3};
+  feed(m,p,center);m._previous3D={z:center.z};m.skShuttle({...m.shuttle});assert.equal(e.n,2);
+  e.age=.36;m.skShuttle({...m.shuttle});assert.equal(e.n,1);assert.equal(m.shuttle.lastHitter,seat);assert.equal(m.shuttle.rainbow.o,seat);assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>1);
+  assert.equal(m.geometryNodes(p).length,1);const start=m.shuttle.rainbow.start;
+  const k=Y.skPack(m),v=arena(mode,seat).m;Y.skUnpack(v,k,k,1);assert.equal(v.shuttle.rainbow.start,start);v.shuttle.rainbow.start++;assert.equal(k.rainbow.start,start);
+  m.skShuttle({...m.shuttle});assert.equal(e.n,1);
+  m.touchShuttle(m.players[1-seat],'clear','test',null,.8);feed(m,p,center);assert.ok(m.skShuttle({...m.shuttle}));assert.equal(e.n,0);assert.equal(e.t,7);
  });
- test(tag+' preparing pauses between points, stores original aim and still loses without a followup',()=>{
-  const {m,p}=arena(space,seat);const aim={x:0,y:1};assert.ok(use(m,p,'zipao',aim));const e=m.entOf('geometryPrep',seat),saved={...e.aim};m.resetPoint(false);
-  for(let i=0;i<60;i++)m.step(dt);assert.equal(e.t,4);assert.deepEqual(e.aim,saved);
-  m.phase='rally';feed(m,p);m.skPlayer(p,dt);for(let i=0;i<480&&m.phase==='rally';i++)m.step(dt);
-  assert.equal(m.score[1-seat],1,'vertical toss does not itself return the shuttle');
+ test(tag+' prism interception keeps the rainbow through every ready friendly board and counts one return',()=>{
+  const {m,p}=arena(mode,seat,['pingyi','fanshe']);p.z=0;
+  assert.ok(use(m,p,'pingyi'));const plane=m.entOf('geoPlane',seat);
+  p.x=p.side*6.4;p.z=mode==='3d'?.9:0;assert.ok(use(m,p,'fanshe'));
+  p.x=p.side*5.7;p.z=mode==='3d'?-.8:0;assert.ok(use(m,p,'fanshe'));
+  m.skStep(.5);
+  const ready=m.geometryBoards(p);
+  const warm=m.addEnt('geoNode',seat,p.side*5.8,3.3,16,{z:0,guard:1,depth:3,warm:.28});
+  const rival=m.addEnt('geoNode',1-seat,p.dir*2,2.5,16,{z:0,guard:1,depth:4,warm:0});
+  const at={x:plane.x,y:1.6,z:mode==='3d'?plane.z:0};
+  feed(m,p,at);assert.ok(m.skShuttle({...m.shuttle}));
+  const s=m.shuttle,c=s.ctl,rainbow=s.rainbow;
+  assert.equal(plane.n,0);assert.equal(m.hitCount,1);assert.equal(s.lastHitter,seat);
+  assert.ok(rainbow?.o===seat);assert.equal(c?.k,'geoLine');
+  assert.deepEqual(c.route.map(q=>q.id),ready.map(board=>board.id));
+  const prediction=m.pred;
+  const snap=JSON.parse(JSON.stringify(Y.skPack(m))),remote=arena(mode,seat).m;Y.skUnpack(remote,snap,snap,1);
+  assert.deepEqual(remote.shuttle.ctl.route,c.route);assert.deepEqual(remote.shuttle.rainbow,rainbow);
+  const initialSpeed=s.speed;
+  for(let i=0;i<180&&c.bounces===0;i++){m.skControl(dt);m.skStep(dt);}
+  assert.equal(c.bounces,1);assert.ok(s.speed>initialSpeed);assert.equal(ready[1].guard,1);
+  for(let i=0;i<240&&s.ctl;i++){m.skControl(dt);m.skStep(dt);}
+  assert.equal(s.ctl,null);assert.equal(c.bounces,2);assert.equal(s.geoPace,1.32);assert.equal(s.rainbow,rainbow);
+  assert.equal(warm.guard,1);assert.equal(rival.guard,1);assert.ok(ready.every(board=>!board.guard));
+  assert.equal(m.hitCount,1);assert.ok(!m.pred.netHit);assert.ok(Math.abs(m.pred.landX-prediction.landX)<1e-6);
+  assert.ok(m.pred.landX*p.dir>0&&m.pred.landX*p.dir<m.halfOf(1-seat));
  });
- test(tag+' guide improves actual manual contact, preserves legal shot family and never spends on devices or serves',()=>{
-  const {m,p}=arena(space,seat,['pingyi','fanshe']);p.cnt.calibrate=1;assert.ok(use(m,p,'pingyi'));const e=m.entOf('guide',seat);assert.equal(e.n,3);assert.equal(e.t,10);assert.equal(p.cnt.calibrate,0);
-  assert.equal(m.mods(p).timing,1.25);assert.equal(m.mods(p).reach,1.08);
-  for(const ctx of[{device:true},{serve:true},{ownSide:true}]){feed(m,p);assert.equal(m.skHitQ(p,.2,ctx),.2);m.skShot(p,{type:'clear',vx:p.dir*10,vy:10,vz:0},ctx);assert.equal(e.n,3);}
-  feed(m,p);const hit=manual(m,p);assert.ok(hit.q>=.86);assert.equal(e.n,2);assert.ok(p.swing.dur<.45);assert.ok(m.pred.landX*p.dir>0&&!m.pred.netHit);
-  m.skillsOn=false;assert.equal(m.mods(p).reach,1);assert.equal(m.skHitQ(p,.2,{}),.2);
+ test(tag+' a defensive prism ignores serves, unrelated control, high shots and outside lanes',()=>{
+  const {m,p}=arena(mode,seat,['pingyi','fanshe']);p.x=p.side*.7;p.z=2.3;use(m,p,'pingyi');const e=m.entOf('geoPlane',seat);e.age=1;assert.equal(e.n,1);
+  const center={x:(e.ax+e.bx+e.cx)/3,y:mode==='3d'?1.8:(e.ay+e.by+e.cy)/3,z:(e.az+e.bz+e.cz)/3};assert.ok(Y.geometryInside(m,e,center));
+  for(const extra of [{isServe:true},{ctl:{k:'freeze',o:1-seat,t:.2}},{netHit:true},{held:true},{crossedNet:false},{live:false},{y:4.5},{x:p.dir*3},...(mode==='3d'?[{z:-2.6}]:[])]){
+    feed(m,p,{...center,...extra});m._previous3D={z:m.shuttle.z};m.skShuttle({...m.shuttle});assert.equal(e.n,1,JSON.stringify(extra));
+    assert.equal(m.shuttle.rainbow,null);
+  }
  });
- test(tag+' every two-skill loadout can spend the passive and snapshots retain readiness',()=>{
-  const {m,p}=arena(space,seat);use(m,p,'zipao');p.cnt.calibrate=1;p.cnt.calRally=1;p.cnt.calEarn=2;use(m,p,'pingyi');
-  const snap=Y.skPack(m),v=arena(space,seat).m;Y.skUnpack(v,snap,snap,1);
-  assert.equal(v.players[seat].cnt.calEarn,2);assert.equal(v.players[seat].cnt.calRally,1);assert.equal(v.ents.find(e=>e.k==='guide').n,3);assert.equal(v.ents.find(e=>e.k==='geometryPrep').aim.manual,m.entOf('geometryPrep',seat).aim.manual);
-  const packed=JSON.stringify(snap);m.entOf('geometryPrep',seat).aim.x=.99;assert.equal(JSON.stringify(snap),packed);v.ents.find(e=>e.k==='geometryPrep').aim.y=-.99;assert.equal(JSON.stringify(snap),packed,'remote interpolation never mutates authority snapshots');
+ test(tag+' a real own return through a spent prism keeps the original trajectory and deals 40 red stamina loss',()=>{
+   const {m,p}=arena(mode,seat,['pingyi','zipao']);assert.ok(use(m,p,'pingyi'));const e=m.entOf('geoPlane',seat);
+   e.age=.4;e.n=0;
+   const z=e.z,y=mode==='3d'?1.5:(e.ay+e.by+e.cy)/3;
+   const before={x:p.side*6.14,y,z},after={x:p.side*.7,y,z};
+   feed(m,p,{...before,vy:0});
+   manual(m,p);
+   const incomingHit=m.hitCount,velocity={vx:m.shuttle.vx,vy:m.shuttle.vy,vz:m.shuttle.vz};
+   Object.assign(m.shuttle,after);
+   assert.ok(Y.geometryEntry(m,e,before,after));assert.equal(!!m.skShuttle(before),false);
+   assert.equal(e.n,0);assert.equal(e.t,7);assert.equal(m.hitCount,incomingHit);
+   assert.equal(m.shuttle.rainbow.o,seat);assert.deepEqual({vx:m.shuttle.vx,vy:m.shuttle.vy,vz:m.shuttle.vz},velocity);
+   const start=m.shuttle.rainbow.start;m.time+=.03;m.skShuttle(before);assert.equal(m.shuttle.rainbow.start,start);
+   const r=m.players[1-seat];r.stamina=60;
+   Object.assign(m.shuttle,{x:r.x,crossedNet:true});m.afterHit(r,{type:'drop'},.7,{});
+   assert.equal(r.stamina,20);assert.equal(m.shuttle.rainbow,null);assert.equal(e.n,0);
+ });
+ test(tag+' a sweeping first board starts a single flight that visits every ready board with rising speed',()=>{
+   const {m,p}=arena(mode,seat,['fanshe','zipao']);p.x=p.side*2.7;assert.ok(use(m,p,'fanshe'));
+   p.x=p.side*5.7;p.z=mode==='3d'?-.5:0;assert.ok(use(m,p,'fanshe'));
+   m.skStep(6.05);p.x=p.side*6.55;p.z=mode==='3d'?1.65:0;assert.ok(use(m,p,'fanshe'));
+   m.skStep(.32);
+   const [a,b,c]=m.geometryBoards(p);assert.ok(a&&b&&c);
+   const before={x:a.x-p.side*.84,y:a.y,z:a.z},after={x:a.x+p.side*.69,y:a.y,z:a.z};
+   feed(m,p,after);assert.ok(m.skShuttle(before));
+   const ctl=m.shuttle.ctl;assert.deepEqual(ctl.route.map(q=>q.id),[b.id,c.id]);assert.equal(m.hitCount,1);
+   assert.equal(a.guard,0);assert.equal(b.guard,1);assert.equal(c.guard,1);
+   const stageSpeeds=[m.shuttle.speed];
+   for(let i=0;i<150&&m.shuttle.ctl;i++){
+     const count=ctl.bounces;m.skControl(dt);if(ctl.bounces>count&&m.shuttle.ctl)stageSpeeds.push(m.shuttle.speed);
+   }
+   assert.equal(stageSpeeds.length,2);assert.ok(stageSpeeds[1]>stageSpeeds[0]);assert.equal(ctl.bounces,3);
+   assert.ok(!m.shuttle.ctl);assert.ok(!b.guard&&!c.guard);assert.equal(m.hitCount,1);
+   assert.equal(m.shuttle.geoPace,1.48);assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>0);
+   assert.ok(m.shuttle.speed*m.shuttleScale()>stageSpeeds[1]);
+   const base=mode==='3d'?Y.COURT3D.flightPace:1;
+   assert.ok(Math.abs(m.realT(1.48*base)-1)<1e-9);
+ });
+ test(tag+' a board chain bends inside the prism without spending its defensive charge',()=>{
+   const {m,p}=arena(mode,seat,['fanshe','pingyi']);p.z=0;
+   assert.ok(use(m,p,'pingyi'));const e=m.entOf('geoPlane',seat);
+   p.x=p.side*2.6;assert.ok(use(m,p,'fanshe'));
+   p.x=p.side*6.5;assert.ok(use(m,p,'fanshe'));m.skStep(.45);
+   const [a,b]=m.geometryBoards(p);
+   feed(m,p,{x:a.x,y:a.y,z:a.z});assert.ok(m.skShuttle({...m.shuttle}));
+   const ctl=m.shuttle.ctl;assert.equal(ctl.route.length,1);
+   for(let i=0;i<100&&!m.shuttle.rainbow&&m.shuttle.ctl;i++)m.skControl(dt);
+   const turn=ctl.route.find(q=>q.prism===e.id);assert.ok(turn);
+   assert.ok(Y.geometryInside(m,e,turn));assert.ok(Math.abs(turn.y-a.y)>.04||Math.abs(turn.z-a.z)>.04);
+   assert.equal(e.n,1);assert.equal(b.guard,1);assert.equal(m.shuttle.rainbow.o,seat);
+   const snap=Y.skPack(m),remote=arena(mode,seat).m;Y.skUnpack(remote,snap,snap,1);
+   assert.equal(remote.shuttle.rainbow.start,m.shuttle.rainbow.start);assert.equal(remote.shuttle.ctl.route[0].prism,e.id);
+   const start=m.shuttle.rainbow.start;
+   for(let i=0;i<150&&m.shuttle.ctl;i++){m.skControl(dt);m.skStep(dt);}
+   assert.equal(e.n,1);assert.equal(b.guard,0);assert.equal(ctl.bounces,2);assert.equal(m.shuttle.rainbow.start,start);
+   assert.ok(!m.shuttle.ctl&&!m.pred.netHit&&m.pred.landX*p.dir>0);
+ });
+ test(tag+' the free flight after the last board can refract once without another hit',()=>{
+   const {m,p}=arena(mode,seat,['fanshe','pingyi']);p.x=p.side*2.7;p.z=0;
+   assert.ok(use(m,p,'pingyi'));const e=m.entOf('geoPlane',seat);
+   p.x=p.side*6.15;assert.ok(use(m,p,'fanshe'));m.skStep(.45);
+   const [board]=m.geometryBoards(p);
+   feed(m,p,{x:board.x,y:board.y,z:board.z});assert.ok(m.skShuttle({...m.shuttle}));
+   assert.equal(m.shuttle.ctl,null);assert.equal(m.shuttle.geoPace,1.16);
+   for(let i=0;i<140&&!m.shuttle.rainbow;i++)m.step(dt);
+   assert.ok(m.shuttle.rainbow);assert.ok(m.shuttle.geoPace>1.3);
+   const pace=m.shuttle.geoPace;for(let i=0;i<24;i++)m.step(dt);
+   assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>0);assert.equal(m.shuttle.geoPace,pace);
+   assert.equal(m.hitCount,1);assert.equal(e.n,1);
+ });
+ test(tag+' a short or long fold retains its aim through an extra charged prism corner',()=>{
+   for(const btn of ['drop','clear']){
+     const {m,p}=arena(mode,seat,['zipao','pingyi']);p.z=0;assert.ok(use(m,p,'pingyi'));
+     const e=m.entOf('geoPlane',seat);m.skStep(.5);assert.ok(use(m,p,'zipao'));
+     feed(m,p,{x:p.side*4.3,y:2.3,z:p.z});assert.ok(manual(m,p,btn));
+     const ctl=m.shuttle.ctl;assert.ok(ctl?.route.at(-1).prism===e.id);assert.ok(Y.geometryInside(m,e,ctl.route.at(-1)));
+     assert.equal(e.n,1);assert.equal(m.entOf('geoLineReady',seat),undefined);
+     const planned=m.pred.landX;
+     for(let i=0;i<150&&m.shuttle.ctl;i++){m.skControl(dt);m.skStep(dt);}
+     assert.equal(m.shuttle.ctl,null);assert.equal(m.shuttle.rainbow.o,seat);assert.equal(m.shuttle.geoPace,1.15);
+     assert.equal(e.n,1);assert.ok(Math.abs(m.pred.landX-planned)<1e-8);assert.ok(!m.pred.netHit);
+     assert.ok(btn==='drop'?planned*p.dir<3.4:planned*p.dir>3.4);
+   }
+ });
+ test(tag+' frame crossing uses the entry, and an unreturned rainbow scores without a status',()=>{
+  const {m,p}=arena(mode,seat,['pingyi','zipao']);use(m,p,'pingyi');const e=m.entOf('geoPlane',seat);e.age=1;
+  const y=mode==='3d'?1.7:.6,z=mode==='3d'?(e.az+e.bz+e.cz)/3:0,from={x:p.side*.1,y,z},to={x:p.side*6.4,y,z};
+  const entry=Y.geometryEntry(m,e,from,to);feed(m,p,to);m._previous3D={z};assert.ok(m.skShuttle(from));assert.equal(m.shuttle.x,entry.x);
+  for(let i=0;i<800&&m.phase==='rally';i++)m.step(dt);
+  assert.equal(m.score[seat],1);assert.ok(!m.events.some(e=>e.spectrum!=null));m.resetPoint(false);assert.equal(m.shuttle.rainbow,null);
+ });
+ test(tag+' seven touch colours apply exactly one distinct effect and never infect the return',()=>{
+  for(let i=0;i<7;i++){
+   const {m,p}=arena(mode,seat,['pingyi','zipao']),r=m.players[1-seat];use(m,p,'pingyi');const e=m.entOf('geoPlane',seat);e.age=1;
+   const center={x:(e.ax+e.bx+e.cx)/3,y:1.6,z:(e.az+e.bz+e.cz)/3};feed(m,p,center);m._previous3D={z:center.z};assert.ok(m.skShuttle({...m.shuttle}));
+   const start=m.shuttle.rainbow.start;m.time=start+(i+7)*.16+.02;assert.equal(Y.prismIndex(start,m.time),i);
+   p.stamina=70;p.energy=50;r.energy=50;r.stamina=60;r.swing={t:.1,dur:.4,btn:'drop'};m.shuttle.crossedNet=true;m.shuttle.x=r.x;
+   m.afterHit(r,{type:'drop'},.7,{});assert.equal(m.shuttle.rainbow,null);
+   const results=m.events.filter(e=>e.spectrum!=null);assert.equal(results.length,1);assert.equal(results[0].spectrum,i);
+   if(i===0){assert.equal(r.stamina,20);assert.equal(m.mods(r).move,.70);assert.equal(r.buff.prismBurn,1.4);}
+   if(i===1){m.inputs[r.idx].move=1;m.inputs[r.idx].strafe=1;m.updatePlayer(r,dt);if(mode==='2d')assert.ok(r.vx*r.dir<0);else{assert.ok(r.vz<0);assert.ok(r.vx*r.dir>0);}}
+   if(i===2){
+     assert.equal(r.buff.prismGlare,1.6);assert.ok(Y.clubVisibility(m,r.idx).hidden);
+     assert.ok(!Y.clubVisibility(m,p.idx).hidden);assert.ok(Y.clubHintHidden(m,r.idx));
+     m.shuttle.x=r.side*2;assert.ok(Y.clubVisibility(m,null).hidden);
+     m.shuttle.x=p.side*2;assert.ok(!Y.clubVisibility(m,null).hidden);assert.equal(Y.clubVisibility(m,null).glareSide,r.side);
+   }
+   if(i===3){
+     assert.equal(r.buff.prismThorns,2.2);m.handlePress(r,{btn:'jump'});assert.ok(r.onGround);
+     const was=r.swing.t;m.updatePlayer(r,dt);assert.ok(Math.abs(r.swing.t-was-dt*.6)<1e-7);
+   }
+   if(i===4){
+     const keys=['clear','drop','smash'],mapped=keys.map(key=>Y.prismShotButton(r.buff,key));
+     assert.equal(new Set(mapped).size,3);assert.ok(mapped.every((key,j)=>key!==keys[j]));
+     for(const [j,btn] of keys.entries()){
+       r.swing=null;r.shotQueue3D=null;r.cooldown=0;
+       m.inputs[r.idx].presses.push({btn});m.updatePlayer(r,dt);
+       assert.equal((r.shotQueue3D||r.swing).btn,mapped[j]);
+     }
+     for(const btn of ['jump','skill','skill2'])assert.equal(Y.prismShotButton(r.buff,btn),btn);
+   }
+   if(i===5){assert.equal(m.mods(r).move,.30);assert.equal(r.buff.prismFrost,1.8);}
+   if(i===6){assert.equal(r.energy,33);assert.equal(p.energy,50);}
+   if(i!==6){const frames=Math.ceil(Y.PRISM_SPECTRUM[i].duration/dt)+2;for(let n=0;n<frames;n++)m.updatePlayer(r,dt);
+     assert.ok(!Object.keys(r.buff).some(k=>k.startsWith('prism')&&r.buff[k]>0));assert.equal(m.mods(r).noJump,0);
+     assert.equal(Y.prismShotButton(r.buff,'clear'),'clear');assert.ok(!Y.clubVisibility(m,r.idx).hidden);}
+   m.resetPoint(false);assert.equal(m.mods(p).move,1);assert.equal(m.mods(r).move,1);assert.ok(!(r.buff.prismDizzy>0));
+  }
+ });
+ test(tag+' device contact and clones clear the rainbow without a status',()=>{
+  for(const clone of [false,true]){
+   const {m,p}=arena(mode,seat,['pingyi','zipao']),r=m.players[1-seat];use(m,p,'pingyi');const e=m.entOf('geoPlane',seat);e.age=1;
+   feed(m,p,{x:e.x,y:1.5,z:e.z});m._previous3D={z:e.z};assert.ok(m.skShuttle({...m.shuttle}));m.shuttle.crossedNet=true;m.shuttle.x=r.x;
+   m.cloneHitting=clone?{o:r.idx}:null;m.afterHit(r,{type:'clear'},.8,{device:!clone});assert.equal(m.shuttle.rainbow,null);assert.ok(!m.events.some(e=>e.spectrum!=null));
+  }
  });
 }
-test('Xiaohong player copy and both guides describe the same strengthened rules',()=>{
- assert.equal(Y.SKILLS.fanshe.cost,22);assert.equal(Y.SKILLS.zipao.cost,20);
- for(const mode of['2d','3d'])for(const id of['biaochi','fanshe','zipao','pingyi'])assert.equal(Y.skillGuide(id,mode).steps.length,3);
- assert.match(Y.SKILLS.fanshe.help.effect,/0.35秒/);assert.match(Y.SKILLS.zipao.help.effect,/2.5秒/);assert.match(Y.SKILLS.pingyi.help.effect,/3次/);
+test('all geometric skills expose current names, instructions and three teaching stages',()=>{
+ for(const mode of ['2d','3d'])for(const id of ['biaochi','fanshe','zipao','pingyi'])assert.equal(Y.skillGuide(id,mode).steps.length,3);
+ assert.equal(Y.SKILLS.fanshe.cost,22);assert.equal(Y.SKILLS.zipao.cost,16);assert.equal(Y.SKILLS.pingyi.cost,28);assert.equal(Y.SKILLS.biaochi.name,'落点成图');assert.match(Y.SKILLS.zipao.prose,/顶点/);assert.match(Y.SKILLS.pingyi.prose,/每0\.16秒换色/);
 });
-for(const mode of['2d','3d'])test(mode+' all three Xiaohong loadouts play finite AI rallies with real skill use',()=>{
- const random=Math.random;let seed=61116;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- try{
-  const acts=Y.char('xiaohong').acts,records=[];
-  for(let n=0;n<3;n++){
-   const ids=['xiaohong',['lingfeng','canglan','ranran'][n]],pair=[acts[n],acts[(n+1)%3]],m=Y.createMatch({courtMode:mode,skills:[Y.skillSet(ids[0],pair),Y.skillSet(ids[1])],stats:ids.map(char=>Y.buildStats({char,...Y.recommendedGear(char)}))});
-   m.players.forEach(p=>p.energy=60);const ai=ids.map((id,i)=>Y.createAI(m,i,'hard',id));let casts=0;
-   for(let ticks=0;ticks<36000&&m.score[0]+m.score[1]<3;ticks++){
-    ai.forEach(a=>a.update(dt));m.step(dt);casts+=m.events.filter(e=>e.type==='skill'&&e.p===0).length;m.events.length=0;
-    assert.ok(Number.isFinite(m.shuttle.x+m.shuttle.y+(m.shuttle.z||0)));
-    assert.ok(m.players.every(p=>Number.isFinite(p.x+p.y+(p.z||0))&&p.energy>=0&&p.energy<=100.001));
-   }
-   assert.ok(m.score[0]+m.score[1]>=3,pair.join('/')+' must complete rallies');records.push(casts);
-  }
-  assert.ok(records.every(n=>n>0),'each loadout uses skills in actual AI rallies: '+records.join(','));
- }finally{Math.random=random;}
+for(const mode of ['2d','3d'])test(mode+' geometric settling requires proximity and low movement speed, not the mere presence of nodes',()=>{
+ const {m,p}=arena(mode,0);feed(m,p);m.geometryNode(p,p.x+p.dir*.6,Y.C.SHOULDER,p.z||0);assert.ok(m.geometrySteady(p));assert.equal(m.skHitQ(p,.2,{}),.84);assert.ok(m.mods(p).timing>1);
+ p.vx=3;assert.equal(m.geometrySteady(p),false);assert.equal(m.skHitQ(p,.2,{}),.2);p.vx=0;p.x-=2;assert.equal(m.geometrySteady(p),false);p.x+=2;
+ for(const ctx of [{serve:true},{device:true},{ownSide:true}])assert.equal(m.skHitQ(p,.2,ctx),.2);m.skillsOn=false;assert.equal(m.skHitQ(p,.2,{}),.2);
+});
+for(const mode of ['2d','3d'])test(mode+' line safety fallback does not spend the prepared shot or point',()=>{
+ const {m,p}=arena(mode,0,['zipao','pingyi']);use(m,p,'zipao');feed(m,p,{x:p.dir*.1});const ready=m.entOf('geoLineReady',0),ctx={};m.skShot(p,{type:'clear',vx:p.dir*8,vy:8,vz:0},ctx);assert.equal(ctx.geoLine,undefined);assert.ok(m.ents.includes(ready),'overreaching across the net cannot pull a ball back through it');
 });

@@ -29,13 +29,10 @@ test('pool has two saves across different returns; same ball cannot bounce twice
  m.shuttle.puddle=0;assert.ok(m.poolBounce(-3));m.shuttle.puddle=0;assert.equal(m.poolBounce(-2),false);
  assert.equal(m.entOf('pool',0).n,0);
 });
-test('calibration rewards personal skill and strengthens automatic or manual reflectors',()=>{
- const m=game('xiaohong',['fanshe','zipao']),p=m.players[0];ball(m);
- m.afterHit(p,{type:'clear'},.9,{device:true});assert.ok(!p.cnt.calibrate);
- ball(m);m.afterHit(p,{type:'clear'},.9,{});assert.equal(p.cnt.calibrate,1);
- cast(m,'fanshe');assert.equal(m.entsOf('board',0)[0].n,2);assert.equal(p.cnt.calibrate,0);
- ball(m);m.afterHit(p,{type:'clear'},.9,{});assert.equal(p.cnt.calibrate,1);
- cast(m,'fanshe',{x:.5,y:.6});assert.equal(m.entsOf('board',0)[1].n,2);assert.equal(p.cnt.calibrate,0);
+test('geometry nodes reward real manual contact and are consumed by line and plane skills',()=>{
+ const m=game('xiaohong',['zipao','pingyi']),p=m.players[0];ball(m);m.afterHit(p,{type:'clear'},.9,{device:true});assert.equal(m.geometryNodes(p).length,0);
+ ball(m);m.afterHit(p,{type:'clear'},.9,{});assert.equal(m.geometryNodes(p).length,1);m.geometryNode(p,-5,2.5);assert.equal(m.geometryNodes(p).length,2);
+ cast(m,'pingyi');assert.equal(m.entOf('geoPlane',0).n,2);assert.equal(m.geometryNodes(p).length,0);
 });
 test('night sky extra energy is six per two returns and capped per point',()=>{
  const m=game('xingxing'),p=m.players[0];p.energy=0;
@@ -88,4 +85,25 @@ test('new passive indicators, cooldown and freeze warning survive network packin
  const m=game('xiaohong'),p=m.players[0];p.cnt.calibrate=1;p.skillCd=.2;m.shuttle.ctl={k:'freeze',o:0,t:.16,e:99,thaw:1};
  const v=game('xiaohong'),k=YY.skPack(m);YY.skUnpack(v,k,k,1);
  assert.equal(v.players[0].cnt.calibrate,1);assert.equal(v.players[0].skillCd,.2);assert.equal(v.shuttle.ctl.thaw,1);assert.equal(v.shuttle.ctl.e,99);
+});
+
+for(const mode of ['2d','3d'])for(const seat of [0,1])test(mode+' seat '+seat+' spin returns successive incoming flights once each',()=>{
+  const Y=require('./shared-game');
+  const m=Y.createMatch({courtMode:mode,skills:[0,1].map(()=>Y.skillSet('dingding',['xuanpai','shensuo']))});
+  m.phase='rally';const p=m.players[seat];p.energy=100;p.x=p.side*3;p.z=0;
+  assert.ok(m.useSkill(p,0));
+  const e=m.entOf('spin',seat),s=m.shuttle,dt=Y.C.DT;
+  function placeIncoming(crossedNet){
+    const next=Y.spinRacketFrame(p,e,mode==='3d',e.age+dt).heads[0];
+    Object.assign(s,{x:next[0],y:next[1],z:next[2],live:true,held:false,ctl:null,netHit:false,lastHitter:1-seat,crossedNet,vx:-p.dir*4,vy:0,vz:0});
+  }
+  placeIncoming(false);m.skStep(dt);assert.equal(e.used,0);
+  for(let i=1;i<=3;i++){
+    placeIncoming(true);m.skStep(dt);assert.equal(e.used,i);assert.equal(s.lastHitter,seat);
+    for(let j=0;j<40;j++)m.skStep(dt);
+    assert.equal(e.used,i);assert.equal(m.entsOf('spin',seat).length,1);
+  }
+  assert.equal(m.events.filter(ev=>ev.type==='hit'&&ev.skill==='xuanpai').length,3);
+  while(m.entOf('spin',seat))m.skStep(dt);
+  placeIncoming(true);m.skStep(dt);assert.equal(s.lastHitter,1-seat);
 });

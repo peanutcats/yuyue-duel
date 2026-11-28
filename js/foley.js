@@ -23,12 +23,17 @@
       for(let i=Math.ceil(at*RATE);i<x.length;i++){const t=i/RATE-at;x[i]+=Math.sin(TAU*freq*k*t)*amp*(1-Math.exp(-t/.00035))*Math.exp(-t/decay);}
     }
     if(p){
-      // Cork compression, string-bed snap and irregular frame resonances.
-      burst(0,p[4],.0026,1850,11500);burst(.0008,.55,.008,280,2100);
-      for(const [ratio,gain] of [[1,1],[1.47,.38],[2.19,.18],[3.04,.07]])mode(p[2]*ratio,p[5]*gain,p[3]/Math.sqrt(ratio));
-      mode(kind==='mishit'?420:610,kind==='power'?.28:.12,.012);
-      burst(.004,kind==='power'?.46:.15,.023,1100,6400);
-      if(kind==='mishit'){mode(730,.22,.009,.004);burst(.012,.22,.004,250,1250);}
+      // 升级真实高磅羽球声学建模：软木瞬间压缩 + 高磅线床清脆金属泛音 + 拍框体共鸣 + 空气爆裂声
+      burst(0,p[4]*1.08,.0024,2000,12500);
+      burst(.0006,.62,.0075,240,1950);
+      for(const [ratio,gain] of [[1,1],[1.47,.42],[2.19,.20],[3.04,.09]])mode(p[2]*ratio,p[5]*gain,p[3]/Math.sqrt(ratio));
+      // 完美甜区与重杀专属高频线鸣与胸腔低频冲击
+      if(kind==='perfect'){mode(p[2]*2.0,.24,.032,.001);mode(p[2]*3.0,.11,.022,.002);}
+      if(kind==='power'){mode(145,.42,.028,0);mode(310,.26,.020,.001);burst(.002,.58,.026,1200,7200);}
+      if(kind==='kill'){mode(2680,.28,.015,0);burst(.001,.48,.012,2600,11000);}
+      mode(kind==='mishit'?410:620,kind==='power'?.32:.14,.013);
+      burst(.004,kind==='power'?.48:.16,.024,1100,6600);
+      if(kind==='mishit'){mode(730,.24,.010,.004);burst(.011,.24,.0045,250,1300);}
     }else if(paper){
       if(kind==='office-return'){
         burst(0,.8,.007,330,2800);mode(410,.18,.016);burst(.026,.22,.013,1400,5400);

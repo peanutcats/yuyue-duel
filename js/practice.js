@@ -140,7 +140,7 @@
           else { ok = true; msg = ph.shot === 'tumble' ? '漂亮的搓球！球翻着跟头过网' : '好球！· ' + ph.name; }
         } else if (this.drill === 'smash') {
           if (ph.shot !== 'smash') msg = (ph.reason ? ph.reason + ' — ' : '') + '先起跳，在空中高点按扣杀';
-          else { ok = true; msg = '跳杀得手！球速 ' + Math.round(ph.speed * 3.6 * C.SPEED_DISPLAY) + ' km/h'; }
+          else { ok = true; msg = '跳杀得手！球速 ' + Math.round((ph.displaySpeed ?? ph.speed * C.SPEED_DISPLAY) * 3.6) + ' km/h'; }
         }
       }
       if (ok) { this.ok++; this.streak++; this.best = Math.max(this.best, this.streak); col = '#7dffb0'; }
@@ -250,10 +250,11 @@
     type: [['mix', '混合'], ...Object.entries(FEED_TYPES).map(([k, v]) => [k, v.short])],
     depth: [['auto', '自动'], ['front', '前场'], ['mid', '中场'], ['back', '后场'], ['any', '随机']],
     height: [['low', '低弧'], ['mid', '标准'], ['high', '高弧']],
+    lane: [['body', '跟身'], ['alternate', '左右交替'], ['random', '随机']],
     speed: [['slow', '慢'], ['mid', '标准'], ['fast', '快']],
     gap: [['fast', '紧凑'], ['mid', '标准'], ['slow', '从容']],
   };
-  YY.TRAIN_DEFAULT = { char: 'lingfeng', type: 'mix', depth: 'auto', height: 'mid', speed: 'mid', gap: 'mid', skills: true, freeEnergy: true, freeStamina: false, hint: true };
+  YY.TRAIN_DEFAULT = { char: 'lingfeng', type: 'mix', depth: 'auto', height: 'mid', lane: 'alternate', speed: 'mid', gap: 'mid', skills: true, freeEnergy: true, freeStamina: false, hint: true };
   /** 训练场配置清洗：非法值回落到默认 */
   YY.cleanTrain = function (c) {
     const d = YY.TRAIN_DEFAULT, o = Object.assign({}, d);
@@ -357,20 +358,25 @@
       s.live = true; s.held = false; s.netHit = false; s.crossedNet = false; s.lastHitter = 1; s.shot = 'feed'; s.isServe = false;
       s.speed = Math.hypot(f.vx, f.vy);
       m.phase = 'rally'; m.hitCount++;
-      m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, m.physEnv ? m.physEnv() : null); m.pred.t0 = m.time;
-      if(m.courtMode==='3d'){
-        // 技能试招沿玩家当前球道喂球，纵深速度与预测都使用 3D 比赛数据。
-        s.space3D=true;s.z=m.players[0].z||0;s.vz=0;m.players[1].z=s.z;m.players[1].vz=0;m.rePred();
+      if (m.courtMode === '3d') {
+        const lane = c.lane === 'body' ? m.players[0].z : c.lane === 'random' ? rand(-2.15, 2.15) : (this.att % 2 ? 1 : -1) * 1.52;
+        s.space3D = true; s.z = c.lane === 'body' ? lane : 0;
+        const launchAngle = Math.atan2(f.vy,Math.abs(f.vx))*180/Math.PI;
+        Object.assign(s,YY.solveShot3D(s,{x:-f.d,z:lane},type,1,m.physEnv(),launchAngle));
+        s.speed = Math.hypot(s.vx, s.vy, s.vz);
+        m.players[1].z = s.z; m.players[1].vz = 0; m.rePred();
+      } else {
+        m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, m.physEnv ? m.physEnv() : null); m.pred.t0 = m.time;
       }
       m.players[1].flash = 0.2;
       m.emit({ type: 'hit', p: 1, shot: 'feed', name: '发球机', q: 1, label: '', speed: s.speed, x: s.x, y: s.y, feed: true });
       this.lastKind = type; this.playerHit = null; this.fed = true; this.hint = null; this.hintLock = false; this.idleReady = false;
-      this.msg = `${T.name} · ${Math.round(s.speed * 3.6 * C.SPEED_DISPLAY)} km/h · 落点离网 ${f.d.toFixed(1)} 米`; this.msgColor = '#9fdcff';
+      this.msg = `${T.name} · ${Math.round(s.speed * 3.6 * (s.space3D ? m.shuttleScale() : C.SPEED_DISPLAY))} km/h · 落点离网 ${f.d.toFixed(1)} 米`; this.msgColor = '#9fdcff';
     }
     evaluate(e) {
       const att = this.att; super.evaluate(e);
       if (this.att !== att) this.wait = GAPS[this.cfg.gap] || 1.2;
-      if (this.att !== att && !this.playerHit) this.msg = '没接到 · ' + (FEED_TYPES[this.lastKind]?.name || '') + ' — 跟着黄色落点提前移动';
+      if (this.att !== att && !this.playerHit) this.msg = '没接到 · ' + (FEED_TYPES[this.lastKind]?.name || '') + (this.m.courtMode === '3d' ? ' — 提前移动到青色落点附近' : ' — 跟着黄色落点提前移动');
     }
     update(dt) {
       const m = this.m, p = m.players[0], c = this.cfg;

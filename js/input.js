@@ -2,13 +2,13 @@
 (function (G) {
   'use strict';
   const YY = G.YY;
-  const ACTS = ['jump', 'clear', 'drop', 'smash', 'skill', 'skill2'];
+  const ACTS = ['jump', 'clear', 'drop', 'smash', 'skill', 'skill2','sketch'];
 
   const KEYMAPS = {
     solo: {
       left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
       jump: ['KeyW', 'ArrowUp', 'Space'], clear: ['KeyJ', 'KeyZ'], drop: ['KeyK', 'KeyX'], smash: ['KeyL', 'KeyC'],
-      skill: ['KeyI', 'KeyV'], skill2: ['KeyO', 'KeyB'],
+      sketch:['KeyU'],skill: ['KeyI', 'KeyV'], skill2: ['KeyO', 'KeyB'],
     },
     p1: { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW'], clear: ['KeyF'], drop: ['KeyG'], smash: ['KeyH'] },
     p2: {
@@ -36,8 +36,11 @@
     }
     push(act, aim) { this.queue.push(aim == null ? act : { btn:act, aim }); if (act in this.counts) this.counts[act]++; Input.changed(); }
     onKey(code) {
-      for (const a of ACTS) if ((this.map[a] || []).includes(code)) { this.push(a); return true; }
-      return this.map.left.includes(code) || this.map.right.includes(code);
+      for(const action of ACTS)if((this.map[action]||[]).includes(code)){
+        if(action==='sketch'&&!this.sketchbook)return false;
+        this.push(action);return true;
+      }
+      return this.map.left.includes(code)||this.map.right.includes(code);
     }
     drain() { const q = this.queue; this.queue = []; return q; }
   }
@@ -49,10 +52,12 @@
     onChange: null,
     touchResets: [],
     skillAims: new Map(),
+    shotAims: new Map(),
     changed() { if (this.onChange) this.onChange(); },
     releaseAll() {
       this.held.clear();
       this.skillAims.clear();
+      this.shotAims.clear();
       for (const reset of this.touchResets) reset();
       for (const c of this.ctrls) { c.touchDir = 0; c.queue = []; }
       this.changed();
@@ -197,37 +202,61 @@
     return pad;
   }
 
-  function makeBtn(ctrl, act, cls, label, skillId) {
+  function makeBtn(ctrl, act, cls, label, skillId, courtSwipe = false) {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('aria-label', label || LABELS[act]);
     b.className = 'tbtn t-' + act + (cls ? ' ' + cls : '');
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[act]}</svg><b>${label || LABELS[act]}</b>` + (cls === 'mini' ? '' : `<small>${SUBS[act]}</small>`);
+    b.dataset.action = act;
+    const stroke = courtSwipe && ['clear', 'drop', 'smash'].includes(act);
+    const skill = (!ctrl.court3D || YY.spatialSkillDrag(skillId)) && YY.SKILLS?.[skillId]?.aim;
+    const aims = stroke ? Input.shotAims : Input.skillAims;
+    if (stroke) b.title = '按住划动瞄准，松手出拍，划远取消';
+    if (skill) b.title = '拖动瞄准，松手释放，拖远取消';
     const pointers = new Set();
     b.addEventListener('pointerdown', e => {
       e.preventDefault();
       if (e.button !== 0 || pointers.has(e.pointerId)) return;
+      const player = stroke ? ctrl.playerIndex : Input.ctrls.indexOf(ctrl);
+      if (stroke && [...aims.values()].some(aim => aim.player === player)) return;
       pointers.add(e.pointerId);
       try { b.setPointerCapture(e.pointerId); } catch (_) {}
-      if(YY.SKILLS?.[skillId]?.aim){const pos=YY.toApp(e.clientX,e.clientY);Input.skillAims.set(e.pointerId,{id:skillId,player:Input.ctrls.indexOf(ctrl),aim:0,x:pos.x,y:pos.y,cancelled:false});b.title='拖动瞄准，松手释放；拖远取消';}
+      if (stroke || skill&&!b.dataset.tangentRelease) aims.set(e.pointerId, { ...YY.toApp(e.clientX, e.clientY), id: skillId, player, btn: act, aim: 0, cancelled: false });
       else ctrl.push(act);
       b.classList.add('down');
       buzz(act === 'smash' ? 18 : 8);
     });
-    const aimMove=e=>{const a=Input.skillAims.get(e.pointerId);if(!a)return;const pos=YY.toApp(e.clientX,e.clientY),dx=pos.x-a.x,dy=a.y-pos.y,n=Math.hypot(dx,dy);a.cancelled=n>185;a.aim=n<12?0:{x:dx/Math.max(68,n)*(ctrl.netRight?1:-1),y:dy/Math.max(68,n)};b.style.opacity=a.cancelled?'.4':'1';};
+    const aimMove = e => {
+      const a = pointers.has(e.pointerId) && aims.get(e.pointerId);
+      if (!a) return;
+      const pos = YY.toApp(e.clientX, e.clientY), dx = pos.x - a.x, dy = a.y - pos.y, n = Math.hypot(dx, dy);
+      a.cancelled = n > 185;
+      a.aim = stroke ? YY.courtSwipe(dx, dy, ctrl.screenSign, ctrl.depthSign, ctrl.sharedCourt) : n < 12 ? 0 : { x: dx / Math.max(68, n) * (ctrl.netRight ? 1 : -1), y: dy / Math.max(68, n) };
+      if(ctrl.court3D&&YY.spatialSkillDrag(skillId))a.aim=YY.courtSwipe(dx,dy,ctrl.screenSign,ctrl.depthSign,ctrl.sharedCourt);
+      b.style.opacity = a.cancelled ? '.4' : '1';
+      return a;
+    };
     b.addEventListener('pointermove',aimMove);
     const up = e => {
+      const a = e.type === 'pointerup' ? aimMove(e) : null;
       if (!pointers.delete(e.pointerId)) return;
-      aimMove(e);const a=Input.skillAims.get(e.pointerId);Input.skillAims.delete(e.pointerId);b.style.opacity='';
-      if(a && e.type==='pointerup' && !a.cancelled)ctrl.push(act,a.aim || undefined);
+      aims.delete(e.pointerId); b.style.opacity = '';
+      if (a && !a.cancelled) ctrl.push(act, (YY.SKILLS[skillId]?.portraitSkill||!ctrl.court3D&&YY.spatialSkillDrag(skillId))?a.aim||{x:0,y:0}:a.aim||undefined);
       try { if (b.hasPointerCapture(e.pointerId)) b.releasePointerCapture(e.pointerId); } catch (_) {}
       b.classList.toggle('down', pointers.size > 0);
     };
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(name, up);
+    b.addEventListener('keydown', e => {
+      if (!['Space', 'Enter'].includes(e.code)) return;
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) ctrl.push(act);
+    });
     b.addEventListener('click', e => { if (e.detail === 0 && !e.pointerType) ctrl.push(act); });
     Input.touchResets.push(() => {
       const ids = [...pointers]; pointers.clear(); b.classList.remove('down');
-      for(const id of ids)Input.skillAims.delete(id);b.style.opacity='';
+      for (const id of ids) aims.delete(id);
+      b.style.opacity = '';
       for (const id of ids) try { if (b.hasPointerCapture(id)) b.releasePointerCapture(id); } catch (_) {}
     });
     return b;
@@ -239,11 +268,12 @@
     for (const reset of Input.touchResets) reset();
     Input.touchResets = [];
     root.innerHTML = '';
+    const movePad = opt?.movePad || makeMovePad;
     if (layout === 'solo') {
-      root.appendChild(makeMovePad(ctrls[0], 'solo'));
+      root.appendChild(movePad(ctrls[0], 'solo'));
       const arc = document.createElement('div');
       arc.className = 'arc';
-      for (const a of ['clear', 'drop', 'smash', 'jump']) arc.appendChild(makeBtn(ctrls[0], a));
+      for (const a of ['clear', 'drop', 'smash', 'jump']) arc.appendChild(makeBtn(ctrls[0], a, null, null, null, opt?.courtSwipe));
       if (opt && opt.skill) {
         const sb = makeBtn(ctrls[0], 'skill', null, opt.skill, opt.skillId);
         if (opt.skillId && YY.SkillIcons) sb.querySelector('svg').outerHTML = YY.SkillIcons.svg(opt.skillId);
@@ -256,14 +286,18 @@
         sb.style.setProperty('--sk', opt.color2 || '#ffd23f');
         arc.appendChild(sb);
       }
+      if(ctrls[0].sketchbook){
+        const book=makeBtn(ctrls[0],'sketch',null,'写生','suxieben');book.querySelector('svg').outerHTML=YY.SkillIcons.svg('suxieben');
+        book.querySelector('small').textContent='U';arc.appendChild(book);
+      }
       root.appendChild(arc);
     } else {
       ctrls.forEach((c, i) => {
         const side = i === 0 ? 'left' : 'right';
-        root.appendChild(makeMovePad(c, 'duo ' + side));
+        root.appendChild(movePad(c, 'duo ' + side));
         const g = document.createElement('div');
         g.className = 'mini-arc ' + side;
-        for (const a of ['clear', 'drop', 'smash', 'jump']) g.appendChild(makeBtn(c, a, 'mini'));
+        for (const a of ['clear', 'drop', 'smash', 'jump']) g.appendChild(makeBtn(c, a, 'mini', null, null, opt?.courtSwipe));
         root.appendChild(g);
       });
     }

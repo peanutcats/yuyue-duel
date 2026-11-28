@@ -2,9 +2,8 @@
 // 由 js/roster.js 的技能数据重新生成 SKILL_DESIGN.md 的角色技能表：node tools/gen-skill-doc.js
 const fs = require('node:fs'), path = require('node:path');
 globalThis.window = globalThis;
-for (const f of ['core', 'char', 'roster', 'court3d-skill-info', 'skill-guide']) require(path.join(__dirname, '../js', f + '.js'));
+for (const f of ['core', 'char', 'roster', 'court3d-skill-info', 'skill-guide', 'skill-replay-scenes']) require(path.join(__dirname, '../js', f + '.js'));
 const YY = globalThis.YY;
-const clientVersion = '1.34';
 
 const THEME = { pupil:'课间规则发明家', zhuzhu:'书法控球',sun:'篮球步法与流程连携',dong:'安全防御与资源调度', bobo:'骨翼腾空',miaomiao:'空地滑步与精准流转',mage:'折纸反击',nan:'回羽剪辑',
   lingfeng: '空中机动', canglan: '潮水', xiaohong: '几何', ranran: '蝶结穿花与控网', ruibao: '锅台火候与连携', xingxing: '星空与重力',
@@ -13,7 +12,7 @@ const THEME = { pupil:'课间规则发明家', zhuzhu:'书法控球',sun:'篮球
 const md = (s) => s.replace(/\{([^}]*)\}/g, '**$1**').replace(/<([^>]*)>/g, '*$1*').replace(/\|/g, '\\|');
 const title = (s) => s.name + (s.pre ? '（发球前）' : '') + (s.recast ? '（可再按）' : '');
 
-const header = `# 角色技能说明（Web ${clientVersion} / 物理规则 ${YY.PHYSICS_VERSION}）
+const header = `# 角色技能说明（Web / 物理规则 ${YY.PHYSICS_VERSION}）
 
 > 由 \`node tools/gen-skill-doc.js\` 生成。简短摘要、完整效果和分模式操作共用 \`js/roster.js\` 的玩家文案，研习页读取同一数据。每名角色1个被动、3个主动，赛前选2个主动携带。
 
@@ -28,7 +27,7 @@ const header = `# 角色技能说明（Web ${clientVersion} / 物理规则 ${YY.
 - **时间和次数**：已准备的持续效果及场上装置通常保留未用完的时间和次数，分间和发球准备暂停；已开始的移动、持球和本球飞行随当前分结束。每项详情的“分间保留”按其实现标示。押注在本分结算。
 - **能量与费用**：两个主动技能共用0至100能量；金币、额外体力和持续耗能单独说明。额外体力基准值可能受角色、装备及疲劳倍率影响。技能关闭的比赛不触发技能效果。
 - **真球与假球**：只有真球计分。镜像、回眸和脏数据是不同的假球机制，脏数据可骗掉一次挥拍。星门传送和网底滚动等有明确规则例外；普通球路仍按球网、边线和实际触球判定。
-- **演示**：三阶段图用于解释机制，不按真实距离、速度与范围绘制；具体操作与数值以下方完整说明为准。
+- **演示**：技能研习用比赛引擎重放典型回合。可以跳到准备、发动或触发、效果三个阶段。
 
 `;
 
@@ -37,13 +36,13 @@ const footer = `## 实现位置
 | 部分 | 文件 |
 |---|---|
 | 技能数据（名称、消耗、描述、应对提示、音效） | \`js/roster.js\` |
-| 2D/3D 研习脚本（操作、条件、代价、实战与演示） | \`js/skill-guide.js\`、\`js/ui-web.js\` |
+| 2D/3D 实战片段及技能研习 | \`js/skill-replay-scenes.js\`、\`js/ui-web.js\` |
 | 技能引擎（施放条件、装置、受控球、规则改动、被动、跨回合保留） | \`js/match.js\`（\`Object.assign(Match.prototype, …)\` 一段，\`PERSIST\` / \`PERSIST_BUFF\`） |
 | 物理环境（球网高度、局部重力、场上的风） | \`js/core.js\` \`stepShuttle\` / \`netContact\` 与 \`Match.physEnv()\` |
 | 装置与特效绘制 | \`js/skillfx.js\`（地面 / 球网 / 空中 / 最上层 / 屏幕 / 特殊姿态） |
 | AI 施放与应对 | \`js/ai.js\` \`thinkSkill\` / \`thinkPre\` / \`decideShot\` |
 | 联机同步 | \`YY.skPack\` / \`YY.skUnpack\`（\`js/match.js\`），快照字段 \`k\` |
-| 回归测试 | \`tools/skill-kit.test.js\`、\`tools/skill-rework.test.js\`、\`tools/story-skills.test.js\` |
+| 回归测试 | \`tools/skill-replay.test.js\`、\`tools/skill-rework.test.js\` |
 `;
 
 let body = '';
@@ -55,10 +54,12 @@ for (const c of YY.CHARS) {
   for (const k of c.acts) { const s = YY.SKILLS[k]; body += `| ![${s.name}](assets/skills/${k}.svg) ${title(s)} | ${s.cost} | ${md(s.desc)} |\n`; }
   body += `\n默认携带：${YY.skillSet(c.id).act.map((k) => YY.SKILLS[k].name).join('、')}\n`;
   for(const id of [c.passive,...c.acts]){
-    const s=YY.SKILLS[id],guide=YY.skillGuide(id,'2d'),spatial=YY.skillGuide(id,'3d');
-    body+=`\n### ${s.name} · ${guide.category}\n\n${guide.summary}\n\n`;
-    if(spatial.summary!==guide.summary)body+=`3D效果差异：${spatial.summary}\n\n`;
-    body+=`- 2D 操作：${guide.operation}\n- 3D 操作：${spatial.operation}\n- 释放条件：${guide.condition}\n- 性能与代价：${guide.limits}\n- 演示分解：${guide.steps.join(' → ')}\n- 实战思路：${guide.tactic}\n`;
+    const s=YY.SKILLS[id],guide=YY.skillGuide(id,'2d');
+    body+=`\n### ${s.name} · ${s.passive ? '被动' : s.cost + ' 能量'}\n\n${md(s.prose)}\n\n`;
+    const mode3D=YY.skillDescription(id,'3d');
+    if(mode3D.prose!==s.prose)body+=`**3D 纵深** ${md(mode3D.prose)}\n\n`;
+    body+=`- 回放分段：${guide.steps.join(' → ')}\n`;
+    if(guide.tactic)body+=`- 操作提示：${guide.tactic}\n`;
   }
 }
 

@@ -16,15 +16,17 @@
   const quick = read('quick', {});
   const state = A.webUI = {
     role:'全部', peek:P.sel.char, level:levels[quick.level] ? quick.level : 'normal',
-    opponent:validChar(quick.opponent) ? quick.opponent : 'random', opponentKit:validChar(quick.opponent)&&Array.isArray(quick.kit)&&quick.kit.length===2&&new Set(quick.kit).size===2&&quick.kit.every(k=>Y.char(quick.opponent).acts.includes(k)) ? quick.kit : null,
+    opponent:validChar(quick.opponent) ? quick.opponent : 'random', opponentKit:validChar(quick.opponent)&&Array.isArray(quick.kit)&&quick.kit.length===2 ? Y.skillSet(quick.opponent,quick.kit).act : null,
     gearOwner:P.sel.char, gearTab:'racket', gearPeek:null, armoryBack:'menu',
     training:Y.cleanTrain(read('training', {...Y.TRAIN_DEFAULT,char:P.sel.char})),
     trainMode:Y.cleanCourtMode(read('trainMode', A.settings.courtMode)),
     skill:null, skillMode:A.settings.courtMode, skillTab:'effect', skillBack:'team', skillTime:0, playing:true, speed:1,
     reduced:read('reducedMotion', G.matchMedia('(prefers-reduced-motion: reduce)').matches),
   };
+  const replayView = new Y.SkillReplayView();
+  const skillCanvas = $('skillDemo'), skillContext = skillCanvas.getContext('2d');
   const gearArt = Y.createGearArt(Y);
-  const skillNames = id => P.kit(id).map(k => Y.SKILLS[k].short).join(' / ');
+  const skillNames = id => Y.kitNames(P.kit(id), true);
   const gearNames = id => { const g = P.gear(id); return [g.racket,g.string,g.shoe].map(k => Y.gear(k).name).join(' · ') + ` · ${g.tension} 磅`; };
   const tags = fx => Y.fxTags(fx).map(t => `<i class="${t.good?'g':'b'}">${esc(t.text)}</i>`).join('') || '<i>均衡手感</i>';
   const face = id => `<img src="${avatar(id)}" alt=""><span><b>${esc(Y.charName(id))}</b><small>${esc(Y.char(id).title)}</small><em>${esc(skillNames(id))}</em></span>`;
@@ -41,7 +43,7 @@
     const next=Y.STAGES.find(s=>!P.storyStars(s.id)) || Y.STAGES[Y.STAGES.length-1];
     $('homeChapter').textContent=next.chapter.title;
     $('homeProgress').textContent=done ? `${done} / ${Y.STAGES.length} 节 · 继续故事 →` : '从一间穿线铺开始 →';
-    $('menuVenue').textContent='羽跃对决 · WEB / 1.33.1';
+    $('menuVenue').textContent='羽跃对决 · 网页版';
   }
   function renderBattle() {
     $('battleLoadout').innerHTML=`<span class="eyebrow">当前出战</span><b>${esc(Y.charName(P.sel.char))} <small>${skillNames(P.sel.char)}</small></b><p>${A.settings.courtMode.toUpperCase()} · ${A.settings.target} 分制 · ${levels[state.level]}难度</p>`;
@@ -52,7 +54,7 @@
     $('aiOpponent').value=state.opponent;
     $('quickOpponent').innerHTML=state.opponent==='random'?'<span class="random-avatar">?</span><span><b>随机球友</b><small>从其余角色中随机挑选</small><em>点击选择对手 ↗</em></span>':face(state.opponent);
     $('quickOpponentKit').disabled=state.opponent==='random';
-    $('quickOpponentKit').textContent=state.opponent==='random'?'随机角色 · 随机技能':state.opponentKit?'对手技能：'+state.opponentKit.map(k=>Y.SKILLS[k]?.short||'').join(' / '):'对手技能：随机搭配 ↗';
+    $('quickOpponentKit').textContent=state.opponent==='random'?'随机角色 · 随机技能':state.opponentKit?'对手技能：'+Y.kitNames(state.opponentKit,true):'对手技能：随机搭配 ↗';
     updateQuick();
   };
   function updateQuick() {
@@ -111,28 +113,72 @@
     $('equipGear').onclick=()=>{P.setGear(id,cat,value);renderArmory();stamp('已保存 '+Y.charName(id)+' 的器械搭配');};
   }
 
-  function openSkill(id,back='team') { state.skill=id;state.skillBack=back;state.skillTime=0;state.skillTab='effect';state.playing=!state.reduced;A.show('skill'); }
+  function openSkill(id, back = 'team') {
+    state.skill = id;
+    state.skillBack = back;
+    state.skillTime = 0;
+    state.skillTab = 'effect';
+    state.playing = !state.reduced;
+    A.show('skill');
+  }
   function renderSkill() {
-    const sk=Y.SKILLS[state.skill],info=Y.skillGuide(state.skill,state.skillMode),c=Y.char(info.owner);
-    $('skillHeading').textContent=Y.charName(info.owner)+' · '+sk.name;
-    $('skillModes').innerHTML=choices([['2d','2D 横版'],['3d','3D 纵深']],state.skillMode,'data-web-skill-mode');
-    $('skillTabs').innerHTML=choices([['effect','技能效果'],['operation','操作教学'],['limits','条件与限制']],state.skillTab,'data-web-skill-tab');
-    $('skillStages').innerHTML=(info.steps||['准备','发动','回位']).map((s,i)=>`<button data-web-stage="${i}"><small>0${i+1}</small><span>${esc(s)}</span></button>`).join('');
-    $('skillSiblings').innerHTML=[c.passive,...c.acts].map(k=>`<button data-web-sibling="${k}" aria-pressed="${k===state.skill}">${icon(k)}<span>${esc(Y.SKILLS[k].short)}</span></button>`).join('');
-    const tab=state.skillTab;
-    $('skillText').innerHTML=`<span class="eyebrow">${sk.passive?'被动技能 · 始终生效':sk.cost+' 能量 / 主动技能'}</span><h3>${esc(sk.name)}</h3>${(tab==='effect'?[['技能效果',info.summary],['使用思路',info.tactic]]:tab==='operation'?[['如何操作',info.operation],['释放条件',info.condition]]:info.performance).map(([h,p])=>`<section><h4>${esc(h)}</h4><p>${rich(p)}</p></section>`).join('')}`;
-    $('skillPlay').textContent=state.playing?'暂停演示':'播放演示'; $('skillSpeed').textContent=state.speed===1?'速度 1×':'慢放 0.5×';
-    const preparing=A.teamBack==='matching'&&A.matchRoom?.phase==='lobby';
-    $('skillTry').disabled=preparing; $('skillTry').textContent=preparing?'匹配准备中，暂不试招':'进入训练场 · 试一试';
-    $('skillDemo').setAttribute('aria-label',`${sk.name} ${state.skillMode} 技能机制示意`);
+    const mode = Y.cleanCourtMode(state.skillMode), sk = Y.skillDescription(state.skill, mode);
+    const info = Y.skillGuide(state.skill, mode), c = Y.char(info.owner);
+    const replay = replayView.load(state.skill, mode);
+    $('skillHeading').textContent = Y.charName(info.owner) + ' · ' + sk.name;
+    $('skillModes').innerHTML = choices([['2d','2D 横版'],['3d','3D 纵深']], mode, 'data-web-skill-mode');
+    $('skillTabs').innerHTML = choices([['effect','技能效果'],['operation','操作教学'],['limits','应对方法']], state.skillTab, 'data-web-skill-tab');
+    $('skillStages').innerHTML = ['准备', sk.passive ? '触发' : '发动', '效果'].map((label, i) =>
+      `<button type="button" data-web-stage="${i}" aria-label="${esc(replay.labels[i])}">${label}</button>`).join('');
+    $('skillSiblings').innerHTML = [c.passive,...c.acts].map(k => `<button data-web-sibling="${k}" aria-pressed="${k===state.skill}">${icon(k)}<span>${esc(Y.SKILLS[k].short)}</span></button>`).join('');
+    const descriptions = {
+      effect: sk.prose,
+      operation: info.tactic || info.steps.join(' → '),
+      limits: sk.tip,
+    };
+    $('skillText').innerHTML = `<span class="eyebrow">${sk.passive ? '被动技能 · 始终生效' : sk.cost+' 能量 / 主动技能'}</span><h3>${esc(sk.name)}</h3><p>${rich(descriptions[state.skillTab])}</p>`;
+    updateSkillPlayback();
+    const preparing = A.teamBack === 'matching' && A.matchRoom?.phase === 'lobby';
+    $('skillTry').disabled = preparing;
+    $('skillTry').textContent = preparing ? '匹配准备中，暂不试招' : '进入训练场 · 试一试';
+    skillCanvas.setAttribute('aria-label', sk.name + '的实战回放');
+    $('skillPlayer').textContent = replay.m.names[0];
+    $('skillOpponent').textContent = replay.m.names[1];
+    $('skillPlayer').style.color = sk.color;
+    state.skillStage = -1;
     drawSkill(0);
   }
+  function updateSkillPlayback() {
+    $('skillPlay').textContent = state.playing ? '暂停' : '播放';
+    $('skillPlay').setAttribute('aria-label', state.playing ? '暂停实战回放' : '播放实战回放');
+    $('skillSpeed').setAttribute('aria-pressed', state.speed === .5);
+  }
   function drawSkill(dt) {
-    if(state.playing)state.skillTime+=dt*state.speed;
-    const cv=$('skillDemo');
-    Y.drawSkillGuidePreview(cv.getContext('2d'),state.skill,state.skillMode,0,0,cv.width,cv.height,state.skillTime);
-    const stage=Math.floor(state.skillTime%6/2);
-    $('skillStages').querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('on',i===stage);b.setAttribute('aria-pressed',i===stage);});
+    const replay = replayView.replay, w = skillCanvas.clientWidth, h = skillCanvas.clientHeight;
+    if (!replay || !w || !h) return;
+    const dpr = Math.min(2, G.devicePixelRatio || 1);
+    const width = Math.round(w * dpr), height = Math.round(h * dpr);
+    const resized = skillCanvas.width !== width || skillCanvas.height !== height;
+    if (!state.playing && state.skillStage >= 0 && !resized) return;
+    if (resized) {
+      skillCanvas.width = width;
+      skillCanvas.height = height;
+      skillContext.setTransform(width / w, 0, 0, height / h, 0, 0);
+    }
+    if (state.playing) state.skillTime += dt * state.speed;
+    replayView.draw(skillContext, 0, 0, w, h, state.skillTime, dpr);
+    const {score, resources, note} = Y.skillReplayReadout(replay);
+    for (const [id, value] of [['skillScore', score], ['skillResources', resources], ['skillCut', note]]) {
+      const node = $(id);
+      if (node.textContent !== value) node.textContent = value;
+    }
+    $('skillCut').hidden = !note;
+    if (state.skillStage === replay.stage) return;
+    state.skillStage = replay.stage;
+    $('skillCaption').textContent = replay.labels[replay.stage];
+    $('skillStages').querySelectorAll('button').forEach((button, i) => {
+      button.setAttribute('aria-pressed', i === replay.stage);
+    });
   }
   function renderTraining() {
     const c=state.training,labels={type:'来球类型',depth:'落点区域',height:'飞行弧线',speed:'来球速度',gap:'喂球间隔'};
@@ -183,10 +229,13 @@
     if(d.webKitToggle){const k=state.kit;if(k.value.includes(d.webKitToggle))k.value=k.value.filter(id=>id!==d.webKitToggle);else if(k.value.length<2)k.value.push(d.webKitToggle);else{stamp('先移除一个已选技能，再选择新技能');return;}renderKit();}
     if(d.webGearTab){state.gearTab=d.webGearTab;state.gearPeek=null;renderArmory();}
     if(d.webGear){state.gearPeek=d.webGear;renderArmory();}
-    if(d.webSkillMode){state.skillMode=d.webSkillMode;state.skillTime=0;renderSkill();}
+    if(d.webSkillMode){state.skillMode=d.webSkillMode;state.skillTime=0;renderSkill();$('skillModes').querySelector('[aria-pressed=true]').focus({preventScroll:true});}
     if(d.webSkillTab){state.skillTab=d.webSkillTab;renderSkill();}
-    if(d.webSibling){state.skill=d.webSibling;state.skillTime=0;renderSkill();}
-    if(d.webStage!==undefined){state.skillTime=Number(d.webStage)*2+0.5;state.playing=false;renderSkill();}
+    if(d.webSibling){state.skill=d.webSibling;state.skillTime=0;renderSkill();$('skillSiblings').querySelector('[aria-pressed=true]').focus({preventScroll:true});}
+    if(d.webStage!==undefined){
+      state.skillTime=replayView.replay.cueTime(Number(d.webStage));state.playing=false;state.skillStage=-1;
+      updateSkillPlayback();drawSkill(0);
+    }
     if(d.quickLevel){state.level=d.quickLevel;updateQuick();}
     if(d.webTrainMode){state.trainMode=d.webTrainMode;save('trainMode',state.trainMode);renderTraining();}
     if(d.webTrainingKit!==undefined)openKit(state.training.char,P.kit(state.training.char),'training',kit=>P.setKit(state.training.char,kit));
@@ -209,12 +258,14 @@
   $('armoryBack').onclick=()=>A.show(state.armoryBack);
   $('gearRecommended').onclick=()=>{P.resetGear(state.gearOwner);state.gearPeek=null;renderArmory();stamp('已应用角色推荐器械');};
   $('skillBack').onclick=()=>A.show(state.skillBack);
-  $('skillPlay').onclick=()=>{state.playing=!state.playing;renderSkill();};
-  $('skillReplay').onclick=()=>{state.skillTime=0;state.playing=true;renderSkill();};
-  $('skillSpeed').onclick=()=>{state.speed=state.speed===1?.5:1;renderSkill();};
+  $('skillPlay').onclick=()=>{state.playing=!state.playing;updateSkillPlayback();};
+  $('skillReplay').onclick=()=>{state.skillTime=0;state.playing=true;updateSkillPlayback();drawSkill(0);};
+  $('skillSpeed').onclick=()=>{state.speed=state.speed===1?.5:1;updateSkillPlayback();};
   $('skillTry').onclick=()=>{
     const info=Y.skillGuide(state.skill,state.skillMode),kit=[...P.kit(info.owner)];
-    if(!Y.SKILLS[state.skill].passive&&!kit.includes(state.skill))kit[0]=state.skill;
+    if(!Y.SKILLS[state.skill].passive&&!kit.includes(state.skill)){
+      const empty=kit.indexOf(null);kit[empty<0?0:empty]=state.skill;
+    }
     state.trial={skill:state.skill};state.trainingPreview={courtMode:state.skillMode,kit};
     A.startTraining({...Y.TRAIN_DEFAULT,char:info.owner,freeEnergy:true,freeStamina:true},state.trainingPreview);
   };

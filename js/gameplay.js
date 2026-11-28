@@ -60,7 +60,7 @@
       this.ctrlFor[0] = this.soloCtrl(true, skills ? mine.skill.act : null);
       this.enterGame();
       const style = YY.AI_STYLES[opp.id] || {name:'自由切磋',weakness:'回位调整，观察来球，寻找击球时机。'};
-      const oppKit = skills ? ' · 携带 ' + opp.skill.act.map(k => YY.SKILLS[k].name).join('、') : '';
+      const oppKit = skills ? ' · ' + YY.kitNames(opp.skill.act) : '';
       this.R.showBanner(opp.look.name + ' · ' + style.name, style.weakness + oppKit, '#ffd23f', 3.3);
       const title = YY.AIChallenge?.equipped();
       if (title) this.R.showTitleIntro(title, mine.look.name);
@@ -95,7 +95,7 @@
       this.ctrlFor[0] = this.soloCtrl(true, kit ? kit.act : null);
       this.enterGame();
       const tags = [cfg.freeEnergy && kit ? '无限能量' : '', cfg.freeStamina ? '无限体力' : '', me.owned ? '' : '试用角色'].filter(Boolean).join(' · ');
-      this.R.showBanner('训练场 · ' + me.look.name, (kit ? kit.act.map((k) => YY.SKILLS[k].name).join(' + ') : '技能关闭') + (tags ? ' · ' + tags : ''), '#5fd4ff', 2.2);
+      this.R.showBanner('训练场 · ' + me.look.name, (kit ? YY.kitNames(kit.act) : '技能关闭') + (tags ? ' · ' + tags : ''), '#5fd4ff', 2.2);
     },
       finishTactics() { if (this.mode !== 'practice' || !this.practice?.tutorial || !this.practice.done) return; this.paused = true; this.show('tacticsComplete'); },
       attractEvent(e, m) {

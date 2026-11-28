@@ -2,9 +2,12 @@
 (function(G){
   'use strict';const Y=G.YY,P=Y.Match3D.prototype,B=Y.Match.prototype,{clamp,lerp}=Y;
   Y.SKILL3D_NOTES={
+    xiaoguan:'写生记下纵深与球道。借笔影点在己方旋转对称的位置。',
+    linyu:'拖键选择纵深和球道。车与偶同道相遇会合乘，武生自动截两拍并优先打空球道。拖动纸车改道，向底线拖武生下车，戏台可两次弹起板边的目标。',
+    muqiu:'亲手回球集齐三拍，配方决定植物。前后推杆选种植深度，左右选球道。',
     pupil:'网底球保留接球球道，早按近弹晚按滑远；串门可横移抢拍，调座位支持前后与左右。',
     lingfeng:'鱼跃与踏风可横向扑救；风口只作用于覆盖的球道。',canglan:'潮水覆盖己方半场；回潮完整倒放三维球迹。',
-    xiaohong:'反射板固定球道守线；先备自抛再近身垫高，校准可强化三个主动，辅助线保留手选球道。',ranran:'穿花双轴抢网与免费折返；蝶域固定当前球道，低球截流后需亲手回击。前推深、后推浅，横推选落点。',
+    xiaohong:'分球道布板，触板后会自动连弹加速。回球入镜可染色，反射板和折线还能借棱镜变向。',ranran:'穿花双轴抢网与免费折返；蝶域固定当前球道，低球截流后需亲手回击。前推深、后推浅，横推选落点。',
     ruibao:'反弹后再按出锅；前推打深、后推压浅、横推选球道。肉包真实横向投掷，回锅保留蓄力。',xingxing:'月亮与星门可以横向布置；重力作用于完整三维飞行。',
     dingding:'飞轮有限球道锁球，金窗再按弹射，或带回拍前亲手打。',houzi:'筋斗云追向来球，藤蔓支持横向荡动，小猴巡逻协防。',
     lu:'分身留在真实三维位置；接力连到本体或分身；假球分散落区。',laochen:'两拍批量替换保持所选球道；对方冰区影响双轴抓地，可绕行或跳过。',
@@ -18,8 +21,7 @@
   P.skStep=function(dt){
     const s=this.shuttle,oldFake=new Map();
     for(const e of this.ents){
-      if(['fake','dirty'].includes(e.k)&&!e.mirage)oldFake.set(e.id,{...e});
-      if(e.k==='spin'){const p=this.players[e.o];e.z=p.z;const angle=e.ph0+e.w*e.age;e.head3D=[p.x+Math.cos(angle)*e.r,p.y+1.3,p.z+Math.sin(angle)*e.r];if(!e.used&&this.devHit(p)&&s.crossedNet&&Math.hypot(s.x-p.x,s.z-p.z,s.y-p.y-1.3)<e.r+.18){e.used=1;this.deviceReturn(p,s.y>2.1?'smash':'clear',.86,'xuanpai',null,true);this.proc(p,'xuanpai','环扫接回');}}
+      if(e.k==='fake'&&!e.mirage)oldFake.set(e.id,{...e});
       if(['guide','geometryPrep','replace'].includes(e.k))e.z=this.players[e.k==='replace'?1-e.o:e.o].z;
       if(['ripple','rewind'].includes(e.k))e.z=s.z;
       if(e.k==='newskill'&&e.sid!=='jibei')e.z=this.players[e.o].z;
@@ -32,7 +34,6 @@
         const ball={...old,z:old.z||0,vz:old.vz||0,space3D:true,netHit:true};Y.stepShuttle(ball,dt,this.env);
         Object.assign(e,{x:ball.x,y:ball.y,z:ball.z,vx:ball.vx,vy:ball.vy,vz:ball.vz});
       }
-      if(e.k==='mini'&&this.phase==='rally')e.z=clamp((e.homeZ??(e.homeZ=e.z||0))+Math.sin(e.ph||0)*.65,-2.35,2.35);
     }
   };
   const update=P.updatePlayer;
@@ -64,13 +65,6 @@
     return e;
   };
   P.poolBounce=function(x){if(Math.abs(this.shuttle.z)>2.59+Y.C.LINE_TOL)return false;const result=B.poolBounce.call(this,x);if(result)this.shuttle.vz*=.3;return result;};
-  P.lineShot=function(p,shot){
-    const e=this.entOf('guide',p.idx);if(!e||!shot.type)return false;
-    const path=Y.simulate3D({...this.shuttle,...shot,netHit:false},this.physEnv(),false);
-    const safe=!path.netHit&&path.landX*p.dir>.35&&Math.abs(path.landX)<this.halfOf(1-p.idx)-.2&&Math.abs(path.landZ)<2.45;
-    if(!safe){const target=this.shotTarget(p,shot.type);Object.assign(shot,Y.solveShot3D(this.shuttle,{x:p.dir*target.x,z:clamp(target.z,-2.35,2.35)},shot.type,1,this.physEnv()));shot.reason=null;}
-    if(--e.n<=0)this.dropEnt(e);this.addEnt('lineFlash',p.idx,this.shuttle.x,this.shuttle.y,.45,{corrected:!safe});return true;
-  };
   P.boardBounce=function(e,p){
     const s=this.shuttle;s.z=e.z;
     const result=B.boardBounce.call(this,e,p);
@@ -82,10 +76,6 @@
   const shuttle=P.skShuttle;
   P.skShuttle=function(previous,r){
     const before=this.shuttle.ctl,result=shuttle.call(this,previous,r),s=this.shuttle,c=s.ctl;
-    if(c&&c!==before&&c.k==='warp'){
-      const gate=this.ents.find(e=>e.k==='gate'&&e.o===c.o&&e.pair===1),p=this.players[c.o];
-      if(gate){s.z=gate.z;c.z=gate.z;const target=this.shotTarget(p,'drop');const vel=Y.solveShot3D(s,{x:p.dir*target.x,z:target.z},'drop',1,this.physEnv());Object.assign(c,vel);}
-    }
     if(c&&c!==before&&c.k==='freeze')c.vz=s.vz;
     return result;
   };
@@ -127,7 +117,6 @@
     B.ribbonStep.call(this,e,p,dt);const s=this.shuttle;
     if(e.ph===1&&s.ctl?.k==='tether'&&s.ctl.o===p.idx){e.z=s.z;e.oz=p.z;const dx=e.x-e.ox,dy=e.y-e.oy,dz=e.z-e.oz,n=Math.hypot(dx,dy,dz)||1;e.ray3D={x:dx/n,y:dy/n,z:dz/n};e.L=n;}
   };
-  P.diveCatch=function(p){if(Math.abs(this.shuttle.z-p.z)>.85)return;return B.diveCatch.call(this,p);};
   P.startRecall=function(p,ref,e){B.startRecall.call(this,p,ref,e);if(p.cnt.recall&&e?.dir3D)p.cnt.recall.dir3D={...e.dir3D};};
   P.skPlayer=function(p,dt){
     B.skPlayer.call(this,p,dt);const r=p.cnt.recall;

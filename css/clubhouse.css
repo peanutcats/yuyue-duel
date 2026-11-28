@@ -287,11 +287,18 @@ select{background:#0e1e30;border:1px solid var(--line);border-radius:9px;color:v
 /* Skill school and the training machine. */
 .skill-study-layout{display:grid;grid-template-columns:1.4fr 1fr;gap:30px}
 .skill-demo{min-width:0}
-#skillDemo{display:block;width:100%;height:auto;aspect-ratio:760/350;border:1px solid var(--line);border-radius:14px;background:#0b1c2c}
+.skill-replay{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#102233}
+.skill-replay-score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:6px;color:var(--txt2);font-size:13px;font-weight:700;text-align:left}
+.skill-replay-score span:first-child{text-align:right}
+.skill-replay-score b{padding:2px 12px;border-radius:5px;background:#0a1828;color:var(--paper);font-variant-numeric:tabular-nums}
+.skill-replay-field{position:relative;border-block:1px solid var(--line)}
+#skillDemo{display:block;width:100%;height:auto;aspect-ratio:2/1;background:#0b1c2c}
+#skillCut{position:absolute;top:8px;right:8px;padding:4px 7px;border-radius:4px;background:#101c30e8;color:#ffe1a3;font-size:11px}
+.skill-replay-caption{min-height:55px;padding:8px 12px;color:var(--paper);font-size:13px;line-height:1.4}
+.skill-replay-caption small{display:block;margin-top:4px;color:var(--txt2);font-variant-numeric:tabular-nums}
 .skill-stages{display:flex;gap:6px;margin-top:12px}
-.skill-stages>button{flex:1;text-align:left;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:11px;line-height:1.7;color:var(--txt2)}
-.skill-stages>button small{display:block;font:10px var(--num);color:#7d9caf;margin-bottom:5px}
-.skill-stages>button.on{border-color:#ffcb7260;background:#ffcb720c;color:var(--paper)}
+.skill-stages>button{flex:1;min-height:40px;text-align:center;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px;line-height:1.7;color:var(--txt2)}
+.skill-stages>button[aria-pressed=true],#skillSpeed[aria-pressed=true]{border-color:#ffcb7260;background:#ffcb7218;color:var(--paper)}
 .skill-playback{display:flex;gap:8px;margin:16px 0}
 .skill-playback .btn{font-size:11px;padding:8px 12px}
 .skill-siblings{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border-top:1px solid var(--line);padding-top:20px;margin-top:20px}

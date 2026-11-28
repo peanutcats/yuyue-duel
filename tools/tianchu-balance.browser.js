@@ -20,6 +20,6 @@ async page=>{
   await page.screenshot({path:'output/playwright/tianchu-balanced-toss-'+mode+'.png'});
   await page.evaluate(()=>{App.quit();App.show('team');document.querySelector('[data-web-skill=meida]').click();});
  }
- const draws=await page.evaluate(()=>{const cv=document.getElementById('skillDemo'),g=cv.getContext('2d');let n=0;for(const id of['canying','jingxiang','meida','shuizhong'])for(const mode of['2d','3d'])for(const t of[.3,2.4,4.8]){YY.drawSkillGuidePreview(g,id,mode,0,0,cv.width,cv.height,t);n++;}return n;});
+ const draws=await page.evaluate(()=>{const cv=document.createElement('canvas');cv.width=760;cv.height=380;const g=cv.getContext('2d'),view=new YY.SkillReplayView();let n=0;for(const id of['canying','jingxiang','meida','shuizhong'])for(const mode of['2d','3d']){const replay=view.load(id,mode);for(const stage of[0,1,2]){view.draw(g,0,0,cv.width,cv.height,replay.cueTime(stage));n++;}}return n;});
  if(errors.length||missing.length)throw Error(JSON.stringify({errors,missing}));await page.evaluate(()=>App.show('team'));return{passed:true,checks,draws,errors,missing};
 }
