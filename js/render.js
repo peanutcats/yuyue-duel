@@ -4,8 +4,14 @@
   const YY = G.YY;
   const C = YY.C;
   const { clamp, lerp } = YY;
-  const FONT = YY.FONT, NUMF = YY.NUMF;
+  const { canvasFont, NUMF } = YY;
   const rr = YY.rr;
+  const HIT_NOTICES = {
+    perfect: { label: '完美击球', color: '#ffdf91' },
+    normal: { label: '稳健击球', color: '#bcebdc' },
+    strained: { label: '勉强击球', color: '#ffc4a9' },
+  };
+  const HIT_NOTICE_TIME = 1.12;
 
   // 实际施加的效果和可操作提示才进入 HUD。
   YY.matchNotice=function(e,{mine=false,practice=false}={}){
@@ -65,9 +71,11 @@
       this.lastWinner = -1;
       this.columns = [];
       this.frameAvg = 0.016;
+      this.poseCache = new Map();
       this.portraitCache = new Map();
       this.cutin = null;
       this.skillNotices = [];
+      this.hitNotices = [];
       this.hudSafe = 0; // 屏幕左右的安全区（刘海）宽度，由宿主设置
       this.hudAvoid = null; // () => [{x,y,w,h}]：技能播报卡要让开的屏幕区域（触屏按键）
       this.windLines = [];
@@ -83,30 +91,44 @@
       const W = Math.max(vp.W, 160), H = Math.max(vp.H, 120); // 隐藏 / 零尺寸窗口下也能初始化
       // 像素预算：渲染开销与画布像素数成正比（高分屏 / Windows 缩放下画布可达 800 万像素）
       const budget = this.quality ? 2.4e6 : 1.15e6;
-      const dpr = Math.max(0.7, Math.min(vp.dpr || 1, 2, Math.sqrt(budget / (W * H))));
+      const dpr = Math.max(0.7, Math.min(vp.dpr || 1, this.maxPixelRatio ?? 2, Math.sqrt(budget / (W * H))));
+      const width = Math.round(W * dpr), height = Math.round(H * dpr);
+      if (this.cv.width !== width) this.cv.width = width;
+      if (this.cv.height !== height) this.cv.height = height;
+      if (this.cv.style) {
+        if (this.cv.style.width !== W + 'px') this.cv.style.width = W + 'px';
+        if (this.cv.style.height !== H + 'px') this.cv.style.height = H + 'px';
+      }
+      if (this.W === W && this.H === H && this.dpr === dpr && this.layoutTouch === this.touch && this.layoutReplay === vp.replay) return;
       this.W = W; this.H = H; this.dpr = dpr;
-      this.cv.width = Math.round(W * dpr);
-      this.cv.height = Math.round(H * dpr);
-      if (this.cv.style) { this.cv.style.width = W + 'px'; this.cv.style.height = H + 'px'; }
-      const V = YY.geometry(W, H, this.touch);
+      this.layoutTouch = this.touch;
+      this.layoutReplay = vp.replay;
+      const V = YY.geometry(W, H, this.touch, vp.replay);
       V.dpr = dpr;
       this.V = V;
       this.sc = V.sc; this.gy = V.gy; this.cx = V.cx; this.ox = V.ox; this.oy = V.oy;
       this.cam.px = this.cx; this.cam.py = this.gy - 2 * this.sc;
-      this.buildLayers();
+      this.releaseSceneCaches();
     }
     setVenue(id) {
       if (!YY.VENUES[id]) id = 'arena';
-      if (id === this.venueId && this.far) return;
+      if (id === this.venueId) return;
       this.venueId = id;
-      this.buildLayers();
+      this.far = this.farCrowd = this.near = this.vst = null;
+    }
+    releaseSceneCaches() {
+      this.far = this.farCrowd = this.near = this.vst = null;
+      this.storyShotCanvas = this.darkCv = null;
+      if (this.court3D) this.court3D.background = null;
     }
     get venue() { return YY.VENUES[this.venueId]; }
-    layer(paint, margin = 0) {
+    layer(paint, top = 0) {
       const c = YY.platform.createCanvas();
-      c.width = Math.round((this.W + margin * 2) * this.dpr); c.height = Math.round((this.H + margin * 2) * this.dpr);
+      const offset = Math.round(top * this.dpr);
+      c.width = Math.round(this.W * this.dpr);
+      c.height = Math.max(1, Math.round(this.H * this.dpr) - offset);
       const g = c.getContext('2d');
-      g.setTransform(this.dpr, 0, 0, this.dpr, margin * this.dpr, margin * this.dpr);
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, -offset);
       paint(g);
       return c;
     }
@@ -122,19 +144,19 @@
         g.fillStyle = gr; g.fillRect(0, 0, W, H);
         g.restore();
       };
-      const base = this.layer((g) => { v.paintFar(g, V); if (v.bakeFar) v.bakeFar(g, V); });
+      this.far = this.layer((g) => { v.paintFar(g, V); if (v.bakeFar) v.bakeFar(g, V); });
       this.vst = v.init(V, this);
       const strips = this.vst.strips;
-      this.far = this.layer((g) => { g.drawImage(base, 0, 0, W, H); vignette(g); });
       // 观众静止时直接用烘焙好的整片观众；只有欢呼时才逐排绘制做波浪
       this.farCrowd = strips ? this.layer((g) => {
-        g.drawImage(base, 0, 0, W, H);
+        g.drawImage(this.far, 0, 0, W, H);
         for (const st of strips) g.drawImage(st.c, 0, st.y, W, st.h);
         if (v.afterCrowd) v.afterCrowd(g, V);
         vignette(g);
       }) : null;
-      this.near = this.layer((g) => { v.paintNear(g, V); vignette(g, true); });
+      vignette(this.far.getContext('2d'));
       this.nearTop = clamp(Math.floor(v.nearTop ? v.nearTop(V) : V.adTop - 0.8 * V.sc), 0, H);
+      this.near = this.layer((g) => { v.paintNear(g, V); vignette(g, true); }, this.nearTop);
     }
     /** 本场比赛中选手 i 的外观（故事模式、角色选择可替换） */
     lookOf(m, i) {
@@ -179,19 +201,27 @@
     skillCutIn(id, left) {
       this.cutin = { t: 0, life: 0.85, id, color: YY.SKILLS[id].color, left };
     }
-    venueEvent(type, d) { const v = this.venue; if (v.event) v.event(this.vst, type, d || {}); }
+    venueEvent(type, d) { if (this.vst) this.venue.event?.(this.vst, type, d || {}); }
 
     // netOff：坐标平移时球网在画面上移动的距离（物理里网始终在 x=0，两侧半场长度不同）
     sx(x) { x += this.netOff || 0; return this.cx + (this.mirror ? -x : x) * this.sc; }
     sy(y) { return this.gy - y * this.sc; }
     P(x, y, z) { x += this.netOff || 0; const k = this.V && this.V.depth ? this.V.depth(z) : 1; return [this.cx + (this.mirror ? -x : x) * this.sc * k + z * this.ox, this.gy - y * this.sc * k + z * this.oy]; }
 
-    clearFx() { this.sketchFrame=null; this.staminaDisplay=[]; this.noticeAt={}; this.skillNotices=[]; this.effectToast=null; this.prismBursts=[]; this.court3D = null; this.cutin = null; this.titleIntro = null; this.emotes = []; this.emoteMood = [null, null]; this.gearPulse = [{}, {}]; this.gearT = [0, 0]; this.marketFxState = [{},{}]; this.marketSeed = 1907; this.trail = []; this.parts = []; this.texts = []; this.characterCasts = []; this.banner = null; this.lines = []; this.columns = []; this.ghosts = [[], []]; this.lastWinner = -1; this.scoreSeen = null; }
+    clearFx() { this.sketchFrame=null; this.staminaDisplay=[]; this.noticeAt={}; this.skillNotices=[]; this.hitNotices=[]; this.effectToast=null; this.prismBursts=[]; this.court3D = null; this.cutin = null; this.titleIntro = null; this.emotes = []; this.emoteMood = [null, null]; this.gearPulse = [{}, {}]; this.gearT = [0, 0]; this.marketFxState = [{},{}]; this.marketSeed = 1907; this.trail = []; this.parts = []; this.texts = []; this.characterCasts = []; this.banner = null; this.lines = []; this.columns = []; this.ghosts = [[], []]; this.lastWinner = -1; this.scoreSeen = null; }
 
     /** 固定物理步之间只插值显示；绝不把绘制坐标写回比赛。 */
     capture(m) {
-      this.previous = { source: m, time: m.time, phase: m.phase, hits: m.hitCount,
-        players: m.players.map(p => ({ ...p, swing: p.swing ? { ...p.swing } : null })), shuttle: { ...m.shuttle } };
+      const previous = this.previous ||= { players: [{}, {}], shuttle: {} };
+      previous.source = m; previous.time = m.time; previous.phase = m.phase; previous.hits = m.hitCount;
+      for (let i = 0; i < m.players.length; i++) {
+        const p = m.players[i], a = previous.players[i];
+        a.x = p.x; a.y = p.y; a.z = p.z; a.vx = p.vx; a.vy = p.vy; a.vz = p.vz; a.runPhase = p.runPhase;
+        a.motion = p.motion ? { ...p.motion } : null;
+        a.swingTime = p.swing?.t; a.swingStyle = p.swing?.style; a.contact = p.swing?.contact;
+      }
+      const s = m.shuttle, a = previous.shuttle;
+      a.x = s.x; a.y = s.y; a.z = s.z; a.live = s.live; a.held = s.held; a.ver = s.ver; a.netHit = s.netHit;
     }
     interpolate(m, alpha) {
       const old = this.previous;
@@ -202,8 +232,8 @@
         if (Math.hypot(p.x-a.x,p.y-a.y) > .6) return p; // 闪现、换位等技能不用插值穿场
         const q = { ...p, x: lerp(a.x,p.x,u), y: lerp(a.y,p.y,u), z: lerp(a.z||0,p.z||0,u), vx: lerp(a.vx,p.vx,u), vy: lerp(a.vy,p.vy,u), runPhase: lerp(a.runPhase,p.runPhase,u) };
         if (p.motion && a.motion) { q.motion = {}; for (const key of Object.keys(p.motion)) q.motion[key] = lerp(a.motion[key] || 0, p.motion[key], u); }
-        if (p.swing && a.swing && p.swing.t >= a.swing.t && p.swing.style === a.swing.style && p.swing.contact === a.swing.contact)
-          q.swing = { ...p.swing, t: lerp(a.swing.t,p.swing.t,u) };
+        if (p.swing && p.swing.t >= a.swingTime && p.swing.style === a.swingStyle && p.swing.contact === a.contact)
+          q.swing = { ...p.swing, t: lerp(a.swingTime,p.swing.t,u) };
         return q;
       });
       const s = m.shuttle, a = old.shuttle;
@@ -258,6 +288,11 @@
     glow(x, y, color, size, life) { this.add({ type: 'glow', x, y, life, t: 0, size, color, vx: 0, vy: 0, g: 0 }); }
     matchNotice(e,m,opt) {
       const p=m.players[e.p],n=YY.matchNotice(e,opt);
+      if (this.uiTheme && e.type === 'serveReady') this.hitNotices.length = 0;
+      if (p && this.uiTheme && e.type === 'hit' && !e.serve && !e.feed && !e.device && !e.dirty &&
+          Number.isFinite(e.q) && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+        this.hitNotices[e.p] = { tier: YY.hitTier(e.q), x: e.x, y: e.y, z: e.z ?? 0, at: this.time };
+      }
       if(!p||!n)return;
       if(n.hud){
         this.skillNotices[e.p]={...n,until:this.time+n.life};
@@ -296,7 +331,7 @@
       if(room<65)return;this.titleBounds=[];
       for(let j=0;j<2;j++){
         const i=order[j],title=YY.AIChallenge?.title(m.titles?.[i]);if(!title)continue;
-        ctx.save();ctx.font=`700 ${size}px ${FONT}`;const w=Math.min(room,150,ctx.measureText(title.name).width+h+13),x=j?bx+bw-w-3:bx+3,y=by+bh+7;
+        ctx.save();ctx.font=canvasFont(size, 700);const w=Math.min(room,150,ctx.measureText(title.name).width+h+13),x=j?bx+bw-w-3:bx+3,y=by+bh+7;
         this.titleBounds.push({player:i,x,y,w,h});ctx.fillStyle=this.hudTheme()?.panelBot||'#101b31dd';rr(ctx,x,y,w,h,this.uiTheme?3:7);ctx.fill();
         ctx.strokeStyle=title.color+'66';ctx.lineWidth=.8;ctx.stroke();
         const cx=x+h*.52,cy=y+h*.5,r=h*.23;
@@ -810,7 +845,7 @@
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r - 1, 0, Math.PI * 2); ctx.stroke();
       YY.drawEmote(ctx, id, x, y, s * .82 * pop, t);
       if (label && pop > .5) {
-        const fs = Math.round(clamp(s * .62, 10, 15)); ctx.font = `900 ${fs}px ${FONT}`;
+        const fs = Math.round(clamp(s * .62, 10, 15)); ctx.font = canvasFont(fs, 900);
         const tw = ctx.measureText(label).width, ly = y - r - fs * .75;
         ctx.fillStyle = 'rgba(12,18,38,.82)'; rr(ctx, x - tw / 2 - 7, ly - fs * .62, tw + 14, fs * 1.3, fs * .65); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x, ly + 1);
@@ -888,7 +923,7 @@
         this.drawEmoteBubble(ctx, RX + q.roff[0], RY + q.roff[1], s * 0.9, q.id, ht, q.e.hit, q.e.color, alpha * near(rx, wy, h.z) * (q.id === 'bonk' || q.id === 'banana' ? 0 : 1));
         if (q.id === 'bonk' || q.id === 'banana') { // 只有一句短短的反应字
           const fs = Math.round(clamp(s * .8, 12, 20)), at = screen(h.x, wy - .1, h.z), Y = at.y - ht * 10;
-          ctx.save(); ctx.globalAlpha *= alpha; ctx.font = `900 ${fs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.save(); ctx.globalAlpha *= alpha; ctx.font = canvasFont(fs, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(12,18,38,.85)'; ctx.strokeText(q.e.hit, at.x, Y); ctx.fillStyle = q.id === 'bonk' ? '#ffe066' : '#ffffff'; ctx.fillText(q.e.hit, at.x, Y);
           if (q.id === 'banana') { ctx.fillStyle = '#7fd6ff'; ctx.beginPath(); ctx.ellipse(at.x + fs, screen(h.x, h.y + .2, h.z).y, fs * .18, fs * .28, 0, 0, Math.PI * 2); ctx.fill(); }
           ctx.restore();
@@ -972,7 +1007,7 @@
         ctx.fillStyle = 'rgba(7,15,29,.9)'; rr(ctx,x-25,y-10,50,42,12); ctx.fill();
         if(s.rainbow) YY.SkillFX.rainbowBall(ctx,x,y+.5,-Math.PI/2,3.6,m.time,YY.prismIndex(s.rainbow.start,m.time));
         else {ctx.fillStyle='#fff2ac';ctx.beginPath();ctx.moveTo(x,y-6);ctx.lineTo(x-7,y+5);ctx.lineTo(x+7,y+5);ctx.closePath();ctx.fill();}
-        ctx.fillStyle='#fff2ac';ctx.font = `bold ${Math.round(11*this.hudK)}px ${FONT}`; ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.y.toFixed(1)+'米',x,y+20);
+        ctx.fillStyle='#fff2ac';ctx.font = canvasFont(Math.round(11*this.hudK), 'bold'); ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.y.toFixed(1)+'米',x,y+20);
       } else {
         ctx.beginPath();ctx.rect(0,0,this.W,bounds.y+bounds.h+30);ctx.clip();
         this.applyCam(1);
@@ -985,15 +1020,15 @@
     // ---------- 场景元素 ----------
     drawNet(ctx) {
       const HW = 3.05;
-      const wob = this.netWob, t = this.time;
+      const wob = this.netWob, wave = Math.cos(this.time * 22) * wob * 0.09, segments = wob ? 12 : 1;
       // 晃动对 z 为奇函数：z=0 处（真实过网位置）不偏移；网带上沿始终等于物理网高
-      const dx = (z) => Math.sin(z * 1.03) * Math.cos(t * 22) * wob * 0.09;
+      const dx = (z) => wave ? Math.sin(z * 1.03) * wave : 0;
       const top = (z) => this.P(dx(z), C.NET_H, z);
       const bot = (z) => this.P(dx(z) * 0.6, 0.79, z);
       const t0 = top(-HW), b1 = bot(HW), b0 = bot(-HW);
       ctx.beginPath();
       ctx.moveTo(t0[0], t0[1]);
-      for (let i = 1; i <= 12; i++) { const p = top(-HW + (i / 12) * HW * 2); ctx.lineTo(p[0], p[1]); }
+      for (let i = 1; i <= segments; i++) { const p = top(-HW + (i / segments) * HW * 2); ctx.lineTo(p[0], p[1]); }
       ctx.lineTo(b1[0], b1[1]);
       ctx.lineTo(b0[0], b0[1]);
       ctx.closePath();
@@ -1005,7 +1040,7 @@
       for (let i = 0; i <= 18; i++) { const z = -HW + (i / 18) * HW * 2; const a = top(z), b = bot(z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
       for (let j = 1; j < 7; j++) {
         const y = 0.79 + (j / 7) * (C.NET_H - 0.79);
-        for (let i = 0; i <= 12; i++) { const z = -HW + (i / 12) * HW * 2; const p = this.P(dx(z) * (0.6 + 0.4 * j / 7), y, z); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+        for (let i = 0; i <= segments; i++) { const z = -HW + (i / segments) * HW * 2; const p = this.P(dx(z) * (0.6 + 0.4 * j / 7), y, z); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
       }
       ctx.stroke();
       // 网带：向下填充 6cm，上沿即物理网高
@@ -1326,7 +1361,7 @@
       ctx.beginPath(); ctx.ellipse(a[0], a[1], r, r * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(a[0], a[1], r * 0.45, r * 0.13, 0, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
       const fs = Math.round(Math.max(13, 0.26 * this.sc) * Math.min(this.hudK, 1.15));
-      ctx.font = `900 ${fs}px ${FONT}`;
+      ctx.font = canvasFont(fs, 900);
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       const label = lm.inB ? '界内' : '出界';
       const tw = ctx.measureText(label).width;
@@ -1355,7 +1390,7 @@
         ctx.beginPath(); ctx.ellipse(a[0], a[1], 0.1 * k, 0.03 * k, 0, 0, Math.PI * 2); ctx.fill();
         if (out) {
           ctx.fillStyle = '#ff8b8b';
-          ctx.font = `900 ${Math.round(Math.max(11, 0.2 * k) * this.hudK)}px ${FONT}`;
+          ctx.font = canvasFont(Math.round(Math.max(11, 0.2 * k) * this.hudK), 900);
           ctx.textAlign = 'center'; ctx.textBaseline = 'top';
           ctx.fillText('会出界', a[0], a[1] + 0.1 * k);
         }
@@ -1387,7 +1422,7 @@
     }
     drawCue(ctx, text, X, Y, col) {
       const fs = Math.max(18, Math.round(0.42 * this.sc));
-      ctx.font = `italic 900 ${fs}px ${FONT}`;
+      ctx.font = canvasFont(fs, 900, undefined, 'italic');
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
       ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineJoin = 'round';
       ctx.strokeText(text, X, Y);
@@ -1411,7 +1446,7 @@
       body.addColorStop(0, '#3a4262'); body.addColorStop(0.5, '#69739a'); body.addColorStop(1, '#2c3350');
       ctx.fillStyle = body; rr(ctx, X - 0.38 * k, Y - 0.95 * k, 0.76 * k, 0.8 * k, 0.12 * k); ctx.fill();
       ctx.fillStyle = '#1b2036'; rr(ctx, X - 0.26 * k, Y - 0.78 * k, 0.52 * k, 0.22 * k, 0.05 * k); ctx.fill();
-      ctx.fillStyle = '#5cff9d'; ctx.font = `bold ${Math.round(0.13 * k)}px ${NUMF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5cff9d'; ctx.font = canvasFont(Math.round(0.13 * k), 'bold', NUMF); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('发球机', X, Y - 0.67 * k);
       const tube = ctx.createLinearGradient(0, Y - 1.8 * k, 0, Y - 0.95 * k);
       tube.addColorStop(0, 'rgba(220,235,255,0.5)'); tube.addColorStop(1, 'rgba(160,180,220,0.35)');
@@ -1450,7 +1485,7 @@
           (8-offset)/cam.z,(this.W-8-offset)/cam.z);
       } else if (label) {
         const fs = Math.round(Math.max(11, 0.18 * k) * this.hudK);
-        ctx.font = `bold ${fs}px ${FONT}`;
+        ctx.font = canvasFont(fs, 'bold');
         const tw = ctx.measureText(label).width;
         ctx.fillStyle = this.hudTheme()?.panelBot||'rgba(6,8,24,0.75)'; rr(ctx, X - tw / 2 - 10, Y - h / 2 - fs - 18, tw + 20, fs + 10, (fs + 10) / 2); ctx.fill();
         ctx.fillStyle = this.hudTheme()?.text||'#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1634,7 +1669,7 @@
         const pop = u < 0.12 ? 0.5 + (u / 0.12) * 0.7 : u < 0.2 ? 1.2 - ((u - 0.12) / 0.08) * 0.2 : 1;
         const sz = Math.max(13, Math.round(0.3 * (point?.k ?? this.sc) * t.size)) * pop;
         ctx.globalAlpha = u > 0.72 ? (1 - u) / 0.28 : 1;
-        ctx.font = `italic 900 ${Math.round(sz)}px ${FONT}`;
+        ctx.font = canvasFont(Math.round(sz), 900, undefined, 'italic');
         ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         ctx.lineJoin = 'round';
         ctx.lineWidth = Math.max(3, sz * 0.18); ctx.strokeStyle = 'rgba(8,6,20,0.75)';
@@ -1643,6 +1678,72 @@
         ctx.fillText(t.text, X, Y);
       }
       ctx.globalAlpha = 1;
+    }
+
+    /** 触球点随镜头投影，字样轻轻浮开，给球和触屏按键留出空间。 */
+    drawHitNotices(ctx, m, o, vision, project = (x, y) => this.screenPoint(x, y)) {
+      if (!this.hitNotices.some(Boolean) || m.phase === 'serve' || m.phase === 'over') return;
+      const size = clamp(Math.round(this.H * .039), 12, 18), halfH = size * .63;
+      const { left = 0, right = 0, top = 0, bottom = 0, nativeMenu } = this.hostViewport || {};
+      const board = o.noHud ? null : this.scoreboardLayout();
+      const reserved = [];
+      if (board) {
+        reserved.push(board, { x: board.cx - board.center / 2, y: board.y + board.h, w: board.center, h: m.rally >= 3 ? 48 : 25 });
+      }
+      if (nativeMenu) reserved.push({ x: nativeMenu.left, y: nativeMenu.top, w: nativeMenu.right - nativeMenu.left, h: nativeMenu.bottom - nativeMenu.top });
+      const controls = this.hudAvoid?.() || [];
+      ctx.save();
+      ctx.font = canvasFont(size, 900);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      for (const [player, notice] of this.hitNotices.entries()) {
+        if (!notice) continue;
+        const age = this.time - notice.at;
+        if (age >= HIT_NOTICE_TIME) { this.hitNotices[player] = null; continue; }
+        if (vision.hidden || YY.teacherAlpha?.(m, m.players[player], this.teacherViewer) === 0) continue;
+        const { x, y } = project(notice.x, notice.y, notice.z);
+        const { label, color } = HIT_NOTICES[notice.tier];
+        const halfW = ctx.measureText(label).width / 2 + 11, drift = age / HIT_NOTICE_TIME * 10;
+        const gap = size + 8 + drift, side = x < this.W / 2 ? 1 : -1;
+        const slots = [[0, -gap], [0, gap], [side * (halfW + 10), -drift], [-side * (halfW + 10), -drift]];
+        const positions = slots.map(([dx, dy], slot) => ({
+          x: clamp(x + dx, left + halfW + 4, this.W - right - halfW - 4),
+          y: clamp(y + dy, top + halfH + 4, this.H - bottom - halfH - 4), slot,
+        })).filter(p => Math.abs(p.y - y) > halfH + 6 || Math.abs(p.x - x) > halfW + 6);
+        const overlaps = (p, b) => p.x + halfW > b.x && p.x - halfW < b.x + b.w &&
+          p.y + halfH > b.y && p.y - halfH < b.y + b.h;
+        const nearby = positions.filter(p => !reserved.some(b => overlaps(p, b)));
+        const free = nearby.filter(p => !controls.some(b => overlaps(p, b)));
+        const spot = free.find(p => p.slot === notice.slot) || free[0] || nearby[0];
+        if (!spot) continue;
+        notice.slot = spot.slot;
+        const shuttleNear = this.nativeMotion?.shuttles.some(s => {
+          const dx = Math.max(0, Math.abs(s.x - spot.x) - halfW);
+          const dy = Math.max(0, Math.abs(s.y - spot.y) - halfH);
+          return Math.hypot(dx, dy) < Math.min(10, s.r * .48);
+        });
+        const alpha = Math.min(1, .6 + age * 6, (HIT_NOTICE_TIME - age) / .24);
+        ctx.globalAlpha = alpha * (shuttleNear ? .58 : 1);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#081526ed';
+        ctx.fillStyle = color;
+        ctx.strokeText(label, spot.x + 7, spot.y);
+        ctx.fillText(label, spot.x + 7, spot.y);
+        const icon = spot.x - halfW + 7, r = size * .27;
+        const strained = notice.tier === 'strained';
+        ctx.beginPath();
+        ctx.moveTo(icon, spot.y - r);
+        ctx.lineTo(icon + r, spot.y + (strained ? r * .7 : 0));
+        if (!strained) ctx.lineTo(icon, spot.y + r);
+        ctx.lineTo(icon - r, spot.y + (strained ? r * .7 : 0));
+        ctx.closePath();
+        ctx.stroke();
+        if (notice.tier === 'perfect') ctx.fill();
+        else { ctx.lineWidth = 1.2; ctx.strokeStyle = color; ctx.stroke(); }
+        reserved.push({ x: spot.x - halfW, y: spot.y - halfH, w: halfW * 2, h: halfH * 2 });
+      }
+      ctx.restore();
     }
 
     // ---------- HUD ----------
@@ -1669,7 +1770,7 @@
       if(!(left>0)||width<=0)return;
       ctx.save();
       ctx.globalAlpha*=Math.min(1,left/.22);
-      ctx.font=`800 ${size}px ${FONT}`;
+      ctx.font=canvasFont(size, 800);
       ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=note.color;
       ctx.fillText(note.text,x,y,width);
       ctx.restore();
@@ -1678,7 +1779,7 @@
       const skin=this.hudTheme(), radius=skin?5:13;
       const b=this.scoreboardLayout(),{x:bx,y:by,w:bw,h:bh,u,cx,center}=b,order=this.mirror?[1,0]:[0,1];
       const side=(bw-center)/2,fit=(text,x,y,size,max,color,weight=700,align='left')=>{
-        ctx.font=`${weight} ${Math.round(size)}px ${FONT}`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;
+        ctx.font=canvasFont(Math.round(size), weight);ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;
         let value=String(text);if(ctx.measureText(value).width>max){while(value.length>1&&ctx.measureText(value+'…').width>max)value=value.slice(0,-1);value+='…';}
         ctx.fillText(value,x,y);
       };
@@ -1743,9 +1844,9 @@
         // 只在有真实玩家身份时显示第三行，避免本机/AI 对局把昵称重复两遍。
         const metaY=by+bh*.73,identitySize=Math.max(9,u*.42);
         const note=m.phase==='rally'&&this.skillNotices[i]?.until>this.time;
-        const noteWidth=Math.min(side*.56,17*Math.max(10,Math.round(u*.5)));
+        const noteSize=Math.max(10,Math.round(u*.5)), noteWidth=Math.min(side*.56,17*noteSize);
         if(identity?.id)fit('ID '+identity.id,edge,metaY,identitySize,side-24-(note?noteWidth+6:0),(skin?.dim||'#83b5c8'),500,align);
-        if(note)this.drawSkillNotice(ctx,i,cx+(left?-1:1)*(center/2+9),metaY,Math.max(10,Math.round(u*.5)),identity?.id?noteWidth:side-22,left?'right':'left');
+        if(note)this.drawSkillNotice(ctx,i,inset,metaY,noteSize,identity?.id?noteWidth:side-22,left?'right':'left');
         const sw=side-25,sh=4,sy=by+bh-9.5,sx=left?bx+12:bx+bw-12-sw,r=clamp((p.stamina??100)/C.STAM_MAX,0,1),state=YY.staminaState(p);
         ctx.fillStyle='rgba(4,10,18,0.72)';rr(ctx,sx,sy,sw,sh,2);ctx.fill();
         const history=this.staminaDisplay||(this.staminaDisplay=[]),last=history[i]||{value:r,t:this.time},ghost=Math.max(r,last.value-Math.max(0,this.time-last.t)*.36);history[i]={value:ghost,t:this.time};
@@ -1758,7 +1859,7 @@
         ctx.fillStyle='#ecfff8cc';ctx.fillRect(left?sx+sw*C.STAM_FRESH/C.STAM_MAX:sx+sw-sw*C.STAM_FRESH/C.STAM_MAX,sy-1.2,1.2,sh+2.4);
         const px=cx+(left?-1:1)*center*.265,age=this.time-this.scorePop[i],pop=age<.5?1+Math.sin(age/.5*Math.PI)*.2:1;
         ctx.save();ctx.translate(px,by+bh*.46);ctx.scale(pop,pop);
-        ctx.font=`900 ${Math.round(u*1.28)}px ${NUMF}`;ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.font=canvasFont(Math.round(u*1.28), 900, NUMF);ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.fillStyle=skin?'#fff6e0':'rgba(0,0,0,0.42)';ctx.fillText(String(m.score[i]),0,1.5);
         ctx.fillStyle=skin?'#27343b':m.server===i&&['serve','rally'].includes(m.phase)?'#fffaf0':'#fff';
         ctx.fillText(String(m.score[i]),0,0);ctx.restore();
@@ -1771,7 +1872,7 @@
       let chip=m.opt.target+' 分制',chipCol=(skin?.sub||'#c4dce8'),chipBg=(skin?.panelBot||'#09182be6'),chipLine=(skin?.line||'rgba(142,203,225,0.28)'),isPoint=false;
       const point=i=>m.score[i]+1>=m.opt.cap||(m.score[i]+1>=m.opt.target&&m.score[i]+1-m.score[1-i]>=2);
       if(m.phase!=='over'&&!(m.winner>=0)&&(point(0)||point(1))){chip=m.score.every(s=>s===m.opt.cap-1)?'决胜分':'赛点';chipCol='#ffe495';chipBg='rgba(54,39,14,0.94)';chipLine='rgba(255,214,112,0.75)';isPoint=true;}
-      const fs=Math.max(10,Math.round(u*.42));ctx.font=`700 ${fs}px ${FONT}`;const cw=ctx.measureText(chip).width+24,cy=by+bh+6;
+      const fs=Math.max(10,Math.round(u*.42));ctx.font=canvasFont(fs, 700);const cw=ctx.measureText(chip).width+24,cy=by+bh+6;
       ctx.fillStyle=chipBg;
       ctx.beginPath();ctx.moveTo(cx-cw/2+4,cy);ctx.lineTo(cx+cw/2,cy);ctx.lineTo(cx+cw/2-4,cy+19);ctx.lineTo(cx-cw/2,cy+19);ctx.closePath();ctx.fill();
       ctx.strokeStyle=chipLine;ctx.lineWidth=isPoint?1.2:0.9;ctx.stroke();
@@ -1782,14 +1883,14 @@
         const garden=reader.cnt?.garden&&m.phase==='rally'&&(this.teacherViewer===i||this.teacherViewer==null);
         if(!notes&&!garden)continue;
         const text=YY.courtResourceLabel(reader,m),fontSize=Math.max(10,u*.45);
-        ctx.font=`700 ${fontSize}px ${FONT}`;
+        ctx.font=canvasFont(fontSize, 700);
         const width=Math.min(bw*.37,ctx.measureText(text).width+18),x=j?bx+bw-width-9:bx+9;
         const title=this.titleBounds?.find(q=>q.player===i),y=title?title.y+title.h+3:cy;
         ctx.fillStyle=garden?'#172d23eb':'#0c2830eb';rr(ctx,x,y,width,18,7);ctx.fill();ctx.strokeStyle=garden?'#a5cc8983':'#79d8c883';ctx.lineWidth=1;ctx.stroke();
         fit(text,x+width/2,y+9,fontSize,width-9,garden?'#daedba':'#c2f3e8',700,'center');
       }
       if(m.rally>=3&&m.phase==='rally'){
-        const rTxt='回合 '+m.rally;ctx.font=`800 ${fs+1}px ${FONT}`;const rw=ctx.measureText(rTxt).width+22;
+        const rTxt='回合 '+m.rally;ctx.font=canvasFont(fs+1, 800);const rw=ctx.measureText(rTxt).width+22;
         ctx.fillStyle='rgba(8,18,32,0.82)';rr(ctx,cx-rw/2,cy+23,rw,18,9);ctx.fill();
         ctx.strokeStyle='rgba(255,217,134,0.48)';ctx.lineWidth=1;ctx.stroke();
         fit(rTxt,cx,cy+32,fs+1,rw-10,'#ffe194',800,'center');
@@ -1807,8 +1908,8 @@
       const title=(who?who+' · ':'')+toast.title,sub=toast.sub;
       const fs=clamp(Math.round(u*.56),11,15),sfs=clamp(Math.round(u*.44),9.5,12);
       ctx.save();ctx.globalAlpha*=alpha;
-      ctx.font=`800 ${fs}px ${FONT}`;const w1=ctx.measureText(title).width;
-      ctx.font=`600 ${sfs}px ${FONT}`;const w2=sub?ctx.measureText(sub).width:0;
+      ctx.font=canvasFont(fs, 800);const w1=ctx.measureText(title).width;
+      ctx.font=canvasFont(sfs, 600);const w2=sub?ctx.measureText(sub).width:0;
       const pw=Math.min(this.W*.72,Math.max(w1,w2)+34),ph=sub?fs+sfs+14:fs+14;
       const x=cx-pw/2,y=topY+(1-enter)*-6;
       ctx.fillStyle='rgba(8,19,34,.90)';rr(ctx,x,y,pw,ph,9);ctx.fill();
@@ -1816,8 +1917,8 @@
       ctx.fillStyle=toast.color;rr(ctx,x+2,y+5,3.5,ph-10,2);ctx.fill();
       ctx.fillStyle=toast.color;ctx.beginPath();ctx.arc(x+15,y+(sub?fs*.72+4:ph/2),3.6,0,Math.PI*2);ctx.fill();
       ctx.textAlign='left';ctx.textBaseline='middle';
-      ctx.font=`800 ${fs}px ${FONT}`;ctx.fillStyle='#fff9ef';ctx.fillText(title,x+24,y+(sub?fs*.72+4:ph/2),pw-32);
-      if(sub){ctx.font=`600 ${sfs}px ${FONT}`;ctx.fillStyle=toast.color;ctx.fillText(sub,x+24,y+fs+sfs*.65+6,pw-32);}
+      ctx.font=canvasFont(fs, 800);ctx.fillStyle='#fff9ef';ctx.fillText(title,x+24,y+(sub?fs*.72+4:ph/2),pw-32);
+      if(sub){ctx.font=canvasFont(sfs, 600);ctx.fillStyle=toast.color;ctx.fillText(sub,x+24,y+fs+sfs*.65+6,pw-32);}
       const barW=Math.max(0,(pw-12)*clamp(left/toast.life,0,1));
       ctx.fillStyle=toast.color+'99';ctx.fillRect(x+6,y+ph-2.5,barW,2);
       ctx.restore();
@@ -1921,7 +2022,7 @@
       ctx.globalAlpha = 1;
       // 风向牌
       const fs = clamp(Math.round(H * 0.03 * this.hudK), 12, 18);
-      ctx.font = `900 ${fs}px ${FONT}`;
+      ctx.font = canvasFont(fs, 900);
       const label = `${(Math.sign(sw) || 1) > 0 ? '向右' : '向左'}风 ${Math.abs(w).toFixed(1)} m/s`;
       const bh = fs * 2, bw = bh * 1.5 + ctx.measureText(label).width + fs, bx = W - bw - 14, by = clamp(Math.round(H * 0.043 * this.hudK), 15, 30) * 2.15 + 18;
       this.windRect = { x: bx, y: by, w: bw, h: bh, t: this.time };
@@ -1934,7 +2035,7 @@
       ctx.moveTo(ax + d * bh * 0.4, ay); ctx.lineTo(ax + d * bh * 0.12, ay - bh * 0.25);
       ctx.moveTo(ax + d * bh * 0.4, ay); ctx.lineTo(ax + d * bh * 0.12, ay + bh * 0.25); ctx.stroke();
       ctx.lineCap = 'butt';
-      ctx.font = `900 ${fs}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = canvasFont(fs, 900); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff';
       ctx.fillText(label, bx + bh * 1.5, ay);
     }
@@ -1984,7 +2085,7 @@
           ctx.beginPath(); ctx.ellipse(a[0], a[1], 0.44 * k, 0.13 * k, 0, -Math.PI / 2, -Math.PI / 2 + (1 - u) * Math.PI * 2); ctx.stroke();
         }
         const fs = Math.max(14, Math.round(0.3 * k));
-        ctx.font = `900 ${fs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.font = canvasFont(fs, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         ctx.fillStyle = `rgb(${col})`;
         ctx.fillText(mk.done ? '✓' : mk.label, a[0], a[1] - 0.18 * k);
       }
@@ -2015,18 +2116,18 @@
       ctx.restore();
       ctx.strokeStyle = (skin?.line||'rgba(255,255,255,0.18)'); ctx.lineWidth = 1; rr(ctx, bx, by, bw, bh, radius); ctx.stroke();
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.font = `900 ${Math.round(u * 0.78)}px ${FONT}`;
+      ctx.font = canvasFont(Math.round(u * 0.78), 900);
       ctx.fillStyle = (skin?.gold||'#ffd23f');
       const used=m?YY.SkillFX?.sketchPage(this,ctx,m,o,bx+10,by+2,Math.min(105,bw*.22),bh*.54)||0:0;
       ctx.fillText(pr.def.name, bx + 16+used, by + bh * 0.32, Math.max(18,bw * .47-used));
       ctx.textAlign = 'right';
       const g = pr.goal;
       const score = pr.tutorial ? `${pr.completed} / 3` : g ? `${pr.ok} / ${g.need}` : `${pr.ok} / ${pr.att}`;
-      ctx.font = `900 ${Math.round(u * 0.85)}px ${NUMF}`;
+      ctx.font = canvasFont(Math.round(u * 0.85), 900, NUMF);
       ctx.fillStyle = g && pr.ok >= g.need ? '#7dffb0' : (skin?.text||'#fff');
       ctx.fillText(score, bx + bw - 16, by + bh * 0.32);
       const tw = ctx.measureText(score).width;
-      ctx.font = `bold ${Math.round(u * 0.48)}px ${FONT}`;
+      ctx.font = canvasFont(Math.round(u * 0.48), 'bold');
       ctx.fillStyle = 'rgba(220,238,248,0.68)';
       const sub = pr.progressText || (g ? `剩余 ${Math.max(0, g.total - pr.att)} ${g.unit || '球'} · 连续 ${pr.streak} · 目标` : `连续 ${pr.streak} · 最佳 ${pr.best} · 成功`);
       ctx.fillText(sub, bx + bw - 24 - tw, by + bh * 0.33, Math.max(24, bw * .45 - tw));
@@ -2038,7 +2139,7 @@
         if (ratio > 0) { ctx.fillStyle = ratio >= 1 ? '#7dffb0' : (skin?.gold || '#ffd23f'); rr(ctx, px, py, pw * ratio, 2.5, 1.2); ctx.fill(); }
       }
       ctx.textAlign = 'center';
-      ctx.font = `${Math.round(u * 0.6)}px ${FONT}`;
+      ctx.font = canvasFont(Math.round(u * 0.6));
       ctx.fillStyle = pr.msgColor;
       ctx.fillText(pr.msg, bounds.cx, by + bh * 0.71, bw - 26);
       for(let i=0;i<2;i++){
@@ -2077,10 +2178,10 @@
         ctx.restore();
         ctx.strokeStyle=accent+'cc';ctx.lineWidth=1.3;
         ctx.beginPath();ctx.moveTo(x+skew,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w-skew,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.stroke();
-        ctx.font=`800 ${fs}px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.font=canvasFont(fs, 800);ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.fillStyle='rgba(0,0,0,0.45)';ctx.fillText(b.text,this.W/2,y+h*(b.sub?.39:.5)+2,w-54);
         ctx.fillStyle=skin.text||'#fff9ef';ctx.fillText(b.text,this.W/2,y+h*(b.sub?.39:.5),w-54);
-        if(b.sub){ctx.font=`600 ${Math.round(fs*.38)}px ${FONT}`;ctx.fillStyle=skin.gold||'#ffd479';ctx.fillText(b.sub,this.W/2,y+h*.75,w-42);}
+        if(b.sub){ctx.font=canvasFont(Math.round(fs*.38), 600);ctx.fillStyle=skin.gold||'#ffd479';ctx.fillText(b.sub,this.W/2,y+h*.75,w-42);}
         ctx.restore();return;
       }
       const u = b.t / b.life;
@@ -2106,7 +2207,7 @@
       const sg = ctx.createLinearGradient(sx - 80, 0, sx + 80, 0);
       sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.3)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = sg; ctx.fillRect(sx - 80, Y - h / 2 - 4, 160, h + 8);
-      ctx.font = `italic 900 ${fs}px ${FONT}`;
+      ctx.font = canvasFont(fs, 900, undefined, 'italic');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       ctx.lineWidth = fs * 0.12; ctx.strokeStyle = 'rgba(10,5,20,0.5)';
@@ -2114,7 +2215,7 @@
       ctx.strokeText(b.text, W / 2, ty);
       ctx.fillStyle = '#ffffff'; ctx.fillText(b.text, W / 2, ty);
       if (b.sub) {
-        ctx.font = `bold ${Math.round(fs * 0.36)}px ${FONT}`;
+        ctx.font = canvasFont(Math.round(fs * 0.36), 'bold');
         ctx.fillStyle = 'rgba(255,255,255,0.94)';
         ctx.fillText(b.sub, W / 2, Y + fs * 0.6);
       }
@@ -2147,18 +2248,19 @@
       m = this.interpolate(m, o.alpha);
       this.teacherViewer=o.labels?.[0]&&o.labels?.[1]?null:this.mirror?1:0;
       this.clubVision=YY.clubVisibility?.(m,o.practice?.tutorial?0:this.teacherViewer)||{};
-      this.texts=this.texts.filter(t=>t.owner==null||YY.teacherAlpha?.(m,m.players[t.owner],this.teacherViewer)!==0);
-      this.poseCache = new Map();
+      if (this.texts.length) this.texts=this.texts.filter(t=>t.owner==null||YY.teacherAlpha?.(m,m.players[t.owner],this.teacherViewer)!==0);
+      this.poseCache.clear();
       this.time += dt;
       // 自动画质：只统计正常帧（后台节流 / 卡顿帧不算），持续偏慢才降级，恢复流畅后再升回
       const raw = o.rawDt != null ? o.rawDt : dt;
-      if (dt > 0 && raw < 0.12 && !YY.platform.hidden()) {
+      if (this.autoQuality !== false && !o.fixedCamera && dt > 0 && raw < 0.12 && !YY.platform.hidden()) {
         this.frameAvg = this.frameAvg * 0.98 + raw * 0.02;
         this.slowT = this.frameAvg > 0.028 ? (this.slowT || 0) + raw : 0;
         this.fastT = this.frameAvg < 0.019 ? (this.fastT || 0) + raw : 0;
         if (this.quality && this.slowT > 4) { this.quality = 0; this.slowT = 0; this.fastT = 0; this.resize(); }
         else if (!this.quality && this.fastT > 8 && !this.downgradedTwice) { this.quality = 1; this.fastT = 0; this.downgradedTwice = this.everDowngraded; this.everDowngraded = true; this.resize(); }
       }
+      if (!this.far) this.buildLayers();
       const ctx = this.ctx;
       const v = this.venue;
       const half = m.sk && m.sk.half, offT = half && Math.abs(half[0] + half[1] - 2 * C.HALF) < 0.01 ? (half[0] - half[1]) / 2 : 0;
@@ -2168,13 +2270,14 @@
 
       this.applyCam(0.45);
       const st = this.vst;
-      st.liveCrowd = !!(this.farCrowd && st.cheer > 0.02);
+      const effects = this.quality && !o.decorative;
+      st.liveCrowd = !!(effects && this.farCrowd && st.cheer > 0.02);
       ctx.drawImage(st.liveCrowd || !this.farCrowd ? this.far : this.farCrowd, 0, 0, this.W, this.H);
-      if (v.drawFar) v.drawFar(ctx, this, this.time, this.vst, dt);
+      if (!o.decorative && v.drawFar) v.drawFar(ctx, this, this.time, this.vst, dt);
 
       this.applyCam(1);
-      const nt = this.nearTop, d = this.dpr; // 近景层只贴有内容的下半部分
-      ctx.drawImage(this.near, 0, Math.round(nt * d), this.near.width, this.near.height - Math.round(nt * d), 0, Math.round(nt * d) / d, this.W, this.H - Math.round(nt * d) / d);
+      const nearTop = Math.round(this.nearTop * this.dpr) / this.dpr;
+      ctx.drawImage(this.near, 0, nearTop, this.W, this.H - nearTop);
       if (v.drawNear) v.drawNear(ctx, this, this.time, this.vst, dt);
       YY.SkillFX?.sketchStill(this,m,o);
 
@@ -2199,7 +2302,7 @@
         this.updateSpring(p, dt);
         const fast = (p.swing && (p.swing.style === 'smash' || (!p.swing.style && p.swing.dur > 0.4)) && p.swing.t < 0.3) || (!p.onGround && Math.abs(p.vy) > 1.5);
         this.ghostT[p.idx] -= dt;
-        if (this.quality && fast && this.ghostT[p.idx] <= 0) {
+        if (effects && fast && this.ghostT[p.idx] <= 0) {
           this.ghostT[p.idx] = 0.04;
           this.ghosts[p.idx].push({ p: Object.assign({}, p, { swing: p.swing ? Object.assign({}, p.swing) : null }), t: 0 });
           if (this.ghosts[p.idx].length > 4) this.ghosts[p.idx].shift();
@@ -2207,7 +2310,7 @@
       }
 
       // 地板倒影
-      if (this.quality && v.glossy > 0) {
+      if (effects && v.glossy > 0) {
         ctx.save();
         ctx.beginPath(); ctx.rect(-50, this.gy, this.W + 100, this.H); ctx.clip();
         ctx.translate(0, 2 * this.gy); ctx.scale(1, -1);
@@ -2264,7 +2367,7 @@
         if (o.labels && o.labels[p.idx]) {
           const X = this.sx(p.x), Y = this.sy(p.y + 2.2);
           const fs = Math.round(Math.max(11, 0.19 * this.sc) * this.hudK);
-          ctx.font = `900 ${fs}px ${FONT}`;
+          ctx.font = canvasFont(fs, 900);
           const tw = ctx.measureText(o.labels[p.idx]).width;
           ctx.fillStyle = look.shirt; rr(ctx, X - tw / 2 - 7, Y - fs - 6, tw + 14, fs + 6, (fs + 6) / 2); ctx.fill();
           ctx.beginPath(); ctx.moveTo(X - 4, Y); ctx.lineTo(X + 4, Y); ctx.lineTo(X, Y + 5); ctx.fill();
@@ -2291,10 +2394,11 @@
 
       // 屏幕空间
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.drawHitNotices(ctx, m, o, this.clubVision);
       if (o.dark) this.drawDark(ctx, m, o.dark);
       if (YY.SkillFX && m.ents) YY.SkillFX.screen(this, ctx, m, o, dt);
       if (m.env && m.env.wind) this.drawWind(ctx, m.env.wind, dt);
-      if (v.drawFront && this.quality) v.drawFront(ctx, this, this.time, this.vst, dt);
+      if (v.drawFront && effects) v.drawFront(ctx, this, this.time, this.vst, dt);
       this.drawSpeedLines(ctx, dt);
       if(this.clubVision.glare>0){
         const side=this.clubVision.glareSide,net=this.screenPoint(0,0).x;
@@ -2325,7 +2429,7 @@
         const Y = this.H * 0.5;
         ctx.fillStyle = 'rgba(6,8,24,0.78)';
         ctx.fillRect(0, Y - fs * 1.6, this.W, fs * 3.2);
-        ctx.font = `bold ${fs}px ${FONT}`;
+        ctx.font = canvasFont(fs, 'bold');
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd23f';
         const dots = '.'.repeat(1 + (Math.floor(this.time * 2) % 3));
@@ -2338,7 +2442,7 @@
       }
       if (o.overlayText) {
         const fs = Math.round(Math.max(12, this.H * 0.022) * this.hudK);
-        ctx.font = `bold ${fs}px ${FONT}`;
+        ctx.font = canvasFont(fs, 'bold');
         const tw = ctx.measureText(o.overlayText).width;
         const y = this.H - (this.touch ? this.H * 0.21 : 12) - fs - 10;
         ctx.fillStyle = 'rgba(6,8,24,0.6)'; rr(ctx, this.W / 2 - tw / 2 - 14, y, tw + 28, fs + 12, (fs + 12) / 2); ctx.fill();

@@ -1281,7 +1281,7 @@
     }
     if(!['office','coat','field','school','star'].includes(a.detail))mark(profile(look).motif,mid-29,top+81,10.5,Y.tint(c,.90));
     if(look.num&&!['silk','office','field','school'].includes(a.detail)){
-      const q=geo.map(mid+7,top+164);g.save();g.fillStyle=Y.tint(look.panel,.90);g.textAlign='center';g.font='600 21px '+Y.FONT;g.fillText(look.num,...q);g.restore();
+      const q=geo.map(mid+7,top+164);g.save();g.fillStyle=Y.tint(look.panel,.90);g.textAlign='center';g.font=Y.canvasFont(21, 600);g.fillText(look.num,...q);g.restore();
     }
     // Short folds originate at the armhole and waist; no dense decorations.
     for(const s of[-1,1])p(`M${mid+s*44} ${top+142} Q${mid+s*37} ${top+151} ${mid+s*40} ${top+163} M${mid+s*34} ${top+216} Q${mid+s*26} ${top+208} ${mid+s*12} ${top+209}`,null,Y.tint(look.outline,.20),style.fold);

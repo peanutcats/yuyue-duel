@@ -76,8 +76,12 @@ async page => {
   const g=cv.getContext('2d'),view=new YY.SkillReplayView();let n=0;
   for(const id of Object.keys(YY.SKILLS))for(const mode of ['2d','3d']){
    const replay=view.load(id,mode);
-   for(const stage of[0,1,2])view.draw(g,0,0,760,380,replay.cueTime(stage));
-   if(!replay.result)throw Error(id+' '+mode+' never reaches its effect');
+   for(const stage of[0,1,2]){
+    view.draw(g,0,0,760,380,replay.cueTime(stage));
+    if(replay.stage!==stage)throw Error(id+' '+mode+' cannot show stage '+stage);
+   }
+   while(!replay.ended&&replay.time<20)replay.step();
+   if(!replay.ended||!replay.result)throw Error(id+' '+mode+' never completes its effect');
    n++;
   }
   return n;

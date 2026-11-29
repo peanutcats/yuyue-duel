@@ -1148,6 +1148,7 @@
           padLeft: 46,
           labels: [null, '你'],
           meterFor: [1],
+          skillAims: [...YY.Input.skillAims.values()].map(aim => ({ ...aim, player: 1 })),
           serveLabel: YY.isTouch() ? '点「高远」或「吊球」发球' : 'J 发高远球 · K 发网前球',
           landHint: this.settings.hint ? [1] : null,
           waitText: this.netWait,
@@ -1184,6 +1185,8 @@
         o.hintIdx = 0;
         o.zone = this.practice.def.zone;
         o.labels = ['你', this.practice.tutorial ? '战术陪练' : null];
+        if (m.sparring && m.players[0].passive === 'suxieben') o.meterFor = [0];
+        if (m.courtMode === '3d' && this.practice.cfg?.hint) o.landHint = [0];
         o.overlayText = touch ? '' : 'A/D 移动 · W 跳 · J 高远 · K 吊球 · L 扣杀 · Esc 暂停';
       } else {
         const solo = touch ? '点「高远」或「吊球」发球' : 'J 发高远球 · K 发网前球';
@@ -1208,6 +1211,7 @@
       else this.pausedDrawn = false;
       o.alpha = this.paused || this.netWait ? 1 : (this.acc || 0) / C.DT;
       o.skillAims = !this.paused && YY.Input.skillAims ? [...YY.Input.skillAims.values()] : [];
+      o.shotAims = this.paused ? [] : [...YY.Input.shotAims.values()].filter(aim => aim.aim && !aim.cancelled);
       R.draw(m, o, this.paused ? 0 : dt);
     },
   };

@@ -26,9 +26,22 @@
     if(!image)return null;
     entry={image,ready:false,used:++useOrder,listeners:new Set()};cache.set(key,entry);
     entry.promise=new Promise(resolve=>{
-      const finish=ok=>{entry.ready=ok;entry.failed=!ok;entry.usedAtFailure=Date.now();for(const fn of entry.listeners)if(ok)fn(image);entry.listeners.clear();resolve(ok?image:null);trim(kind);};
+      const current=()=>cache.get(key)===entry;
+      const finish=ok=>{
+        if(!entry.cancel)return;
+        entry.cancel=null;
+        image.onload=image.onerror=null;
+        const active=current();
+        entry.ready=active&&ok;entry.failed=!entry.ready;
+        if(entry.failed)entry.usedAtFailure=Date.now();
+        resolve(entry.ready?image:null);
+        if(entry.ready)for(const fn of entry.listeners)fn(image);
+        entry.listeners.clear();
+        if(entry.ready)trim(kind);
+      };
+      entry.cancel=()=>finish(false);
       image.onload=()=>finish(true);image.onerror=()=>finish(false);
-      packageReady(meta).then(()=>{image.src=url(id,kind);},()=>finish(false));
+      packageReady(meta).then(()=>{if(current())image.src=url(id,kind);}).catch(()=>finish(false));
     });
     return entry;
   }
@@ -78,7 +91,7 @@
     }else{
       // Handled loading state: never fall through to an unrelated vector
       // standee, or keep the previous person's image under the new name.
-      g.save();g.fillStyle='#a8bdc1';g.textAlign='center';g.textBaseline='middle';g.font='12px '+Y.FONT;
+      g.save();g.fillStyle='#a8bdc1';g.textAlign='center';g.textBaseline='middle';g.font=Y.canvasFont?.(12)||'12px sans-serif';
       g.fillText(entry.failed?'立绘暂未加载':'立绘加载中…',x+w/2,y+h/2);g.restore();
     }
     return{x:dx,y:dy,w:dw,h:dh,pose:{painted:true,loading:!entry.ready,failed:!!entry.failed,character:meta.name,time,revision:data.revision}};
@@ -190,6 +203,6 @@
     part(g,asset,meta,name,0,-.08,2.47*rect[2]/rect[3],2.47);return true;
   }
   Y.CharacterSprites={revision:data.revision,data,idOf,info,url,image,ready,watch,load,warmPortraits,avatar,figure,drawRig,grip,rig2D,grip2D,head,
-    clear(){cacheEpoch++;warming=null;cache.clear();},stats(){return{images:cache.size,loaded:[...cache.values()].filter(e=>e.ready).length,pending:[...cache.values()].filter(e=>!e.ready&&!e.failed).length,
+    clear(){cacheEpoch++;warming=null;const entries=[...cache.values()];cache.clear();for(const entry of entries)entry.cancel?.();},stats(){return{images:cache.size,loaded:[...cache.values()].filter(e=>e.ready).length,pending:[...cache.values()].filter(e=>!e.ready&&!e.failed).length,
       byKind:Object.fromEntries(['portrait','avatar','rig','hair','expression','idle'].map(kind=>[kind,[...cache].filter(([key,e])=>key.endsWith('/'+kind)&&e.ready).length]))};}};
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

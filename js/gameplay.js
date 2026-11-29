@@ -36,8 +36,8 @@
       const gear = mix ? YY.recommendedGear(id) : null;
       return { id, gear, stats: YY.buildStats(Object.assign({ char: id }, gear || YY.GEAR_DEFAULT)), skill: YY.skillSet(id, pick), look: YY.lookOf(id) };
     },
-      /** setup：{ opp: 角色 id 或 'random', kit: 对手携带的 2 个技能或 null（随机） }，省略时沿用上一局 */
-      startAI(level, setup) {
+      /** setup 控制对手和技能，省略时沿用上一局。rules 只覆盖本局的分制和球场模式。 */
+      startAI(level, setup, rules) {
       setup = setup || this.aiSetup || null;
       this.reset();
       this.mode = 'ai';
@@ -51,7 +51,7 @@
       const opp = this.oppLoadout(oppId, true, fixed === oppId ? setup.kit : null);
       const skills = this.settings.skills;
       this.match = (YY.createMatch || (o => new YY.Match(o)))({
-        ...YY.matchFormat(this.settings.target), courtMode: this.settings.courtMode, names: ['你', opp.look.name + ' · ' + lv.name], firstServer: 0,titles:[YY.AIChallenge?.equipped()?.id,null],
+        ...YY.matchFormat(rules?.target ?? this.settings.target), courtMode: rules?.courtMode ?? this.settings.courtMode, names: ['你', opp.look.name + ' · ' + lv.name], firstServer: 0,titles:[YY.AIChallenge?.equipped()?.id,null],
         looks: [mine.look, opp.look], stats: [mine.stats, opp.stats], gear: [mine.gear, opp.gear], skills: skills ? [mine.skill, opp.skill] : null,
       });
       this.match.battleMeta={level:this.level,chars:[mine.id,opp.id]};
@@ -59,9 +59,6 @@
       YY.AIChallenge?.begin(this.match, opp.id, this.level);
       this.ctrlFor[0] = this.soloCtrl(true, skills ? mine.skill.act : null);
       this.enterGame();
-      const style = YY.AI_STYLES[opp.id] || {name:'自由切磋',weakness:'回位调整，观察来球，寻找击球时机。'};
-      const oppKit = skills ? ' · ' + YY.kitNames(opp.skill.act) : '';
-      this.R.showBanner(opp.look.name + ' · ' + style.name, style.weakness + oppKit, '#ffd23f', 3.3);
       const title = YY.AIChallenge?.equipped();
       if (title) this.R.showTitleIntro(title, mine.look.name);
     },
@@ -85,13 +82,25 @@
     },
       /** 训练场：自选角色与技能，可调发球机；cfg 见 YY.TRAIN_DEFAULT */
       startTraining(cfg, preview) {
-      cfg = this.trainCfg = YY.cleanTrain(cfg || this.trainCfg);
+      cfg = YY.cleanTrain(cfg || this.trainCfg);
+      if (!preview?.transient) this.trainCfg = cfg;
       this.reset();
       this.mode = 'practice';
       this.drill = 'train';
       const me = this.trainLoadout(cfg.char), kit = cfg.skills ? preview?.kit ? YY.skillSet(cfg.char,preview.kit) : me.skill : null;
-      this.match = (YY.createMatch || (o=>new YY.Match(o)))({ courtMode:preview?.courtMode||'2d', names: ['你', '发球机'], practice: true, looks: [me.look, null], stats: [me.stats, null], gear: [me.gear, null], skills: kit ? [kit, null] : null });
+      const sketchCoach=kit?.passive==='suxieben';
+      const sparringKit=sketchCoach?YY.skillSet('lingfeng'):null;
+      this.match = (YY.createMatch || (o=>new YY.Match(o)))({
+        courtMode:preview?.courtMode || this.settings.courtMode || '2d', practice:true,
+        names:['你',sketchCoach?'速写陪练':'发球机'],looks:[me.look,sketchCoach?YY.lookOf('lingfeng'):null],
+        stats:[me.stats,null],gear:[me.gear,null],skills:kit?[kit,sparringKit]:null,
+      });
       this.practice = new YY.Training(this.match, cfg);
+      if(sketchCoach){
+        this.match.sparring=true;
+        this.ais=[YY.createAI(this.match,1,'normal','lingfeng')];
+        this.practice.def.name='速写陪练';this.practice.msg='等陪练移动或挥拍时按写生，再看顶部写真';
+      }
       this.ctrlFor[0] = this.soloCtrl(true, kit ? kit.act : null);
       this.enterGame();
       const tags = [cfg.freeEnergy && kit ? '无限能量' : '', cfg.freeStamina ? '无限体力' : '', me.owned ? '' : '试用角色'].filter(Boolean).join(' · ');
@@ -109,22 +118,29 @@
     },
       handleEvent(e, m) {
       const R = this.R;
-      R.matchNotice?.(e,m,{mine:this.isMe(e.p)||this.mode==='local',practice:this.mode==='practice'});
-      if(m.courtMode==='3d') R.spatialEvent?.(e,m);
-      const P = m.players;
-      switch (e.type) {
+      if(!this.isMe(e.p)&&((['skill','skillMotion','skillProc'].includes(e.type)&&YY.SKILLS[e.id]?.stealth)||(['step','jump','land','turn','swing'].includes(e.type)&&YY.teacherConcealed?.(m,m.players[e.p]))))return;
+      const notice = R.matchNotice?.(e,m,{mine:this.isMe(e.p)||this.mode==='local',practice:this.mode==='practice'});
+      const P = m.players, spatial = m.courtMode === '3d', previousZ = R.effectZ;
+      if (spatial) R.spatialEvent?.(e, m, notice);
+      R.effectZ = spatial ? e.z ?? P[e.p]?.z ?? m.shuttle.z ?? 0 : null;
+      try { switch (e.type) {
         case 'hit': {
           if (R.titleIntro && !e.feed) { R.titleIntro = null; R.banner = null; }
           if (e.feed) { A.hit(0.5, false, e); break; }
           const smash = e.shot === 'smash' || e.shot === 'halfsmash';
           A.hit(e.q, smash || e.shot === 'kill', e);
-          R.hitFx(e); R.gearHit?.(e, m);
+          if (!spatial) R.hitFx(e);
+          R.gearHit?.(e, m);
           const p = P[e.p];
-          if (e.skill && YY.SKILLS[e.skill]) { // 装置 / 技能完成的回球
-            const sk = YY.SKILLS[e.skill];
-            R.burst(e.x, e.y, e.device ? 14 : 9, rgbOf(sk.color), 4.5, 0.04);
-            if (e.big || e.skill === 'haomao' || e.skill === 'diban' || e.skill === 'xuanpai') R.shake = Math.max(R.shake || 0, e.big ? 1 : 0.8);
-            if (e.big) R.ring?.(e.x, e.y, rgbOf(sk.color), 0.4, 0.7, false);
+          if (e.skill && YY.SKILLS[e.skill]) { // 装置 / 技能完成的回球：强辨识度主题色打击星芒与冲击波
+            const sk = YY.SKILLS[e.skill], rgb = rgbOf(sk.color);
+            R.burst(e.x, e.y, e.device ? 16 : 11, rgb, 5.2, 0.042);
+            R.impact?.(e.x, e.y, rgb, e.big ? 1.15 : 0.72, 0.22);
+            R.ring?.(e.x, e.y, rgb, e.big ? 0.42 : 0.26, e.big ? 0.62 : 0.36, false);
+            if (e.big || e.skill === 'haomao' || e.skill === 'diban' || e.skill === 'xuanpai') {
+              R.shake = Math.max(R.shake || 0, e.big ? 1 : 0.8);
+              R.kick?.(e.big ? 0.85 : 0.5, e.x, e.y);
+            }
           }
           // 震动反馈按球路分级：重杀/扑球最重，发力球与平抽中等，吊、搓、放网只轻点一下
           if (this.isMe(e.p) && this.hitHaptic) this.hitHaptic(YY.hitWeight ? YY.hitWeight(e) : smash || e.shot === 'kill' ? 'heavy' : e.q >= 0.85 ? 'medium' : null);
@@ -134,12 +150,11 @@
           const p = P[e.p], sk = YY.SKILLS[e.id];
           // Unknown effects must not abort the frame and stop online heartbeats.
           if (!p || !sk) break;
-          const look = R.lookOf(m, e.p);
           if (this.mode === 'story' && this.storyX && e.p === 0) this.storyX.skill = (this.storyX.skill || 0) + 1;
           if (sk.stealth && !this.isMe(e.p)) break; // 幻术类：对手看不到也听不到释放特写，只能看球
           R.characterSkill?.(e);
           A.skill(e.id);
-          R.skillCutIn(look, sk, (e.p === 0) !== R.mirror);
+          if(m.courtMode!=='3d')R.skillCutIn(e.id, (e.p === 0) !== R.mirror);
           // 发动反馈收在选手脚下：少量贴地火花 + 地面光环，不在半空炸开挡住来球
           R.burst(p.x, p.y + 0.5, 12, rgbOf(sk.color), 3.2, 0.04);
           R.ring(p.x, 0, rgbOf(sk.color), 0.5, 0.5, true);
@@ -208,7 +223,7 @@
           setTimeout(() => this.showResult(m), 1200);
           break;
         }
-      }
+      } } finally { R.effectZ = previousZ; }
     },
       tip(me, op) {
       if (!me) return '';

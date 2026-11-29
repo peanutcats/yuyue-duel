@@ -271,6 +271,10 @@
         if(p.buff.jawBind>0)holdJawBite(p);
       }
       for(const p of this.players)if(p.cnt.portraitShift)stepPortraitShift(this,p,dt);
+      for (const p of this.players) {
+        if (p.onGround) delete p.cnt.vineCaught;
+        else if (this.skillsOn && this.phase === 'rally' && s.live && this.ents.length) triggerVine(this, p);
+      }
 
       if (this.phase === 'serve') {
         if (this.serving) {
@@ -802,7 +806,6 @@
         s.lastHitter===artist.idx&&s.crossedNet&&s.selfToss!==p.idx&&!YY.teacherConcealed?.(this,p);
       if(observed)triggerPreparedRewrite(this,artist,p,sw);
       sw.hit = true;
-      if(this.skillsOn && !p.onGround )triggerVine(this,p);
       const M = this.mods(p), b = p.buff;
       const repTiming = s.replacedBy === p.idx && s.lastHitter !== p.idx ? 1.2 : 1;
       let tq = clamp(1 - Math.abs(sw.t - C.SW_SWEET) / (0.1 * M.timing * repTiming), 0, 1);
@@ -1532,15 +1535,16 @@
     p.skillCd=.17;
   }
   function triggerVine(m,p){
-    if(p.onGround||p.cnt?.nv?.platform||m.cloneHitting||m.phase!=='rally'||!m.shuttle.crossedNet||m.shuttle.lastHitter!==1-p.idx||p.side*m.shuttle.x<=0)return;
+    if(p.cnt.vineCaught||p.cnt.nv?.platform||p.y<YY.siphonVine.minHeight||p.x*p.side<=0)return;
     const owner=m.players[1-p.idx],bank=owner.cnt.garden?.vines;
-    const vine=m.ents.find(e=>e.k==='siphonVine'&&e.o===owner.idx&&e.t>0);
-    if(!vine||rootDistance(m,p,vine)>vineRange)return;
+    const vine=m.ents.find(e=>e.k==='siphonVine'&&e.o===owner.idx&&e.t>0&&rootDistance(m,p,e)<=vineRange);
+    if(!vine)return;
+    p.cnt.vineCaught=true;
     if(vine.note==='C'){p.buff.vineWeight=2.6;if(p.vy>0)p.vy*=.55;}
     else if(vine.note==='D')p.buff.vineWrist=2.3;
     else m.spend(p,18);
     m.addEnt('vineSnare',owner.idx,p.x,p.y+1.15,1.05,{z:p.z||0,sid:'xingyin',note:vine.note,target:p.idx,fromX:vine.x,fromY:vine.y,fromZ:vine.z});
-    m.proc(owner,'xingyin',YY.BOTANY_NOTES[vine.note].effect);m.dropEnt(vine);
+    m.proc(owner,'xingyin',YY.BOTANY_NOTES[vine.note].effect,{target:p.idx,vineNote:vine.note});m.dropEnt(vine);
     if(bank&&bank.batch===vine.batch&&++bank.spent===3)delete owner.cnt.garden.vines;
     return true;
   }
@@ -6817,7 +6821,7 @@
     if(id==='xingyin'&&!Y.botanyRecipe(c.garden?.notes))out.label='集齐三拍';
     if(id==='xingyin'&&c.garden?.vines){
       const bank=c.garden.vines;const next=(m.ents||[]).find(e=>e.k==='siphonVine'&&e.o===p.idx);
-      set('active',bank.placed<3?'余'+(3-bank.placed)+'根':'等空中回球',bank.placed<3?bank.window:next?.t||0,bank.placed<3?Y.siphonVine.window:Y.siphonVine.life,3-bank.placed);
+      set('active',bank.placed<3?'余'+(3-bank.placed)+'根':'守候腾空',bank.placed<3?bank.window:next?.t||0,bank.placed<3?Y.siphonVine.window:Y.siphonVine.life,3-bank.placed);
     }
     if(id==='qianhua'){
       const jaw=(m.ents||[]).find(e=>e.k==='mouthFlower'&&e.o===p.idx);

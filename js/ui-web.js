@@ -167,15 +167,15 @@
     }
     if (state.playing) state.skillTime += dt * state.speed;
     replayView.draw(skillContext, 0, 0, w, h, state.skillTime, dpr);
-    const {score, resources, note} = Y.skillReplayReadout(replay);
-    for (const [id, value] of [['skillScore', score], ['skillResources', resources], ['skillCut', note]]) {
+    const {score, resources, note, effect} = Y.skillReplayReadout(replay);
+    const caption = effect || replay.labels[replay.stage];
+    for (const [id, value] of [['skillScore', score], ['skillResources', resources], ['skillCut', note], ['skillCaption', caption]]) {
       const node = $(id);
       if (node.textContent !== value) node.textContent = value;
     }
     $('skillCut').hidden = !note;
     if (state.skillStage === replay.stage) return;
     state.skillStage = replay.stage;
-    $('skillCaption').textContent = replay.labels[replay.stage];
     $('skillStages').querySelectorAll('button').forEach((button, i) => {
       button.setAttribute('aria-pressed', i === replay.stage);
     });
@@ -214,7 +214,14 @@
   A.quit=function(){const mode=this.mode,drill=this.drill,trial=state.trial;quit.call(this);if(mode==='practice'||mode==='ai'){if(trial){state.trial=null;this.show('skill');}else this.show(mode==='practice'?(drill==='train'?'training':'practice'):'ai');}else if(mode==='local')this.show('friend');};
   // A training restart retains the chosen court and trial kit.
   const restart=A.restart;
-  A.restart=function(){if(this.mode==='practice'&&this.drill==='train'){this.paused=false;this.startTraining(this.trainCfg,state.trainingPreview||{courtMode:state.trainMode});return;}restart.call(this);};
+  A.restart=function(){
+    if(this.mode==='practice'&&this.drill==='train'){
+      this.paused=false;
+      this.startTraining(state.trial?.config || this.trainCfg,state.trainingPreview||{courtMode:state.trainMode});
+      return;
+    }
+    restart.call(this);
+  };
 
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -266,8 +273,9 @@
     if(!Y.SKILLS[state.skill].passive&&!kit.includes(state.skill)){
       const empty=kit.indexOf(null);kit[empty<0?0:empty]=state.skill;
     }
-    state.trial={skill:state.skill};state.trainingPreview={courtMode:state.skillMode,kit};
-    A.startTraining({...Y.TRAIN_DEFAULT,char:info.owner,freeEnergy:true,freeStamina:true},state.trainingPreview);
+    const config = {...Y.TRAIN_DEFAULT,char:info.owner,freeEnergy:true,freeStamina:true};
+    state.trial={config};state.trainingPreview={courtMode:state.skillMode,kit,transient:true};
+    A.startTraining(config,state.trainingPreview);
   };
   $('trainingStart').onclick=()=>{state.trial=null;state.trainingPreview={courtMode:state.trainMode};A.startTraining(state.training,state.trainingPreview);};
   $('settingsBack').onclick=()=>A.show(state.settingsBack||'menu');

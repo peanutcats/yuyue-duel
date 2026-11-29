@@ -34,7 +34,7 @@
   }else if(screen==='storysetup'){
    const v=this.storySetup;title.textContent=v.relay?'排好棒次':'选好你的球拍';sub.textContent=v.relay?'丢一分换下一棒 · 最多八棒 · 丁丁固定最后一棒':'从三个主动技能里带两个上场';const layout=add(body,'div',null,'summer-setup'),actors=add(layout,'div',null,'setup-actors'),opts=add(layout,'div',null,'setup-options');for(const id of v.ids)button(actors,(v.relay&&v.lineup.includes(id)?(v.lineup.indexOf(id)+1)+'. ':'')+Y.charName(id),()=>{v.relay?this.setupRelay(id):this.setupActor(id);this.drawSummerPage();},{on:v.relay?v.lineup.includes(id):v.actor===id,disabled:v.relay&&id==='dingding'});
    if(v.relay){add(opts,'h3','最后一棒 · 丁丁');add(opts,'p',[...v.lineup,'dingding'].map((id,i)=>(i+1)+'. '+Y.charName(id)).join(' → '));add(opts,'p','前半场先取五分，再接住最后两分。');}else{
-    add(opts,'h3',Y.charName(v.actor));const gear=Y.Profile.storyGear(v.actor);for(const [cat,label]of [['racket','球拍'],['string','球线'],['shoe','球鞋'],['tension','磅数']])button(opts,label+'　'+(cat==='tension'?gear.tension+' lb':Y.gear(gear[cat]).name),()=>{this.setupGear(cat);this.drawSummerPage();});button(opts,Y.Profile.kit(v.actor).map(k=>Y.SKILLS[k].name).join(' + '),()=>{this.setupKit();this.drawSummerPage();});
+    add(opts,'h3',Y.charName(v.actor));const gear=Y.Profile.storyGear(v.actor);for(const [cat,label]of [['racket','球拍'],['string','球线'],['shoe','球鞋'],['tension','磅数']])button(opts,label+'　'+(cat==='tension'?gear.tension+' lb':Y.gear(gear[cat]).name),()=>{this.setupGear(cat);this.drawSummerPage();});button(opts,Y.kitNames(Y.Profile.kit(v.actor)),()=>{this.setupKit();this.drawSummerPage();});
    }button(body,v.step.t==='loadout'?'配好了 · 继续':'进入羽场 →',()=>this.finishStorySetup(),{primary:true});
   }else if(screen==='minigame')this.mountStoryGame(body,title,sub);
  };

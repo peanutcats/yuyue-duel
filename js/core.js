@@ -4,7 +4,7 @@
 (function (G) {
   'use strict';
   const YY = (G.YY = G.YY || {});
-  YY.PHYSICS_VERSION = 68;
+  YY.PHYSICS_VERSION = 69;
   YY.starGate = Object.freeze({ minSpacing:4, netClearance:1.2, minHeight:1.3, radius:.62, rearmRadius:.76, transitTime:.4, absorbTime:.09, exitSpeed:.88 });
   YY.miniGuard=Object.freeze({life:12,returns:3,warm:.30,reach:1.12,vertical:1.10,lane:1.0,hop:.72,follow:.44});
   YY.sketchRules = Object.freeze({
@@ -12,7 +12,7 @@
     directionTolerance: 55, shift: 2.7, shiftTime: .4,
     borrow: 10, radius: 1.75, borrowShift: 2,
   });
-  YY.siphonVine=Object.freeze({window:4,life:12,radius:2.85});
+  YY.siphonVine=Object.freeze({window:4,life:12,radius:2.85,minHeight:.16});
   YY.mouthFlowerBite = Object.freeze({radius:.83, height:.52, bind:.65, slow:1.5, speed:.65, recoil:.18});
   YY.mouthFlowerLife = Object.freeze({sprout:.28, mature:8, rootDelay:2.5, rootLife:12, bites:3});
   YY.mouthFlowerGrowth = e => Math.min(1, Math.max(0, (e.age - YY.mouthFlowerLife.sprout) /

@@ -153,7 +153,7 @@
     /** 技能发动：上扬的扫频 + 和弦 */
     skill(id) {
       if(!this.ok())return;
-      const paper={tongqin:'office-return',gongwei:'paper-fold',jiaban:'paper-glide'}[id];
+      const paper={tianan:'paper-glide',jiaoyan:'paper-fold',fanlun:'office-return',tongqin:'office-return',gongwei:'paper-fold',jiaban:'paper-glide'}[id];
       if(paper){this.foley(paper,.6);return;}
       const family=YY.CharacterArt?.family(id)||'focus';
       const notes={reach:[330,660,990],sweep:[392,587,784],summon:[523,784,1175],place:[440,554,659],focus:[587,880,1175],leap:[659,988,1319]}[family];

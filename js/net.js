@@ -278,15 +278,15 @@
   const buffOf = (p) => { const b = p.buff || {}; const k = Object.keys(b).filter((x) => b[x] > 0); return [k.join(','), k.length ? r3(Math.max(...k.map((x) => b[x]))) : 0]; };
   YY.snapshot = function (m, events) {
     return {
-      d3: m.courtMode === '3d' ? { p:m.players.map(p=>[r3(p.z||0),r3(p.vz||0),p.aim3D||null,p.swing?.contact?.z??null,p.input3D||null,p.castPose3D||null]), s:[r3(m.shuttle.z||0),r3(m.shuttle.vz||0)], l:m.landMark?.z??0, pl:m.pred?.hidden?null:m.pred?.landZ??null } : null,
+      d3: m.courtMode === '3d' ? { gait: 2, p:m.players.map(p=>[r3(p.z||0),r3(p.vz||0),p.aim3D||null,p.swing?.contact?.z??null,p.input3D||null,p.castPose3D||null,p.swing?.strike3D||null]), s:[r3(m.shuttle.z||0),r3(m.shuttle.vz||0),m.shuttle.ver??0], pace:r3(m.shuttleScale()), l:m.landMark?.z??0, pl:m.pred?.hidden?null:m.pred?.landZ??null } : null,
       t: 'st', nt: performance.now() / 1000, ht: r3(m.time), ph: m.phase, sc: m.score.slice(), sv: m.server, st: r3(m.serveT), sg: m.serving ? 1 : 0,
       ry: m.rally, w: m.winner, names: m.names, hc: m.hitCount, titles:YY.titleIds?YY.titleIds(m.titles):[null,null],
       p: m.players.map((p) => [
         r3(p.x), r3(p.y), r3(p.vx), r3(p.vy), p.onGround ? 1 : 0, Math.round(p.stamina),
         p.swing ? [r3(p.swing.t), KIND.indexOf(p.swing.kind), p.swing.dur, p.swing.serve ? 1 : 0,
-          p.swing.contact ? [r3(p.swing.contact.x), r3(p.swing.contact.y), r3(p.swing.contact.t)] : null, p.swing.style || 0, p.swing.fromStyle || 0, p.swing.fromDur || 0] : 0,
+          p.swing.contact ? [r3(p.swing.contact.x), r3(p.swing.contact.y), r3(p.swing.contact.t)] : null, p.swing.style || 0, p.swing.fromStyle || 0, p.swing.fromDur || 0,p.swing.q??null,p.swing.btn||null,...(p.swing.rewritten?[1]:[])] : 0,
         r3(p.runPhase), r3(p.flash), r3(p.land),
-        p.motion ? [p.motion.speed, p.motion.accel, p.motion.air, p.motion.land, p.motion.split].map(r3) : null,
+        p.motion ? [p.motion.speed, p.motion.accel, p.motion.air, p.motion.land, p.motion.split, ...(m.courtMode==='3d'?[p.motion.lateral||0,p.motion.bank||0]:[])].map(r3) : null,
       ]),
       s: [r3(m.shuttle.x), r3(m.shuttle.y), r3(m.shuttle.vx), r3(m.shuttle.vy), m.shuttle.live ? 1 : 0, m.shuttle.held ? 1 : 0, r3(m.shuttle.speed || 0), m.shuttle.lastHitter, m.shuttle.netHit ? 1 : 0, m.shuttle.crossedNet ? 1 : 0, m.shuttle.shot || 0],
       lm: m.landMark ? [r3(m.landMark.x), m.landMark.inB ? 1 : 0, r3(m.landMark.t)] : 0,
@@ -332,6 +332,18 @@
       if (this.buf.length && sn.ht < this.buf[this.buf.length - 1].ht) {
         this.buf = []; this.pendingEvents = []; this.events = []; this.renderStamp = -Infinity;
       }
+      // Older hosts counted many more steps per metre. Reconstruct their
+      // visual phase once per snapshot, using court displacement at game time.
+      if (sn.d3 && !sn.d3.gait) {
+        const prev=this.buf.at(-1), elapsed=sn.ht-(prev?.ht??sn.ht);
+        sn={...sn,p:sn.p.map((player,i)=>{
+          const frame=player.slice(), last=prev?.d3 && prev.p[i];
+          frame[7]=last ? last[7] : 0;
+          if(last && prev.ph===sn.ph && elapsed>0 && elapsed<.2)
+            frame[7]+=YY.courtStepPhase(player[0]-last[0],sn.d3.p[i][0]-prev.d3.p[i][0],elapsed,i?-1:1);
+          return frame;
+        })};
+      }
       this.buf.push(sn);
       if (sn.ev && sn.ev.length) this.pendingEvents.push({ t: time, events: sn.ev });
       if (this.buf.length > 30) this.buf.shift();
@@ -355,25 +367,37 @@
       if (cur.rules) Object.assign(this.opt, cur.rules);
       this.phase = cur.ph; this.score = cur.sc; this.server = cur.sv;
       this.serveT = a.ph === b.ph ? L(a.st, b.st) : cur.st; this.serving = cur.sg ? {} : null;
-      this.rally = cur.ry; this.winner = cur.w;
+      this.rally = cur.ry; this.hitCount = cur.hc; this.winner = cur.w;
       if (cur.names) this.names = [cur.names[0] === '你' ? '房主' : cur.names[0], '你'];
       for (let i = 0; i < 2; i++) {
         const p = this.players[i], pa = a.p[i], pb = b.p[i], pc = cur.p[i];
-        p.x = reset ? pc[0] : L(pa[0], pb[0]); p.y = reset ? pc[1] : L(pa[1], pb[1]);
-        p.vx = pc[2]; p.vy = pc[3]; p.onGround = !!pc[4]; p.stamina = pc[5];
+        const spatial = a.d3 && b.d3;
+        const continuous = !reset && !!a.d3===!!b.d3 &&
+          (!spatial || Math.hypot(pa[0]-pb[0],pa[1]-pb[1],a.d3.p[i][0]-b.d3.p[i][0])<1.5);
+        p.x = continuous ? L(pa[0], pb[0]) : pc[0]; p.y = continuous ? L(pa[1], pb[1]) : pc[1];
+        p.vx = spatial && continuous ? L(pa[2],pb[2]) : pc[2];
+        p.vy = spatial && continuous && pa[4]===pb[4] ? L(pa[3],pb[3]) : pc[3];
+        p.onGround = !!pc[4]; p.stamina = pc[5];
+        if (cur.d3) {
+          const pose=cur.d3.p[i];
+          p.z=spatial && continuous ? L(a.d3.p[i][0],b.d3.p[i][0]) : pose[0];
+          p.vz=spatial && continuous ? L(a.d3.p[i][1],b.d3.p[i][1]) : pose[1];
+        }
         const sw = pc[6];
         const sameSwing = pa[6] && pb[6] && pb[6][0] >= pa[6][0] && pa[6][1] === pb[6][1];
         p.swing = sw ? {
           t: sameSwing ? L(pa[6][0], pb[6][0]) : sw[0], kind: KIND[sw[1]] || 'over', dur: sw[2], serve: !!sw[3],
-          contact: sw[4] ? { x: sw[4][0], y: sw[4][1], t: sw[4][2] } : null, style: sw[5] || null, fromStyle: sw[6] || null, fromDur: sw[7] || null, q: sw[8] ?? undefined, // 技术动作（旧服务器没有该字段）
+          contact: sw[4] ? { x: sw[4][0], y: sw[4][1], t: sw[4][2] } : null, style: sw[5] || null, fromStyle: sw[6] || null, fromDur: sw[7] || null, q: sw[8] ?? undefined,btn:sw[9]||null,rewritten:!!sw[10], // 技术动作（旧服务器没有该字段）
         } : null;
-        p.runPhase = reset ? pc[7] : L(pa[7], pb[7]); p.flash = pc[8]; p.land = pc[9];
+        p.runPhase = continuous ? L(pa[7], pb[7]) : pc[7]; p.flash = pc[8]; p.land = pc[9];
         p.stamDelay=cur.stamina?.[i]?.[0]||0; const queued=cur.stamina?.[i]?.[1];p.shotQueue3D=Array.isArray(queued)?{btn:queued[0],until:queued[1]}:null;
         p.motion = null;
         if (pc[10]) {
           p.motion = {};
           ['speed', 'accel', 'air', 'land', 'split', 'lateral', 'bank'].slice(0, pc[10].length).forEach((key, k) => {
-            const blend = !reset && pa[10] && pb[10] && pa[4] === pb[4] && Math.abs(pb[10][k] - pa[10][k]) < .1;
+            const velocity = spatial && (k < 2 || k >= 5);
+            const blend = continuous && Number.isFinite(pa[10]?.[k]) && Number.isFinite(pb[10]?.[k]) &&
+              (velocity || (pa[4] === pb[4] && Math.abs(pb[10][k] - pa[10][k]) < .1));
             p.motion[key] = blend ? L(pa[10][k], pb[10][k]) : pc[10][k];
           });
         }
@@ -381,7 +405,8 @@
       const s = this.shuttle, sa = a.s, sb = b.s;
       const sc = cur.s;
       const sameFlight = a.hc === b.hc && a.ph === b.ph && sa[4] === sb[4] && sa[5] === sb[5] &&
-        sa[7] === sb[7] && sa[8] === sb[8] && Math.abs(sa[0] - sb[0]) <= 3;
+        sa[7] === sb[7] && sa[8] === sb[8] && sa[10] === sb[10] && Math.abs(sa[0] - sb[0]) <= 3 &&
+        (!a.d3 || !b.d3 || a.d3.s[2] === b.d3.s[2] && Math.abs(a.d3.s[0]-b.d3.s[0]) <= 3);
       // 只在同一次飞行内插值，禁止跨发球、触拍、撞网或重置连出虚假的穿网轨迹。
       s.x = sameFlight ? L(sa[0], sb[0]) : sc[0]; s.y = sameFlight ? L(sa[1], sb[1]) : sc[1];
       s.vx = sc[2]; s.vy = sc[3]; s.live = !!sc[4]; s.held = !!sc[5]; s.speed = sc[6]; s.lastHitter = sc[7];
@@ -399,8 +424,42 @@
       }
       // 技能装置、规则改动（短场 / 平移 / 防火墙…）、受控球与完整状态
       if (YY.skUnpack) YY.skUnpack(this, a.k, cur === a ? a.k : b.k, u);
+      // Keep discrete triggers on the current tick. Only interpolate the age
+      // and travel of already-visible devices between snapshots of the same rally.
+      if(u>0&&u<1&&a.ph===b.ph&&a!==b&&b.k?.e){
+        const movingDevice=e=>e.k==='mini'||['tianan','jiaoyan','fanlun','luchao','qianhua','xingyin'].includes(e.sid);
+        if(this.ents?.some(movingDevice)){
+          const next=new Map(b.k.e.filter(movingDevice).map(e=>[e.id,e]));
+          this.ents=this.ents.map(e=>{
+            const n=next.get(e.id);if(!n||n.k!==e.k)return e;
+            return {...e,age:L(e.age,n.age),x:L(e.x,n.x),y:L(e.y,n.y),z:L(e.z||0,n.z||0),
+              ...(e.k==='paperPuppet'?{poise:L(e.poise||0,n.poise||0)}:{}),
+              ...(e.k==='paperCart'?{travel:L(e.travel||0,n.travel||0)}:{})};
+          });
+        }
+        if(s.ctl?.k==='botanyCup'&&b.k.c?.k==='botanyCup'&&b.k.c.e===s.ctl.e)s.ctl={...s.ctl,t:L(s.ctl.t,b.k.c.t)};
+        if(s.ctl?.k==='orbit'&&b.k.c?.k==='orbit'&&s.ctl.o===b.k.c.o){
+          const c=s.ctl,next=b.k.c;
+          s.ctl={...c,a:L(c.a,next.a),w:L(c.w,next.w),spun:L(c.spun||0,next.spun||0),t:L(c.t,next.t)};
+        }
+      }
+      if (this.skillsOn && this.kits) this.players.forEach((p, i) => { if (p.kit && this.kits[i]) p.kit.act = p.cnt?.borrow?.act||this.kits[i]; });
       this.courtMode=cur.d3?'3d':'2d';
-      if(cur.d3){const d=cur.d3;for(let i=0;i<2;i++){this.players[i].z=!reset&&a.d3&&b.d3?L(a.d3.p[i][0],b.d3.p[i][0]):d.p[i][0];this.players[i].vz=d.p[i][1];this.players[i].aim3D=d.p[i][2];this.players[i].input3D=d.p[i][4];this.players[i].castPose3D=d.p[i][5];if(this.players[i].swing?.contact&&d.p[i][3]!=null)this.players[i].swing.contact.z=d.p[i][3];}s.z=sameFlight&&a.d3&&b.d3?L(a.d3.s[0],b.d3.s[0]):d.s[0];s.vz=d.s[1];s.space3D=true;if(this.landMark)this.landMark.z=d.l;if(this.pred)this.pred.landZ=d.pl;}
+      if (cur.d3) {
+        const d=cur.d3, endpoints=a.d3 && b.d3;
+        for (let i=0;i<2;i++) {
+          const p=this.players[i], pose=d.p[i];
+          p.aim3D=pose[2]; p.input3D=pose[4]; p.castPose3D=pose[5];
+          if (p.swing) p.swing.strike3D=pose[6]||null;
+          if (p.swing?.contact && pose[3]!=null) p.swing.contact.z=pose[3];
+        }
+        s.z=sameFlight && endpoints ? L(a.d3.s[0],b.d3.s[0]) : d.s[0];
+        s.vz=sameFlight && endpoints ? L(a.d3.s[1],b.d3.s[1]) : d.s[1];
+        if(sameFlight && endpoints){s.vx=L(sa[2],sb[2]);s.vy=L(sa[3],sb[3]);}
+        s.ver=d.s[2]; s.space3D=true; s.flightScale=d.pace;
+        if(this.landMark)this.landMark.z=d.l;
+        if(this.pred)this.pred.landZ=d.pl;
+      }
       this.titles=YY.titleIds?YY.titleIds(cur.titles):[null,null];
       if (cur.ch && YY.lookOf) { if (this.chars !== cur.ch.join()) { this.chars = cur.ch.join(); this.looks = cur.ch.map((id) => YY.lookOf(id)); this.charIds = cur.ch.slice(); } }
       while (this.pendingEvents.length && this.pendingEvents[0].t <= this.renderStamp) {

@@ -4,3 +4,23 @@
 .skill-mode-tabs{display:flex;gap:8px;padding:5px 0 12px}.skill-mode-tabs button{flex:1;padding:9px 12px;border:1px solid #ffffff26;border-radius:10px;color:#b2c5d5;font-size:13px}.skill-mode-tabs button[aria-pressed="true"]{background:#ffd23f20;border-color:#ffd23faa;color:#ffe6a1}.court3d-stick.steering{border-color:#ffdd86;box-shadow:0 0 22px #ffcf4a22,inset 0 0 0 8px #ffe8af08}.court3d-stick span{font-size:10px;white-space:nowrap}.court3d-action.down{transform:scale(.94)}
 
 .skill-mode-preview{display:block;width:100%;height:110px;border:1px solid #83bfd933;border-radius:10px;margin:10px 0}
+
+.move-pad.court3d-stick {
+  display: block; width: calc(var(--move) * 1.35); aspect-ratio: 1;
+  border: 2px solid #a6e3eb55; border-radius: 50%;
+  background: radial-gradient(circle,#6597b81a,#061b3170);
+  box-shadow: inset 0 0 0 8px #c6ffff07, 0 8px 35px #0003;
+  pointer-events: auto; touch-action: none;
+}
+.move-pad.court3d-stick.duo { width: calc(var(--move) * 1.50); }
+.court3d-stick::before, .court3d-stick::after {
+  content: ''; position: absolute; background: #b9eaff22;
+  left: 15%; top: 50%; width: 70%; height: 1px; pointer-events: none;
+}
+.court3d-stick::after { transform: rotate(90deg); }
+.court3d-stick i {
+  position: absolute; inset: 33%; border-radius: 50%; border: 1px solid #d6ffffa3;
+  background: radial-gradient(circle at 35% 25%,#d6faffb5,#68adcc55);
+  box-shadow: 0 3px 13px #001d37aa; pointer-events: none;
+}
+.court3d-stick.steering { border-color: #ffdd86; box-shadow: 0 0 22px #ffcf4a22, inset 0 0 0 8px #ffe8af08; }

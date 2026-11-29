@@ -647,11 +647,39 @@ body.touch #netInfo { bottom: max(4px, var(--safe-bottom)); font-size: 10px; max
 
 /* 触屏技能键：扣杀键上方，能量从下往上填满 */
 .t-skill, .t-skill2 {
-  right: calc(var(--b) * .2); bottom: calc(var(--b) * 2.9); width: calc(var(--b) * .92); height: calc(var(--b) * .92);
+  right: calc(var(--b) * .2); bottom: calc(var(--b) * 2.98); width: max(48px, calc(var(--b) * .92)); height: max(48px, calc(var(--b) * .92));
   --key-color: var(--sk, #ffd23f); --key-shade: #2a2a40; overflow: hidden;
   background: linear-gradient(0deg, color-mix(in srgb, var(--sk, #ffd23f) 55%, transparent) var(--e, 0%), rgba(8,17,34,.9) var(--e, 0%));
 }
-.t-skill2 { right: calc(var(--b) * 1.22); bottom: calc(var(--b) * 3.05); }
+.t-skill2 { right: calc(var(--b) * 1.35); bottom: calc(var(--b) * 3.13); }
+.tbtn[data-reflector-charges]::before {
+  content: ""; position: absolute; top: 10%; left: calc(50% - 7px);
+  width: 5px; height: 5px; border-radius: 50%; background: #785d46;
+  box-shadow: 9px 0 #785d46; pointer-events: none;
+}
+.tbtn[data-reflector-charges="1"]::before { background: #ffd698; }
+.tbtn[data-reflector-charges="2"]::before { background: #ffd698; box-shadow: 9px 0 #ffd698; }
+.t-skill small, .t-skill2 small { display: none; }
+.t-skill.ready, .t-skill2.ready { animation: sk-ready 1s ease-in-out infinite; border-width: 2px; }
+#touch .t-skill.portrait-ready, #touch .t-skill2.portrait-ready {
+  border-color:#ffdf61;
+  box-shadow:0 0 0 2px #6c4d1c,0 0 18px #ffd84f, inset 0 0 13px #ffe99088;
+  animation: portrait-ready 1.05s ease-in-out infinite;
+}
+#touch .t-skill.portrait-ready svg, #touch .t-skill2.portrait-ready svg {
+  filter:sepia(1) saturate(2.2) brightness(1.25) drop-shadow(0 0 4px #ffe46b);
+}
+@keyframes portrait-ready { 0%,100%{transform:scale(1)} 50%{transform:scale(1.045)} }
+#touch .tbtn.recast-ready::after {
+  inset: 1px; border: 3px solid #ffd442; border-top-color: #fff5b6; border-right-color: #ffad28;
+  box-shadow: 0 0 0 1px #69441c, inset 0 0 3px #ffe377; animation: recast-turn 2.6s linear infinite;
+}
+#touch .tbtn.recast-ready.vine-window::after {
+  animation:none; mask-image:conic-gradient(#000 var(--vine-sweep), transparent 0);
+}
+@keyframes recast-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #touch .tbtn.recast-ready::after { animation: none; } }
+.t-sketch { right: calc(var(--b) * 2.51); bottom: calc(var(--b) * 3.05); width: max(40px,calc(var(--b) * .79)); height: max(40px,calc(var(--b) * .79)); --key-color: #dbc18e; }
 .t-skill b, .t-skill2 b { font-size: calc(var(--b) * .22); }
 .t-skill small, .t-skill2 small { display: none; }
 .t-skill.ready, .t-skill2.ready { animation: sk-ready 1s ease-in-out infinite; border-width: 2px; }

@@ -785,19 +785,34 @@
       }
       yield* r.show(() => r.o.buff.jawBind > 0);
     }),
-    xingyin: scene(['回三拍，按球型记入花谱', '在对场依次挂上三根藤', '对手跳起击球时触藤'], function* (r) {
-      yield* volleys(r, ['clear', 'clear', 'clear']);
-      yield* r.until(() => r.s.crossedNet, 1.4);
+    xingyin: scene(['高远、吊球、进攻，各记一拍', '按花谱依次挂蓝、粉、金三藤', '腾空触藤，坠足、束腕、汲力'], function* (r) {
+      r.feed();
+      yield* r.stroke();
+      yield* r.stroke(r.o, 'clear', { follow: true });
+      yield* r.stroke(r.p, 'drop', { follow: true });
       r.cut();
-      r.feed(r.o, { x: 2.8, height: 2.88, lead: .94, rise: 1.1, speed: 5.3 });
-      yield* arm(r, r.direction(-.18), .02);
-      yield* r.wait(.24);
-      r.cast();
-      yield* r.wait(.24);
-      r.cast();
-      r.press('jump', undefined, r.o);
-      yield* r.stroke(r.o, 'smash', { min: 2.3 });
-      yield* r.show(() => !!r.proc());
+      r.feed(r.p, { height: 2.17 });
+      yield* r.stroke(r.p, 'smash');
+      r.cut('花谱集齐 · 挂藤守场');
+      yield* arm(r);
+      yield* recast(r);
+      yield* recast(r);
+      const vines = r.m.entsOf('siphonVine', r.p.idx);
+      yield* r.wait(.36);
+      let triggered = 0;
+      for (const vine of vines) {
+        if (triggered) r.cut('落地后 · 再次腾空');
+        r.place(r.o, vine.x, vine.z);
+        r.feed(r.o, { height: 2.68, lead: 1.05, speed: 5.2 });
+        yield* r.wait(.24);
+        r.press('jump', undefined, r.o);
+        const reached = yield* r.until(() => r.proc()?.vineNote === vine.note, .7);
+        if (!reached) break;
+        if (!triggered) r.cue(2);
+        triggered++;
+        yield* r.wait(.86);
+      }
+      r.result = triggered === 3;
     }),
 
     // 小管

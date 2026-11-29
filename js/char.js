@@ -600,7 +600,9 @@
       const n = pt(0.33, 0.06);
       ctx.save(); ctx.translate(n[0], n[1]); ctx.scale(f || 1, -1); ctx.rotate(P.lean * (f || 1));
       ctx.fillStyle = '#f7f1d8'; ctx.strokeStyle = '#2a2e38'; ctx.lineWidth = 0.008; ctx.fillRect(-0.075, -0.04, 0.15, 0.08); ctx.strokeRect(-0.075, -0.04, 0.15, 0.08);
-      ctx.font = '900 0.055px "DIN Alternate","Arial Black",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c4161c'; ctx.fillText('No.0', 0, 0.004);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c4161c';
+      if (YY.platform?.wx) YY.fillLocalText(ctx, 'No.0', 0, .004, .055, 900);
+      else { ctx.font = '900 0.055px "DIN Alternate","Arial Black",sans-serif'; ctx.fillText('No.0', 0, .004); }
       ctx.restore();
       return;
     }
@@ -685,10 +687,11 @@
     ctx.translate(c[0], c[1]);
     ctx.scale(f || 1, -1);
     ctx.rotate(P.lean * (f || 1));
-    ctx.font = `italic 900 ${look.num.length > 2 ? 0.09 : 0.12}px "DIN Alternate","Bahnschrift","Arial Black",sans-serif`;
+    const size = look.num.length > 2 ? .09 : .12;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillText(look.num, 0, 0);
+    if (YY.platform?.wx) YY.fillLocalText(ctx, look.num, 0, 0, size, 900, undefined, 'italic');
+    else { ctx.font = `italic 900 ${size}px "DIN Alternate","Bahnschrift","Arial Black",sans-serif`; ctx.fillText(look.num, 0, 0); }
     ctx.restore();
   }
 
@@ -871,7 +874,7 @@
     g.save();
     g.fillStyle=YY.tint(shade(look.shirt2||"#12222e",.42),.75);YY.rr(g,pad*.7,py,width-pad*1.4,plateH,plateH*.28);g.fill();
     g.fillStyle=look.trim||'#f3d9a4';g.fillRect(pad*.7,py+plateH*.28,Math.max(2,width*.006),plateH*.44);
-    g.fillStyle='#fff8e9';g.textBaseline='middle';g.font='700 '+Math.round(plateH*.52)+'px '+YY.FONT;
+    g.fillStyle='#fff8e9';g.textBaseline='middle';g.font=YY.canvasFont(Math.round(plateH*.52), 700);
     g.fillText(look.name,pad*.7+plateH*.34,py+plateH*.52);
     g.restore();
     if(YY.CharacterSprites&&!YY.CharacterSprites.ready(look,'portrait'))YY.CharacterSprites.watch(look,'portrait',()=>{

@@ -46,3 +46,27 @@ test('seeking, restarting and looping reproduce the same skill events and resour
     assert.deepEqual(capture(), expected);
   }
 });
+
+test('藤蔓吸取回放以真实腾空触发三色藤，计费和施加的效果与比赛一致', () => {
+  for (const mode of ['2d', '3d']) {
+    const replay = new Y.SkillReplay('xingyin', mode), catches = [];
+    while (!replay.ended && replay.time < 20) {
+      const before = replay.events.length, stamina = replay.o.stamina;
+      replay.step();
+      for (const { event } of replay.events.slice(before)) {
+        if (event.type !== 'skillProc' || event.id !== 'xingyin') continue;
+        assert.equal(event.target, replay.o.idx);
+        assert.equal(replay.o.onGround, false);
+        assert.equal(replay.o.swing, null);
+        if (event.vineNote === 'C') assert.ok(replay.o.buff.vineWeight > 0);
+        if (event.vineNote === 'D') assert.ok(replay.o.buff.vineWrist > 0);
+        if (event.vineNote === 'F') assert.equal(stamina - replay.o.stamina, 18);
+        catches.push(event.vineNote);
+      }
+    }
+    assert.deepEqual(catches, ['C', 'D', 'F']);
+    assert.equal(replay.events.filter(({ event }) => event.type === 'skill' && event.id === 'xingyin').length, 1);
+    assert.equal(replay.m.entsOf('siphonVine', 0).length, 0);
+    assert.ok(replay.result);
+  }
+});

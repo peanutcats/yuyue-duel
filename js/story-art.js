@@ -3,6 +3,13 @@
 'use strict';const Y=G.YY,T=Math.PI*2;
 const P={ink:'#0b1225',deep:'#080e20',blue:'#20375c',cyan:'#5fd4ff',gold:'#ffcf4a',white:'#f5f7fc',red:'#ff5d6c',purple:'#b59cff'};
 const ART={},CG={};
+function defineArt(target,id,build){
+ Object.defineProperty(target,id,{enumerable:true,configurable:true,get(){
+  const art=build();
+  Object.defineProperty(target,id,{value:art,enumerable:true,configurable:true,writable:true});
+  return art;
+ }});
+}
 function sheet(id,name){
  const shapes=[];const push=s=>shapes.push(s);
  const rect=(x,y,w,h,fill,rx=0,stroke=null,width=1)=>push({type:'rect',x,y,w,h,fill,rx,stroke,width});
@@ -96,10 +103,21 @@ function makeScene(id,name,kind,night=false){
  }else if(kind==='auditorium'){
   rect(211,105,858,264,'#0b1c38',15,P.cyan,3);label(640,175,'南岸 · 读羽系统',35,P.cyan,{align:'center'});label(640,258,'让每一个球，都被看见',45,P.white,{align:'center'});label(640,320,'鹅湾杯 · 羽场联赛',23,P.gold,{align:'center'});for(let i=0;i<4;i++){const x=272+i*242;oval(x,497,84,132,grad(x-80,390,x+80,600,['#d9e9f7','#5b80a6']),P.ink,4);oval(x,478,59,91,'#142f54',P.cyan,3);rect(x-54,614,108,15,'#0e223f',6);glow(x,477,87,'#5fd4ff22');}
  }
- a.finish();ART[id]={id,name,kind,night,width:1280,height:720,shapes:a.shapes};
+ a.finish();return {id,name,kind,night,width:1280,height:720,shapes:a.shapes};
 }
- const sceneDefs=[['stringing','丁记穿线铺','shop'],['stringing-night','穿线铺门口 · 夜','shop',true],['backroom','听球机 · 后屋','backroom',true],['bakery','王记包子铺','bakery'],['bakery-night','凌晨三点的后厨','bakery',true],['riverbank','江堤下的空地','river'],['riverbank-night','两只球 · 江堤','river',true],['memory-river','回羽场 · 银色江面','memory'],['ferry','鹅湾渡口','ferry'],['ferry-night','江边码头 · 黎明前','ferry',true],['island-memory','回羽场 · 江心洲','island'],['nightmarket','鹅湾夜市','market',true],['townsquare','鹅湾镇','square'],['rooftop','气象站天台','roof'],['rooftop-rain','8 月 12 日 · 阴','roof',true],['quarry','江边采石场','quarry'],['goosefarm','刘家鹅场','farm'],['streamroom','飞鹅网吧二楼','stream'],['fitness','果然健身','fitness'],['warehouse','蓝色回收桶的终点','warehouse'],['jarroom','南岸 · 罐子屋','jars'],['auditorium','镇文化礼堂','auditorium'],['league','南岸共享羽场','league'],['oldgym','镇一中老体育馆','gym'],['younggym','回羽场 · 2018','young'],['winter2022','回羽场 · 2022.12.18','winter'],['historic1996','回羽场 · 1996.8.25','historic'],['classroom','暑假的空教室','classroom'],['locker','选手休息室','locker'],['emptyfield','空场 · 没有记忆','empty'],['memory-stars','回羽场 · 星星不落','memory']];sceneDefs.forEach(args=>makeScene(...args));
-function makeCG(id,name,bg,draw){const a=sheet(id,name);a.shapes.push(...ART[bg].shapes.map(s=>({...s})));draw(a);a.finish();CG[id]={id,name,kind:ART[bg].kind,width:1280,height:720,shapes:a.shapes};}
+ const sceneDefs=[['stringing','丁记穿线铺','shop'],['stringing-night','穿线铺门口 · 夜','shop',true],['backroom','听球机 · 后屋','backroom',true],['bakery','王记包子铺','bakery'],['bakery-night','凌晨三点的后厨','bakery',true],['riverbank','江堤下的空地','river'],['riverbank-night','两只球 · 江堤','river',true],['memory-river','回羽场 · 银色江面','memory'],['ferry','鹅湾渡口','ferry'],['ferry-night','江边码头 · 黎明前','ferry',true],['island-memory','回羽场 · 江心洲','island'],['nightmarket','鹅湾夜市','market',true],['townsquare','鹅湾镇','square'],['rooftop','气象站天台','roof'],['rooftop-rain','8 月 12 日 · 阴','roof',true],['quarry','江边采石场','quarry'],['goosefarm','刘家鹅场','farm'],['streamroom','飞鹅网吧二楼','stream'],['fitness','果然健身','fitness'],['warehouse','蓝色回收桶的终点','warehouse'],['jarroom','南岸 · 罐子屋','jars'],['auditorium','镇文化礼堂','auditorium'],['league','南岸共享羽场','league'],['oldgym','镇一中老体育馆','gym'],['younggym','回羽场 · 2018','young'],['winter2022','回羽场 · 2022.12.18','winter'],['historic1996','回羽场 · 1996.8.25','historic'],['classroom','暑假的空教室','classroom'],['locker','选手休息室','locker'],['emptyfield','空场 · 没有记忆','empty'],['memory-stars','回羽场 · 星星不落','memory']];
+Y.SCENES=Y.SCENES||{};
+for(const [id,name,kind,night=false] of sceneDefs){
+ defineArt(ART,id,()=>makeScene(id,name,kind,night));
+ Y.SCENES[id]={name,kind,night,bake(g,w,h){Y.paintStoryArt(g,ART[id],0,0,w,h);}};
+}
+function makeCG(id,name,bg,draw){
+ defineArt(CG,id,()=>{
+  const a=sheet(id,name),scene=ART[bg];
+  a.shapes.push(...scene.shapes);draw(a);a.finish();
+  return {id,name,kind:scene.kind,width:1280,height:720,shapes:a.shapes};
+ });
+}
 makeCG('cg-entry','第一次进羽','memory-river',a=>{a.glow(620,342,440,'#5fd4ff48');for(let i=0;i<3;i++)a.oval(689,356,256+i*53,190+i*37,null,['#5fd4ff55','#99ebff33','#b59cff22'][i],3,-.3);a.actor('dingding',470,690,290,'surprise',1);a.path([['M',485,456],['Q',682,235,867,280]],null,'#5fd4ff33',28);a.path([['M',485,456],['Q',682,235,867,280]],null,P.cyan,9);a.racket(889,268,1.8,P.cyan);for(let i=0;i<25;i++)a.feather(63+i*49,124+(i*97)%385,.15+i%3*.14,i%2?1:-1);a.label(971,167,'进 羽',73,P.white,{align:'center'});a.label(973,207,'第一次，听见球的记忆',21,P.cyan,{align:'center'});});
 makeCG('cg-thought','这不是 bug，这是你','backroom',a=>{a.actor('dingding',419,714,272,'shy',1,{hideRacket:true});a.actor('ruibao',965,716,281,'cheer',-1,{hideRacket:true});a.rect(339,100,421,75,'#102444ee',20,P.cyan,2);a.label(549,150,'冉冉在看',35,P.white,{align:'center'});a.poly([[474,175],[504,175],[478,202]],'#102444ee',P.cyan,1);a.label(1065,243,'哈哈哈！',29,P.gold,{align:'center'});});
 makeCG('cg-return','师弟','stringing-night',a=>{a.poly([[453,563],[547,406],[963,394],[1090,507],[1238,541],[1238,679],[412,679]],a.grad(0,395,0,679,['#3e5275','#111c32']),P.ink,5);a.poly([[583,421],[943,413],[1034,503],[532,503]],a.grad(530,420,1040,500,['#7297bd','#243956']),P.ink,3);for(const x of [538,1114]){a.oval(x,653,55,55,P.ink);a.oval(x,653,31,31,'#5f7897',P.white,2);}a.poly([[429,554],[0,465],[0,689],[429,601]],'#a5d9ff18');a.actor('tianchu',830,706,306,'smile',-1,{hideRacket:true});for(let i=0;i<22;i++)a.feather((i*157)%1280,508+(i*31)%189,.15+i%2*.09,i%2?1:-1);});
@@ -125,9 +143,8 @@ Y.paintStoryArt=function(g,art,x=0,y=0,w=1280,h=720){
   else if(s.type==='ellipse')g.ellipse(s.x,s.y,s.rx,s.ry,s.rotate||0,0,T);
   else if(s.type==='poly'){s.points.forEach(([px,py],i)=>i?g.lineTo(px,py):g.moveTo(px,py));if(s.fill)g.closePath();}
   else if(s.type==='path'){for(const [op,...v]of s.ops){if(op==='M')g.moveTo(...v);else if(op==='L')g.lineTo(...v);else if(op==='Q')g.quadraticCurveTo(...v);else if(op==='C')g.bezierCurveTo(...v);else if(op==='Z')g.closePath();}}
-  else{g.font=`${s.weight||700} ${s.size}px "PingFang SC","Microsoft YaHei",sans-serif`;g.textAlign=s.align||'left';g.textBaseline='alphabetic';g.fillText(s.text,s.x,s.y);continue;}
+  else{g.font=Y.canvasFont(s.size, s.weight||700, '"PingFang SC","Microsoft YaHei",sans-serif');g.textAlign=s.align||'left';g.textBaseline='alphabetic';g.fillText(s.text,s.x,s.y);continue;}
   if(s.fill)g.fill();if(s.stroke)g.stroke();
  }g.restore();
 };
-Y.SCENES=Y.SCENES||{};for(const [id,a]of Object.entries(ART))Y.SCENES[id]={name:a.name,kind:a.kind,night:a.night,bake(g,w,h){Y.paintStoryArt(g,a,0,0,w,h);}};
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

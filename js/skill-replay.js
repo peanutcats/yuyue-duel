@@ -210,6 +210,7 @@
     }
   }
   class SkillReplayView {
+    get aspect() { return this.replay?.spatial ? 1.85 : 2.15; }
     load(id, mode) {
       if (this.replay?.id !== id || this.replay.mode !== mode) this.replay = new SkillReplay(id, mode);
       return this.replay;
@@ -217,10 +218,16 @@
     draw(g, x, y, w, h, time, pixelRatio = 1) {
       const replay = this.replay;
       if (!replay || w <= 0 || h <= 0) return;
+      // 机位按球场取景，较高的画框仅在上下留边。
+      const fieldH = Math.min(h, w / this.aspect), fieldY = y + (h - fieldH) / 2;
+      if (fieldH < h) {
+        g.fillStyle = '#080e19';
+        g.fillRect(x, y, w, h);
+      }
       const width = Math.max(640, Math.round(w));
-      const height = Math.max(120, Math.round(h * width / w));
-      const dpr = clamp(w * pixelRatio / width, .7, 1.5);
-      const viewport = { W: width, H: height, dpr, touch: true };
+      const height = Math.max(120, Math.round(fieldH * width / w));
+      const dpr = clamp(w * pixelRatio / width, .7, 2);
+      const viewport = { W: width, H: height, dpr, touch: true, replay: true };
       let resized = false;
       if (!this.renderer) {
         this.renderer = new Y.Renderer(Y.platform.createCanvas(), viewport);
@@ -258,7 +265,7 @@
         this.clip = clip;
         this.tick = tick;
       }
-      g.drawImage(R.cv, x, y, w, h);
+      g.drawImage(R.cv, x, fieldY, w, fieldH);
     }
     markShuttle({ m, s, spatial }) {
       if (!s.live || s.ctl || s.hide || s.veil > 0) return;
@@ -290,7 +297,7 @@
       else if (e.type === 'net' && !spatial) R.netFx(e);
       else if (e.type === 'point') R.landFx(e.x, e.inB);
       else if (e.type === 'skill' || e.type === 'skillMotion') R.characterSkill(e);
-      else if (e.type === 'skillProc' && e.id === replay.id && e.label) {
+      else if (e.type === 'skillProc' && e.id === replay.id && e.label && e.id !== 'xingyin') {
         const p = m.players[e.p];
         R.popText(e.label, p.x, p.y + 2.28, sk.color, .72, 1.05);
       }
@@ -310,6 +317,7 @@
       score: m.score.join(' : '),
       resources: ['能量 ' + Math.floor(p.energy), '体力 ' + Math.round(p.stamina), extra].filter(Boolean).join(' · '),
       note: r.tick - r.cutTick < frames(.55) ? r.cutNote : '',
+      effect: id === 'xingyin' && r.stage === 2 ? Y.BOTANY_NOTES[r.proc()?.vineNote]?.detail : undefined,
     };
   };
 })(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);

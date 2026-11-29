@@ -105,7 +105,7 @@
     '1-3':[['三连胜播报',this.maxStreak>=3],['小猴拦截一次',n('haomao')>=1]],
     '1-5':[['完美击球五次',r.st.perfect>=5],['没有挥空',n('whiff')===0]],
     '2-2':[['蝴蝶结托起球',n('hudie')>=1],['红丝牵球所在回合得分',w('hongxian')>=1]],
-    '2-3':[['反射板回击两次',n('fanshe')>=2],['沿辅助线扣球的回合得分',w('pingyi')>0&&w('zipao')>0]],
+    '2-3':[['反射板接回一次来球',n('fanshe')>0],['折线与三角各赢一回合',w('pingyi')>0&&w('zipao')>0]],
     '2-4':[['月亮所在回合得分',w('yueliang')>0],['星门所在回合得分',w('xingmen')>0]],
     '2-5':[['用过两个不同技能',this.skills.size>=2],['亲手赢下比赛',done]],
     '3-2':[['放置标志桶',has('biaozhi')],['读懂并回击技能球',n('kandong')>0]],
@@ -139,11 +139,11 @@
  Y.StoryMatch=StoryMatch;
  const draw=Y.Renderer.prototype.draw;
  Y.Renderer.prototype.draw=function(m,o,dt){draw.call(this,m,o,dt);const s=m.story;if(!s)return;const g=this.ctx,W=this.W,H=this.H,d=this.dpr;g.setTransform(d,0,0,d,0,0);g.save();g.textBaseline='middle';
-  const text=(value,x,y,size=14,col='#f5f7fc',align='left')=>{g.font=`500 ${size}px "PingFang SC",sans-serif`;g.fillStyle=col;g.textAlign=align;g.fillText(value,x,y);};
+  const text=(value,x,y,size=14,col='#f5f7fc',align='left')=>{g.font=Y.canvasFont(size, 500, '"PingFang SC",sans-serif');g.fillStyle=col;g.textAlign=align;g.fillText(value,x,y);};
   const chip=(value,x,y,w,color='#142749ed')=>{g.fillStyle=color;Y.rr(g,x,y,w,24,3);g.fill();text(value,x+10,y+12,12);};
   const field={memory:'回羽场 · 旧球记忆',league:'南岸羽场联赛',empty:'听球机 · 空场',reality:'现实 · 无技能'}[s.step.field];if(field)chip(field,16,H-31,154);
   if(s.intent&&s.intent.t>0&&s.step.field==='memory'){
-   const p=m.players[s.intent.p],sp=this.screenPoint(p.x,p.y+2.65),t=s.intent.text;g.font='500 17px "PingFang SC",sans-serif';const tw=Math.min(W*.66,g.measureText(t).width+32),xx=clamp(sp.x-tw/2,12,W-tw-12),yy=clamp(sp.y-19,85,H*.49);g.fillStyle='#183556ed';Y.rr(g,xx,yy,tw,34,4);g.fill();text(t,xx+tw/2,yy+17,16,'#bceeff','center');
+   const p=m.players[s.intent.p],sp=this.screenPoint(p.x,p.y+2.65),t=s.intent.text;g.font=Y.canvasFont(17, 500, '"PingFang SC",sans-serif');const tw=Math.min(W*.66,g.measureText(t).width+32),xx=clamp(sp.x-tw/2,12,W-tw-12),yy=clamp(sp.y-19,85,H*.49);g.fillStyle='#183556ed';Y.rr(g,xx,yy,tw,34,4);g.fill();text(t,xx+tw/2,yy+17,16,'#bceeff','center');
   }
   if(s.step.prediction!=null){const p=s.step.prediction,label=s.broken?'预测被打破':`南岸预测  ${Y.charName(s.actors[0])} ${p}%  /  ${Y.charName(s.step.opp)} ${(100-p).toFixed(p%1?1:0)}%`;chip(label,Math.max(16,W/2-185),Math.min(67,H*.18),Math.min(370,W-32),s.broken?'#64552bee':'#17345be8');}
   if(s.preview>0){g.fillStyle='#0a1733ee';g.fillRect(0,0,W,H);text('南 岸 · 预 测 胜 率',W/2,H*.31,18,'#bed3ef','center');text(s.step.prediction+'%  :  '+(100-s.step.prediction)+'%',W/2,H*.48,Math.min(62,W*.08),'#ffcf4a','center');text(Y.charName(s.actors[0])+'  /  '+Y.charName(s.step.opp),W/2,H*.65,19,'#bed3ef','center');text('球落地之前，谁都不知道。',W/2,H*.78,14,'#9bb4d5','center');}

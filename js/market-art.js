@@ -55,7 +55,10 @@
     const f = g.createRadialGradient(bx - .03, by + .03, .01, bx, by, .09); f.addColorStop(0, '#9aa1ad'); f.addColorStop(.6, '#3b4049'); f.addColorStop(1, '#1d2026');
     g.fillStyle = f; g.beginPath(); g.arc(bx, by, .085, 0, TAU); g.fill(); g.lineWidth = .012; g.strokeStyle = '#14161b'; g.stroke();
     g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(bx - .03, by + .035, .016, 0, TAU); g.fill();
-    g.save(); g.translate(bx, by); g.scale(1, -1); g.font = '900 .05px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d9dde4'; g.fillText('债', 0, .005); g.restore();
+    g.save(); g.translate(bx, by); g.scale(1, -1); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d9dde4';
+    if (Y.platform?.wx) Y.fillLocalText(g, '债', 0, .005, .05, 900);
+    else { g.font = '900 .05px sans-serif'; g.fillText('债', 0, .005); }
+    g.restore();
   }
 
   const A = Y.MarketArt = {
@@ -69,17 +72,17 @@
     serveCaption(g,p,label,x,y,fs,left,right) {
       const gear=Y.marketStyle(p.market),charge=A.chargeText(p);
       const info=[p.market.coins+' 金',gear.name,charge,p.market.bet?'押 ×'+p.market.bet.odds:''].filter(Boolean).join(' · ');
-      g.save();g.font='700 '+fs+'px '+Y.FONT;
+      g.save();g.font=Y.canvasFont(fs, 700);
       const title=g.measureText(label).width;
-      g.font='600 '+Math.round(fs*.87)+'px '+Y.FONT;
+      g.font=Y.canvasFont(Math.round(fs*.87), 600);
       const width=Math.min(right-left,g.measureText(info).width+title+27),h=fs+8;
       const start=Y.clamp(x-width/2,left,right-width);
       g.fillStyle='#142137f0';Y.rr(g,start,y-h/2,width,h,h/2);g.fill();
       g.strokeStyle=gear.color;g.lineWidth=1;g.stroke();
-      g.textBaseline='middle';g.textAlign='left';g.font='700 '+fs+'px '+Y.FONT;
+      g.textBaseline='middle';g.textAlign='left';g.font=Y.canvasFont(fs, 700);
       g.fillStyle='#fff8df';g.fillText(label,start+8,y);
       const rule=start+title+13;g.fillStyle='#ab976d';g.fillRect(rule,y-fs*.34,1,fs*.68);
-      g.font='600 '+Math.round(fs*.87)+'px '+Y.FONT;g.fillStyle=gear.color;
+      g.font=Y.canvasFont(Math.round(fs*.87), 600);g.fillStyle=gear.color;
       g.fillText(info,rule+6,y,Math.max(1,width-title-27));g.restore();
     },
     // The feather and cork are drawn over the exhaust. Cold light at the

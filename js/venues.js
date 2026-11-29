@@ -6,13 +6,37 @@
   const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif';
   const NUMF = '"DIN Alternate","Bahnschrift","Arial Black",sans-serif';
   YY.FONT = FONT; YY.NUMF = NUMF;
+  const nativeCanvas = Boolean(YY.platform?.wx);
+  // Some mini game runtimes ignore CSS weight values such as 650 or 850.
+  // Use the native common subset so a rejected assignment cannot inherit the last label's size.
+  const canvasFont = YY.canvasFont = function (size, weight, family = FONT, style) {
+    const prefix = style ? style + ' ' : '';
+    if (nativeCanvas) {
+      const bold = weight === 'bold' || weight >= 600 ? 'bold ' : '';
+      const px = Number.isFinite(size) ? Math.max(1, Math.round(size)) : 12;
+      return `${prefix}${bold}${px}px sans-serif`;
+    }
+    return `${prefix}${weight ? weight + ' ' : ''}${size}px ${family}`;
+  };
+
+  // Kit numbers and court markers use world units. Scale the transform so the
+  // native font still uses whole pixels without changing the on-court size.
+  YY.fillLocalText = function (g, text, x, y, size, weight, family, style) {
+    const px = 12, scale = size / px;
+    g.save(); g.translate(x, y); g.scale(scale, scale);
+    g.font = canvasFont(px, weight, family, style);
+    g.fillText(text, 0, 0);
+    g.restore();
+  };
 
   /** 屏幕几何：世界坐标 → 屏幕（不含镜像与镜头） */
-  YY.geometry = function (W, H, touch) {
+  YY.geometry = function (W, H, touch, replay = false) {
     // 手机横屏：镜头更近、俯角更大，球场呈近宽远窄的透视梯形，人物占画面更大比例
-    const bottom = touch ? H * 0.17 : H * 0.06;
-    const top = touch ? Math.max(40, H * 0.08) : Math.max(58, H * 0.11);
-    const sc = Math.min(W / (touch ? 15.2 : 17.4), (H - bottom - top) / (touch ? 5.7 : 7.4));
+    // 图鉴没有触控区。镜头保留后场和高球所需的空间，把空置的场边收进来。
+    const bottom = H * (replay ? .065 : touch ? .17 : .06);
+    const top = replay ? H * .06 : touch ? Math.max(40, H * .08) : Math.max(58, H * .11);
+    const span = replay ? 15.9 : touch ? 15.2 : 17.4;
+    const sc = Math.min(W / span, (H - bottom - top) / (touch ? 5.7 : 7.4));
     const gy = H - bottom - 0.35 * sc;
     const V = touch ? { W, H, sc, gy, cx: W / 2, ox: 0.02 * sc, oy: 0.19 * sc, pz: 0.05 }
       : { W, H, sc, gy, cx: W / 2, ox: 0.1 * sc, oy: 0.085 * sc, pz: 0 };
@@ -177,7 +201,7 @@
         g.beginPath(); g.moveTo(sx - sc * 0.4, by + 2); g.lineTo(sx + sc * 0.4, by + 2); g.lineTo(sx + sc * 0.25, by + sc * 0.32); g.lineTo(sx - sc * 0.55, by + sc * 0.32); g.closePath(); g.fill();
       }
       g.fillStyle = '#fff8ec';
-      g.font = `900 ${Math.round(sc * 0.19)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = canvasFont(Math.round(sc * 0.19), 900); g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('羽跃杯 · 冠军赛场', W * 0.5, by + sc * 0.175);
       // 两侧锦标挂旗（金色滚边）
       for (const [x, col, ch] of [[W * 0.045, '#d63b4b', '羽'], [W * 0.955, '#2b7de0', '跃']]) {
@@ -188,7 +212,7 @@
         g.lineTo(x + sc * 0.34, ty + sc * 2.55); g.lineTo(x, ty + sc * 2.25); g.lineTo(x - sc * 0.34, ty + sc * 2.55); g.closePath(); g.fill();
         g.strokeStyle = 'rgba(255,215,130,0.65)'; g.lineWidth = 1.2; g.stroke();
         g.fillStyle = '#fff8ec';
-        g.font = `900 ${Math.round(sc * 0.28)}px ${FONT}`;
+        g.font = canvasFont(Math.round(sc * 0.28), 900);
         g.fillText(ch, x, ty + sc * 1.25);
       }
     },
@@ -310,7 +334,7 @@
         ctx.fillStyle = on ? gr : '#05060f';
         ctx.fillRect(0, V.adTop, R.W, h);
         ctx.fillStyle = on ? '#fff' : st.led.color;
-        ctx.font = `italic 900 ${Math.round(h * 0.62)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = canvasFont(Math.round(h * 0.62), 900, undefined, 'italic'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         for (let i = 0; i < 3; i++) ctx.fillText(st.led.text, R.W * (0.17 + i * 0.33), V.adTop + h / 2);
       }
       // 平时柔和赛场光带（无刺眼闪烁）
@@ -532,7 +556,7 @@
   // 场馆三：霓虹电竞场
   // ======================================================================
   function neonText(g, text, x, y, size, col, font) {
-    g.font = font || `italic 900 ${size}px ${FONT}`;
+    g.font = font || canvasFont(size, 900, undefined, 'italic');
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineJoin = 'round';
     for (const [w, a] of [[size * 0.5, 0.06], [size * 0.28, 0.12], [size * 0.14, 0.25], [size * 0.06, 0.6]]) {

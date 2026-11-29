@@ -103,7 +103,7 @@
     polygon(ctx,pts,fill,stroke,width=1){ctx.beginPath();pts.forEach((p,i)=>{const q=this.project(...p);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}}
     line(ctx,a,b,color,width=1){const p=this.project(...a),q=this.project(...b);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();}
     ring(ctx,x,z,r,color,alpha=1,y=.015){ctx.save();ctx.globalAlpha=alpha;const pts=Array.from({length:48},(_,i)=>[x+Math.cos(i/48*TAU)*r,y,z+Math.sin(i/48*TAU)*r]);this.polygon(ctx,pts,null,color,2);ctx.restore();}
-    label(ctx,text,x,y,size,color='#fff',align='center'){ctx.fillStyle=color;ctx.font=`700 ${size}px ${Y.FONT}`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(text,x,y);}
+    label(ctx,text,x,y,size,color='#fff',align='center'){ctx.fillStyle=color;ctx.font=Y.canvasFont(size, 700);ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(text,x,y);}
     backdrop(ctx) {
       const { W, H, venueId } = this.r, c = schemes[venueId] || schemes.arena;
       const earth = clamp(this.project(C.HALF, 0, 0).y - H * .03, H * .23, H * .47);
@@ -264,14 +264,23 @@
       const raised = m.sk?.netUp > 0, h = C.NET_H + (raised ? .9 : 0), bottom = h - .76;
       const width = Y.COURT3D.netWidth, light = schemes[this.r.venueId]?.rim || '#b4f9e7';
       this.polygon(ctx, [[0, bottom, -width], [0, h, -width], [0, h, width], [0, bottom, width]], '#0b192d42');
-      for (let z = -width; z <= width; z += this.r.quality ? .15 : .26) this.line(ctx, [0, bottom, z], [0, h, z], '#cfebe33d', .65);
-      for (let y = bottom; y < h; y += this.r.quality ? .10 : .17) this.line(ctx, [0, y, -width], [0, y, width], '#cfebe33d', .65);
+      const thread = (ay, az, by, bz) => {
+        const a = this.project(0, ay, az), b = this.project(0, by, bz);
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      };
+      ctx.beginPath();
+      for (let z = -width; z <= width; z += this.r.quality ? .15 : .26) thread(bottom, z, h, z);
+      for (let y = bottom; y < h; y += this.r.quality ? .10 : .17) thread(y, -width, y, width);
+      ctx.strokeStyle = '#cfebe33d'; ctx.lineWidth = .65; ctx.stroke();
       const wobble = Math.sin((.45 - this.netPulse) * 48) * this.netPulse * .1;
-      for (let j = 0; j < 24; j++) {
-        const a = lerp(-width, width, j / 24), b = lerp(-width, width, (j + 1) / 24);
-        this.line(ctx, [wobble * Math.cos(a / width * Math.PI / 2), h, a],
-          [wobble * Math.cos(b / width * Math.PI / 2), h, b], raised ? '#ff9061' : '#fff8e7', 3.45);
+      ctx.beginPath();
+      const segments = wobble ? 24 : 1;
+      for (let j = 0; j <= segments; j++) {
+        const z = lerp(-width, width, j / segments);
+        const p = this.project(wobble * Math.cos(z / width * Math.PI / 2), h, z);
+        if (j) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
       }
+      ctx.strokeStyle = raised ? '#ff9061' : '#fff8e7'; ctx.lineWidth = 3.45; ctx.stroke();
       for (const z of [-width, width]) {
         this.polygon(ctx, [[-.18, .015, z - .13], [.18, .015, z - .13], [.18, .015, z + .13], [-.18, .015, z + .13]], '#132738');
         this.line(ctx, [0, 0, z], [0, h + .065, z], '#092032', 6.5);
@@ -293,7 +302,7 @@
         if(m.phase==='rally'&&o?.practice&&this.teacherViewer===p.idx&&(p.cnt?.garden||p.cnt?.notes)){
           const at=this.project(p.x,p.y+2.45,p.z);
           const text=Y.courtResourceLabel(p,m),board=this.r.scoreboardLayout(true);
-          ctx.font=`700 11px ${Y.FONT}`;
+          ctx.font=Y.canvasFont(11, 700);
           const halfWidth=ctx.measureText(text).width/2;
           let x=at.x;
           if(!o?.noHud&&at.y<this.ballTop+49&&Math.abs(x-board.cx)<halfWidth+36){
@@ -540,7 +549,7 @@
         if(!s.ctl)Y.SkillFX.miniWake(ctx,q.x,q.y,k,angle,this.time,3);
         ctx.fillStyle='#fff3ca';ctx.beginPath();ctx.arc(q.x,q.y,Math.max(2,k*.085),0,TAU);ctx.fill();
       }
-      ctx.fillStyle='#e7e5ba';ctx.font='bold 10px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
+      ctx.fillStyle='#e7e5ba';ctx.font=Y.canvasFont(10, 'bold', 'sans-serif');ctx.textAlign='left';ctx.textBaseline='top';
       ctx.fillText(climb?'攀藤':'扣杀',left+7,top+5);ctx.restore();
     }
     device(ctx,e,m,bite){
@@ -792,7 +801,7 @@
       const wide = o.courtCamera === 'wide';
       this.setCamera(o.courtCamera === 'replay' ? 'replay' : shared ? wide ? 'sidelineWide' : 'sideline' : wide ? 'wide' : 'baseline');
       const key = [W, H, r.dpr, r.touch, r.venueId, r.mirror, r.quality, this.cameraName].join(':');
-      if (key !== this.key) {
+      if (key !== this.key || !this.background) {
         this.key = key;
         this.fitCamera();
         this.background = r.layer(c => { this.backdrop(c); this.drawApron(c); this.scene(c); });
@@ -850,7 +859,10 @@
       Y.SkillFX?.clubCourt?.(ctx,m,(x,y,z)=>this.project(x,y,z||0),true);
       const groundEffect=e=>e.k==='iceSkid'||(e.k==='paperStage'||e.k==='specimen')||e.k==='pane'&&e.ground;
       Y.SkillFX.sketchShadow(ctx,m,o,project,true);
-      for(const e of m.ents||[])if(groundEffect(e))this.device(ctx,e,m);
+      for(const e of m.ents||[]){
+        if(groundEffect(e))this.device(ctx,e,m);
+        if(e.k==='siphonVine')Y.SkillFX.vineFootprint(ctx,e,project,true);
+      }
       if (showForecast) this.drawForecast(ctx, m);
       if (visible && (s.live || s.held) && !vision.ghost && s.ctl?.k!=='botanyCup')this.shuttleShadow(ctx,s);
       this.drawFlight(ctx, m);
@@ -939,6 +951,7 @@
       this.netPulse=Math.max(0,this.netPulse-dt);
       for(const n of this.notices){n.t-=dt;const p=m.players[n.p];if(Y.teacherAlpha?.(m,p,this.teacherViewer)===0)continue;const q=this.project(p.x,p.y+2.35,p.z);ctx.save();ctx.globalAlpha=clamp(n.t*3,0,1);this.label(ctx,n.text,q.x,Math.max(H*.17,q.y)-(1.25-n.t)*12,clamp(H*.022,11,17),n.color);ctx.restore();}this.notices=this.notices.filter(n=>n.t>0);
       ctx.restore();
+      r.drawHitNotices(ctx, m, o, vision, project);
       // Compact status rail, deliberately outside the flight corridor.
       if(vision.glare>0){
         const side=vision.glareSide,net=this.project(0,Y.C.NET_H,0).y;
@@ -992,7 +1005,7 @@
   Y.Renderer.prototype.draw=function(m,o,dt){
     if(m?.courtMode!=='3d'){this.court3D=null;return old.call(this,m,o,dt);}
     const raw=o?.rawDt??dt;
-    if(dt>0&&raw<.12&&!Y.platform.hidden()){this.frameAvg=this.frameAvg*.98+raw*.02;this.slowT=this.frameAvg>.028?(this.slowT||0)+raw:0;if(this.quality&&this.slowT>4){this.quality=0;this.slowT=0;this.resize();}}
+    if(this.autoQuality!==false&&!o?.fixedCamera&&dt>0&&raw<.12&&!Y.platform.hidden()){this.frameAvg=this.frameAvg*.98+raw*.02;this.slowT=this.frameAvg>.028?(this.slowT||0)+raw:0;if(this.quality&&this.slowT>4){this.quality=0;this.slowT=0;this.resize();}}
     const view=this.court3D||(this.court3D=new CourtView(this));
     view.draw(this.ctx,this.interpolate(m,o?.alpha),o||{},dt);
   };
