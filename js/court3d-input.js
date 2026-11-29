@@ -7,15 +7,16 @@
     p1:{left:['KeyA'],right:['KeyD'],forward:['KeyW'],back:['KeyS'],jump:['KeyR'],clear:['KeyF'],drop:['KeyG'],smash:['KeyH'],skill:['KeyT'],skill2:['KeyY']},
     p2:{left:['ArrowLeft'],right:['ArrowRight'],forward:['ArrowUp'],back:['ArrowDown'],jump:['Enter','Numpad0'],clear:['Comma','Numpad1'],drop:['Period','Numpad2'],smash:['Slash','Numpad3'],skill:['Semicolon'],skill2:['Quote']}
   };
+  Y.COURT_KEYMAPS = MAPS;
   const P=Y.HumanCtrl.prototype, old={move:P.move,push:P.push,onKey:P.onKey};
   Y.configureCourtCtrl=function(c,idx,duo,mirror){
     c.court3D=true;c.playerIndex=idx;c.sharedCourt=duo;c.map=MAPS[duo?(idx?'p2':'p1'):'solo'];
     c.screenSign=mirror?-1:1;c.depthSign=(idx?-1:1)*c.screenSign;c.touchX=c.touchY=0;
   };
   const axes = c => {
-    const x = Number(c.held(c.map.right)) - Number(c.held(c.map.left)) + c.touchX;
-    const y = Number(c.held(c.map.forward)) - Number(c.held(c.map.back)) + c.touchY;
-    return Y.courtAxes(x, y, c.sharedCourt);
+    const x = c.aiming() ? 0 : c.keyboardDirection(c.map.right, c.map.left);
+    const y = c.aiming() ? 0 : c.keyboardDirection(c.map.forward, c.map.back);
+    return Y.courtAxes(x + c.touchX, y + c.touchY, c.sharedCourt);
   };
   P.move=function(){return this.court3D ? axes(this).along * this.depthSign : old.move.call(this);};
   P.strafe=function(){return this.court3D ? axes(this).across * this.screenSign : 0;};

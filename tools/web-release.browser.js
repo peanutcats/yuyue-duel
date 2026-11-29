@@ -5,6 +5,7 @@ async page=>{
  const check=(value,message)=>{if(!value)throw Error(message);};
  page.on('pageerror',e=>errors.push(e.message));
  page.on('response',r=>{const u=new URL(r.url());if(u.origin===origin&&r.status()>=400&&!u.pathname.includes('favicon'))missing.push({url:u.pathname,status:r.status()});});
+ await page.addInitScript(()=>localStorage.setItem('yuyue.web.courtGuide.v2','{"seen":true}'));
  await page.goto(origin+'/');await page.waitForFunction(()=>window.App?.match&&window.YY?.Audio);
  await page.mouse.click(8,8);
  await page.waitForFunction(()=>YY.Audio.musicVoices.some(v=>v.id==='menu'&&v.ready&&v.media.currentTime>0),{},{timeout:15000});

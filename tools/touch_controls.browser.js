@@ -116,7 +116,7 @@ async page => {
     await p.evaluate(()=>{YY.forceLand=false;App.applyViewport();App.show('help');});
     const help=p.locator('#scr-help .panel');
     await help.evaluate(el=>el.scrollTop=150); check(await help.evaluate(el=>el.scrollTop)>0,'Help scrolling broken');
-    await help.evaluate(el=>el.scrollTop=0); await p.locator('#scr-help button[data-go="menu"]').tap();
+    await help.evaluate(el=>el.scrollTop=0); await p.locator('#helpBack').tap();
     check(await p.evaluate(()=>App.screen)==='menu','Menu taps swallowed');
     await p.evaluate(()=>{App.startLocal();App.paused=true;App.R.clearFx();App.pausedDrawn=false;App.render(0);});
     const duo=await p.evaluate(()=>{

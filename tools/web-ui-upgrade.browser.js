@@ -10,6 +10,7 @@ async page => {
  const shot=async name=>{await page.waitForTimeout(350);await page.screenshot({path:'output/playwright/'+name+'.png',animations:'disabled'});};
  page.on('pageerror',e=>errors.push(e.message));
  page.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=400)missing.push(r.status()+' '+r.url());});
+ await page.addInitScript(()=>localStorage.setItem('yuyue.web.courtGuide.v2','{"seen":true}'));
  await page.setViewportSize({width:1440,height:900});await page.goto(origin+'/');await page.waitForFunction(()=>window.App?.screen==='menu');
  await page.evaluate(()=>{YY.Profile.choose('char','dingding');YY.Profile.setGear('ranran','tension',24);App.show('menu');});
  await assert(()=>YY.CHARS.length===24&&Object.keys(YY.SKILLS).length===96,'shared 24-character and 96-skill catalog');

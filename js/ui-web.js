@@ -191,8 +191,6 @@
     const from=this.screen;
     if(name==='team'&&from!=='skill'&&from!=='kit'&&from!=='armory')state.peek=P.sel.char;
     if(name==='armory'&&from==='menu'){state.gearOwner=P.sel.char;state.armoryBack='menu';state.gearPeek=null;}
-    if(name==='help'&&from==='settings')state.helpBack='settings';
-    if(name==='menu'&&from==='help'&&state.helpBack){name=state.helpBack;state.helpBack=null;}
     if(name==='settings'&&from!=='help')state.settingsBack=from==='pause'?'pause':'menu';
     if(name==='menu')renderHome();
     if(name==='battle')renderBattle();

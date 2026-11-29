@@ -53,8 +53,15 @@
       YY.Input.init();
       YY.Input.onChange = () => { if (this.mode === 'guest' && !this.paused) this.sendGuestInput(); };
       YY.Input.onAny = (e) => {
-        if (this.screen === 'dialog' && ['Space', 'Enter', 'KeyJ', 'NumpadEnter'].includes(e.code)) { if (!e.repeat) this.dlgAdvance(); e.preventDefault(); return true; }
-        if ((e.code === 'Escape' || e.code === 'KeyP') && this.inGame()) { this.togglePause(); return true; }
+        const activate = ['Space', 'Enter', 'NumpadEnter'].includes(e.code);
+        if (this.screen === 'dialog' && (e.code === 'KeyJ' || activate && !e.target?.closest?.('button, a[href]'))) {
+          if (!e.repeat) this.dlgAdvance();
+          e.preventDefault(); return true;
+        }
+        if (YY.PAUSE_KEYS.includes(e.code) && this.inGame() && (!this.screen || this.screen === 'pause')) {
+          if (!e.repeat) this.togglePause();
+          e.preventDefault(); return true;
+        }
         return false;
       };
       A.enabled = this.settings.sound;
@@ -103,9 +110,7 @@
     bindUI() {
       document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
         A.click();
-        const go = b.dataset.go;
-        if (go === 'menu' && this.helpFromPause) { this.helpFromPause = false; this.show('pause'); return; }
-        this.show(go);
+        this.show(b.dataset.go);
       }));
       document.querySelectorAll('[data-level]').forEach((b) => b.addEventListener('click', () => { A.click(); this.startAI(b.dataset.level, { opp: $('aiOpponent').value }); }));
       document.querySelectorAll('[data-drill]').forEach((b) => b.addEventListener('click', () => { A.click(); this.startPractice(b.dataset.drill); }));
@@ -119,7 +124,7 @@
       $('btnPause').addEventListener('click', () => this.togglePause());
       $('btnResume').addEventListener('click', () => this.togglePause());
       $('btnRestart').addEventListener('click', () => { this.paused = false; this.restart(); });
-      $('btnHelp2').addEventListener('click', () => { this.helpFromPause = true; this.show('help'); });
+      $('btnHelp2').addEventListener('click', () => this.show('help'));
       $('btnQuit').addEventListener('click', () => this.quit());
       $('btnAgain').addEventListener('click', () => { A.click(); this.again(); });
       $('btnResMenu').addEventListener('click', () => this.quit());
@@ -278,6 +283,7 @@
     },
     soloCtrl(netRight, skill) {
       const c = new YY.HumanCtrl(YY.KEYMAPS.solo, netRight);
+      c.keyboardAim = ['ai', 'practice', 'story'].includes(this.mode);
       YY.Input.setCtrls([c]);
       const ids = Array.isArray(skill) ? skill : skill && skill.act ? skill.act : skill ? [skill] : [];
       const sk = YY.SKILLS[ids[0]], sk2 = YY.SKILLS[ids[1]];
@@ -1159,7 +1165,7 @@
         return;
       }
       const m = this.match;
-      const o = { padLeft: 46 };
+      const o = { padLeft: 46, noHud: !!this.guideRun };
       const touch = YY.isTouch(); this.updateSkillBtn(m);
       if (this.mode === 'attract') o.noHud = true;
       else if (this.mode === 'story') {
@@ -1187,13 +1193,17 @@
         o.labels = ['你', this.practice.tutorial ? '战术陪练' : null];
         if (m.sparring && m.players[0].passive === 'suxieben') o.meterFor = [0];
         if (m.courtMode === '3d' && this.practice.cfg?.hint) o.landHint = [0];
-        o.overlayText = touch ? '' : 'A/D 移动 · W 跳 · J 高远 · K 吊球 · L 扣杀 · Esc 暂停';
+        if (this.guideRun) {
+          o.meterFor = [0];
+          o.serveLabel = '';
+        } else if (!touch) o.overlayText = YY.quickKeyboard(m.courtMode);
       } else {
         const solo = touch ? '点「高远」或「吊球」发球' : 'J 发高远球 · K 发网前球';
         if (this.mode === 'local') {
+          o.localDuo = true;
           o.labels = ['P1', 'P2'];
           o.meterFor = [0, 1];
-          o.serveLabel = touch ? '点「高远」或「吊球」发球' : (m.server === 0 ? 'F 高远发球 · G 网前发球' : ', 高远发球 · . 网前发球');
+          o.serveLabel = touch ? '点「高远」或「吊球」发球' : YY.keyboardServe(m.courtMode, m.server ? 'p2' : 'p1');
           o.landHint = this.settings.hint ? [0, 1] : null;
         } else {
           o.labels = ['你', null];
@@ -1202,14 +1212,14 @@
           o.landHint = this.settings.hint ? [0] : null;
         }
         if (this.mode === 'host') { $('netInfo').textContent = YY.Net.statusText(); $('netInfo').title = YY.Net.diagnostics(); }
-        if (!touch && m.score[0] + m.score[1] === 0 && m.phase !== 'over' && this.mode !== 'local') o.overlayText = 'A/D 移动 · W 跳 · J 高远 · K 吊球 · L 扣杀 · Esc 暂停';
+        if (!touch && m.score[0] + m.score[1] === 0 && m.phase !== 'over' && this.mode !== 'local') o.overlayText = YY.quickKeyboard(m.courtMode);
       }
       if (this.mode === 'host') o.waitText = this.netWait;
       o.rawDt = this.rawDt;
       // 暂停时画面不变：只重绘一次，省电也避免后台持续占用显卡
       if (this.paused) { if (this.pausedDrawn) return; this.pausedDrawn = true; }
       else this.pausedDrawn = false;
-      o.alpha = this.paused || this.netWait ? 1 : (this.acc || 0) / C.DT;
+      o.alpha = this.paused || this.netWait || this.guideRun ? 1 : (this.acc || 0) / C.DT;
       o.skillAims = !this.paused && YY.Input.skillAims ? [...YY.Input.skillAims.values()] : [];
       o.shotAims = this.paused ? [] : [...YY.Input.shotAims.values()].filter(aim => aim.aim && !aim.cancelled);
       R.draw(m, o, this.paused ? 0 : dt);

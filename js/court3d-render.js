@@ -996,7 +996,13 @@
       // Reuse the established banners, fonts, colors and audiovisual event hooks.
       if(r.titleIntro)r.drawTitleIntro(ctx,dt);else r.drawBanner(ctx,dt);
       if(o.waitText){ctx.fillStyle='#071026d9';ctx.fillRect(0,H*.43,W,H*.13);this.label(ctx,o.waitText,W/2,H*.495,fs,'#ffda7d');}
-      if(!r.touch&&!o.noHud){ctx.fillStyle='#081525dc';Y.rr(ctx,W*.14,H-65,W*.72,58,10);ctx.fill();this.label(ctx,o.labels?.[1]&&o.labels?.[0]?'P1  WASD · F/G/H · R跳 · T/Y技能　|　P2  方向键 · , . / · Enter跳 · ; \'技能':'WASD / 方向键 移动　·　J 高远　K 吊球　L 跳杀　Space 起跳　I / O 技能',W/2,H-20,clamp(W*.011,10,14),'#c9dde3');this.label(ctx,'移动方向决定出球 · 触球时推杆打斜线 · 松杆打直线',W/2,H-47,clamp(W*.010,10,13),'#8eb7c8');}
+      if(!r.touch&&!o.noHud && Y.quickKeyboard){
+        const keys = Y.quickKeyboard('3d', o.localDuo), size = clamp(W * .015, 11, 15);
+        ctx.font = Y.canvasFont(size, 700);
+        const width = Math.min(W - 20, ctx.measureText(keys).width + 24);
+        ctx.fillStyle = '#081525dc'; Y.rr(ctx, (W - width) / 2, H - 33, width, 28, 8); ctx.fill();
+        this.label(ctx, keys, W / 2, H - 19, size, '#e6f1f7');
+      }
     }
   }
   Y.CourtView3D=CourtView;

@@ -1,0 +1,104 @@
+/* 羽球课堂 · 球场边的教练板 */
+.club-footer-links > .academy-entry { color: var(--gold); }
+.academy-layout { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.academy-board {
+  position: relative; min-width: 0; min-height: 360px; overflow: hidden; isolation: isolate;
+  display: flex; align-items: flex-start; flex-direction: column; padding: clamp(20px, 4vw, 42px);
+  border: 1px solid #557f77; border-top: 3px solid var(--gold); border-radius: 10px;
+  background: radial-gradient(ellipse at 90% 42%, #266056 0, #153e40 44%, #112635 83%);
+}
+.academy-court-lines {
+  position: absolute; z-index: -1; width: 63%; height: 74%; right: -15%; bottom: -19%;
+  transform: perspective(440px) rotateX(21deg) rotate(-27deg);
+  border: 2px solid #d5efe553; box-shadow: inset 0 0 0 10px #c2ded611, inset 0 0 0 12px #d5efe54d;
+  background: linear-gradient(90deg, transparent 49.7%, #ecf0d969 49.7% 50.3%, transparent 50.3%),
+    linear-gradient(0deg, transparent 19%, #ecf0d953 19% 19.5%, transparent 19.5% 49.5%, #ecf0d953 49.5% 50%, transparent 50% 81%, #ecf0d953 81% 81.5%, transparent 81.5%);
+  pointer-events: none;
+}
+.academy-track { color: #ffe2aa; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+.academy-board h3 { font-size: clamp(26px, 4.1vw, 42px); margin: 10px 0 7px; line-height: 1.15; color: #fdf1d4; }
+.academy-board p { color: #d5e9e7; font-size: 15px; line-height: 1.6; margin: 0; max-width: 34em; }
+.academy-sequence { list-style: none; padding: 0; margin: 22px 0; display: grid; gap: 9px; }
+.academy-sequence li { display: flex; align-items: center; gap: 9px; color: #d8e8e8; font-size: 14px; }
+.academy-sequence li::before { content: ''; width: 10px; height: 10px; flex: 0 0 auto; border: 1px solid #aac8c4; border-radius: 50%; }
+.academy-sequence li.complete::before { background: #7ad8ac; border-color: #7ad8ac; }
+.academy-sequence li[aria-current] { color: #ffe0a1; font-weight: 700; }
+.academy-sequence li[aria-current]::before { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 0 3px #ffd78d30; }
+.academy-board .btn { margin-top: auto; min-width: min(152px, 100%); }
+.academy-directory { display: grid; gap: 15px; }
+.academy-directory section { min-width: 0; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--line); background: #0e2032; }
+.academy-directory h3 { display: flex; justify-content: space-between; gap: 8px; margin: 3px 4px 7px; font-size: 14px; color: #e7f1ed; }
+.academy-directory h3 span { color: #b6d1cf; font-family: var(--num); font-size: 13px; }
+.academy-directory ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.academy-directory button { width: 100%; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; padding: 8px 9px; border-radius: 6px; }
+.academy-directory button b { color: #dce7ef; font-size: 13px; }
+.academy-directory button span { color: #9ac5bd; font-size: 11px; white-space: nowrap; }
+.academy-directory button:hover { background: #234159; }
+.academy-directory button[aria-pressed="true"] { box-shadow: inset 2px 0 var(--gold); background: #ffd48c19; }
+.academy-directory button[aria-pressed="true"] b { color: #ffe0a1; }
+.academy-complete .ph > svg { flex: 0 0 42px; width: 42px; height: 42px; color: var(--gold); }
+.academy-complete .ph p { margin: 4px 0 0; color: var(--txt2); }
+
+.academy-hud {
+  --cue: #9bdad6;
+  position: fixed; top: max(12px, var(--safe-top, 0px)); left: max(65px, calc(var(--safe-left, 0px) + 54px)); z-index: 5;
+  width: min(680px, calc(100% - max(65px, var(--safe-left, 0px) + 54px) - max(12px, var(--safe-right, 0px))));
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px;
+  border: 1px solid #b4d8d847; border-left: 3px solid var(--cue); border-radius: 7px; background: #102638f5;
+  box-shadow: 0 4px 16px #0004; pointer-events: none;
+}
+body.touch .academy-hud {
+  left: max(113px, calc(var(--safe-left, 0px) + 105px));
+  width: min(680px, calc(100% - max(113px, var(--safe-left, 0px) + 105px) - max(12px, var(--safe-right, 0px))));
+}
+.academy-hud[data-phase="ready"] { --cue: #ffd58c; }
+.academy-hud[data-phase="done"] { --cue: #93edb5; }
+.academy-hud[data-phase="retry"] { --cue: #ffc4a3; }
+.academy-coaching { flex: 1 1 auto; min-width: 0; }
+.academy-hud-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px; color: #f4ebd8; font-size: 12px; line-height: 1.25; }
+.academy-coach-name, #academyResource { color: var(--cue); }
+.academy-hud progress { display: block; width: 100%; height: 3px; margin: 5px 0 4px; accent-color: var(--cue); }
+.academy-hud p { margin: 0; color: #edf7fc; font-size: 16px; font-weight: 660; line-height: 1.42; }
+.academy-hud-actions { display: flex; flex: 0 0 auto; gap: 4px; pointer-events: auto; }
+.academy-hud-actions .btn { font-size: 12px; padding: 6px 8px; min-height: 36px; border-radius: 5px; }
+.academy-hud-actions .btn[aria-pressed="true"] { color: var(--gold); border-color: #ffd48c91; }
+#touch .lesson-cue { outline: 2px solid #ffe3a4; outline-offset: 4px; }
+
+.control-guide-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.control-guide-switches #helpPlayers { margin-left: auto; }
+.control-guide-table { overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: #0e2032; }
+.control-guide-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.control-guide-table th, .control-guide-table td { border-bottom: 1px solid var(--line); padding: 8px 13px; }
+.control-guide-table th:first-child { width: 38%; }
+.control-guide-table thead { color: #ffe4b0; background: #142e43; }
+.control-guide-table tbody th { color: #edf3f5; font-weight: 600; }
+.control-guide-table tbody tr:nth-child(even) { background: #9cb6d108; }
+.control-guide-table tbody tr:last-child :is(th,td) { border-bottom: 0; }
+.control-guide kbd {
+  display: inline-block; min-width: 26px; padding: 3px 6px; margin: 0 3px 2px 0;
+  color: #fdf0d4; text-align: center; border: 1px solid #9aabcc5f; border-bottom: 2px solid #61758f;
+  border-radius: 4px; background: #1c3047; font: 700 12px/1.2 ui-monospace, monospace;
+}
+.key-or { padding: 0 5px 0 2px; color: #b8cada; font-size: 11px; }
+.control-guide-tips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.control-guide-tips section, .touch-controls-guide { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #12283a; }
+.control-guide h3 { margin: 0 0 5px; color: #ffe0a1; font-size: 14px; }
+.control-guide p { margin: 0; color: #c9dbe8; font-size: 13px; line-height: 1.65; }
+.control-guide p + p { margin-top: 7px; }
+.control-guide-rules summary { padding: 6px 0; color: #e5edf2; font-size: 13px; cursor: pointer; }
+
+html.sm .academy-layout { gap: 12px; }
+html.sm .academy-board { min-height: 280px; }
+html.sm .academy-hud { padding: 6px 8px; gap: 7px; }
+html.sm .academy-hud p { font-size: 13px; }
+html.xs .academy-hud { flex-wrap: wrap; }
+html.xs .academy-coaching { flex-basis: 100%; }
+html.xs .academy-hud-actions { justify-content: flex-end; margin-left: auto; }
+html.xs .academy-hud-actions .btn { min-height: 30px; padding: 4px 7px; }
+html.xs .control-guide-table :is(th,td) { padding: 7px 6px; font-size: 12px; }
+html.xs .control-guide kbd { min-width: 22px; font-size: 11px; padding: 2px 3px; }
+html.xs .control-guide-switches #helpPlayers { margin-left: 0; }
+@media (max-width: 560px) and (orientation: portrait) {
+  #app:not(.rot) :is(.academy-layout, .control-guide-tips) { grid-template-columns: minmax(0, 1fr); }
+  #app:not(.rot) .academy-board { min-height: 250px; }
+}

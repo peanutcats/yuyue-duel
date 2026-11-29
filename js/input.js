@@ -2,7 +2,11 @@
 (function (G) {
   'use strict';
   const YY = G.YY;
-  const ACTS = ['jump', 'clear', 'drop', 'smash', 'skill', 'skill2','sketch'];
+  const SHOTS = ['clear', 'drop', 'smash'];
+  const ACTS = ['jump', ...SHOTS, 'skill', 'skill2', 'sketch'];
+  const PAUSE = ['Escape', 'KeyP'];
+  const AIM_VERT = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'] };
+  const AIM_MODIFIERS = ['ShiftLeft', 'ShiftRight'];
 
   const KEYMAPS = {
     solo: {
@@ -17,6 +21,10 @@
     },
   };
   YY.KEYMAPS = KEYMAPS;
+  YY.PAUSE_KEYS = PAUSE;
+  const keyNames = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: '空格', Escape: 'Esc',
+    Enter: 'Enter', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'" };
+  YY.keyName = code => keyNames[code] || (code.startsWith('Numpad') ? '小键盘 ' + code.slice(6) : code.replace(/^Key/, ''));
 
   class HumanCtrl {
     constructor(map, netRight) {
@@ -27,18 +35,33 @@
       this.counts = { jump: 0, clear: 0, drop: 0, smash: 0 };
     }
     held(list) { for (const k of list) if (Input.held.has(k)) return true; return false; }
+    aiming() { return this.keyboardAim && this.held(AIM_MODIFIERS); }
+    keyboardDirection(positive, negative) { return Number(this.held(positive)) - Number(this.held(negative)); }
+    keyAim(action) {
+      if (!this.aiming()) return;
+      const shot = SHOTS.includes(action), id = this.skillIds?.[action === 'skill' ? 0 : 1], skill = YY.SKILLS[id];
+      if (!shot && (!(skill?.aim || skill?.moveAim) || this.court3D && !YY.spatialSkillDrag(id))) return;
+      const x = this.keyboardDirection(this.map.right, this.map.left);
+      const y = this.keyboardDirection(this.map.forward || AIM_VERT.up, this.map.back || AIM_VERT.down);
+      if (this.court3D) return YY.courtSwipe(x * 62, y * 62, this.screenSign, this.depthSign, this.sharedCourt) || undefined;
+      if (shot) return y ? { x: 0, y } : undefined;
+      const along = this.netRight ? x : -x;
+      if (skill.moveAim) return along || undefined;
+      return along || y ? { x: along, y } : undefined;
+    }
     move() {
-      let r = 0;
-      if (this.held(this.map.right)) r += 1;
-      if (this.held(this.map.left)) r -= 1;
-      r = YY.clamp(r + this.touchDir, -1, 1);
+      const direction = this.aiming() ? 0 : this.keyboardDirection(this.map.right, this.map.left);
+      const r = YY.clamp(direction + this.touchDir, -1, 1);
       return this.netRight ? r : -r; // 转为“向网为正”
     }
     push(act, aim) { this.queue.push(aim == null ? act : { btn:act, aim }); if (act in this.counts) this.counts[act]++; Input.changed(); }
     onKey(code) {
-      for(const action of ACTS)if((this.map[action]||[]).includes(code)){
-        if(action==='sketch'&&!this.sketchbook)return false;
-        this.push(action);return true;
+      if (!this.court3D && this.aiming() && (AIM_VERT.up.includes(code) || AIM_VERT.down.includes(code))) return true;
+      for (const action of ACTS) if (this.map[action]?.includes(code)) {
+        if (action === 'sketch' && !this.sketchbook) return false;
+        const aims = SHOTS.includes(action) || action === 'skill' || action === 'skill2';
+        this.push(action, aims ? this.keyAim(action) : undefined);
+        return true;
       }
       return this.map.left.includes(code)||this.map.right.includes(code);
     }
@@ -75,8 +98,9 @@
         if (!e.target.closest('input, textarea, [contenteditable="true"]') && e.cancelable) e.preventDefault();
       }, { passive: false });
       G.addEventListener('keydown', (e) => {
-        if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
         if (this.onAny && this.onAny(e)) return;
+        if (G.App?.screen || ['Space', 'Enter'].includes(e.code) && e.target?.closest?.('button, a[href]')) return;
         this.held.add(e.code);
         let used = false;
         if (!e.repeat) for (const c of this.ctrls) used = c.onKey(e.code) || used;
