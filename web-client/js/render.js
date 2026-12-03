@@ -52,6 +52,7 @@
       this.quality = 1;
       this.maxPixelRatio = options.maxPixelRatio ?? 2;
       this.pixelBudget = options.pixelBudget ?? 2.4e6;
+      this.lowPixelBudget = options.lowPixelBudget ?? 1.15e6;
       this.maxLayerPixelRatio = options.maxLayerPixelRatio ?? Infinity;
       this.venueId = 'arena';
       this.trail = [];
@@ -92,7 +93,7 @@
       const vp = this.hostViewport || (YY.viewport ? YY.viewport() : YY.platform.viewport());
       const W = Math.max(vp.W, 160), H = Math.max(vp.H, 120); // 隐藏 / 零尺寸窗口下也能初始化
       // 像素预算：渲染开销与画布像素数成正比（高分屏 / Windows 缩放下画布可达 800 万像素）
-      const budget = this.quality ? this.pixelBudget : 1.15e6;
+      const budget = this.quality ? this.pixelBudget : this.lowPixelBudget;
       const dpr = Math.min(vp.dpr || 1, this.maxPixelRatio, Math.sqrt(budget / (W * H)));
       const layerDpr = Math.min(dpr, this.maxLayerPixelRatio);
       const width = Math.round(W * dpr), height = Math.round(H * dpr);
@@ -162,6 +163,14 @@
       vignette(this.far.getContext('2d'));
       this.nearTop = clamp(Math.floor(v.nearTop ? v.nearTop(V) : V.adTop - 0.8 * V.sc), 0, H);
       this.near = this.layer((g) => { v.paintNear(g, V); vignette(g, true); }, this.nearTop);
+    }
+    drawBackdrop() {
+      if (!this.far) this.buildLayers();
+      const ctx = this.ctx;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.drawImage(this.farCrowd || this.far, 0, 0, this.W, this.H);
+      const top = Math.round(this.nearTop * this.V.dpr) / this.V.dpr;
+      ctx.drawImage(this.near, 0, top, this.W, this.H - top);
     }
     /** 本场比赛中选手 i 的外观（故事模式、角色选择可替换） */
     lookOf(m, i) {

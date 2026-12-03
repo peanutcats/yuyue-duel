@@ -6,7 +6,7 @@
 
 PC 端可用鼠标或 Tab 键浏览页面，用滚轮翻阅说明。单人对局用 `A`／`D` 走位，3D 加用 `W`／`S`，空格起跳，`J`／`K`／`L` 击球。用 `I`／`O` 快放两个技能槽。长按定向技能键，用 `WASD` 调整落点或方向，松开技能键释放，按 `Esc` 取消。瞄准结束后，仍按住的方向键立即恢复走位。同屏对战的 2 号玩家用方向键瞄准。小管用 `U` 写生。
 
-手机可自然横屏，也可在竖屏入口点「进入横屏球馆」。对局支持多指操作、触控瞄准和自定义键位。
+网页打开即铺满可用视口。首次点击或按键时，支持的浏览器会进入原生全屏。手机可自然横屏，也可在竖屏入口点「进入横屏球馆」。对局支持多指操作、触控瞄准和自定义键位。
 
 首次进入会显示毛毛的新手指引，也可从「自由对战」进入羽球课堂。训练场和技能研习支持 2D、3D、分步回放与实战试招。
 
@@ -16,7 +16,7 @@ PC 端可用鼠标或 Tab 键浏览页面，用滚轮翻阅说明。单人对局
 
 本次更新同步沐秋的三色藤触发规则，回放按球场比例取景，击球评价跟随触球位置。优化球网和球场图层绘制，统一共享 Canvas 字体设置。
 
-## 2026-11-16 经典网页 1.34 冉冉控网更新
+## 2026-11-16 网页 1.34 冉冉控网更新
 
 冉冉的网前搓放在最终出球时校验过网与落点，穿花、牵丝后的手动接续放得更短，蝶域短球收紧至约 0.65 米。低位接球适当抬弧，保留手选长短与左右球道。详见 [冉冉控网优化](RANRAN_NET_FINESSE.md)。
 
@@ -55,7 +55,7 @@ python3 tools/serve.py
 ## 模式与操作
 
 - 快速对战：2D / 3D、四档 AI、自选或随机对手、技能开关与自由器械，支持 7 / 15 / 21 分制。
-- 好友对战：同屏双人、可配置的跨端好友房与真人匹配，以及经典网页的 PeerJS 邀请码房间。
+- 好友对战：同屏双人、可配置的跨端好友房与真人匹配。
 - 故事模式：《十六根羽毛》，本机独立存档；角色和装备按剧情规则解锁。
 - 训练场：全角色试用、2D / 3D、自选发球机参数及技能练习；专项课程提供接球、高远、吊球、跳杀及战术训练。
 - 挑战成就：各难度分别记录角色胜场，解锁并佩戴称号。
@@ -64,18 +64,16 @@ python3 tools/serve.py
 
 ## 在线配置
 
-从「联机对决 → 经典网页房间」进入旧版 PeerJS／WebRTC 好友房。旧邀请链接的 `?room=四位房间码` 会转到经典网页，新版邀请使用 `?matchRoom=四位房间码`。经典网页以已有进度起步，之后独立保存进度。
+跨端好友房的网页邀请使用 `?matchRoom=四位房间码`。新建房间后可复制邀请链接。
 
 新版公开匹配、好友房与云存档配置在 `web-client/js/online-config.js`。部署为纯静态站点时默认关闭这些入口。启用后，比赛服务需兼容物理规则 `74` 和房间协议 `2`，并允许本站 Origin。同源提供 `/ws` 时可留空 `serverUrl`。云存档使用 `accountApiUrl` 指定的 HTTPS 服务，由微信小游戏确认关联码。
-
-经典网页沿用 `/api/turn`。中转凭证来自部署环境中的 `CF_TURN_KEY_ID` 与 `CF_TURN_API_TOKEN`。
 
 ## 维护与验证
 
 使用 Node.js 22 或更新版本：
 
 ```sh
-node --test --test-concurrency=2 tools/*.test.js web-client/tools/web-controls.test.js
+node --test --test-concurrency=2 tools/*.test.js web-client/tools/*.test.js
 node web-client/tools/build-web.js
 node tools/build-story-v3.js
 node tools/export-story-art.js
@@ -90,10 +88,8 @@ node tools/score-audit.js
 ```
 
 - `index.html`、`web-client/`：新版网页入口及静态资源。
-- `classic.html`、`css/`、`js/`：经典网页入口与源码。
 - `assets/audio/score/`：15 首完整背景配乐；`assets/story/sixteen/` 保存故事场景、CG 和章节主题。
 - `tools/web-ui-upgrade.browser.js`：角色与器械确认、选择取消、搭配持久化、技能试用、训练配置和四种视口验收。
-- 在 `/classic.html` 运行旧版浏览器验收脚本。
 - `tools/web-release.browser.js`：在本机静态预览上验证音乐、2D / 3D 对战、训练、技能说明与手机布局，供 Playwright CLI `run-code --filename` 使用。
 - `assets/characters/index.html`、`assets/skills/index.html`：角色立绘册和技能图鉴。
 - [技能设计](SKILL_DESIGN.md)、[第三版剧本](STORY_SCRIPT_V3.md)：当前技能和故事内容。

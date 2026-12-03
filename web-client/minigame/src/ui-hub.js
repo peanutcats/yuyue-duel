@@ -313,8 +313,6 @@ module.exports = function install(UI, C, PAD) {
     this.text('同屏切磋', PAD + 18, top + ih + 34, 20, C.text, 900);
     this.fitWrap('两人共用一台设备。', PAD + 18, top + ih + 58, w - 36, h - ih - 58 - 66, C.sub, { size: 12.5, min: 11, lead: 1.48 });
     g.restore();
-    if (this.P.web) this.button('classic-friend', '经典网页房间', PAD + 16, top + h - 94, 124, 28,
-      () => this.P.web.openClassic(), { size: 11, icon: 'link', radius: 6 });
     this.button('local', '选择角色', PAD + 16, top + h - 58, w - 32, 44, () => a.show('duo'), { primary: true, size: 16, icon: 'users', radius: 7 });
 
     // 右半场：在线约球

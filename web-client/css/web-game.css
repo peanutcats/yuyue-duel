@@ -6,7 +6,6 @@
   --text: #f2eee3;
   --muted: #afbdc7;
   --gold: #f4ca78;
-  --frame-space: clamp(14px, 2.4vmin, 34px);
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
@@ -15,7 +14,7 @@
 
 body {
   margin: 0;
-  background: radial-gradient(ellipse at 50% 35%, #233645, transparent 70%), var(--ink);
+  background: var(--ink);
   color: var(--text);
   overflow: hidden;
   overscroll-behavior: none;
@@ -28,19 +27,23 @@ body {
   place-items: center;
 }
 
-#court-shell {
-  width: min(1520px, calc(100vw - 2 * var(--frame-space)), calc((100dvh - 64px) * 1.92));
+/* Disable native tap feedback in the game while preserving text selection in dialogs. */
+#court-shell, #orientation-panel {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
+
+#court-shell { position: absolute; inset: 0; }
 
 #court-frame {
   position: relative;
   isolation: isolate;
   width: 100%;
-  aspect-ratio: 1.92;
+  height: 100%;
   overflow: hidden;
-  border-radius: 12px;
   background: var(--ink);
-  box-shadow: 0 0 0 1px #7894a94d, 0 20px 66px #02080e99;
   touch-action: none;
 }
 
@@ -52,8 +55,6 @@ body {
 #game {
   display: block;
   touch-action: none;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 
 #court-focus, #court-safe { pointer-events: none; }
@@ -80,10 +81,13 @@ body {
 }
 
 #court-tools {
+  position: absolute;
+  z-index: 1;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 9px;
 }
 
 button {
@@ -117,7 +121,6 @@ button.court-primary { background: var(--gold); color: #202b33; border-color: va
 }
 
 #loading img, .orientation-court img { border-radius: 16px; }
-#loading a { color: var(--muted); font-size: 12px; }
 
 #orientation-panel {
   width: min(420px, 100%);
@@ -142,54 +145,26 @@ button.court-primary { background: var(--gold); color: #202b33; border-color: va
 #orientation-panel button { width: 100%; min-height: 48px; }
 
 #web-court[data-layout="portrait"] #court-shell {
-  position: absolute;
-  inset: 0;
-  width: 100%;
   visibility: hidden;
   pointer-events: none;
 }
 
-#web-court[data-layout="portrait"] #court-frame { height: 100%; }
-#web-court[data-layout="touch"] #court-shell,
-#web-court[data-fullscreen] #court-shell { position: absolute; inset: 0; width: 100%; height: 100%; }
-
-#web-court[data-layout="touch"] #court-frame,
-#web-court[data-fullscreen] #court-frame {
-  height: 100%;
-  border-radius: 0;
-  box-shadow: none;
-}
-
 #web-court[data-layout="rotated"] #court-shell {
-  position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0 auto auto 0;
   width: 100dvh;
   height: 100vw;
   transform-origin: 0 0;
   transform: translateX(100vw) rotate(90deg);
 }
 
-#web-court[data-layout="rotated"] #court-frame { height: 100%; border-radius: 0; box-shadow: none; }
 #web-court[data-layout="rotated"] #court-safe {
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top);
-}
-
-#web-court[data-layout="rotated"] #court-tools,
-#web-court[data-fullscreen] #court-tools {
-  position: absolute;
-  z-index: 1;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  margin: 0;
 }
 
 #web-court[data-layout="rotated"] #court-tools {
   right: max(10px, env(safe-area-inset-bottom));
   bottom: max(8px, env(safe-area-inset-left));
 }
-
-#web-court[data-layout="touch"]:not([data-fullscreen]) #court-tools { display: none; }
 
 #court-toast {
   position: fixed;

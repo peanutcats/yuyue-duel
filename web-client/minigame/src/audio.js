@@ -3,6 +3,7 @@ const BANK = require('./audio-bank');
 const VARIANTS = { hit: ['hit', 'hit-2', 'hit-3'], perfect: ['perfect', 'perfect-2', 'perfect-3'], power: ['power', 'power-2', 'power-3'], touch: ['touch', 'touch-2'], kill: ['kill', 'kill-2'], mishit: ['mishit', 'mishit-2'], swing: ['swing', 'swing-2'] };
 // 技能音效取自 YY.SKILLS[id].sfx（skill / skill-power / skill-flow / skill-time / skill-wind / skill-mirage / whistle）
 const CORE = ['touch', 'swing', 'hit', 'power', 'perfect', 'swing-power', 'floor'];
+const CONTACTS = ['touch', 'hit', 'power', 'perfect', 'kill', 'mishit'];
 const MAX_CONTEXTS = 24, MAX_VOICES = 7;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -10,6 +11,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // A bounded voice allocator gives contact sounds precedence over UI/ambience.
 module.exports = function createAudio(wx, options = {}) {
   const now = options.now || (() => Date.now());
+  const clipPath = name => BANK[name].src || (BANK[name].root || 'assets/audio') + '/' + name + '.wav';
+  let audioReady = !wx.unlockAudio;
   const slots = [], counters = {}, lastPlayed = new Map();
   let enabled = true, warmed = false, disposed = false, webAudio = true, impactUntil = 0, level = .86, hidden = false, scoreEpoch=0;
   let courtWarmIndex = 0, lowMemory = false;
@@ -48,7 +51,7 @@ module.exports = function createAudio(wx, options = {}) {
       if (!idle) return null; remove(idle);
     }
     let ctx, enhanced = webAudio;
-    try { ctx = wx.createInnerAudioContext({ useWebAudioImplement: enhanced }); }
+    try { ctx = wx.createInnerAudioContext({ useWebAudioImplement: enhanced }, BANK[name]); }
     catch (_) { webAudio = enhanced = false; try { ctx = wx.createInnerAudioContext(); } catch (_) { return null; } }
     if (!ctx) return null;
     const slot = { ctx, name, busy: false, dead: false, used: now(), ...BANK[name] };
@@ -56,14 +59,14 @@ module.exports = function createAudio(wx, options = {}) {
     const end = () => {
       if (slot.dead || !slot.busy) return;
       // Ignore a delayed completion from the preceding play of a reused voice.
-      if (now() - slot.started < slot.duration * 500) return;
+      if (!ctx.exactEnded && now() - slot.started < slot.duration * 500) return;
       slot.busy = false; slot.used = now();
     };
     try {
       ctx.onEnded?.(end);
       ctx.onError?.(() => { if (slot.dead) return; if (enhanced) webAudio = false; remove(slot); });
       ctx.obeyMuteSwitch = true; ctx.loop = false; ctx.autoplay = false;
-      ctx.src = BANK[name].src || (BANK[name].root ? `${BANK[name].root}/${name}.wav` : `assets/audio/${name}.wav`);
+      ctx.src = clipPath(name);
     } catch (_) { if (enhanced) webAudio = false; remove(slot); return null; }
     return slot.dead ? null : slot;
   }
@@ -88,7 +91,7 @@ module.exports = function createAudio(wx, options = {}) {
     for (const voice of [...music]) removeMusic(voice);
   }
   function wantedMusic() {
-    return enabled && musicEnabled && !hidden && !disposed ? musicWanted : null;
+    return audioReady && enabled && musicEnabled && !hidden && !disposed ? musicWanted : null;
   }
   function requestMusic(wanted, fromTouch = false) {
     if (musicRequest === wanted || typeof wx.createInnerAudioContext !== 'function') return;
@@ -189,6 +192,11 @@ module.exports = function createAudio(wx, options = {}) {
       musicEnabled = value;
       if (!value) { stopMusic(); scoreEpoch++; for (const s of [...slots]) if (s.group === 'music') remove(s); }
     },
+    unlock() {
+      audioReady = wx.unlockAudio?.() !== false;
+      this.init();
+      this.retryMusicOnTouch();
+    },
     retryMusicOnTouch() {
       const wanted = wantedMusic();
       if (!wanted || musicTouchRetried) return;
@@ -219,15 +227,19 @@ module.exports = function createAudio(wx, options = {}) {
     get volume() { return level; },
     set volume(value) { if (Number.isFinite(value)) { level = clamp(value, 0, 1); this.update(); } },
     init() {
-      if (disposed || warmed || hidden || !enabled) return;
+      if (!audioReady || disposed || warmed || hidden || !enabled) return;
       warmed = true;
       try { wx.setInnerAudioOption?.({ obeyMuteSwitch: true, mixWithOther: true, success() {}, fail() {} }); } catch (_) {}
       create('click');
     },
     prewarmCourt() {
-      if (disposed || hidden || !enabled || lowMemory || courtWarmIndex >= CORE.length) return;
+      if (!audioReady || disposed || hidden || !enabled || lowMemory || courtWarmIndex >= CORE.length) return;
       const name = CORE[courtWarmIndex++];
       if (!slots.some(slot => slot.name === name)) create(name);
+    },
+    prepareContacts() {
+      if (!enabled || hidden || disposed || !wx.preloadSound) return;
+      for (const kind of CONTACTS) for (const name of VARIANTS[kind]) wx.preloadSound(clipPath(name));
     },
     update() {
       const t = now();
@@ -238,7 +250,7 @@ module.exports = function createAudio(wx, options = {}) {
       applyMix(t);
     },
     play(name, volume = 1, opts = {}) {
-      if (!enabled || disposed || hidden || !BANK[name] || (BANK[name].group==='music'&&!musicEnabled) || !Number.isFinite(volume) || volume <= 0) return false;
+      if (!audioReady || !enabled || disposed || hidden || !BANK[name] || (BANK[name].group==='music'&&!musicEnabled) || !Number.isFinite(volume) || volume <= 0) return false;
       const audioRoot=BANK[name].root;
       if(audioRoot&&!loaded.has(audioRoot)&&wx.loadSubpackage){
         const epoch=scoreEpoch;let wait=pending.get(audioRoot);if(!wait){wait=new Promise((resolve,reject)=>wx.loadSubpackage({name:audioRoot,success(){loaded.add(audioRoot);resolve();},fail:reject}));pending.set(audioRoot,wait);wait.finally(()=>pending.delete(audioRoot)).catch(()=>{});}

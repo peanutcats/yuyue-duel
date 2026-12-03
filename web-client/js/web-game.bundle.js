@@ -17,31 +17,33 @@ function start() {
   const onWeb = ['https:', 'http:'].includes(location.protocol);
   const socketUrl = selected.serverUrl || (onWeb ? location.origin.replace(/^http/, 'ws') + '/ws' : '');
   const apiUrl = selected.accountApiUrl || socketUrl.replace(/^ws/, 'http').replace(/\/ws\/?$/, '');
+  const mobile = matchMedia('(pointer: coarse), (hover: none)').matches;
   const config = {
     ...defaults,
+    maxPixelRatio: mobile ? 1.5 : 2,
+    pixelBudget: mobile ? 1.05e6 : 1.9e6,
+    lowPixelBudget: mobile ? .62e6 : 1.15e6,
+    lowPixelRatio: mobile ? 1.2 : 1.5,
+    maxLayerPixelRatio: mobile ? 1 : 1.25,
+    lowLayerPixelRatio: 1,
     networkTransport: selected.enabled === false || !socketUrl ? 'off' : 'socket',
     serverUrl: socketUrl,
     allowLocalhost: local,
     account: { enabled: onWeb && selected.accountEnabled !== false, apiUrl, required: selected.accountRequired === true },
   };
-  const { platform, emit } = createBrowserPlatform(config, document.getElementById('game'));
+  const { platform, emit } = createBrowserPlatform(config);
   const surface = createSurface(emit);
+  const query = new URLSearchParams(location.search);
   platform.viewport = surface.viewport;
-  platform.web = {
-    ...surface, ...keyboard, ...webAccount(platform, config),
-    openClassic() { location.assign(new URL('classic.html?screen=friend', location.href)); },
-  };
+  platform.web = { ...surface, ...keyboard, ...webAccount(platform, config), legacyInvite: query.has('room') && !query.has('matchRoom') };
   migrateSettings(platform);
   const app = window.YuyueGame = startGame(platform, surface.canvas, config);
-  surface.attach(app);
   app.init();
+  surface.attach(app);
   document.getElementById('loading').hidden = true;
 }
 
-const params = new URLSearchParams(location.search);
-if (!params.has('matchRoom') && (params.has('room') || params.has('loopback'))) {
-  location.replace(new URL('classic.html' + location.search, location.href));
-} else start();
+start();
 
 }],
 "minigame/src/start.js": [{"../shared/core":"minigame/shared/core.js","../shared/soundtrack":"minigame/shared/soundtrack.js","../shared/achievements":"minigame/shared/achievements.js","../shared/journey":"minigame/shared/journey.js","../shared/roster":"minigame/shared/roster.js","../shared/cloud-save":"minigame/shared/cloud-save.js","../shared/player-identity":"minigame/shared/player-identity.js","../shared/gear-looks":"minigame/shared/gear-looks.js","../shared/market-art":"minigame/shared/market-art.js","../shared/skill-icons":"minigame/shared/skill-icons.js","../shared/match":"minigame/shared/match.js","../shared/court3d":"minigame/shared/court3d.js","../shared/court3d-skills":"minigame/shared/court3d-skills.js","../shared/court3d-skill-info":"minigame/shared/court3d-skill-info.js","../shared/skill-guide":"minigame/shared/skill-guide.js","../shared/skill-replay-scenes":"minigame/shared/skill-replay-scenes.js","../shared/skill-replay":"minigame/shared/skill-replay.js","../shared/ai":"minigame/shared/ai.js","../shared/court3d-ai":"minigame/shared/court3d-ai.js","../shared/practice":"minigame/shared/practice.js","../shared/character-art":"minigame/shared/character-art.js","../shared/character-sprite-data":"minigame/shared/character-sprite-data.js","../shared/portrait-motion":"minigame/shared/portrait-motion.js","../shared/character-sprites":"minigame/shared/character-sprites.js","../shared/char":"minigame/shared/char.js","../shared/venues":"minigame/shared/venues.js","../shared/render":"minigame/shared/render.js","../shared/court3d-motion":"minigame/shared/court3d-motion.js","../shared/court3d-render":"minigame/shared/court3d-render.js","../shared/character-model3d":"minigame/shared/character-model3d.js","../shared/emote":"minigame/shared/emote.js","../shared/skillfx":"minigame/shared/skillfx.js","../shared/scenes":"minigame/shared/scenes.js","../shared/campaign":"minigame/shared/campaign.js","../shared/knowledge":"minigame/shared/knowledge.js","../shared/story":"minigame/shared/story.js","../shared/story-play":"minigame/shared/story-play.js","../shared/story-games":"minigame/shared/story-games.js","../shared/story-beats":"minigame/shared/story-beats.js","../shared/story-art":"minigame/shared/story-art.js","../shared/story-rules":"minigame/shared/story-rules.js","../shared/net-view":"minigame/shared/net-view.js","./audio":"minigame/src/audio.js","../shared/gameplay":"minigame/shared/gameplay.js","./app":"minigame/src/app.js"}, function(require, module, exports) {
@@ -18419,6 +18421,7 @@ const ART = { racket: RACKETS, string: STRINGS, shoe: SHOES };
       this.quality = 1;
       this.maxPixelRatio = options.maxPixelRatio ?? 2;
       this.pixelBudget = options.pixelBudget ?? 2.4e6;
+      this.lowPixelBudget = options.lowPixelBudget ?? 1.15e6;
       this.maxLayerPixelRatio = options.maxLayerPixelRatio ?? Infinity;
       this.venueId = 'arena';
       this.trail = [];
@@ -18459,7 +18462,7 @@ const ART = { racket: RACKETS, string: STRINGS, shoe: SHOES };
       const vp = this.hostViewport || (YY.viewport ? YY.viewport() : YY.platform.viewport());
       const W = Math.max(vp.W, 160), H = Math.max(vp.H, 120); // 隐藏 / 零尺寸窗口下也能初始化
       // 像素预算：渲染开销与画布像素数成正比（高分屏 / Windows 缩放下画布可达 800 万像素）
-      const budget = this.quality ? this.pixelBudget : 1.15e6;
+      const budget = this.quality ? this.pixelBudget : this.lowPixelBudget;
       const dpr = Math.min(vp.dpr || 1, this.maxPixelRatio, Math.sqrt(budget / (W * H)));
       const layerDpr = Math.min(dpr, this.maxLayerPixelRatio);
       const width = Math.round(W * dpr), height = Math.round(H * dpr);
@@ -18529,6 +18532,14 @@ const ART = { racket: RACKETS, string: STRINGS, shoe: SHOES };
       vignette(this.far.getContext('2d'));
       this.nearTop = clamp(Math.floor(v.nearTop ? v.nearTop(V) : V.adTop - 0.8 * V.sc), 0, H);
       this.near = this.layer((g) => { v.paintNear(g, V); vignette(g, true); }, this.nearTop);
+    }
+    drawBackdrop() {
+      if (!this.far) this.buildLayers();
+      const ctx = this.ctx;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.drawImage(this.farCrowd || this.far, 0, 0, this.W, this.H);
+      const top = Math.round(this.nearTop * this.V.dpr) / this.V.dpr;
+      ctx.drawImage(this.near, 0, top, this.W, this.H - top);
     }
     /** 本场比赛中选手 i 的外观（故事模式、角色选择可替换） */
     lookOf(m, i) {
@@ -28465,6 +28476,7 @@ const BANK = require('./audio-bank');
 const VARIANTS = { hit: ['hit', 'hit-2', 'hit-3'], perfect: ['perfect', 'perfect-2', 'perfect-3'], power: ['power', 'power-2', 'power-3'], touch: ['touch', 'touch-2'], kill: ['kill', 'kill-2'], mishit: ['mishit', 'mishit-2'], swing: ['swing', 'swing-2'] };
 // 技能音效取自 YY.SKILLS[id].sfx（skill / skill-power / skill-flow / skill-time / skill-wind / skill-mirage / whistle）
 const CORE = ['touch', 'swing', 'hit', 'power', 'perfect', 'swing-power', 'floor'];
+const CONTACTS = ['touch', 'hit', 'power', 'perfect', 'kill', 'mishit'];
 const MAX_CONTEXTS = 24, MAX_VOICES = 7;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -28472,6 +28484,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // A bounded voice allocator gives contact sounds precedence over UI/ambience.
 module.exports = function createAudio(wx, options = {}) {
   const now = options.now || (() => Date.now());
+  const clipPath = name => BANK[name].src || (BANK[name].root || 'assets/audio') + '/' + name + '.wav';
+  let audioReady = !wx.unlockAudio;
   const slots = [], counters = {}, lastPlayed = new Map();
   let enabled = true, warmed = false, disposed = false, webAudio = true, impactUntil = 0, level = .86, hidden = false, scoreEpoch=0;
   let courtWarmIndex = 0, lowMemory = false;
@@ -28510,7 +28524,7 @@ module.exports = function createAudio(wx, options = {}) {
       if (!idle) return null; remove(idle);
     }
     let ctx, enhanced = webAudio;
-    try { ctx = wx.createInnerAudioContext({ useWebAudioImplement: enhanced }); }
+    try { ctx = wx.createInnerAudioContext({ useWebAudioImplement: enhanced }, BANK[name]); }
     catch (_) { webAudio = enhanced = false; try { ctx = wx.createInnerAudioContext(); } catch (_) { return null; } }
     if (!ctx) return null;
     const slot = { ctx, name, busy: false, dead: false, used: now(), ...BANK[name] };
@@ -28518,14 +28532,14 @@ module.exports = function createAudio(wx, options = {}) {
     const end = () => {
       if (slot.dead || !slot.busy) return;
       // Ignore a delayed completion from the preceding play of a reused voice.
-      if (now() - slot.started < slot.duration * 500) return;
+      if (!ctx.exactEnded && now() - slot.started < slot.duration * 500) return;
       slot.busy = false; slot.used = now();
     };
     try {
       ctx.onEnded?.(end);
       ctx.onError?.(() => { if (slot.dead) return; if (enhanced) webAudio = false; remove(slot); });
       ctx.obeyMuteSwitch = true; ctx.loop = false; ctx.autoplay = false;
-      ctx.src = BANK[name].src || (BANK[name].root ? `${BANK[name].root}/${name}.wav` : `assets/audio/${name}.wav`);
+      ctx.src = clipPath(name);
     } catch (_) { if (enhanced) webAudio = false; remove(slot); return null; }
     return slot.dead ? null : slot;
   }
@@ -28550,7 +28564,7 @@ module.exports = function createAudio(wx, options = {}) {
     for (const voice of [...music]) removeMusic(voice);
   }
   function wantedMusic() {
-    return enabled && musicEnabled && !hidden && !disposed ? musicWanted : null;
+    return audioReady && enabled && musicEnabled && !hidden && !disposed ? musicWanted : null;
   }
   function requestMusic(wanted, fromTouch = false) {
     if (musicRequest === wanted || typeof wx.createInnerAudioContext !== 'function') return;
@@ -28651,6 +28665,11 @@ module.exports = function createAudio(wx, options = {}) {
       musicEnabled = value;
       if (!value) { stopMusic(); scoreEpoch++; for (const s of [...slots]) if (s.group === 'music') remove(s); }
     },
+    unlock() {
+      audioReady = wx.unlockAudio?.() !== false;
+      this.init();
+      this.retryMusicOnTouch();
+    },
     retryMusicOnTouch() {
       const wanted = wantedMusic();
       if (!wanted || musicTouchRetried) return;
@@ -28681,15 +28700,19 @@ module.exports = function createAudio(wx, options = {}) {
     get volume() { return level; },
     set volume(value) { if (Number.isFinite(value)) { level = clamp(value, 0, 1); this.update(); } },
     init() {
-      if (disposed || warmed || hidden || !enabled) return;
+      if (!audioReady || disposed || warmed || hidden || !enabled) return;
       warmed = true;
       try { wx.setInnerAudioOption?.({ obeyMuteSwitch: true, mixWithOther: true, success() {}, fail() {} }); } catch (_) {}
       create('click');
     },
     prewarmCourt() {
-      if (disposed || hidden || !enabled || lowMemory || courtWarmIndex >= CORE.length) return;
+      if (!audioReady || disposed || hidden || !enabled || lowMemory || courtWarmIndex >= CORE.length) return;
       const name = CORE[courtWarmIndex++];
       if (!slots.some(slot => slot.name === name)) create(name);
+    },
+    prepareContacts() {
+      if (!enabled || hidden || disposed || !wx.preloadSound) return;
+      for (const kind of CONTACTS) for (const name of VARIANTS[kind]) wx.preloadSound(clipPath(name));
     },
     update() {
       const t = now();
@@ -28700,7 +28723,7 @@ module.exports = function createAudio(wx, options = {}) {
       applyMix(t);
     },
     play(name, volume = 1, opts = {}) {
-      if (!enabled || disposed || hidden || !BANK[name] || (BANK[name].group==='music'&&!musicEnabled) || !Number.isFinite(volume) || volume <= 0) return false;
+      if (!audioReady || !enabled || disposed || hidden || !BANK[name] || (BANK[name].group==='music'&&!musicEnabled) || !Number.isFinite(volume) || volume <= 0) return false;
       const audioRoot=BANK[name].root;
       if(audioRoot&&!loaded.has(audioRoot)&&wx.loadSubpackage){
         const epoch=scoreEpoch;let wait=pending.get(audioRoot);if(!wait){wait=new Promise((resolve,reject)=>wx.loadSubpackage({name:audioRoot,success(){loaded.add(audioRoot);resolve();},fail:reject}));pending.set(audioRoot,wait);wait.finally(()=>pending.delete(audioRoot)).catch(()=>{});}
@@ -29310,6 +29333,7 @@ const inviteCode = room => {
 
 module.exports = function createApp(YY, platform, canvas, config) {
   const P = platform, A = YY.Audio;
+  const webHome = app => P.web && app.screen === 'menu' && !app.inGame();
   const account = new CloudAccount(YY, P, config, P.web?.accountOptions);
   P.web?.prepareAccount(account);
   const app = {
@@ -29320,10 +29344,11 @@ module.exports = function createApp(YY, platform, canvas, config) {
     deferred: [], acc: 0, tickN: 0, resultShown: false, level: 'normal', drill: 'receive',
     settings: Object.assign({ target: 7, music: true, courtMode: '2d', sound: true, voice: false, hint: true, skills: true, haptics: true, venue: 'random', moveCtrl: 'pad' }, P.read('yuyue.settings', {})),
     init() {
-      this.settings.matchFps = YY.matchFrameRate(this.settings.matchFps);
+      this.settings.matchFps = P.web && this.settings.matchFps == null ? 60 : YY.matchFrameRate(this.settings.matchFps);
       account.getSettings = () => this.settings;
       this.R = new YY.Renderer(canvas, { ...P.viewport(), touch: !P.web?.usesKeyboard() }, config);
       this.R.hudK = 1.3; this.R.autoQuality = false;
+      if (P.web && this.R.touch) this.R.reducedEffects = true;
       require('./motion')(YY, this);
       this.ui = new UI(YY, this, P); this.syncHudBounds();
       this.R.hudAvoid = () => this.ui.controlRects();
@@ -29367,6 +29392,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       this.net.onStatus = message => { this.lobbyStatus = message; this.requestDraw(); };
       this.net.onEnd = message => { const back = this.screen === 'matching' || this.roomState?.kind === 'matchmaking' ? 'matchmaking' : 'friend'; this.roomState = null; this.startAttract(); this.message('连接已结束', message, back); };
       A.enabled = this.settings.sound !== false;
+      A.musicEnabled = this.settings.music !== false;
       A.init();
       this.trainCfg = YY.cleanTrain(this.settings.train || { char: this.myChar() });
       this.quick = this.cleanQuick(this.settings.quick);
@@ -29388,10 +29414,11 @@ module.exports = function createApp(YY, platform, canvas, config) {
       this.last = P.now();
       const launch = P.wx.getLaunchOptionsSync?.();
       this.onboardingPending = !this.invite(launch?.query?.room);
-      this.offerOnboarding();
+      if (P.web?.legacyInvite) this.message('请使用新邀请链接', '请让好友在「联机对决」重新创建房间并发送邀请。', 'friend');
+      else this.offerOnboarding();
       this.running = true;
       this.onFrame = () => this.frame();
-      this.watchViewport();
+      if (!P.web) this.watchViewport();
       if (account.enabled && (P.web ? account.token : account.user)) account.sync().catch(() => {});
       this.frame();
       return this;
@@ -29557,7 +29584,13 @@ module.exports = function createApp(YY, platform, canvas, config) {
     },
     roomGearOn() { return (this.net.features || []).includes('gear-v1'); },
     message(title, text, back = 'menu') { this.messageData = { title, text, back }; this.show('message'); },
-    saveSettings() { P.write('yuyue.settings', this.settings); A.enabled = this.settings.sound; this.requestDraw(); },
+    saveSettings() {
+      P.write('yuyue.settings', this.settings);
+      A.enabled = this.settings.sound !== false;
+      A.musicEnabled = this.settings.music !== false;
+      if (this.inGame()) A.prepareContacts();
+      this.requestDraw();
+    },
     /** 移动操作方案：'pad' 左右方向键 / 'stick' 浮动摇杆 */
     setMoveCtrl(v) {
       this.settings.moveCtrl = v === 'stick' ? 'stick' : 'pad'; this.saveSettings();
@@ -29621,6 +29654,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       }
       this.show(null); this.R.setVenue(venue || this.pickVenue());
       this.setupCourtControls(); this.started = P.now(); this.startedAt=Date.now(); this.ui.layoutControls();
+      A.prepareContacts();
     },
     startAttract(venue) {
       this.reset(); this.mode = 'attract';
@@ -29775,7 +29809,8 @@ module.exports = function createApp(YY, platform, canvas, config) {
       P.setHidden(false); A.resume(); this.last = P.now(); this.acc = 0;
       this.lastDraw = this.lastAudio = this.nextAudioAt = this.nextNetworkAt = null;
       // Restore the last landscape layout before the native metrics settle.
-      this.resize(P.web ? P.viewport() : this.shareViewport || this.ui.v); this.watchViewport(null, !P.web); this.net.active = !this.paused; this.net.wake();
+      this.resize(P.web ? P.viewport() : this.shareViewport || this.ui.v); if (!P.web) this.watchViewport(null, true);
+      this.net.active = !this.paused; this.net.wake();
       if (account.user || account.token) account.sync().catch(() => {}); this.ui.syncUserInfoButton?.();
       if (this.net.code && !this.isOnline()) { this.net.active = true; this.net.ping(); }
       this.invite(invited);
@@ -30160,13 +30195,16 @@ module.exports = function createApp(YY, platform, canvas, config) {
       else o.alpha = this.paused ? 1 : this.acc / YY.C.DT;
       this.R.draw(m, o, this.paused || this.screen === 'controlEditor' ? 0 : dt);
     },
+    matchDrawRate() { return P.web && !P.web.usesKeyboard() ? 60 : this.settings.matchFps; },
     drawFrame(now) {
       const screen = this.screen, u = this.ui, portrait = u.isPortrait;
       const playing = this.inGame() && !screen && !portrait && !this.paused;
+      const home = webHome(this);
       const staticPage = !portrait && !this.isOnline() && !u.info && !u.galleryPanel && STATIC_SCREENS.has(screen);
       const animating = u.pointers.size > 0 || u.tapFx.length > 0 || now / 1000 - u.enterAt < .32;
       const idle = staticPage && !animating;
-      const rate = playing ? this.settings.matchFps : portrait || idle ? IDLE_FPS : PAGE_FPS;
+      const targetFps = this.matchDrawRate();
+      const rate = playing ? targetFps : portrait || idle || home ? IDLE_FPS : PAGE_FPS;
       const rateChanged = rate !== this.frameRate;
       if (rateChanged) {
         this.frameRate = rate;
@@ -30182,13 +30220,13 @@ module.exports = function createApp(YY, platform, canvas, config) {
       // Trim secondary effects before reducing the display resolution.
       if (playing && raw > 0 && (this.R.quality || this.canRestoreDensity)) {
         const sample = Math.min(raw, .1);
-        this.frameAvg = (this.frameAvg ?? 1 / this.settings.matchFps) * .9 + sample * .1;
+        this.frameAvg = (this.frameAvg ?? 1 / targetFps) * .9 + sample * .1;
         this.slowDrawTime = this.frameAvg > .024 ? (this.slowDrawTime || 0) + sample : 0;
         if(this.slowDrawTime>.85)this.R.reducedEffects=true;
         this.severeTime=this.frameAvg>.027?(this.severeTime||0)+sample:0;
         this.smoothTime=this.frameAvg<.019?(this.smoothTime||0)+sample:0;
         if(this.R.quality){
-          if(this.smoothTime>8)this.R.reducedEffects=false;
+          if(this.smoothTime>8 && !(P.web && this.R.touch))this.R.reducedEffects=false;
           if(this.severeTime>2.6||this.slowDrawTime>10)this.lowerQuality(true);
         }else if(this.smoothTime>25&&(this.isOnline()?this.view:this.match)?.phase!=='rally'){
           // Try the full-size display once, between rallies. Keep the cheaper effects initially.
@@ -30197,11 +30235,12 @@ module.exports = function createApp(YY, platform, canvas, config) {
           this.R.maxLayerPixelRatio=config.maxLayerPixelRatio;this.R.resize();
         }
       } else {
-        this.frameAvg = 1 / this.settings.matchFps;
+        this.frameAvg = 1 / targetFps;
         this.slowDrawTime = this.severeTime = this.smoothTime = 0;
       }
       const world = !portrait && SCENE_SCREENS.has(screen);
-      if (world) this.render(Math.min(.05, raw), now);
+      if (world && home) this.R.drawBackdrop();
+      else if (world) this.render(Math.min(.05, raw), now);
       else if (this.isOnline() && !this.resultShown) this.updateOnlineView(now, 0, false);
       u.draw(now);
       P.web?.syncButtons(u);
@@ -30215,7 +30254,8 @@ module.exports = function createApp(YY, platform, canvas, config) {
         this.input.advanceKeyboardAim(now);
         this.elapsed += dt;
         const step = YY.C.DT;
-        const simulate = !this.ui.isPortrait && (!this.screen || !this.inGame() && (this.screen === 'menu' || this.screen === 'courtGuide'));
+        const demo = this.screen === 'courtGuide' || this.screen === 'menu' && !P.web;
+        const simulate = !this.ui.isPortrait && (!this.screen || !this.inGame() && demo);
         if (simulate && this.isOnline()) this.tick(dt, false, now);
         else if (simulate) this.acc += dt;
         else this.acc = 0;
@@ -32202,7 +32242,8 @@ class UI {
     this.text('画面与操作',rx+17,top+18,14,C.text,850);
     const bodyY=top+38,step=Math.min(60,(bottom-48-bodyY)/3),sx=rx+91,sw=rw-107;
     this.text('对局帧率',rx+16,bodyY+16,12,C.sub,700);
-    this.seg('match-fps',sx,bodyY,sw,32,this.YY.matchFrameRates.map(v=>[v,v+' FPS']),a.settings.matchFps,v=>{a.settings.matchFps=v;a.saveSettings();},{size:12});
+    if (this.P.web && !this.P.web.usesKeyboard()) this.text('60 FPS',sx,bodyY+16,13,C.text,750);
+    else this.seg('match-fps',sx,bodyY,sw,32,this.YY.matchFrameRates.map(v=>[v,v+' FPS']),a.settings.matchFps,v=>{a.settings.matchFps=v;a.saveSettings();},{size:12});
     if(this.P.wx.setPreferredFramesPerSecond)this.text('微信当前最高 60 FPS',sx+4,bodyY+41,10,C.dim,500);
     this.text(this.P.web?'触屏移动':'移动方式',rx+16,bodyY+step+16,12,C.sub,700);
     this.seg('movectl',sx,bodyY+step,sw,32,[['pad','左右方向键'],['stick','浮动摇杆']],a.settings.moveCtrl==='stick'?'stick':'pad',v=>a.setMoveCtrl(v),{size:12});
@@ -33592,8 +33633,6 @@ module.exports = function install(UI, C, PAD) {
     this.text('同屏切磋', PAD + 18, top + ih + 34, 20, C.text, 900);
     this.fitWrap('两人共用一台设备。', PAD + 18, top + ih + 58, w - 36, h - ih - 58 - 66, C.sub, { size: 12.5, min: 11, lead: 1.48 });
     g.restore();
-    if (this.P.web) this.button('classic-friend', '经典网页房间', PAD + 16, top + h - 94, 124, 28,
-      () => this.P.web.openClassic(), { size: 11, icon: 'link', radius: 6 });
     this.button('local', '选择角色', PAD + 16, top + h - 58, w - 32, 44, () => a.show('duo'), { primary: true, size: 16, icon: 'users', radius: 7 });
 
     // 右半场：在线约球
@@ -39169,10 +39208,11 @@ module.exports = {
 };
 
 }],
-"js/web-platform.js": [{"../minigame/src/platform":"minigame/src/platform.js"}, function(require, module, exports) {
+"js/web-platform.js": [{"../minigame/src/platform":"minigame/src/platform.js","./web-audio":"js/web-audio.js"}, function(require, module, exports) {
 'use strict';
 
 const createPlatform = require('../minigame/src/platform');
+const createWebAudio = require('./web-audio');
 
 function showDialog(title) {
   const dialog = document.getElementById('court-dialog');
@@ -39229,31 +39269,6 @@ function modal({ title, content, editable, placeholderText, confirmText, cancelT
   });
 }
 
-function audioContext() {
-  const audio = new Audio();
-  audio.preload = 'auto';
-  let startAt = 0, destroyed = false, onError;
-  return {
-    set src(value) { audio.src = new URL(value, document.baseURI).href; },
-    get currentTime() { return audio.currentTime; },
-    set startTime(value) { startAt = value; },
-    set volume(value) { audio.volume = value; },
-    set loop(value) { audio.loop = Boolean(value); },
-    set playbackRate(value) { audio.playbackRate = value; },
-    get playbackRate() { return audio.playbackRate; },
-    seek(time) { audio.currentTime = time; },
-    play() {
-      if (startAt) { audio.currentTime = startAt; startAt = 0; }
-      audio.play().catch(error => { if (!destroyed && error.name !== 'AbortError') onError?.(error); });
-    },
-    stop() { audio.pause(); audio.currentTime = 0; },
-    onPlay: fn => audio.addEventListener('playing', fn),
-    onEnded: fn => audio.addEventListener('ended', fn),
-    onError(fn) { onError = fn; audio.addEventListener('error', fn); },
-    destroy() { destroyed = true; audio.pause(); audio.removeAttribute('src'); audio.load(); },
-  };
-}
-
 function socketTask(url) {
   const socket = new WebSocket(url);
   return {
@@ -39269,10 +39284,11 @@ function socketTask(url) {
   };
 }
 
-function createBrowserPlatform(config, canvas) {
+function createBrowserPlatform(config) {
   const listeners = new Map();
   const emit = (name, value) => listeners.get(name)?.(value);
   const on = name => fn => listeners.set(name, fn);
+  const audio = createWebAudio();
   const toastEl = document.getElementById('court-toast');
   let toastTimer;
   const toast = title => {
@@ -39294,7 +39310,7 @@ function createBrowserPlatform(config, canvas) {
     showModal: modal,
     showToast: ({ title }) => toast(title),
     vibrateShort: () => navigator.vibrate?.(12),
-    createInnerAudioContext: audioContext,
+    ...audio,
     connectSocket: ({ url }) => socketTask(url),
   };
 
@@ -39326,12 +39342,6 @@ function createBrowserPlatform(config, canvas) {
   window.addEventListener('pageshow', () => { if (platform.hidden() && !document.hidden) emit('show'); });
   window.addEventListener('offline', () => emit('network', { isConnected: false }));
   window.addEventListener('online', () => emit('network', { isConnected: true }));
-  const unlock = () => {
-    window.YY.Audio.init();
-    window.YY.Audio.retryMusicOnTouch();
-  };
-  canvas.addEventListener('pointerdown', unlock);
-  canvas.addEventListener('pointerup', unlock);
   return { platform, emit };
 }
 
@@ -39477,6 +39487,162 @@ module.exports = function safeInsets(info) {
 };
 
 }],
+"js/web-audio.js": [{}, function(require, module, exports) {
+'use strict';
+
+function mediaVoice(host) {
+  const audio = new host.Audio();
+  audio.preload = 'none';
+  let source, startAt = 0, destroyed = false, onError;
+  return {
+    set src(value) { source = new URL(value, host.document.baseURI).href; },
+    get currentTime() { return audio.currentTime; },
+    set startTime(value) { startAt = value; },
+    set volume(value) { audio.volume = value; },
+    set loop(value) { audio.loop = value; },
+    set playbackRate(value) { audio.playbackRate = value; },
+    get playbackRate() { return audio.playbackRate; },
+    seek(time) { audio.currentTime = time; },
+    play() {
+      if (audio.src !== source) audio.src = source;
+      if (startAt) { audio.currentTime = startAt; startAt = 0; }
+      audio.play().catch(error => { if (!destroyed && error.name !== 'AbortError') onError?.(error); });
+    },
+    stop() { audio.pause(); audio.currentTime = 0; },
+    onPlay: fn => audio.addEventListener('playing', fn),
+    onEnded: fn => audio.addEventListener('ended', fn),
+    onError(fn) { onError = fn; audio.addEventListener('error', fn); },
+    destroy() { destroyed = true; audio.pause(); audio.removeAttribute('src'); audio.load(); },
+  };
+}
+
+function bufferedVoice(bus, impact) {
+  let source, gain, url, offset = 0, volume = 1, rate = 1, revision = 0, destroyed = false;
+  let ended, failed;
+  function stop() {
+    revision++;
+    offset = 0;
+    if (!source) return;
+    const playing = source;
+    source = null;
+    playing.onended = null;
+    playing.disconnect();
+    gain.disconnect();
+    gain = null;
+    try { playing.stop(); } catch (_) {}
+  }
+  return {
+    exactEnded: true,
+    set src(value) { url = value; },
+    set volume(value) { volume = value; if (gain) gain.gain.value = value; },
+    get playbackRate() { return rate; },
+    set playbackRate(value) { rate = value; if (source) source.playbackRate.value = rate; },
+    seek(time) { offset = time; },
+    stop,
+    destroy() { destroyed = true; stop(); },
+    onEnded(fn) { ended = fn; },
+    onError(fn) { failed = fn; },
+    play() {
+      const at = offset;
+      stop();
+      const turn = revision, start = bus.now();
+      const valid = () => !destroyed && revision === turn;
+      const begin = (context, buffer) => {
+        if (!valid()) return;
+        if (bus.now() - start > (impact ? 300 : 180) || context.state !== 'running') { ended?.(); return; }
+        gain = context.createGain();
+        gain.gain.value = volume;
+        source = context.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = rate;
+        gain.connect(context.destination);
+        source.connect(gain);
+        source.onended = () => { stop(); ended?.(); };
+        source.start(0, at);
+      };
+      bus.play(url, impact, begin).catch(() => { if (valid()) failed?.(); });
+    },
+  };
+}
+
+function createWebAudio(host = window) {
+  const MAX_CACHED_CLIPS = 48;
+  // Browsers can play local media files even when their fetch API blocks them.
+  const AudioContext = host.location?.protocol === 'file:' ? null : host.AudioContext || host.webkitAudioContext;
+  const ready = new Map(), pending = new Map();
+  const resolveURL = value => new URL(value, host.document.baseURI).href;
+  const contact = resolveURL('assets/audio/hit.wav');
+  let context, resumed;
+
+  function cached(url) {
+    if (!ready.has(url)) return;
+    const buffer = ready.get(url);
+    ready.delete(url);
+    ready.set(url, buffer);
+    return buffer;
+  }
+
+  function load(value) {
+    const url = resolveURL(value);
+    const buffer = cached(url);
+    if (buffer) return Promise.resolve(buffer);
+    if (!pending.has(url)) {
+      const bytes = url === contact && createWebAudio.contactSample
+        ? Promise.resolve(Uint8Array.from(host.atob(createWebAudio.contactSample), c => c.charCodeAt(0)).buffer)
+        : host.fetch(url).then(response => {
+          if (!response.ok) throw new Error('Audio ' + response.status);
+          return response.arrayBuffer();
+        });
+      const request = bytes.then(data => context.decodeAudioData(data)).then(buffer => {
+        ready.set(url, buffer);
+        if (ready.size > MAX_CACHED_CLIPS) {
+          for (const oldest of ready.keys()) {
+            if (oldest !== contact) { ready.delete(oldest); break; }
+          }
+        }
+        return buffer;
+      }).finally(() => pending.delete(url));
+      pending.set(url, request);
+    }
+    return pending.get(url);
+  }
+
+  const bus = {
+    now: () => host.performance.now(),
+    async play(value, impact, begin) {
+      const url = resolveURL(value);
+      const buffer = cached(url);
+      if (context.state === 'running' && buffer) { begin(context, buffer); return; }
+      const actual = load(url);
+      const decoded = !impact || url === contact ? actual : Promise.any([actual, load(contact)]);
+      const [sample] = await Promise.all([decoded, resumed]);
+      begin(context, sample);
+    },
+  };
+
+  return {
+    unlockAudio() {
+      if (!context && AudioContext) {
+        try { context = new AudioContext(); } catch (_) { return; }
+        if (createWebAudio.contactSample) load(contact).catch(() => {});
+      }
+      if (context && context.state !== 'running' && !resumed) {
+        resumed = context.resume().catch(() => {}).finally(() => { resumed = null; });
+      }
+    },
+    preloadSound(url) {
+      if (context && !ready.has(resolveURL(url))) load(url).catch(() => {});
+    },
+    createInnerAudioContext(_, clip) {
+      if (!context || !clip || clip.group === 'music' || clip.duration > 2) return mediaVoice(host);
+      return bufferedVoice(bus, clip.group === 'impact');
+    },
+  };
+}
+
+module.exports = createWebAudio;
+
+}],
 "js/web-surface.js": [{}, function(require, module, exports) {
 'use strict';
 
@@ -39489,40 +39655,47 @@ function createSurface(emit) {
   const fullscreen = document.getElementById('fullscreen'), portraitReturn = document.getElementById('portrait-return');
   const coarse = matchMedia('(pointer: coarse)'), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const activePointers = new Set(), focusButtons = new Map();
-  let app, layout, forceLandscape = false, keyboard = !coarse.matches, focusKey = '';
+  const requestFullscreen = court.requestFullscreen || court.webkitRequestFullscreen;
+  const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fullScreenAllowed = requestFullscreen && (document.fullscreenEnabled !== false || court.webkitRequestFullscreen);
+  let app, layout, forceLandscape = false, keyboard = !coarse.matches;
+  let metrics, bounds, resizeFrame = 0, autoFullscreen = true;
 
   function syncLayout() {
     const portrait = coarse.matches && court.clientHeight > court.clientWidth;
     layout = portrait ? forceLandscape ? 'rotated' : 'portrait' : coarse.matches ? 'touch' : 'desktop';
-    court.dataset.layout = layout;
-    court.toggleAttribute('data-fullscreen', !!document.fullscreenElement);
+    if (court.dataset.layout !== layout) court.dataset.layout = layout;
     orientation.hidden = layout !== 'portrait';
-    portraitReturn.hidden = layout !== 'rotated' || app?.screen == null;
-    fullscreen.hidden = layout !== 'desktop' || !court.requestFullscreen || !!document.fullscreenElement && app?.screen == null;
-    fullscreen.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
   }
 
-  function viewport() {
-    const W = frame.clientWidth, H = frame.clientHeight, style = getComputedStyle(safe);
-    const mobile = coarse.matches;
-    const inset = side => mobile ? parseFloat(style['padding' + side]) || 0 : 0;
-    return { W, H, dpr: devicePixelRatio || 1, left: inset('Left'), right: inset('Right'), top: inset('Top'), bottom: inset('Bottom') };
+  function measure() {
+    const style = getComputedStyle(safe);
+    const inset = side => parseFloat(style['padding' + side]) || 0;
+    bounds = frame.getBoundingClientRect();
+    return { W: frame.clientWidth, H: frame.clientHeight, dpr: devicePixelRatio || 1, left: inset('Left'), right: inset('Right'), top: inset('Top'), bottom: inset('Bottom') };
   }
+
+  function viewport() { return metrics ||= measure(); }
 
   function localPoint(event) {
-    const rect = frame.getBoundingClientRect();
-    return layout === 'rotated' ? { x: event.clientY - rect.top, y: rect.right - event.clientX }
-      : { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return layout === 'rotated' ? { x: event.clientY - bounds.top, y: bounds.right - event.clientX }
+      : { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   }
 
   function resize() {
+    resizeFrame = 0;
     const previousLayout = layout;
     syncLayout();
-    const next = viewport(), prev = app?.ui?.v;
+    const next = metrics = measure(), prev = app?.ui?.v;
     if (prev && (layout !== previousLayout || Object.keys(next).some(key => prev[key] !== next[key]))) {
       activePointers.clear();
-      emit('resize');
+      emit('resize', next);
     }
+    if (app) syncTools(app.ui);
+  }
+
+  function queueResize() {
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(resize);
   }
 
   function setKeyboard(value) {
@@ -39536,13 +39709,21 @@ function createSurface(emit) {
     app.requestDraw();
   }
 
+  function syncViewport() {
+    if (!resizeFrame) return;
+    cancelAnimationFrame(resizeFrame);
+    resize();
+  }
+
   function onPointer(type, event) {
+    if (!app?.input || layout === 'portrait') return;
     if (type === 'pointerStart') {
-      if (event.button !== 0 || layout === 'portrait') return;
+      if (event.button !== 0) return;
+      syncViewport();
       if (!activePointers.size) setKeyboard(event.pointerType === 'mouse');
       if (event.isTrusted) canvas.setPointerCapture(event.pointerId);
       activePointers.add(event.pointerId);
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (focusLayer.contains(document.activeElement)) document.activeElement.blur();
     } else if (!activePointers.has(event.pointerId)) return;
     if (type === 'pointerEnd' || type === 'pointerCancel') activePointers.delete(event.pointerId);
     const point = localPoint(event);
@@ -39555,7 +39736,7 @@ function createSurface(emit) {
   canvas.addEventListener('pointerup', event => onPointer('pointerEnd', event));
   canvas.addEventListener('pointercancel', event => onPointer('pointerCancel', event));
   canvas.addEventListener('lostpointercapture', event => onPointer('pointerCancel', event));
-  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  court.addEventListener('contextmenu', event => { if (event.target.closest('#court-shell, #orientation-panel')) event.preventDefault(); });
 
   canvas.addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse' || !app?.ui) return;
@@ -39566,6 +39747,7 @@ function createSurface(emit) {
   });
 
   canvas.addEventListener('wheel', event => {
+    if (!app?.ui) return;
     const ui = app.ui, local = localPoint(event), point = ui.point(local.x, local.y);
     const region = ui.regions.findLast(item => item.max && ui.contains(item, point));
     if (!region) return;
@@ -39589,7 +39771,6 @@ function createSurface(emit) {
     if (!app?.input || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
         event.target.closest?.('dialog, input, textarea, select, [contenteditable="true"]')) return;
     if (['Enter', 'Space'].includes(event.code) && event.target instanceof HTMLButtonElement) return;
-    app.ui.YY.Audio.retryMusicOnTouch();
     if (app.screen === 'join' && !event.repeat && joinKey(event)) return event.preventDefault();
     if (app.inGame() && !app.screen && !activePointers.size && /^(?:Key|Arrow|Space|Numpad)/.test(event.code)) setKeyboard(true);
     if (emit('keyDown', event)) event.preventDefault();
@@ -39612,9 +39793,31 @@ function createSurface(emit) {
     app?.input.releaseAll();
   });
 
+  function enterFullscreen() {
+    autoFullscreen = false;
+    if (!fullScreenAllowed || fullscreenElement()) return Promise.resolve();
+    try { return Promise.resolve(requestFullscreen.call(court, { navigationUI: 'hide' })); }
+    catch (error) { return Promise.reject(error); }
+  }
+  function activate(event) {
+    if (!app?.input || !event.isTrusted || event.target.closest?.('dialog')) return;
+    if (event.type === 'keydown' && (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.key === 'Escape')) return;
+    app.ui.YY.Audio.unlock();
+    // Let the click finish against the original viewport before fullscreen resizes it.
+    if (event.type !== 'pointerdown' && autoFullscreen && layout !== 'portrait' && (event.type === 'keydown' || court.contains(event.target)) &&
+        !event.target.closest?.('#court-tools') && navigator.userActivation?.isActive !== false) {
+      enterFullscreen().catch(() => {});
+    }
+  }
+  window.addEventListener('pointerdown', event => { if (event.pointerType === 'mouse' && event.button === 0) activate(event); }, true);
+  window.addEventListener('pointerup', event => { if (event.button === 0) activate(event); }, true);
+  window.addEventListener('keydown', activate, true);
+  court.addEventListener('click', activate, true);
+
   document.getElementById('landscape').addEventListener('click', () => {
     forceLandscape = true;
     resize();
+    if (autoFullscreen) enterFullscreen().catch(() => {});
   });
   portraitReturn.addEventListener('click', () => {
     forceLandscape = false;
@@ -39622,36 +39825,37 @@ function createSurface(emit) {
   });
   fullscreen.addEventListener('click', async () => {
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await court.requestFullscreen();
+      if (fullscreenElement()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else await enterFullscreen();
     } catch (_) { app.ui.P.toast('当前浏览器无法进入全屏'); }
   });
-  document.addEventListener('fullscreenchange', resize);
-  window.addEventListener('resize', resize);
-  new ResizeObserver(resize).observe(frame);
+  document.addEventListener('fullscreenchange', queueResize);
+  document.addEventListener('webkitfullscreenchange', queueResize);
+  window.addEventListener('resize', queueResize);
+  coarse.addEventListener?.('change', queueResize);
+  new ResizeObserver(queueResize).observe(frame);
   syncLayout();
 
-  function syncButtons(ui) {
-    const playing = ui.app.screen == null, portrait = ui.isPortrait;
+  function syncTools(ui) {
+    const playing = !ui.app.screen, full = !!fullscreenElement();
     portraitReturn.hidden = layout !== 'rotated' || playing;
-    fullscreen.hidden = layout !== 'desktop' || !court.requestFullscreen || !!document.fullscreenElement && playing;
-    const buttons = portrait ? [] : Array.from(new Map(ui.buttons
-      .filter(b => !b.disabled && b.h > 0 && b.w > 0)
-      .map(b => [b.id, b])).values());
-    const key = JSON.stringify([ui.app.screen, ui.originX, ui.originY, ui.scale,
-      buttons.map(b => [b.id, b.label, b.x, b.y, b.w, b.h])]);
-    if (focusKey === key) return;
-    focusKey = key;
-    const ids = new Set(buttons.map(b => b.id));
-    for (const [id, button] of focusButtons) {
-      if (ids.has(id)) continue;
-      button.remove();
-      focusButtons.delete(id);
+    fullscreen.hidden = layout === 'portrait' || playing || !fullScreenAllowed;
+    const title = full ? '退出全屏' : '全屏';
+    if (fullscreen.textContent !== title) fullscreen.textContent = title;
+  }
+
+  function syncButtons(ui) {
+    syncTools(ui);
+    if (!keyboard || ui.isPortrait) {
+      if (focusButtons.size) { focusLayer.replaceChildren(); focusButtons.clear(); }
+      return;
     }
-    for (const b of buttons) {
-      let button = focusButtons.get(b.id);
-      if (!button) {
-        button = document.createElement('button');
+    for (const entry of focusButtons.values()) entry.visible = false;
+    for (const b of ui.buttons) {
+      if (b.disabled || b.h <= 0 || b.w <= 0) continue;
+      let entry = focusButtons.get(b.id);
+      if (!entry) {
+        const button = document.createElement('button');
         button.type = 'button';
         button.className = 'court-focus-button';
         button.dataset.control = b.id;
@@ -39663,19 +39867,30 @@ function createSurface(emit) {
           current.onClick();
           app.requestDraw();
         });
-        focusButtons.set(b.id, button);
+        entry = { button };
+        focusButtons.set(b.id, entry);
         focusLayer.append(button);
       }
-      button.setAttribute('aria-label', b.label || b.id);
-      const r = ui.screenRect(b);
-      Object.assign(button.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+      entry.visible = true;
+      const label = b.label || b.id, r = ui.screenRect(b);
+      const { button } = entry;
+      if (entry.label !== label) { entry.label = label; button.setAttribute('aria-label', label); }
+      if (!entry.rect || ['x', 'y', 'w', 'h'].some(k => r[k] !== entry.rect[k])) {
+        entry.rect = r;
+        Object.assign(button.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+      }
+    }
+    for (const [id, entry] of focusButtons) {
+      if (entry.visible) continue;
+      entry.button.remove();
+      focusButtons.delete(id);
     }
   }
 
   return {
     canvas, viewport, syncButtons, reducedMotion: () => reducedMotion.matches,
     usesKeyboard: () => keyboard,
-    attach(value) { app = value; },
+    attach(value) { app = value; syncButtons(app.ui); },
   };
 }
 
@@ -39981,5 +40196,6 @@ module.exports = { keyBinding, keyAimDirection, arrangeControls, drawKeyboardHin
     factory(relative => run(dependencies[relative]), module, module.exports);
     return module.exports;
   }
+  run('js/web-audio.js').contactSample = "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wQBuAJcAgwCKAFEAGgCu/2//Q/8J/wr/+P4G/zn/j//T/+z/y//8/08AewDlAAABKAH6AAABCwGbAIUAIwDM/6D/EP8E/yr/7f72/vj+Df8m/8j/wP82AFQAkQC9AJsAqwCPAKYAiwCHAGsAhABDADsAHQDD/7f/tP9P/2f/Wf9y/4X/W/9T/5b/s//e/9//LwCbAMoA8ADcAAUBDQH+ALoAfQD3/9r/kf9t/yz/A//9/gP/LP8M/z3/wP8NAG0ArwBmAG8AbgCpAIUAkQCFAJIAWQB5AEEAIgDD/23/sP+n/zr/L/8w/0X/N/8w/2T/n//H/yEAfwBzANsAzAADATMB2QDdAIIAeQA7APT/5f+c/2b/Cf8D/zP/6v71/hv/VP/f/00AUABkAIUA7QDSAPIA9ACOAKwASgARAC4AKADG/9z/5v+k/2n/UP9d/2r/cP9O/7X/lP/i/yYADABWAE4AhwC8AJsA2ADGAL0AaABAACkAuv/F/13/OP8z/wb/Pv80/1n/ZP/L/+T/+v9zAGMAvwDsAMQA4wCsALgAXQA+AEAADwAFAM3/0/97/5D/g/9L/0H/k/+b/4z/nf/c/xwA8v9SAIAArQCZAIsAhABqAHYAiwBOAGsANADX/77/sv+I/w7/I/8g//j+Ff9I/8z/1//k/y4ApADNAK0A/wDLAJ0ApwBiACEAQwDl/8b/o/+D/07/Wf9r/3P/mP+b/7v/l/+0/wIAIAD8/1UAXwCdALYAzQCwAIIAegBZAGQAAAD1/wYAqf94/3X/Zv8o/y3/IP95/6//zf/s/wsAWABvALEA1gDgAKYA4gC1AFoAZQA7APH/r/+w/3f/Lv9r/2v/iv98/6T/nP/G/+X/1//v/ykAYABoAGIAVwCSAKUAjAB5ADsAJwA0AM//7f+G/2r/W/9C/2b/ev9W/3v/vv/S/+P/TgB+AI4AwwDaALwA0wDKAIwAcwBMACMA2/99/1H/g/9z/2//iv9y/1r/g/+N/+n/CwBTADUAVgBxAG8AUQBiAGIAcgB8AH0ALAAFAAIA0v/c/4j/e/9t/1X/Q/9f/6H/iv+x/8z/IwBGAGoAYgDAANwA4QDMAKoAgQB3AAsA8P+e/4L/bP9e/3b/Y/+D/1j/m/+H/8j/y/8aAFEANQCFAGUATwCgAKQAcwB4AFUAHwADAAcAIAC3/5P/if+0/4D/T/+V/4X/r/+c/67/wf/6/xMAYwCqALsAkQDOALoAdABaAC4AIwDb/5v/qP+W/2D/fP9P/0H/TP+2/8r/1v8VAA0AQQBIAJ8AkQB1AHcAbwBqAHsAKAAhAAgA6v/Q/67/s/+5/5r/a/+M/2v/lP+3/8j/0P8KAB0APABbAIoAlADJAK0AmACoAFYAMwA2AAMA3/9//1z/bP9p/1T/gP+3/57/1v8WACMAGgBXAFoAjgB2AF8AgABzAFcAPQAHAA8A+f/F/5v/vP/A/43/kv94/2j/of/S/8//7P/I/+L/NQA5AGkAYgCPAHkAkQClAFYAYwAYAPr/w/+f/37/ev9z/1X/cP9z/6//xv8DAOv/HQAwAGIAoAB6AGoAdACUAJoAgAAxADMA+f+7/9H/3f/M/8H/f/+a/3P/i/9+/8H/vP/c/x8AEwAyAFQAcgBeAGUAhAB6AFEAXABCAC4A6/+7/7//fP9o/1D/hv+N/3j/iP/D/8//CgA1AD0AewBoAKEAjABzAHgAaABfADoANwDz//X/rf+T/4j/mf+z/6n/qf/R/63/wv/V/xUAAAANADAAQQB/AJQAcwCJAFwAVQA6ABEACADf/9n/tP+K/3T/cP+A/4v/jv/D/8D/8v8iADsANwBhAGwAegCAAHcAbQA3ABEAIwATAOX/wf+4/7v/if+V/7z/l//K/7z/4//O/+j/DwAsAFEAaABgAF0AUgBcAHIAbwAyADEAFADi//X/7v+f/6n/m/91/3n/kf+p/73/2//Y//v/JABAAEkAeAB/AHsAiABaAFIAGwAHAOH/yP/b/63/sf+g/5n/i/+0/8n/3//R/9D/FgAuACQAGwAcAFYAaABbAEgAYABPAFQAJAASAOn/7v/L/6v/lf+q/6f/iv+q/5H/sf/Y//n/MgAsAD4AgACLAJoAdwByAF0ALwAiAP3/1v/Z/6f/nP+q/7r/tf+e/5b/vf+9/8n//P8vABsAPgBEAEMANgBUAG8ARwBBADoAJgAoAPz/1v++/8D/qv+l/5j/h/+f/5v/0//P/+f/+/8WADIAYgCNAHwAZgBvAGoATgBXADcAHQDK/9L/m/+o/4P/gf+A/5z/v//F/8v/8v///yoAJAA3AGoAcQB2AHIAQQBPACsAHgAZAAYA7//N/7j/wf+u/5z/xv+q/57/r/+y/+T/DAAbAD0AWABoAFcAdABkAGUAaAA4ACUACgD8/9n/wv+l/5b/nf+e/4L/uf+t/8H//v8MAB4AMAA9AFMAQQBeAGQAMQAyAEMARwA6AP3/5//w/7z/vf+u/7z/tf/N/7n/v//K/+L//P/6/w8AMQBEAEYAQwBUAEQAYABXACcALQANABIA4v+4/5T/eP+d/6b/n/+l/8//wf/f/xcALQBBAFkARwBdAE0AYwBSAD8AJAAiABEA///x/9n/rv/B/7r/sv+//6//xP+1/7//7//l//v/FwAfACUAXQBgAE8AUQBVAEgATAA/ABQA9P/I/8n/qv+0/7T/jv+8/6f/1v/T//P/BAAZACkASQBRAFUAawBkAFoAUAAjAAAA9f/2/87/vP+t/7//sf+3/7X/0v/N/9H/+/8AAA8ALgAjACAANgBSADgAZABbAF4ATwAYABgA8P/P/7f/p/+S/4n/t/+x/57/uf/M/9j/CgAwACUAQwBrAFkAZgBCAD4AMwA7ACgAJgAFAOb/4P/C/83/0f+r/8D/2P/Y/+T/0//o/+T/CQARADQAOAA5AEkAVgBLAFMAMQA6ABMADAD5/+H/vv+5/53/pv+m/7b/w//S/+r/3P/o/xgAMAAoAEsAUwBPAFAAOgBJACkACwAHAOz/4v/c/8P/qf+k/7H/xP/N/7//4P/m//j/AgAdADMAMQBJAFgASgBIAEYASQAxABIAAAAMAPT/5//c/8r/uf+u/7z/t//G/7v/0f////7/EAAkAE4ASABPAE0AVQBAACoAGgAIAAIA2v/g/7f/wP/O/8n/tv/I/8H/3P/7/+f/8P8GABAAEQAwAEgAWgBeAFIAOQApACQADAD9//n/2f/N/9b/1//C/7r/rf+s/8H/yf/d//r/CQAcAEcAXABSAEsAVABQAD8AIQAfAA8A/v/U/9f/wv+r/8f/zP/K/7b/wf/e//n/9////xIAFAAyACwASwBJAEIAOQAhABwAFQAEAAAA8P/u/93/2v/V/7r/yf/E/7P/zf/v/+r/BwATADEALAA2AEsAQwBMAD4APAAwAAEAAwD4/+3/x/+r/7P/q/+y/7X/2//i/+3/CAAdABIAFgAyAEIAPABEAEgAOAAlACEAFgACAAoA8P/5/9L/zv/R/9P/zP+y/7T/1f/T/+3/CgD//xEAHgA+AEcASQBJAFQAQwA3ACEADwD5//P/5f/P/8z/qf+d/7z/zf/O/+P/9v8MABwAGQARABwAOgA/AD4ANwAsABoACAAAAA0A+//w/9X/2//X/8f/x//U/9H/2P/l/+7/5P/l//7/HAAvAEgAPAA1AD0AQABHADgAGQD7//b/3v/c/8r/wf+0/7f/xP/F/+D/6//p/xIADgAaADAANgA/AEgAMgA4ADsAJgAbAAcA7v/r/9n/0//N/8D/zf/a/9L/w//c/93/8/8EAAcAHgAkACsAKQAtAC0APwA1ADgAKwAaAPj/6v/w/9r/w//N/77/uf/N/87/2//e/wQAAQAcABwAKQA2ADcALgA3ADYAKwAhABcABwD4/+X/5f/b/8n/0//W/8//4v/R/+z/8f/t//z/EgAiABUAKwA7AEIALQA0AD8AIwApAAIA7v/3/9r/y//D/77/yv+3/87/1P/u//H/9f8OACsALwA1ADMASABFACsAKAAZACAABAD0/+D/1P/l/9//4//S/+X/0//U/9f/7v/o//X/+v8DACUAHgAqADYAOQA0ADsANgAsAA4ACQD2//L/5//J/8T/0P/F/7j/0P/k/+L/7f/4/xYAKwA0ADgAMQA7ADcAOgAgABwAGgD9//P/7v/h/+D/xP/U/8v/1//a/+P/4//v//X/DAAFABQAFAASACAALQAvAC0ANAAtACIAEgAKAAMA4P/X/8L/zf/G/9D/wf/D/9L/8f/u/wAAHwAaACsALAA6AEEASAAqAB8AHQACAAEA6f/Y/9D/4P/h/+H/3f/h/+f/3v/j////CAAGAAsAGQAYACQAJQArAB4AJQAYABoAIAAYAAAA6P/u/+f/3//U/8r/wf/P/9n/4v/s/woADQAQACwALQApADoAKwA8AC4AIwALAPP/8f/j/9b/zv/U/9H/3v/Z/+X/4//h/+b/+f8OABsAJgAgACMAKgAtAC0AIAAjABoAEgAPAAAA/v/p/9v/4v/a/+H/zf/H/9z/6f/t//v/9/8GABcAHgAmAC8ANwA1ACcAIQAjAAYA9P/3/+T/5v/j/93/1v/X/8//3v/o/+7/AQACABgADwAZAB8AIAAnACoAIwAmABUAFgABAPT/+//0/+z/5v/a/9z/0f/R/9L/4P/u/+n/+v8TAAwAFgArACgAJwAqADUAMgApABMABgD9//b/4//g/8//zf/b/9f/2//a/+3/9//4/xAAHAAeAB0AHQAhACIAJgAjAB8AGQAFAAoABADw/+X/5//Z/+P/4P/W/9b/5v/s//X/7v/8/wQADAAcACkAJwA0ADUANQAhACIAEwAFAP7/6//c/87/y//U/83/1v/Y/+H/6//x//v/AAATABsAJAAiACUAKQAtACkAFAACAAYAAgAAAPL/5f/j/+3/5//d/97/5v/j/+L/9P/9//7/DQAcACYAKwArADAALQArABoAEQAUAAwAAQDp/+D/1//U/9n/yv/Q/93/3v/t//X///8MACAAGwAtADIAJQAgACcAHgAOAA4ABQABAOz/3f/h/97/2f/m/97/3f/v/+3/7f/9/wUADgAbABkAIgAYACYAIQAnACcAGwAOAP3/9P/0/+j/4P/a/9H/0v/W/9j/2//m//D//f8UABQAGAAhACIAKQAsACEAHAAQAAsABAD6//D/+P/q/9//5f/p/+r/6f/0//D/8f/1//3/DAASABQAFwAkACUAHwAlACUAFQAOAAQABQD///f/4//d/+D/1//Y/9T/2//h//L//f/6/xAAGQAeAB4AHQAaACUAKAAkABQAAgD///r/9P/0/+j/5P/d/93/3v/p/+j/8/8AAAgADAABABEAEgARABwAHwAcAB8AFQAWAA0AAAD+//z/7P/l/+P/4//c/9r/5v/q/+7/7////wIAEQAaABgAHQAqACcAJQAgABcACAADAPj//P/s/+3/4//i/93/3P/p/+T/6//v/+//BAAQAA4AGQAZAB4AIwAXABwAHwAOABIADwAEAAAA8v/z/+f/5v/e/+H/2f/k/+f/4//u//b/DAAZABcAIQAjACgAJQAjABsAEwARAPz/+//3/+7/5f/X/97/2//l/+f/7f/r//T//P8NAA8AFwAbABIAHwAVABwAHAARABMABgAHAPn/8//x//D/6v/m/+P/4v/g/+T/6f/y//z/AAAFAAwAFQAhACsAJAAnACcAGQAQAAQAAADy/+3/6f/r/+P/3v/h/+b/8f/2//T/AAAFAAUACgARABUAIQAiABYADwANAAkABwAKAAAA/P8AAPj/9f/w/+n/5P/d/+P/5P/o//v/AAAAAAMABgAPAB0AHAAhACcAGAAVAAoABAADAPf/7//o/+b/6P/e/+L/4//q//j//v8CAP//AwAUABoAEwAdABUAHQAaABoABgAEAPv//P/3//H/9f/u/+z/6//l/+f/6f/1//T/9P///wcAEQAYABQAIAAeABoAFwAVABYACwAAAPz/+//4/+3/3//d/93/5v/i/+//+P8CAAgACQAIAAoADwAdAB8AHAAZABcAEAADAP//9f/y//f/+f/s/+7/7P/u/+r/6P/v//T/+f/+/wYADgATABIAFQAdAB0AGgAbABoADgAJAP3/9//z/+j/6v/g/+H/3v/p//D/8v/0//X/AgAQAAwAEwAUABQAHwAbABQADQAFAAkABgD5//v/9P/0//L/5//l/+n/8f/u/+///f/4//n/BQAMAA8AEwAYAB4AEwAXABgAEwAHAAoAAwD8//j/8f/m/+j/3//c/+r/6P/v//b/+/8HABAAEQAaAB4AGwAaABQADwARAA4ABwAEAPn/6//m/+//8P/r/+7/6v/v//L/8P/1/wEACgAEAA0AEQATABoAEQAPAA8AEwAMAAUA/f///wAA9f/2/+//6f/l/+j/7f/w/+3/9v8AAAoACQAPABQAHAAaAB8AFwAYAAoACQADAP3/7//u//D/6v/q/+v/8f/v//X/9//z//n/+//+/wYACQANAA0AGQAVABAAEAARAA8ACwACAAIA/P/1//X/7P/i/+v/5v/v//b/9//2/wYACgAPAA4AEAAUABQAFwAQABUAEgAEAAIA9P/2//T/7//x/+3/6P/r/+v/7//4/wAABAAFAAsADgALAA0AFAAVABMADgALAAwAAgAEAPz//f/z/+//7//u/+f/6v/t//L/8P/4//z/CgAOABQAFAARABcAEgAZABgADAAMAP7//v/7//L/8f/s/+7/6v/n/+v/9f/0//b//f8BAAcABwALABYAFwATAAsADgAJAAYAAwAFAAAA+P/8//T/8//1/+//6f/o/+n/9f/4/wAAAwAHABAADgAXABUAGwAYABcADAANAAQAAgD8//r/7//u/+r/5v/o/+j/7f/y//X//P8EAAkAEgAPABIADQAUABMAEAAPAAgABgAJAAMA/f/3//X/8P/z//L/8P/0//X/9f/3//X//v8GAAQADAARABIAEwATAA4ADwAOAAwAAwD9//b/9//z/+v/6f/s/+n/7v/v//X/////////BwAKABEADwANABUAEQAMAA4ADwAJAAMA/v/7//f/9v/x//H/7//u//L/7//w//X//P8AAAUACgANABQAEAAPABIAEgAPAAwABAAFAAIA/f/7//T/8f/s//D/7//q/+z/9f/5/wMABQAFAAgADwATAA8ADwAUAA4ACwAKAAAAAQD+//j/8v/w//L/8f/x//H/8v/x//T/+//8/wIABwAIAAoAEwAQABYAEwAOAA4ADAAFAAYAAQD3//X/9P/u/+n/6f/x//X/8v/3//r/AAAHAA0AEQAQABQAEgASAA4ACQAHAAEAAAD9//f/9f/x//H/8f/w//D/8f/z//f//v/9/wUAAwAIAA4AEgAQAA4ADwAOAAsADQAFAAYAAQD///v/8v/y//P/7P/y//H/9v/0//n/AAADAAgADQANAA8AEwAVAA0ACwAFAAIABgD8//r/+f/z//b/9f/0//L/9P/z//n/+P/9//3/AAACAAUACgAPABIAEAAPAAoABwAJAAIAAgABAPz/+v/2//b/9f/s/+r/8v/3//j//f8BAAUACwALAA0ADwARAA4ADwAPAAsABQAAAPn/+f/0//D/7v/t/+3/9P/3//3/+f/7/wEAAwAIAAcABgAKAA8AEAARAA8ADAAJAAUABAABAP7/+v/z//X/9f/t//D/8f/y//X/+v8AAAAABAAIAAsAEQANABEADAAPAAwABwAFAP3/+P/1//L/9f/2/+//8v/1//L/+P/6////BAAHAAUACwAOAAsACQAHAAoACAAGAAYABQADAAIA+//3//b/8v/z//T/8P/x//P/+f/7//z/AgAFAAkADQANAA8AEgATAA0ADwAGAAQABAD9//X/9f/x/+7/8//w//H/9v/2//v/AgACAAgADQALAAsADwANAAkACQAHAAcABQAAAAEA/P/+//r/9f/x//H/8//2//n/9f/7//v///8CAAcACwAOAA0AEAAKAAoACAAJAAMABQAAAP3/+f/5//P/7v/y//D/8//0//n/AgABAAQABQAHAAgADAAPAAsADgALAAgABAACAAIAAAD7//n/9v/4//j/9f/0//f/+P/3//3/AQD9/wEACAALAA8AEAANAAkADAAMAAoABgADAP3/9v/0//X/8P/z/+//8//3//v/+/8AAAAAAgAGAAkACgAKAAkABwAJAAkABwAIAAAA/v/9//7//P/6//r/8//x//T/9//5//3//////wIABQAGAAwADAAKAAsACAAHAAgABAAEAAMA/v/3//j/9//1//L/8v/0//r//v////3/AwAEAAgACQAJAAwACgAJAAkABgAHAAQAAwD+//v/9//5//r/9P/y//f/9f/4//r/+//7/wEABAAFAAYACQANAA8ACgAHAAgACQAGAAQAAAD+//z/9f/1//X/8f/1//X/+v/7//z/AQADAAQACwAKAAwACgAMAAgABwAGAAMABQACAP7/+//2//b/9P/3//j/9P/6//j/+f/9/wAABQAJAAcACgAJAAwADQAHAAkABQAEAAMAAQD6//f/9v/4//b/9P/1//T/9v/3//3/AgAGAAcABwAKAAkACwALAAsACgAKAAUAAQAAAP///f/4//b/9v/2//f/9v/3//v/+f/7////AQABAAQACQALAAoACQAKAAYABQACAAQAAQD9//z/+//4//f/9v/0//X/+v/4//3///8DAAQACAAIAAgABwAIAAgABwAHAAUAAgAAAAAAAAD+//z/9//5//b/9f/2//n//P///wEAAQADAAIACAAKAAkACAAIAAUABQAGAAUAAwAAAPv/+v/4//n/+v/4//n/9//3//r//P/9//7/AQAHAAoABwAHAAwADAALAAcABgAFAAIAAAD9//r/+P/0//T/9//5//f/+P/9//z//v8DAAIABwAIAAsACQAGAAYABAAEAAMABQADAAAA///7//v/9v/5//j/+P/6//n/+//+//3/AQAFAAUACAALAAgABwAIAAcABwADAAAA/f/7//r//P/6//n/+f/6//f/9//6//z//v///wUACAAGAAUACQAJAAoABwAGAAUAAgAAAP7//f/7//r/+f/3//f/9//3//v//P/9//3///8BAAQABQAGAAkADAAMAAsACgAEAAMAAAD///3//P/7//b/9v/2//f/+v/8//7//v8BAAIABAAHAAcABQAIAAYACAAGAAMABQAAAP///f/+//r//P/7//n/+f/5//j/+f/9//3/AQABAAEAAwAIAAYACgAJAAsACQAIAAYABAD+//v/+f/7//f/9P/3//n/+//7//n/+////wAAAQADAAYABwAJAAgACQAIAAcAAwADAAIAAAD///3//P/5//r/+f/5//f/+f/6//v/AAD//wIABAAEAAYABwAKAAcABgAFAAYAAgADAP///f/7//z/+v/4//n/+P/5//v//P/8/wAAAgAEAAcABQAIAAoACAAHAAcABAACAAEA/v/9//z//P/6//v/+f/3//v/+f/5//r/+////wMABQADAAQABgAGAAcACgAKAAYABAAEAAEAAAD///3/+v/4//b/9//4//r/+v/7////AAAEAAYABwAHAAcACAAHAAUABgADAAQAAAD+//3//f/9//v/+//7//r/+f/5//r//P/8////AAAEAAQABwAIAAkACAAFAAcABQACAAEAAAD9//v/+//6//r/+P/3//j/+f/8////AQACAAMABAAFAAcABwAHAAYABwAHAAQAAwD///7//f/6//z/+f/5//r/+v/9//3//f/+/wEAAQABAAUABgAHAAYABwAHAAQABQADAAIAAQD+//z//f/7//n/+P/4//j/+v/7//z///8AAAIAAwAFAAcABgAIAAcABwAFAAMAAQD////////9//r/+//6//v//P/6//r//f8AAAIAAQABAAQABAADAAUABQAGAAUABAAGAAUAAgD+/////v/8//v/+v/5//j/+P/6//r//f8AAAAAAgADAAQABQAIAAcABgAHAAYABAADAAIAAQD+//r/+f/4//r/+v/8//v/+//8//////8CAAIAAgAFAAUABwAFAAUABQAEAAMAAgAAAP7////8//v/+//7//n/+//7//z//P///wEAAgACAAYABwAGAAgABgAEAAMAAwABAAAAAAD9//7//f/7//z/+v/7//z//f/8//3/AAAAAAMABAADAAMABAAFAAYAAwAEAAIAAQACAAIAAAD///3//f/8//n/+P/7//3//f//////AAADAAMABQAFAAQABgAEAAUAAwAEAAMAAgABAP///P/7//r/+v/6//r/+//8//z//f8BAAIABAACAAUABAAFAAMABAADAAQAAQAAAP/////+//3//f/+//z/+v/8//z//P/9//3/AAACAAMABAAEAAQABQAEAAQABQADAAQAAgD///7//f/8//3/+//8//z/+//7//z//v8AAAAAAwAEAAIABAAFAAUABQADAAIAAgACAAAA/v/9//3//v/9//z//f/8//3//f/9//3//v8BAAIAAwADAAIABAAEAAMAAgACAAIAAgACAAAA///9//3//P/7//z//P/8//7//v/+/wAAAgACAAMAAgADAAMAAwAEAAMAAgACAAAA//8AAAAA///9//3//f/9//3//v/+//7//v8AAAEAAQACAAMAAwACAAQABAAEAAIAAQAAAP///////////f/9//z//f/+//3/////////AAABAAIAAwADAAIAAgACAAIAAgACAAAAAAAAAP/////+//7//v/9//3//v/+//7///8AAAEAAAABAAIAAgACAAMAAwACAAIAAgABAAAAAAD////////+//7//f/9//7//v/+/wAAAAAAAAEAAgACAAIAAgACAAIAAQABAAEAAAAAAP////////7//v/+/////v/+//7//////wAAAQABAAEAAQABAAEAAQACAAEAAQABAAEAAAAAAAAA//////7//v/+//7//v////////8AAAEAAQACAAEAAgACAAIAAgACAAEAAQAAAAAA////////////////////////AAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAAAAAAAAAAAAAD/////////////////////AAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAA/////////////wAAAAD//wAAAAAAAAAAAAAAAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAD/////AAD//wAAAAAAAAAAAAAAAAAAAAABAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   run("js/web-game.js");
 })();

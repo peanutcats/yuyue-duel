@@ -39,12 +39,14 @@ test('the updated static release includes its matching bundle, character assets 
  const context={window:{}};vm.runInNewContext(fs.readFileSync(path.join(client,'js/online-config.js'),'utf8'),context);
  assert.equal(context.window.YY.MATCH_CONFIG.enabled,false);assert.equal(context.window.YY.MATCH_CONFIG.accountEnabled,false);
 });
-test('classic links retain the published HTML, script versions and music files',()=>{
- const files=localFiles('classic.html');
- assert.ok(files.filter(p=>p.startsWith('js/')).length>40);
- for(const tr of Object.values(score.TRACKS)){
-  assert.ok(tr.src.startsWith('assets/audio/score/'));const data=fs.readFileSync(path.join(root,tr.src));assert.ok(data.length>100000);assert.equal(data.toString('ascii',0,3),'ID3');
- }
+test('the supported website has one entry and a bundled fallback contact sound',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const bundle=fs.readFileSync(path.join(root,'web-client/js/web-game.bundle.js'),'utf8');
+ const contact=fs.readFileSync(path.join(root,'web-client/minigame/assets/audio/hit.wav')).toString('base64');
+ assert.doesNotMatch(html,/classic\.html/);
+ assert.doesNotMatch(bundle,/openClassic|classic\.html/);
+ assert.ok(!fs.existsSync(path.join(root,'classic.html')));
+ assert.ok(bundle.includes(contact));
 });
 test('the music director holds a long rally through point breaks, prioritizes clutch and respects story silence',()=>{
  const d=score.createDirector(),app={mode:'ai',screen:null,R:{venueId:'bamboo'},match:{score:[0,0],opt:{target:7},phase:'rally',rally:0}};

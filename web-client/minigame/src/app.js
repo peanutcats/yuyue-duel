@@ -18,6 +18,7 @@ const inviteCode = room => {
 
 module.exports = function createApp(YY, platform, canvas, config) {
   const P = platform, A = YY.Audio;
+  const webHome = app => P.web && app.screen === 'menu' && !app.inGame();
   const account = new CloudAccount(YY, P, config, P.web?.accountOptions);
   P.web?.prepareAccount(account);
   const app = {
@@ -28,10 +29,11 @@ module.exports = function createApp(YY, platform, canvas, config) {
     deferred: [], acc: 0, tickN: 0, resultShown: false, level: 'normal', drill: 'receive',
     settings: Object.assign({ target: 7, music: true, courtMode: '2d', sound: true, voice: false, hint: true, skills: true, haptics: true, venue: 'random', moveCtrl: 'pad' }, P.read('yuyue.settings', {})),
     init() {
-      this.settings.matchFps = YY.matchFrameRate(this.settings.matchFps);
+      this.settings.matchFps = P.web && this.settings.matchFps == null ? 60 : YY.matchFrameRate(this.settings.matchFps);
       account.getSettings = () => this.settings;
       this.R = new YY.Renderer(canvas, { ...P.viewport(), touch: !P.web?.usesKeyboard() }, config);
       this.R.hudK = 1.3; this.R.autoQuality = false;
+      if (P.web && this.R.touch) this.R.reducedEffects = true;
       require('./motion')(YY, this);
       this.ui = new UI(YY, this, P); this.syncHudBounds();
       this.R.hudAvoid = () => this.ui.controlRects();
@@ -75,6 +77,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       this.net.onStatus = message => { this.lobbyStatus = message; this.requestDraw(); };
       this.net.onEnd = message => { const back = this.screen === 'matching' || this.roomState?.kind === 'matchmaking' ? 'matchmaking' : 'friend'; this.roomState = null; this.startAttract(); this.message('连接已结束', message, back); };
       A.enabled = this.settings.sound !== false;
+      A.musicEnabled = this.settings.music !== false;
       A.init();
       this.trainCfg = YY.cleanTrain(this.settings.train || { char: this.myChar() });
       this.quick = this.cleanQuick(this.settings.quick);
@@ -96,10 +99,11 @@ module.exports = function createApp(YY, platform, canvas, config) {
       this.last = P.now();
       const launch = P.wx.getLaunchOptionsSync?.();
       this.onboardingPending = !this.invite(launch?.query?.room);
-      this.offerOnboarding();
+      if (P.web?.legacyInvite) this.message('请使用新邀请链接', '请让好友在「联机对决」重新创建房间并发送邀请。', 'friend');
+      else this.offerOnboarding();
       this.running = true;
       this.onFrame = () => this.frame();
-      this.watchViewport();
+      if (!P.web) this.watchViewport();
       if (account.enabled && (P.web ? account.token : account.user)) account.sync().catch(() => {});
       this.frame();
       return this;
@@ -265,7 +269,13 @@ module.exports = function createApp(YY, platform, canvas, config) {
     },
     roomGearOn() { return (this.net.features || []).includes('gear-v1'); },
     message(title, text, back = 'menu') { this.messageData = { title, text, back }; this.show('message'); },
-    saveSettings() { P.write('yuyue.settings', this.settings); A.enabled = this.settings.sound; this.requestDraw(); },
+    saveSettings() {
+      P.write('yuyue.settings', this.settings);
+      A.enabled = this.settings.sound !== false;
+      A.musicEnabled = this.settings.music !== false;
+      if (this.inGame()) A.prepareContacts();
+      this.requestDraw();
+    },
     /** 移动操作方案：'pad' 左右方向键 / 'stick' 浮动摇杆 */
     setMoveCtrl(v) {
       this.settings.moveCtrl = v === 'stick' ? 'stick' : 'pad'; this.saveSettings();
@@ -329,6 +339,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       }
       this.show(null); this.R.setVenue(venue || this.pickVenue());
       this.setupCourtControls(); this.started = P.now(); this.startedAt=Date.now(); this.ui.layoutControls();
+      A.prepareContacts();
     },
     startAttract(venue) {
       this.reset(); this.mode = 'attract';
@@ -483,7 +494,8 @@ module.exports = function createApp(YY, platform, canvas, config) {
       P.setHidden(false); A.resume(); this.last = P.now(); this.acc = 0;
       this.lastDraw = this.lastAudio = this.nextAudioAt = this.nextNetworkAt = null;
       // Restore the last landscape layout before the native metrics settle.
-      this.resize(P.web ? P.viewport() : this.shareViewport || this.ui.v); this.watchViewport(null, !P.web); this.net.active = !this.paused; this.net.wake();
+      this.resize(P.web ? P.viewport() : this.shareViewport || this.ui.v); if (!P.web) this.watchViewport(null, true);
+      this.net.active = !this.paused; this.net.wake();
       if (account.user || account.token) account.sync().catch(() => {}); this.ui.syncUserInfoButton?.();
       if (this.net.code && !this.isOnline()) { this.net.active = true; this.net.ping(); }
       this.invite(invited);
@@ -868,13 +880,16 @@ module.exports = function createApp(YY, platform, canvas, config) {
       else o.alpha = this.paused ? 1 : this.acc / YY.C.DT;
       this.R.draw(m, o, this.paused || this.screen === 'controlEditor' ? 0 : dt);
     },
+    matchDrawRate() { return P.web && !P.web.usesKeyboard() ? 60 : this.settings.matchFps; },
     drawFrame(now) {
       const screen = this.screen, u = this.ui, portrait = u.isPortrait;
       const playing = this.inGame() && !screen && !portrait && !this.paused;
+      const home = webHome(this);
       const staticPage = !portrait && !this.isOnline() && !u.info && !u.galleryPanel && STATIC_SCREENS.has(screen);
       const animating = u.pointers.size > 0 || u.tapFx.length > 0 || now / 1000 - u.enterAt < .32;
       const idle = staticPage && !animating;
-      const rate = playing ? this.settings.matchFps : portrait || idle ? IDLE_FPS : PAGE_FPS;
+      const targetFps = this.matchDrawRate();
+      const rate = playing ? targetFps : portrait || idle || home ? IDLE_FPS : PAGE_FPS;
       const rateChanged = rate !== this.frameRate;
       if (rateChanged) {
         this.frameRate = rate;
@@ -890,13 +905,13 @@ module.exports = function createApp(YY, platform, canvas, config) {
       // Trim secondary effects before reducing the display resolution.
       if (playing && raw > 0 && (this.R.quality || this.canRestoreDensity)) {
         const sample = Math.min(raw, .1);
-        this.frameAvg = (this.frameAvg ?? 1 / this.settings.matchFps) * .9 + sample * .1;
+        this.frameAvg = (this.frameAvg ?? 1 / targetFps) * .9 + sample * .1;
         this.slowDrawTime = this.frameAvg > .024 ? (this.slowDrawTime || 0) + sample : 0;
         if(this.slowDrawTime>.85)this.R.reducedEffects=true;
         this.severeTime=this.frameAvg>.027?(this.severeTime||0)+sample:0;
         this.smoothTime=this.frameAvg<.019?(this.smoothTime||0)+sample:0;
         if(this.R.quality){
-          if(this.smoothTime>8)this.R.reducedEffects=false;
+          if(this.smoothTime>8 && !(P.web && this.R.touch))this.R.reducedEffects=false;
           if(this.severeTime>2.6||this.slowDrawTime>10)this.lowerQuality(true);
         }else if(this.smoothTime>25&&(this.isOnline()?this.view:this.match)?.phase!=='rally'){
           // Try the full-size display once, between rallies. Keep the cheaper effects initially.
@@ -905,11 +920,12 @@ module.exports = function createApp(YY, platform, canvas, config) {
           this.R.maxLayerPixelRatio=config.maxLayerPixelRatio;this.R.resize();
         }
       } else {
-        this.frameAvg = 1 / this.settings.matchFps;
+        this.frameAvg = 1 / targetFps;
         this.slowDrawTime = this.severeTime = this.smoothTime = 0;
       }
       const world = !portrait && SCENE_SCREENS.has(screen);
-      if (world) this.render(Math.min(.05, raw), now);
+      if (world && home) this.R.drawBackdrop();
+      else if (world) this.render(Math.min(.05, raw), now);
       else if (this.isOnline() && !this.resultShown) this.updateOnlineView(now, 0, false);
       u.draw(now);
       P.web?.syncButtons(u);
@@ -923,7 +939,8 @@ module.exports = function createApp(YY, platform, canvas, config) {
         this.input.advanceKeyboardAim(now);
         this.elapsed += dt;
         const step = YY.C.DT;
-        const simulate = !this.ui.isPortrait && (!this.screen || !this.inGame() && (this.screen === 'menu' || this.screen === 'courtGuide'));
+        const demo = this.screen === 'courtGuide' || this.screen === 'menu' && !P.web;
+        const simulate = !this.ui.isPortrait && (!this.screen || !this.inGame() && demo);
         if (simulate && this.isOnline()) this.tick(dt, false, now);
         else if (simulate) this.acc += dt;
         else this.acc = 0;

@@ -13,28 +13,30 @@ function start() {
   const onWeb = ['https:', 'http:'].includes(location.protocol);
   const socketUrl = selected.serverUrl || (onWeb ? location.origin.replace(/^http/, 'ws') + '/ws' : '');
   const apiUrl = selected.accountApiUrl || socketUrl.replace(/^ws/, 'http').replace(/\/ws\/?$/, '');
+  const mobile = matchMedia('(pointer: coarse), (hover: none)').matches;
   const config = {
     ...defaults,
+    maxPixelRatio: mobile ? 1.5 : 2,
+    pixelBudget: mobile ? 1.05e6 : 1.9e6,
+    lowPixelBudget: mobile ? .62e6 : 1.15e6,
+    lowPixelRatio: mobile ? 1.2 : 1.5,
+    maxLayerPixelRatio: mobile ? 1 : 1.25,
+    lowLayerPixelRatio: 1,
     networkTransport: selected.enabled === false || !socketUrl ? 'off' : 'socket',
     serverUrl: socketUrl,
     allowLocalhost: local,
     account: { enabled: onWeb && selected.accountEnabled !== false, apiUrl, required: selected.accountRequired === true },
   };
-  const { platform, emit } = createBrowserPlatform(config, document.getElementById('game'));
+  const { platform, emit } = createBrowserPlatform(config);
   const surface = createSurface(emit);
+  const query = new URLSearchParams(location.search);
   platform.viewport = surface.viewport;
-  platform.web = {
-    ...surface, ...keyboard, ...webAccount(platform, config),
-    openClassic() { location.assign(new URL('classic.html?screen=friend', location.href)); },
-  };
+  platform.web = { ...surface, ...keyboard, ...webAccount(platform, config), legacyInvite: query.has('room') && !query.has('matchRoom') };
   migrateSettings(platform);
   const app = window.YuyueGame = startGame(platform, surface.canvas, config);
-  surface.attach(app);
   app.init();
+  surface.attach(app);
   document.getElementById('loading').hidden = true;
 }
 
-const params = new URLSearchParams(location.search);
-if (!params.has('matchRoom') && (params.has('room') || params.has('loopback'))) {
-  location.replace(new URL('classic.html' + location.search, location.href));
-} else start();
+start();

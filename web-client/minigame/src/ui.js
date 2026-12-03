@@ -1612,7 +1612,8 @@ class UI {
     this.text('画面与操作',rx+17,top+18,14,C.text,850);
     const bodyY=top+38,step=Math.min(60,(bottom-48-bodyY)/3),sx=rx+91,sw=rw-107;
     this.text('对局帧率',rx+16,bodyY+16,12,C.sub,700);
-    this.seg('match-fps',sx,bodyY,sw,32,this.YY.matchFrameRates.map(v=>[v,v+' FPS']),a.settings.matchFps,v=>{a.settings.matchFps=v;a.saveSettings();},{size:12});
+    if (this.P.web && !this.P.web.usesKeyboard()) this.text('60 FPS',sx,bodyY+16,13,C.text,750);
+    else this.seg('match-fps',sx,bodyY,sw,32,this.YY.matchFrameRates.map(v=>[v,v+' FPS']),a.settings.matchFps,v=>{a.settings.matchFps=v;a.saveSettings();},{size:12});
     if(this.P.wx.setPreferredFramesPerSecond)this.text('微信当前最高 60 FPS',sx+4,bodyY+41,10,C.dim,500);
     this.text(this.P.web?'触屏移动':'移动方式',rx+16,bodyY+step+16,12,C.sub,700);
     this.seg('movectl',sx,bodyY+step,sw,32,[['pad','左右方向键'],['stick','浮动摇杆']],a.settings.moveCtrl==='stick'?'stick':'pad',v=>a.setMoveCtrl(v),{size:12});

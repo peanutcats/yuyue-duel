@@ -1,6 +1,7 @@
 'use strict';
 
 const createPlatform = require('../minigame/src/platform');
+const createWebAudio = require('./web-audio');
 
 function showDialog(title) {
   const dialog = document.getElementById('court-dialog');
@@ -57,31 +58,6 @@ function modal({ title, content, editable, placeholderText, confirmText, cancelT
   });
 }
 
-function audioContext() {
-  const audio = new Audio();
-  audio.preload = 'auto';
-  let startAt = 0, destroyed = false, onError;
-  return {
-    set src(value) { audio.src = new URL(value, document.baseURI).href; },
-    get currentTime() { return audio.currentTime; },
-    set startTime(value) { startAt = value; },
-    set volume(value) { audio.volume = value; },
-    set loop(value) { audio.loop = Boolean(value); },
-    set playbackRate(value) { audio.playbackRate = value; },
-    get playbackRate() { return audio.playbackRate; },
-    seek(time) { audio.currentTime = time; },
-    play() {
-      if (startAt) { audio.currentTime = startAt; startAt = 0; }
-      audio.play().catch(error => { if (!destroyed && error.name !== 'AbortError') onError?.(error); });
-    },
-    stop() { audio.pause(); audio.currentTime = 0; },
-    onPlay: fn => audio.addEventListener('playing', fn),
-    onEnded: fn => audio.addEventListener('ended', fn),
-    onError(fn) { onError = fn; audio.addEventListener('error', fn); },
-    destroy() { destroyed = true; audio.pause(); audio.removeAttribute('src'); audio.load(); },
-  };
-}
-
 function socketTask(url) {
   const socket = new WebSocket(url);
   return {
@@ -97,10 +73,11 @@ function socketTask(url) {
   };
 }
 
-function createBrowserPlatform(config, canvas) {
+function createBrowserPlatform(config) {
   const listeners = new Map();
   const emit = (name, value) => listeners.get(name)?.(value);
   const on = name => fn => listeners.set(name, fn);
+  const audio = createWebAudio();
   const toastEl = document.getElementById('court-toast');
   let toastTimer;
   const toast = title => {
@@ -122,7 +99,7 @@ function createBrowserPlatform(config, canvas) {
     showModal: modal,
     showToast: ({ title }) => toast(title),
     vibrateShort: () => navigator.vibrate?.(12),
-    createInnerAudioContext: audioContext,
+    ...audio,
     connectSocket: ({ url }) => socketTask(url),
   };
 
@@ -154,12 +131,6 @@ function createBrowserPlatform(config, canvas) {
   window.addEventListener('pageshow', () => { if (platform.hidden() && !document.hidden) emit('show'); });
   window.addEventListener('offline', () => emit('network', { isConnected: false }));
   window.addEventListener('online', () => emit('network', { isConnected: true }));
-  const unlock = () => {
-    window.YY.Audio.init();
-    window.YY.Audio.retryMusicOnTouch();
-  };
-  canvas.addEventListener('pointerdown', unlock);
-  canvas.addEventListener('pointerup', unlock);
   return { platform, emit };
 }
 

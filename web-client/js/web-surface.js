@@ -9,40 +9,47 @@ function createSurface(emit) {
   const fullscreen = document.getElementById('fullscreen'), portraitReturn = document.getElementById('portrait-return');
   const coarse = matchMedia('(pointer: coarse)'), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const activePointers = new Set(), focusButtons = new Map();
-  let app, layout, forceLandscape = false, keyboard = !coarse.matches, focusKey = '';
+  const requestFullscreen = court.requestFullscreen || court.webkitRequestFullscreen;
+  const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fullScreenAllowed = requestFullscreen && (document.fullscreenEnabled !== false || court.webkitRequestFullscreen);
+  let app, layout, forceLandscape = false, keyboard = !coarse.matches;
+  let metrics, bounds, resizeFrame = 0, autoFullscreen = true;
 
   function syncLayout() {
     const portrait = coarse.matches && court.clientHeight > court.clientWidth;
     layout = portrait ? forceLandscape ? 'rotated' : 'portrait' : coarse.matches ? 'touch' : 'desktop';
-    court.dataset.layout = layout;
-    court.toggleAttribute('data-fullscreen', !!document.fullscreenElement);
+    if (court.dataset.layout !== layout) court.dataset.layout = layout;
     orientation.hidden = layout !== 'portrait';
-    portraitReturn.hidden = layout !== 'rotated' || app?.screen == null;
-    fullscreen.hidden = layout !== 'desktop' || !court.requestFullscreen || !!document.fullscreenElement && app?.screen == null;
-    fullscreen.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
   }
 
-  function viewport() {
-    const W = frame.clientWidth, H = frame.clientHeight, style = getComputedStyle(safe);
-    const mobile = coarse.matches;
-    const inset = side => mobile ? parseFloat(style['padding' + side]) || 0 : 0;
-    return { W, H, dpr: devicePixelRatio || 1, left: inset('Left'), right: inset('Right'), top: inset('Top'), bottom: inset('Bottom') };
+  function measure() {
+    const style = getComputedStyle(safe);
+    const inset = side => parseFloat(style['padding' + side]) || 0;
+    bounds = frame.getBoundingClientRect();
+    return { W: frame.clientWidth, H: frame.clientHeight, dpr: devicePixelRatio || 1, left: inset('Left'), right: inset('Right'), top: inset('Top'), bottom: inset('Bottom') };
   }
+
+  function viewport() { return metrics ||= measure(); }
 
   function localPoint(event) {
-    const rect = frame.getBoundingClientRect();
-    return layout === 'rotated' ? { x: event.clientY - rect.top, y: rect.right - event.clientX }
-      : { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return layout === 'rotated' ? { x: event.clientY - bounds.top, y: bounds.right - event.clientX }
+      : { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   }
 
   function resize() {
+    resizeFrame = 0;
     const previousLayout = layout;
     syncLayout();
-    const next = viewport(), prev = app?.ui?.v;
+    const next = metrics = measure(), prev = app?.ui?.v;
     if (prev && (layout !== previousLayout || Object.keys(next).some(key => prev[key] !== next[key]))) {
       activePointers.clear();
-      emit('resize');
+      emit('resize', next);
     }
+    if (app) syncTools(app.ui);
+  }
+
+  function queueResize() {
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(resize);
   }
 
   function setKeyboard(value) {
@@ -56,13 +63,21 @@ function createSurface(emit) {
     app.requestDraw();
   }
 
+  function syncViewport() {
+    if (!resizeFrame) return;
+    cancelAnimationFrame(resizeFrame);
+    resize();
+  }
+
   function onPointer(type, event) {
+    if (!app?.input || layout === 'portrait') return;
     if (type === 'pointerStart') {
-      if (event.button !== 0 || layout === 'portrait') return;
+      if (event.button !== 0) return;
+      syncViewport();
       if (!activePointers.size) setKeyboard(event.pointerType === 'mouse');
       if (event.isTrusted) canvas.setPointerCapture(event.pointerId);
       activePointers.add(event.pointerId);
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (focusLayer.contains(document.activeElement)) document.activeElement.blur();
     } else if (!activePointers.has(event.pointerId)) return;
     if (type === 'pointerEnd' || type === 'pointerCancel') activePointers.delete(event.pointerId);
     const point = localPoint(event);
@@ -75,7 +90,7 @@ function createSurface(emit) {
   canvas.addEventListener('pointerup', event => onPointer('pointerEnd', event));
   canvas.addEventListener('pointercancel', event => onPointer('pointerCancel', event));
   canvas.addEventListener('lostpointercapture', event => onPointer('pointerCancel', event));
-  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  court.addEventListener('contextmenu', event => { if (event.target.closest('#court-shell, #orientation-panel')) event.preventDefault(); });
 
   canvas.addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse' || !app?.ui) return;
@@ -86,6 +101,7 @@ function createSurface(emit) {
   });
 
   canvas.addEventListener('wheel', event => {
+    if (!app?.ui) return;
     const ui = app.ui, local = localPoint(event), point = ui.point(local.x, local.y);
     const region = ui.regions.findLast(item => item.max && ui.contains(item, point));
     if (!region) return;
@@ -109,7 +125,6 @@ function createSurface(emit) {
     if (!app?.input || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
         event.target.closest?.('dialog, input, textarea, select, [contenteditable="true"]')) return;
     if (['Enter', 'Space'].includes(event.code) && event.target instanceof HTMLButtonElement) return;
-    app.ui.YY.Audio.retryMusicOnTouch();
     if (app.screen === 'join' && !event.repeat && joinKey(event)) return event.preventDefault();
     if (app.inGame() && !app.screen && !activePointers.size && /^(?:Key|Arrow|Space|Numpad)/.test(event.code)) setKeyboard(true);
     if (emit('keyDown', event)) event.preventDefault();
@@ -132,9 +147,31 @@ function createSurface(emit) {
     app?.input.releaseAll();
   });
 
+  function enterFullscreen() {
+    autoFullscreen = false;
+    if (!fullScreenAllowed || fullscreenElement()) return Promise.resolve();
+    try { return Promise.resolve(requestFullscreen.call(court, { navigationUI: 'hide' })); }
+    catch (error) { return Promise.reject(error); }
+  }
+  function activate(event) {
+    if (!app?.input || !event.isTrusted || event.target.closest?.('dialog')) return;
+    if (event.type === 'keydown' && (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.key === 'Escape')) return;
+    app.ui.YY.Audio.unlock();
+    // Let the click finish against the original viewport before fullscreen resizes it.
+    if (event.type !== 'pointerdown' && autoFullscreen && layout !== 'portrait' && (event.type === 'keydown' || court.contains(event.target)) &&
+        !event.target.closest?.('#court-tools') && navigator.userActivation?.isActive !== false) {
+      enterFullscreen().catch(() => {});
+    }
+  }
+  window.addEventListener('pointerdown', event => { if (event.pointerType === 'mouse' && event.button === 0) activate(event); }, true);
+  window.addEventListener('pointerup', event => { if (event.button === 0) activate(event); }, true);
+  window.addEventListener('keydown', activate, true);
+  court.addEventListener('click', activate, true);
+
   document.getElementById('landscape').addEventListener('click', () => {
     forceLandscape = true;
     resize();
+    if (autoFullscreen) enterFullscreen().catch(() => {});
   });
   portraitReturn.addEventListener('click', () => {
     forceLandscape = false;
@@ -142,36 +179,37 @@ function createSurface(emit) {
   });
   fullscreen.addEventListener('click', async () => {
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await court.requestFullscreen();
+      if (fullscreenElement()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else await enterFullscreen();
     } catch (_) { app.ui.P.toast('当前浏览器无法进入全屏'); }
   });
-  document.addEventListener('fullscreenchange', resize);
-  window.addEventListener('resize', resize);
-  new ResizeObserver(resize).observe(frame);
+  document.addEventListener('fullscreenchange', queueResize);
+  document.addEventListener('webkitfullscreenchange', queueResize);
+  window.addEventListener('resize', queueResize);
+  coarse.addEventListener?.('change', queueResize);
+  new ResizeObserver(queueResize).observe(frame);
   syncLayout();
 
-  function syncButtons(ui) {
-    const playing = ui.app.screen == null, portrait = ui.isPortrait;
+  function syncTools(ui) {
+    const playing = !ui.app.screen, full = !!fullscreenElement();
     portraitReturn.hidden = layout !== 'rotated' || playing;
-    fullscreen.hidden = layout !== 'desktop' || !court.requestFullscreen || !!document.fullscreenElement && playing;
-    const buttons = portrait ? [] : Array.from(new Map(ui.buttons
-      .filter(b => !b.disabled && b.h > 0 && b.w > 0)
-      .map(b => [b.id, b])).values());
-    const key = JSON.stringify([ui.app.screen, ui.originX, ui.originY, ui.scale,
-      buttons.map(b => [b.id, b.label, b.x, b.y, b.w, b.h])]);
-    if (focusKey === key) return;
-    focusKey = key;
-    const ids = new Set(buttons.map(b => b.id));
-    for (const [id, button] of focusButtons) {
-      if (ids.has(id)) continue;
-      button.remove();
-      focusButtons.delete(id);
+    fullscreen.hidden = layout === 'portrait' || playing || !fullScreenAllowed;
+    const title = full ? '退出全屏' : '全屏';
+    if (fullscreen.textContent !== title) fullscreen.textContent = title;
+  }
+
+  function syncButtons(ui) {
+    syncTools(ui);
+    if (!keyboard || ui.isPortrait) {
+      if (focusButtons.size) { focusLayer.replaceChildren(); focusButtons.clear(); }
+      return;
     }
-    for (const b of buttons) {
-      let button = focusButtons.get(b.id);
-      if (!button) {
-        button = document.createElement('button');
+    for (const entry of focusButtons.values()) entry.visible = false;
+    for (const b of ui.buttons) {
+      if (b.disabled || b.h <= 0 || b.w <= 0) continue;
+      let entry = focusButtons.get(b.id);
+      if (!entry) {
+        const button = document.createElement('button');
         button.type = 'button';
         button.className = 'court-focus-button';
         button.dataset.control = b.id;
@@ -183,19 +221,30 @@ function createSurface(emit) {
           current.onClick();
           app.requestDraw();
         });
-        focusButtons.set(b.id, button);
+        entry = { button };
+        focusButtons.set(b.id, entry);
         focusLayer.append(button);
       }
-      button.setAttribute('aria-label', b.label || b.id);
-      const r = ui.screenRect(b);
-      Object.assign(button.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+      entry.visible = true;
+      const label = b.label || b.id, r = ui.screenRect(b);
+      const { button } = entry;
+      if (entry.label !== label) { entry.label = label; button.setAttribute('aria-label', label); }
+      if (!entry.rect || ['x', 'y', 'w', 'h'].some(k => r[k] !== entry.rect[k])) {
+        entry.rect = r;
+        Object.assign(button.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+      }
+    }
+    for (const [id, entry] of focusButtons) {
+      if (entry.visible) continue;
+      entry.button.remove();
+      focusButtons.delete(id);
     }
   }
 
   return {
     canvas, viewport, syncButtons, reducedMotion: () => reducedMotion.matches,
     usesKeyboard: () => keyboard,
-    attach(value) { app = value; },
+    attach(value) { app = value; syncButtons(app.ui); },
   };
 }
 
