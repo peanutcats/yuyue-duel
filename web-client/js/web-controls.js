@@ -3,11 +3,10 @@
 const { colors } = require('../minigame/src/ui-theme');
 
 const skillKeys = [
-  { skill: 'Q', skill2: 'E', sketch: 'U' },
+  { skill: 'I', skill2: 'O', sketch: 'U' },
   { skill: "'", skill2: ';', sketch: 'Num 4' },
 ];
 const primary = {
-  KeyQ: [0, 'skill'], KeyE: [0, 'skill2'],
   KeyV: [0, 'skill'], KeyB: [0, 'skill2'],
   KeyZ: [0, 'clear'], KeyX: [0, 'drop'], KeyC: [0, 'smash'],
 };
@@ -114,10 +113,12 @@ function drawKeyboardHints(ui, controls, server) {
 }
 
 function keyboardGuide(spatial) {
+  const { skill, skill2 } = skillKeys[0];
+  const slots = `${skill} / ${skill2}`;
   return [
     `单人用 ${spatial ? 'W A S D 四向' : 'A / D 左右'}走位，空格跳跃，J 高远、K 吊球、L 扣杀。Esc 暂停。`,
-    'Q / E 轻按快放。长按定向技能键后用 W A S D 调整落点或方向，松开技能键释放，Esc 取消。二段技能再按同键，小管按 U 写生。',
-    `同屏时，1 号用 ${spatial ? 'W A S D 走位、R 跳跃' : 'A / D 走位、W 跳跃'}，F / G / H 击球，Q / E 放技能。2 号用方向键${spatial ? '走位、Enter 跳跃' : '左右走位、↑ 跳跃'}，逗号 / 句号 / 斜杠击球，单引号 / 分号放技能，长按技能键时用方向键瞄准，小键盘 4 写生。`,
+    `${slots} 轻按快放。长按定向技能键后用 W A S D 调整落点或方向，松开技能键释放，Esc 取消。二段技能再按同键，小管按 U 写生。`,
+    `同屏时，1 号用 ${spatial ? 'W A S D 走位、R 跳跃' : 'A / D 走位、W 跳跃'}，F / G / H 击球，${slots} 放技能。2 号用方向键${spatial ? '走位、Enter 跳跃' : '左右走位、↑ 跳跃'}，逗号 / 句号 / 斜杠击球，单引号 / 分号放技能，长按技能键时用方向键瞄准，小键盘 4 写生。`,
   ];
 }
 

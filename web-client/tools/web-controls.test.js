@@ -29,18 +29,24 @@ function fixture({ spatial = false, duo = false, mirror = false } = {}) {
   return { input, key, advance, first, second, paused: () => pauses, stop() { playing = false; input.releaseAll(); } };
 }
 
-test('quick taps retain default casts, movement, skill aliases, and timed serves', () => {
+test('I/O quick casts preserve movement and timed serves', () => {
   const { input, key, advance, first } = fixture();
   key('KeyD');
-  key('KeyQ');
+  key('KeyI');
   advance(85);
-  key('KeyQ', true, { repeat: true });
+  key('KeyI', true, { repeat: true });
   assert.deepEqual(input.aimRecords(), []);
   assert.deepEqual(first.drain(), []);
   assert.equal(first.move(), 1);
-  key('KeyQ', false);
-  for (const code of ['KeyQ', 'KeyE', 'KeyI', 'KeyO']) {
+  key('KeyI', false);
+  for (const code of ['KeyI', 'KeyO', 'KeyV', 'KeyB']) {
     key(code);
+    key(code, false);
+  }
+  for (const code of ['KeyQ', 'KeyE']) {
+    key(code);
+    advance(150);
+    assert.deepEqual(input.aimRecords(), []);
     key(code, false);
   }
   key('KeyU');
@@ -54,7 +60,7 @@ test('quick taps retain default casts, movement, skill aliases, and timed serves
 
 test('a direction chord starts aiming immediately, supports fine adjustments, and consumes movement and jump', () => {
   const { input, key, advance, first } = fixture();
-  key('KeyQ');
+  key('KeyI');
   key('KeyD');
   assert.equal(first.move(), 0);
   const [aim] = input.aimRecords();
@@ -74,8 +80,8 @@ test('a direction chord starts aiming immediately, supports fine adjustments, an
   key('KeyS');
   advance(72, false);
   assert.deepEqual(first.drain(), []);
-  key('KeyQ', false);
-  key('KeyQ', false);
+  key('KeyI', false);
+  key('KeyI', false);
   assert.equal(input.aimRecords().length, 0);
   assert.ok(aim.aim.y < 0);
   assert.deepEqual(first.drain(), [{ btn: 'skill', aim: aim.aim }]);
@@ -86,31 +92,31 @@ test('a direction chord starts aiming immediately, supports fine adjustments, an
 test('holding a skill takes over already-held directions, and releasing or cancelling restores movement', () => {
   const f = fixture(), { key, input, advance, first } = f;
   key('KeyD');
-  key('KeyQ');
+  key('KeyI');
   advance(160);
   assert.equal(first.move(), 0);
   assert.deepEqual(first.drain(), []);
   assert.ok(input.aimRecords()[0].aim.x > 0);
-  key('KeyQ', false);
+  key('KeyI', false);
   assert.equal(first.move(), 1);
   assert.equal(first.drain().length, 1);
 
-  key('KeyQ');
+  key('KeyI');
   advance(200);
   key('Escape');
   assert.equal(first.move(), 1);
-  key('KeyQ', true, { repeat: true });
-  key('KeyQ', false);
+  key('KeyI', true, { repeat: true });
+  key('KeyI', false);
   assert.deepEqual(input.aimRecords(), []);
   assert.deepEqual(first.drain(), []);
   assert.equal(f.paused(), 0);
   key('Escape');
   assert.equal(f.paused(), 1);
 
-  key('KeyE');
+  key('KeyO');
   advance(300);
   f.stop();
-  key('KeyE', false);
+  key('KeyO', false);
   assert.deepEqual(first.drain(), []);
   assert.equal(first.move(), 0);
 });
@@ -118,7 +124,7 @@ test('holding a skill takes over already-held directions, and releasing or cance
 test('both 3D local players can aim independently in screen coordinates, with radial limits', () => {
   const { input, key, advance, first, second } = fixture({ spatial: true, duo: true });
   key('ArrowDown');
-  key('KeyQ');
+  key('KeyI');
   key('KeyW');
   assert.equal(first.move(), 0);
   assert.ok(second.move() > 0);
@@ -133,7 +139,7 @@ test('both 3D local players can aim independently in screen coordinates, with ra
   assert.ok(p2.dx < 0 && p2.dy < 0);
   assert.ok(Math.abs(Math.hypot(p2.dx, p2.dy) - 68) < 1e-10);
 
-  key('KeyQ', false);
+  key('KeyI', false);
   assert.ok(first.move() > 0);
   assert.equal(Math.abs(second.move()), 0);
   assert.deepEqual(input.aimRecords(), [p2]);
@@ -147,13 +153,13 @@ test('both 3D local players can aim independently in screen coordinates, with ra
 
 test('3D aiming follows the mirrored view and a recentered aim uses the same default as its preview', () => {
   const { input, key, first } = fixture({ spatial: true, mirror: true });
-  key('KeyQ');
+  key('KeyI');
   key('KeyD');
   assert.deepEqual(input.aimRecords()[0].aim, Y.courtSwipe(20, 0, -1, -1));
   key('KeyD', false);
   key('KeyA');
   assert.equal(input.aimRecords()[0].aim, 0);
-  key('KeyQ', false);
+  key('KeyI', false);
   assert.deepEqual(first.drain(), [{ btn: 'skill', aim: { x: 0, y: 0 } }]);
   assert.equal(first.strafe(), 1);
 });
@@ -168,9 +174,9 @@ test('mobile skill dragging still uses touch displacement, and immediate recasts
   input.end([target], false);
   assert.deepEqual(first.drain(), [{ btn: 'skill', aim: { x: .5, y: .5 } }]);
   input.controls[0].tangentRelease = true;
-  key('KeyQ');
+  key('KeyI');
   assert.deepEqual(input.aimRecords(), []);
   assert.deepEqual(first.drain(), ['skill']);
-  key('KeyQ', false);
+  key('KeyI', false);
   assert.deepEqual(first.drain(), []);
 });
