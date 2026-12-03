@@ -9,7 +9,7 @@ function createSurface(emit) {
   const fullscreen = document.getElementById('fullscreen'), portraitReturn = document.getElementById('portrait-return');
   const coarse = matchMedia('(pointer: coarse)'), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const activePointers = new Set(), focusButtons = new Map();
-  let app, layout, forceLandscape = false, keyboard = !coarse.matches, mouse = null, focusKey = '';
+  let app, layout, forceLandscape = false, keyboard = !coarse.matches, focusKey = '';
 
   function syncLayout() {
     const portrait = coarse.matches && court.clientHeight > court.clientWidth;
@@ -41,7 +41,6 @@ function createSurface(emit) {
     const next = viewport(), prev = app?.ui?.v;
     if (prev && (layout !== previousLayout || Object.keys(next).some(key => prev[key] !== next[key]))) {
       activePointers.clear();
-      mouse = null;
       emit('resize');
     }
   }
@@ -78,15 +77,12 @@ function createSurface(emit) {
   canvas.addEventListener('lostpointercapture', event => onPointer('pointerCancel', event));
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
-  window.addEventListener('pointermove', event => {
+  canvas.addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse' || !app?.ui) return;
-    mouse = localPoint(event);
-    const point = app.ui.point(mouse.x, mouse.y);
-    app.input.steerKeyboardAim(point);
-    if (event.target !== canvas) return;
+    const local = localPoint(event), point = app.ui.point(local.x, local.y);
     const clickable = app.ui.buttons.some(button => !button.disabled && button.h > 0 && app.ui.contains(button, point)) ||
       !app.screen && app.input.hit(point.x, point.y);
-    canvas.style.cursor = app.input.keyAim ? 'crosshair' : clickable ? 'pointer' : '';
+    canvas.style.cursor = clickable ? 'pointer' : '';
   });
 
   canvas.addEventListener('wheel', event => {
@@ -200,10 +196,6 @@ function createSurface(emit) {
     canvas, viewport, syncButtons, reducedMotion: () => reducedMotion.matches,
     usesKeyboard: () => keyboard,
     attach(value) { app = value; },
-    keyboardAimPoint() {
-      const p = mouse ? app.ui.point(mouse.x, mouse.y) : { x: app.ui.W / 2, y: app.ui.H / 2 };
-      return { x: Math.min(app.ui.W - 14, Math.max(14, p.x)), y: Math.min(app.ui.H - 14, Math.max(14, p.y)) };
-    },
   };
 }
 

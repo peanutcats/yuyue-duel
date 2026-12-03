@@ -913,8 +913,8 @@ class UI {
       g.restore();
     }
     if (!editing) for (const p of a.input.aimRecords()) {
-      const b = p.hit, col = p.cancelled ? C.red : b.color, c = !p.keyboard && b.cancel;
-      if (b.aim === 'court-shot') { this.circle(b.x, b.y, b.r + 5, null, col, 2); continue; }
+      const b = p.hit, col = p.cancelled ? C.red : b.color, c = b.cancel;
+      if (p.keyboard || b.aim === 'court-shot') { this.circle(b.x, b.y, b.r + 5, null, col, 2); continue; }
       this.circle(p.startX,p.startY,68,'rgba(15,28,22,.28)',col,1.5);
       const dx=p.x-p.startX,dy=p.y-p.startY,n=Math.max(68,Math.hypot(dx,dy));
       this.circle(p.startX+dx/n*68,p.startY+dy/n*68,15,this.alpha(col,.3),col,2);

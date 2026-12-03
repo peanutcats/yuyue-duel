@@ -15,10 +15,19 @@ const secondary = {
   Numpad1: [1, 'clear'], Numpad2: [1, 'drop'], Numpad3: [1, 'smash'],
 };
 const skills = new Set(['skill', 'skill2', 'sketch']);
+const aimKeys = { KeyW: [0, 1], KeyA: [-1, 0], KeyS: [0, -1], KeyD: [1, 0] };
+const arrowAimKeys = { ArrowUp: [0, 1], ArrowLeft: [-1, 0], ArrowDown: [0, -1], ArrowRight: [1, 0] };
 
 function keyBinding(code, duo, spatial) {
   if (duo && spatial && code === 'Numpad0') return [1, 'jump'];
   return primary[code] || (duo ? secondary[code] : null);
+}
+
+function keyAimDirection(code, duo) {
+  const arrows = arrowAimKeys[code], axes = arrows || aimKeys[code];
+  if (!axes) return;
+  const [x, y] = axes;
+  return { player: arrows && duo ? 1 : 0, x, y };
 }
 
 function arrangeControls(ui, controls) {
@@ -53,24 +62,34 @@ function drawKeyboardHints(ui, controls, server) {
     const w = Math.max(18, ui.measure(b.keyHint, 10, 800) + 11);
     keyBadge(ui, b.keyHint, b.x - w / 2, b.y + 33);
   }
-  const playerCount = app.academy ? 0 : duo ? 2 : 1;
+  const playerCount = duo ? 2 : 1;
   for (let player = 0; player < playerCount; player++) {
     const p2 = player === 1, serving = player === server;
-    const move = p2 ? spatial ? '↑↓←→' : '←→' : spatial ? 'WASD' : 'A D';
-    const jump = p2 ? spatial ? 'Enter' : '↑' : duo ? spatial ? 'R' : 'W' : 'Space';
-    const stroke = p2 ? ', . /' : duo ? 'F G H' : 'J K L';
+    const aiming = app.input.keyboardAims.get(player)?.aiming;
+    if (app.academy && !aiming) continue;
     const x = 18 + (p2 ? W / 2 : 0), y = H - 31;
-    const groups = [[move, '走位'], serving ? [stroke, '发球'] : [jump, '跳'], serving ? null : [stroke, '击球']].filter(Boolean);
-    const cells = groups.map(([key, label]) => ({
-      key, label, w: Math.max(18, ui.measure(key, 10, 800) + 11) + ui.measure(label, 11, 650) + 11,
-    }));
-    const width = cells.reduce((total, cell) => total + cell.w, 10);
-    ui.rect(x, y - 13, width, 26, '#101e2ce8', 7, '#6b829355');
-    let left = x + 6;
-    for (const cell of cells) {
-      const keyWidth = keyBadge(ui, cell.key, left, y);
-      ui.text(cell.label, left + keyWidth + 4, y, 11, colors.text, 650);
-      left += cell.w;
+    if (aiming) {
+      const label = `${p2 ? '方向键' : 'WASD'} 瞄准 · 松键释放 · Esc 取消`;
+      const width = ui.measure(label, 11, 750) + 18;
+      const left = app.academy ? (W - width) / 2 : x;
+      ui.rect(left, y - 13, width, 26, '#152936f5', 7, '#d7be7e');
+      ui.text(label, left + 9, y, 11, colors.goldHi, 750);
+    } else {
+      const move = p2 ? spatial ? '↑↓←→' : '←→' : spatial ? 'WASD' : 'A D';
+      const jump = p2 ? spatial ? 'Enter' : '↑' : duo ? spatial ? 'R' : 'W' : 'Space';
+      const stroke = p2 ? ', . /' : duo ? 'F G H' : 'J K L';
+      const groups = serving ? [[move, '走位'], [stroke, '发球']] : [[move, '走位'], [jump, '跳'], [stroke, '击球']];
+      const cells = groups.map(([key, label]) => ({
+        key, label, w: Math.max(18, ui.measure(key, 10, 800) + 11) + ui.measure(label, 11, 650) + 11,
+      }));
+      const width = cells.reduce((total, cell) => total + cell.w, 10);
+      ui.rect(x, y - 13, width, 26, '#101e2ce8', 7, '#6b829355');
+      let left = x + 6;
+      for (const cell of cells) {
+        const keyWidth = keyBadge(ui, cell.key, left, y);
+        ui.text(cell.label, left + keyWidth + 4, y, 11, colors.text, 650);
+        left += cell.w;
+      }
     }
     const skillButtons = controls.filter(b => b.player === player && b.keyHint);
     const actor = match?.players[app.isOnline() ? app.playerIndex : player];
@@ -87,21 +106,18 @@ function drawKeyboardHints(ui, controls, server) {
       const barX = x + captionWidth;
       ui.bar(barX, H - 91, right - barX - detailWidth - 5, 3, energy / 100, colors.gold);
       if (detail) ui.text(detail, right - 5, H - 89, 10, colors.sub, 650, 'right');
+      if (!aiming && skillButtons.some(b => b.aim && !b.tangentRelease)) {
+        ui.text('长按技能键瞄准', right, H - 109, 11, colors.sub, 650, 'right');
+      }
     }
-  }
-  if (app.input.keyAim) {
-    const label = '移动鼠标瞄准 · 松键释放 · Esc 取消';
-    const w = ui.measure(label, 12, 750) + 22;
-    ui.rect((W - w) / 2, H - 82, w, 28, '#152936f5', 7, '#d7be7e');
-    ui.text(label, W / 2, H - 68, 12, colors.goldHi, 750, 'center');
   }
 }
 
 function keyboardGuide(spatial) {
   return [
     `单人用 ${spatial ? 'W A S D 四向' : 'A / D 左右'}走位，空格跳跃，J 高远、K 吊球、L 扣杀。Esc 暂停。`,
-    'Q / E 释放两个技能槽。需要定向的技能可按住 Shift 再按技能键，移动鼠标瞄准，松开技能键释放，Esc 取消。二段技能再按同键，小管按 U 写生。',
-    `同屏时，1 号用 ${spatial ? 'W A S D 走位、R 跳跃' : 'A / D 走位、W 跳跃'}，F / G / H 击球，Q / E 放技能。2 号用方向键${spatial ? '走位、Enter 跳跃' : '左右走位、↑ 跳跃'}，逗号 / 句号 / 斜杠击球，单引号 / 分号放技能，数字小键盘 4 写生。`,
+    'Q / E 轻按快放。长按定向技能键后用 W A S D 调整落点或方向，松开技能键释放，Esc 取消。二段技能再按同键，小管按 U 写生。',
+    `同屏时，1 号用 ${spatial ? 'W A S D 走位、R 跳跃' : 'A / D 走位、W 跳跃'}，F / G / H 击球，Q / E 放技能。2 号用方向键${spatial ? '走位、Enter 跳跃' : '左右走位、↑ 跳跃'}，逗号 / 句号 / 斜杠击球，单引号 / 分号放技能，长按技能键时用方向键瞄准，小键盘 4 写生。`,
   ];
 }
 
@@ -111,4 +127,4 @@ function serveLabel(app, player) {
   return `${keys[0]} 长球 · ${keys[1]} 短球 · ${keys[2]} 抽球`;
 }
 
-module.exports = { keyBinding, arrangeControls, drawKeyboardHints, keyboardGuide, serveLabel };
+module.exports = { keyBinding, keyAimDirection, arrangeControls, drawKeyboardHints, keyboardGuide, serveLabel };

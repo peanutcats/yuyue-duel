@@ -47,7 +47,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
         pause: () => this.togglePause(),
         bookSwipe:YY.bookSwipe, courtSwipe: YY.courtSwipe,
         courtStick: YY.courtStick,
-        keyBinding: P.web?.keyBinding, keyboardAimPoint: P.web?.keyboardAimPoint,
+        keyBinding: P.web?.keyBinding, keyAimDirection: P.web?.keyAimDirection, now: P.now,
         storyKey: (e,down) => {
           const code=e.code||e.key;
           if(this.screen==='minigame')return this.storyGame?.key(code,down);
@@ -920,6 +920,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       const now = P.now(); this.reconcileViewport(now); this.rawDt = Math.max(0, (now - this.last) / 1000); this.last = now;
       const dt = Math.min(.05, this.rawDt);
       if (!this.paused) {
+        this.input.advanceKeyboardAim(now);
         this.elapsed += dt;
         const step = YY.C.DT;
         const simulate = !this.ui.isPortrait && (!this.screen || !this.inGame() && (this.screen === 'menu' || this.screen === 'courtGuide'));

@@ -1,6 +1,10 @@
 'use strict';
 
 const STROKES = ['clear', 'drop', 'smash'];
+const AIM_RADIUS = 68;
+const AIM_HOLD_MS = 140;
+const AIM_KEY_STEP = 20;
+const AIM_KEY_SPEED = .25;
 
 class HumanCtrl {
   constructor(netRight) { this.netRight = netRight; this.touchDir = 0; this.queue = []; }
@@ -19,6 +23,7 @@ class Input {
   constructor(wx, callbacks) {
     this.callbacks = callbacks;
     this.controls = []; this.pointers = new Map(); this.order = 0; this.keys = new Map();
+    this.keyboardAims = new Map();
     this.ctrls = []; this.layout = 'solo'; this.skill = null;
     wx.onTouchStart(e => this.start(e.changedTouches));
     wx.onTouchMove(e => this.move(e.changedTouches));
@@ -36,7 +41,7 @@ class Input {
     ctrls.forEach(c => { c.onChange = () => this.callbacks.changed?.(); });
   }
   releaseAll() {
-    this.pointers.clear(); this.keys.clear(); this.keyAim = null;
+    this.pointers.clear(); this.keys.clear(); this.keyboardAims.clear();
     this.ctrls.forEach(c => { c.touchDir = 0; c.touchY=0; c.queue = []; });
     this.callbacks.cancel?.(); this.callbacks.changed?.();
   }
@@ -85,7 +90,7 @@ class Input {
       if (hit?.stick) { const o = Input.stickOrigin(hit, p.x, p.y); record.ox = o.x; record.oy = o.y; record.dir = 0; }
       this.pointers.set(t.identifier, record);
       if (hit?.aim && !hit.tangentRelease && !(STROKES.includes(hit.action) && this.callbacks.tapStroke?.(hit.player))) {
-        if (this.aimRecords().some(q => q.hit.player === hit.player)) { record.hit = { player:hit.player }; continue; }
+        if (this.keyboardAims.has(hit.player) || this.aimRecords().some(q => q.hit.player === hit.player)) { record.hit = { player:hit.player }; continue; }
         record.aiming = true; record.aim = 0; record.cancelled = false;
         this.updateAim(record, p);
       }
@@ -148,41 +153,86 @@ class Input {
     r.dir = x; r.axisY = y;
   }
   updateMove() {
+    const pointers = [...this.pointers.values()];
+    const keys = [...this.keys.values()].filter(p => !p.direction || !this.keyboardAims.get(p.direction.player)?.aiming);
+    const inputs = [...pointers, ...keys];
     for (let i = 0; i < this.ctrls.length; i++) {
-      let latest = null;
-      for (const p of [...this.pointers.values(), ...this.keys.values()]) if (p.hit?.player === i && p.dir && (!latest || p.order > latest.order)) latest = p;
       const c = this.ctrls[i];
-      if(c.court3D){const key=[...this.keys.values()].filter(p=>p.hit?.player===i),ptr=[...this.pointers.values()].filter(p=>p.hit?.player===i&&p.hit?.stick).sort((a,b)=>b.order-a.order)[0];const x=Math.max(-1,Math.min(1,key.reduce((n,p)=>n+(p.dir||0),0)+(ptr?.dir||0))),y=Math.max(-1,Math.min(1,key.reduce((n,p)=>n+(p.axisY||0),0)+(ptr?.axisY||0)));if(c.touchDir!==x||c.touchY!==y){c.touchDir=x;c.touchY=y;this.callbacks.changed?.();}continue;}
-      const next = latest?.dir || 0;
-      if (c.touchDir !== next) { c.touchDir = next; this.callbacks.changed?.(); }
+      if (c.court3D) {
+        const stick = pointers.find(p => p.hit?.player === i && p.hit.stick);
+        let x = stick?.dir || 0, y = stick?.axisY || 0;
+        for (const p of keys) if (p.hit.player === i) { x += p.dir; y += p.axisY; }
+        x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+        if (c.touchDir !== x || c.touchY !== y) {
+          c.touchDir = x; c.touchY = y; this.callbacks.changed?.();
+        }
+      } else {
+        let latest = null;
+        for (const p of inputs) if (p.hit?.player === i && p.dir && (!latest || p.order > latest.order)) latest = p;
+        const next = latest?.dir || 0;
+        if (c.touchDir !== next) { c.touchDir = next; this.callbacks.changed?.(); }
+      }
     }
   }
   updateAim(r, p) {
-    const dx = p.x-r.startX, dy = r.startY-p.y, d = Math.hypot(dx,dy), c = this.ctrls[r.hit.player];
+    const dx = p.x - r.startX, dy = r.startY - p.y;
     const cancel = r.hit.cancel;
-    r.cancelled = !r.keyboard && (d > 185 || !!(cancel && Math.hypot(p.x-cancel.x,p.y-cancel.y) < cancel.r));
-
-    if (r.hit.aim === 'court-shot'||c?.court3D&&!!r.hit.aim) { r.aim = this.callbacks.courtSwipe(dx, dy, c.screenSign, c.depthSign, c.sharedCourt); return; }
-
-    r.aim = r.hit.aim==='shot' ? Math.abs(dy)<12?0:{x:0,y:Math.max(-1,Math.min(1,dy/68))} : d < 12 ? 0 : { x:dx / Math.max(68,d) * (c?.court3D ? c.screenSign : c?.netRight ? 1 : -1), y:dy / Math.max(68,d) * (c?.court3D ? c.depthSign : 1) };
+    r.cancelled = Math.hypot(dx, dy) > 185 || !!(cancel && Math.hypot(p.x - cancel.x, p.y - cancel.y) < cancel.r);
+    this.setAimVector(r, dx, dy);
+  }
+  setAimVector(r, dx, dy) {
+    const c = this.ctrls[r.hit.player];
+    if (r.hit.aim === 'court-shot' || c?.court3D && r.hit.aim) {
+      r.aim = this.callbacks.courtSwipe(dx, dy, c.screenSign, c.depthSign, c.sharedCourt);
+    } else if (r.hit.aim === 'shot') {
+      r.aim = Math.abs(dy) < 12 ? 0 : { x: 0, y: Math.max(-1, Math.min(1, dy / AIM_RADIUS)) };
+    } else {
+      const distance = Math.hypot(dx, dy), radius = Math.max(AIM_RADIUS, distance);
+      r.aim = distance < 12 ? 0 : { x: dx / radius * (c?.netRight ? 1 : -1), y: dy / radius };
+    }
   }
   releaseAim(record) {
     const { player, action, skillId } = record.hit;
+    const spatial = this.ctrls[player]?.court3D;
+    // Keep a centered keyboard aim neutral when held movement resumes on release.
     const explicit = ['nuoxiang','jiebi','gaifeng'].includes(skillId) ||
-      !this.ctrls[player]?.court3D && ['tianan','jiaoyan','fanlun'].includes(skillId);
+      (spatial ? record.keyboard : ['tianan','jiaoyan','fanlun'].includes(skillId));
     this.ctrls[player]?.push(action, record.aim || (explicit ? { x: 0, y: 0 } : undefined));
     this.callbacks.feedback?.(action);
   }
   aimRecords() {
     const records = [...this.pointers.values()].filter(p => p.aiming);
-    if (this.keyAim) records.push(this.keyAim);
+    for (const r of this.keyboardAims.values()) if (r.aiming) records.push(r);
     return records;
   }
-  steerKeyboardAim(point) {
-    const record = this.keyAim;
-    if (!record) return;
-    record.x = point.x; record.y = point.y;
-    this.updateAim(record, point);
+  keyboardAimAxes(player) {
+    let x = 0, y = 0;
+    for (const { direction } of this.keys.values()) {
+      if (direction?.player !== player) continue;
+      x += direction.x; y += direction.y;
+    }
+    return { x: Math.sign(x), y: Math.sign(y) };
+  }
+  stepKeyboardAim(r, x, y, distance) {
+    const strength = Math.hypot(x, y);
+    if (!strength || !distance) return;
+    x = r.dx + x * distance / strength;
+    y = r.dy + y * distance / strength;
+    const scale = Math.min(1, AIM_RADIUS / Math.hypot(x, y));
+    r.dx = x * scale; r.dy = y * scale;
+    this.setAimVector(r, r.dx, r.dy);
+  }
+  advanceKeyboardAim(now) {
+    let enteredAim = false;
+    for (const [player, r] of this.keyboardAims) {
+      if (now < r.updatedAt) continue;
+      const { x, y } = this.keyboardAimAxes(player);
+      const distance = (now - r.updatedAt) * AIM_KEY_SPEED;
+      this.stepKeyboardAim(r, x, y, distance + (r.aiming ? 0 : AIM_KEY_STEP));
+      if (!r.aiming) { r.aiming = true; enteredAim = true; }
+      r.updatedAt = now;
+    }
+    if (enteredAim) this.updateMove();
   }
   /** 摇杆中心：按下点，但保证整个底盘留在判定区内 */
   static stickOrigin(b, x, y) {
@@ -199,8 +249,9 @@ class Input {
   key(e, down) {
     if(this.callbacks.storyKey?.(e,down))return true;
     const code = e.code || e.key;
-    if (down && code === 'Escape' && this.keyAim) {
-      this.keyAim = null;
+    if (down && code === 'Escape' && this.keyboardAims.size) {
+      this.keyboardAims.clear();
+      this.updateMove();
       return true;
     }
     if (down && (code === 'Escape' || code === 'KeyP')) {
@@ -213,30 +264,51 @@ class Input {
     if(this.ctrls[0]?.court3D){Object.assign(map,{KeyW:[0,'axisUp'],KeyS:[0,'axisDown'],ArrowUp:[duo?1:0,'axisUp'],ArrowDown:[duo?1:0,'axisDown'],KeyR:[0,'jump'],Enter:[duo?1:0,'jump']});
     }
     const action = this.callbacks.keyBinding?.(code, duo, this.ctrls[0]?.court3D) || map[code];
-    if (!action || !this.ctrls[action[0]]) return;
-    const [player, btn] = action;
-    if (down && !e.repeat && !this.keys.has(code)) {
-      const control = this.controls.find(b => b.player === player && b.action === btn);
-      this.keys.set(code, { hit: control || { player }, dir: typeof btn === 'number' ? btn : 0, axisY:btn==='axisUp'?1:btn==='axisDown'?-1:0, order: ++this.order });
-      if (typeof btn === 'string' && !btn.startsWith('axis') && this.callbacks.actionAllowed?.(player, btn) !== false) {
-        if (this.ctrls[player].court3D) this.updateMove();
-        if (control?.aim && !control.tangentRelease && ['skill', 'skill2'].includes(btn) && e.shiftKey && this.callbacks.keyboardAimPoint) {
-          if (!this.keyAim && !this.aimRecords().some(record => record.hit.player === player)) {
-            const point = this.callbacks.keyboardAimPoint(control);
-            this.keyAim = { ...point, startX: point.x, startY: point.y, hit: control, code, keyboard: true, aim: 0 };
-          }
-          return true;
-        }
-        if (btn !== 'sketch' || this.controls.some(b => b.player === player && b.action === 'sketch')) {
-          this.ctrls[player].push(btn, undefined, this.callbacks.serveAt?.(player, btn));
+    const direction = this.callbacks.keyAimDirection?.(code, duo);
+    const [player, btn] = action || [direction?.player];
+    const ctrl = this.ctrls[player];
+    if (!ctrl) return;
+    if (down && (e.repeat || this.keys.has(code))) return true;
+
+    const now = this.callbacks.now?.();
+    this.advanceKeyboardAim(now);
+    const pending = this.keyboardAims.get(player);
+    if (!down) {
+      this.keys.delete(code);
+      if (pending?.code === code) {
+        this.keyboardAims.delete(player);
+        if (this.callbacks.actionAllowed?.(player, btn) !== false) {
+          if (pending.aiming) this.releaseAim(pending);
+          else ctrl.push(btn);
         }
       }
-    } else if (!down) {
-      this.keys.delete(code);
-      if (this.keyAim?.code === code) {
-        const record = this.keyAim;
-        this.keyAim = null;
-        if (this.callbacks.actionAllowed?.(player, btn) !== false) this.releaseAim(record);
+      this.updateMove();
+      return true;
+    }
+
+    const control = typeof btn === 'string' && this.controls.find(b => b.player === player && b.action === btn);
+    this.keys.set(code, {
+      hit: control || { player }, direction, order: ++this.order,
+      dir: typeof btn === 'number' ? btn : 0, axisY: btn === 'axisUp' ? 1 : btn === 'axisDown' ? -1 : 0,
+    });
+    if (direction && pending) {
+      // A new direction joins the aim right away, even before the hold threshold.
+      pending.aiming = true;
+      pending.updatedAt = now;
+      const { x, y } = this.keyboardAimAxes(player);
+      this.stepKeyboardAim(pending, x === direction.x ? x : 0, y === direction.y ? y : 0, AIM_KEY_STEP);
+    } else if (typeof btn === 'string' && !btn.startsWith('axis') && this.callbacks.actionAllowed?.(player, btn) !== false) {
+      if (this.callbacks.keyAimDirection && control?.aim && !control.tangentRelease && (btn === 'skill' || btn === 'skill2')) {
+        if (!pending && !this.aimRecords().some(r => r.hit.player === player)) {
+          this.keyboardAims.set(player, {
+            hit: control, code, keyboard: true, aiming: false, aim: 0,
+            // The first continuous step starts at the hold threshold.
+            dx: 0, dy: 0, updatedAt: now + AIM_HOLD_MS,
+          });
+        }
+      } else if (btn !== 'sketch' || control) {
+        if (ctrl.court3D) this.updateMove();
+        ctrl.push(btn, undefined, this.callbacks.serveAt?.(player, btn));
       }
     }
     this.updateMove();

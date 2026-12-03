@@ -29339,7 +29339,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
         pause: () => this.togglePause(),
         bookSwipe:YY.bookSwipe, courtSwipe: YY.courtSwipe,
         courtStick: YY.courtStick,
-        keyBinding: P.web?.keyBinding, keyboardAimPoint: P.web?.keyboardAimPoint,
+        keyBinding: P.web?.keyBinding, keyAimDirection: P.web?.keyAimDirection, now: P.now,
         storyKey: (e,down) => {
           const code=e.code||e.key;
           if(this.screen==='minigame')return this.storyGame?.key(code,down);
@@ -30212,6 +30212,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
       const now = P.now(); this.reconcileViewport(now); this.rawDt = Math.max(0, (now - this.last) / 1000); this.last = now;
       const dt = Math.min(.05, this.rawDt);
       if (!this.paused) {
+        this.input.advanceKeyboardAim(now);
         this.elapsed += dt;
         const step = YY.C.DT;
         const simulate = !this.ui.isPortrait && (!this.screen || !this.inGame() && (this.screen === 'menu' || this.screen === 'courtGuide'));
@@ -30268,6 +30269,10 @@ module.exports = function createApp(YY, platform, canvas, config) {
 'use strict';
 
 const STROKES = ['clear', 'drop', 'smash'];
+const AIM_RADIUS = 68;
+const AIM_HOLD_MS = 140;
+const AIM_KEY_STEP = 20;
+const AIM_KEY_SPEED = .25;
 
 class HumanCtrl {
   constructor(netRight) { this.netRight = netRight; this.touchDir = 0; this.queue = []; }
@@ -30286,6 +30291,7 @@ class Input {
   constructor(wx, callbacks) {
     this.callbacks = callbacks;
     this.controls = []; this.pointers = new Map(); this.order = 0; this.keys = new Map();
+    this.keyboardAims = new Map();
     this.ctrls = []; this.layout = 'solo'; this.skill = null;
     wx.onTouchStart(e => this.start(e.changedTouches));
     wx.onTouchMove(e => this.move(e.changedTouches));
@@ -30303,7 +30309,7 @@ class Input {
     ctrls.forEach(c => { c.onChange = () => this.callbacks.changed?.(); });
   }
   releaseAll() {
-    this.pointers.clear(); this.keys.clear(); this.keyAim = null;
+    this.pointers.clear(); this.keys.clear(); this.keyboardAims.clear();
     this.ctrls.forEach(c => { c.touchDir = 0; c.touchY=0; c.queue = []; });
     this.callbacks.cancel?.(); this.callbacks.changed?.();
   }
@@ -30352,7 +30358,7 @@ class Input {
       if (hit?.stick) { const o = Input.stickOrigin(hit, p.x, p.y); record.ox = o.x; record.oy = o.y; record.dir = 0; }
       this.pointers.set(t.identifier, record);
       if (hit?.aim && !hit.tangentRelease && !(STROKES.includes(hit.action) && this.callbacks.tapStroke?.(hit.player))) {
-        if (this.aimRecords().some(q => q.hit.player === hit.player)) { record.hit = { player:hit.player }; continue; }
+        if (this.keyboardAims.has(hit.player) || this.aimRecords().some(q => q.hit.player === hit.player)) { record.hit = { player:hit.player }; continue; }
         record.aiming = true; record.aim = 0; record.cancelled = false;
         this.updateAim(record, p);
       }
@@ -30415,41 +30421,86 @@ class Input {
     r.dir = x; r.axisY = y;
   }
   updateMove() {
+    const pointers = [...this.pointers.values()];
+    const keys = [...this.keys.values()].filter(p => !p.direction || !this.keyboardAims.get(p.direction.player)?.aiming);
+    const inputs = [...pointers, ...keys];
     for (let i = 0; i < this.ctrls.length; i++) {
-      let latest = null;
-      for (const p of [...this.pointers.values(), ...this.keys.values()]) if (p.hit?.player === i && p.dir && (!latest || p.order > latest.order)) latest = p;
       const c = this.ctrls[i];
-      if(c.court3D){const key=[...this.keys.values()].filter(p=>p.hit?.player===i),ptr=[...this.pointers.values()].filter(p=>p.hit?.player===i&&p.hit?.stick).sort((a,b)=>b.order-a.order)[0];const x=Math.max(-1,Math.min(1,key.reduce((n,p)=>n+(p.dir||0),0)+(ptr?.dir||0))),y=Math.max(-1,Math.min(1,key.reduce((n,p)=>n+(p.axisY||0),0)+(ptr?.axisY||0)));if(c.touchDir!==x||c.touchY!==y){c.touchDir=x;c.touchY=y;this.callbacks.changed?.();}continue;}
-      const next = latest?.dir || 0;
-      if (c.touchDir !== next) { c.touchDir = next; this.callbacks.changed?.(); }
+      if (c.court3D) {
+        const stick = pointers.find(p => p.hit?.player === i && p.hit.stick);
+        let x = stick?.dir || 0, y = stick?.axisY || 0;
+        for (const p of keys) if (p.hit.player === i) { x += p.dir; y += p.axisY; }
+        x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+        if (c.touchDir !== x || c.touchY !== y) {
+          c.touchDir = x; c.touchY = y; this.callbacks.changed?.();
+        }
+      } else {
+        let latest = null;
+        for (const p of inputs) if (p.hit?.player === i && p.dir && (!latest || p.order > latest.order)) latest = p;
+        const next = latest?.dir || 0;
+        if (c.touchDir !== next) { c.touchDir = next; this.callbacks.changed?.(); }
+      }
     }
   }
   updateAim(r, p) {
-    const dx = p.x-r.startX, dy = r.startY-p.y, d = Math.hypot(dx,dy), c = this.ctrls[r.hit.player];
+    const dx = p.x - r.startX, dy = r.startY - p.y;
     const cancel = r.hit.cancel;
-    r.cancelled = !r.keyboard && (d > 185 || !!(cancel && Math.hypot(p.x-cancel.x,p.y-cancel.y) < cancel.r));
-
-    if (r.hit.aim === 'court-shot'||c?.court3D&&!!r.hit.aim) { r.aim = this.callbacks.courtSwipe(dx, dy, c.screenSign, c.depthSign, c.sharedCourt); return; }
-
-    r.aim = r.hit.aim==='shot' ? Math.abs(dy)<12?0:{x:0,y:Math.max(-1,Math.min(1,dy/68))} : d < 12 ? 0 : { x:dx / Math.max(68,d) * (c?.court3D ? c.screenSign : c?.netRight ? 1 : -1), y:dy / Math.max(68,d) * (c?.court3D ? c.depthSign : 1) };
+    r.cancelled = Math.hypot(dx, dy) > 185 || !!(cancel && Math.hypot(p.x - cancel.x, p.y - cancel.y) < cancel.r);
+    this.setAimVector(r, dx, dy);
+  }
+  setAimVector(r, dx, dy) {
+    const c = this.ctrls[r.hit.player];
+    if (r.hit.aim === 'court-shot' || c?.court3D && r.hit.aim) {
+      r.aim = this.callbacks.courtSwipe(dx, dy, c.screenSign, c.depthSign, c.sharedCourt);
+    } else if (r.hit.aim === 'shot') {
+      r.aim = Math.abs(dy) < 12 ? 0 : { x: 0, y: Math.max(-1, Math.min(1, dy / AIM_RADIUS)) };
+    } else {
+      const distance = Math.hypot(dx, dy), radius = Math.max(AIM_RADIUS, distance);
+      r.aim = distance < 12 ? 0 : { x: dx / radius * (c?.netRight ? 1 : -1), y: dy / radius };
+    }
   }
   releaseAim(record) {
     const { player, action, skillId } = record.hit;
+    const spatial = this.ctrls[player]?.court3D;
+    // Keep a centered keyboard aim neutral when held movement resumes on release.
     const explicit = ['nuoxiang','jiebi','gaifeng'].includes(skillId) ||
-      !this.ctrls[player]?.court3D && ['tianan','jiaoyan','fanlun'].includes(skillId);
+      (spatial ? record.keyboard : ['tianan','jiaoyan','fanlun'].includes(skillId));
     this.ctrls[player]?.push(action, record.aim || (explicit ? { x: 0, y: 0 } : undefined));
     this.callbacks.feedback?.(action);
   }
   aimRecords() {
     const records = [...this.pointers.values()].filter(p => p.aiming);
-    if (this.keyAim) records.push(this.keyAim);
+    for (const r of this.keyboardAims.values()) if (r.aiming) records.push(r);
     return records;
   }
-  steerKeyboardAim(point) {
-    const record = this.keyAim;
-    if (!record) return;
-    record.x = point.x; record.y = point.y;
-    this.updateAim(record, point);
+  keyboardAimAxes(player) {
+    let x = 0, y = 0;
+    for (const { direction } of this.keys.values()) {
+      if (direction?.player !== player) continue;
+      x += direction.x; y += direction.y;
+    }
+    return { x: Math.sign(x), y: Math.sign(y) };
+  }
+  stepKeyboardAim(r, x, y, distance) {
+    const strength = Math.hypot(x, y);
+    if (!strength || !distance) return;
+    x = r.dx + x * distance / strength;
+    y = r.dy + y * distance / strength;
+    const scale = Math.min(1, AIM_RADIUS / Math.hypot(x, y));
+    r.dx = x * scale; r.dy = y * scale;
+    this.setAimVector(r, r.dx, r.dy);
+  }
+  advanceKeyboardAim(now) {
+    let enteredAim = false;
+    for (const [player, r] of this.keyboardAims) {
+      if (now < r.updatedAt) continue;
+      const { x, y } = this.keyboardAimAxes(player);
+      const distance = (now - r.updatedAt) * AIM_KEY_SPEED;
+      this.stepKeyboardAim(r, x, y, distance + (r.aiming ? 0 : AIM_KEY_STEP));
+      if (!r.aiming) { r.aiming = true; enteredAim = true; }
+      r.updatedAt = now;
+    }
+    if (enteredAim) this.updateMove();
   }
   /** 摇杆中心：按下点，但保证整个底盘留在判定区内 */
   static stickOrigin(b, x, y) {
@@ -30466,8 +30517,9 @@ class Input {
   key(e, down) {
     if(this.callbacks.storyKey?.(e,down))return true;
     const code = e.code || e.key;
-    if (down && code === 'Escape' && this.keyAim) {
-      this.keyAim = null;
+    if (down && code === 'Escape' && this.keyboardAims.size) {
+      this.keyboardAims.clear();
+      this.updateMove();
       return true;
     }
     if (down && (code === 'Escape' || code === 'KeyP')) {
@@ -30480,30 +30532,51 @@ class Input {
     if(this.ctrls[0]?.court3D){Object.assign(map,{KeyW:[0,'axisUp'],KeyS:[0,'axisDown'],ArrowUp:[duo?1:0,'axisUp'],ArrowDown:[duo?1:0,'axisDown'],KeyR:[0,'jump'],Enter:[duo?1:0,'jump']});
     }
     const action = this.callbacks.keyBinding?.(code, duo, this.ctrls[0]?.court3D) || map[code];
-    if (!action || !this.ctrls[action[0]]) return;
-    const [player, btn] = action;
-    if (down && !e.repeat && !this.keys.has(code)) {
-      const control = this.controls.find(b => b.player === player && b.action === btn);
-      this.keys.set(code, { hit: control || { player }, dir: typeof btn === 'number' ? btn : 0, axisY:btn==='axisUp'?1:btn==='axisDown'?-1:0, order: ++this.order });
-      if (typeof btn === 'string' && !btn.startsWith('axis') && this.callbacks.actionAllowed?.(player, btn) !== false) {
-        if (this.ctrls[player].court3D) this.updateMove();
-        if (control?.aim && !control.tangentRelease && ['skill', 'skill2'].includes(btn) && e.shiftKey && this.callbacks.keyboardAimPoint) {
-          if (!this.keyAim && !this.aimRecords().some(record => record.hit.player === player)) {
-            const point = this.callbacks.keyboardAimPoint(control);
-            this.keyAim = { ...point, startX: point.x, startY: point.y, hit: control, code, keyboard: true, aim: 0 };
-          }
-          return true;
-        }
-        if (btn !== 'sketch' || this.controls.some(b => b.player === player && b.action === 'sketch')) {
-          this.ctrls[player].push(btn, undefined, this.callbacks.serveAt?.(player, btn));
+    const direction = this.callbacks.keyAimDirection?.(code, duo);
+    const [player, btn] = action || [direction?.player];
+    const ctrl = this.ctrls[player];
+    if (!ctrl) return;
+    if (down && (e.repeat || this.keys.has(code))) return true;
+
+    const now = this.callbacks.now?.();
+    this.advanceKeyboardAim(now);
+    const pending = this.keyboardAims.get(player);
+    if (!down) {
+      this.keys.delete(code);
+      if (pending?.code === code) {
+        this.keyboardAims.delete(player);
+        if (this.callbacks.actionAllowed?.(player, btn) !== false) {
+          if (pending.aiming) this.releaseAim(pending);
+          else ctrl.push(btn);
         }
       }
-    } else if (!down) {
-      this.keys.delete(code);
-      if (this.keyAim?.code === code) {
-        const record = this.keyAim;
-        this.keyAim = null;
-        if (this.callbacks.actionAllowed?.(player, btn) !== false) this.releaseAim(record);
+      this.updateMove();
+      return true;
+    }
+
+    const control = typeof btn === 'string' && this.controls.find(b => b.player === player && b.action === btn);
+    this.keys.set(code, {
+      hit: control || { player }, direction, order: ++this.order,
+      dir: typeof btn === 'number' ? btn : 0, axisY: btn === 'axisUp' ? 1 : btn === 'axisDown' ? -1 : 0,
+    });
+    if (direction && pending) {
+      // A new direction joins the aim right away, even before the hold threshold.
+      pending.aiming = true;
+      pending.updatedAt = now;
+      const { x, y } = this.keyboardAimAxes(player);
+      this.stepKeyboardAim(pending, x === direction.x ? x : 0, y === direction.y ? y : 0, AIM_KEY_STEP);
+    } else if (typeof btn === 'string' && !btn.startsWith('axis') && this.callbacks.actionAllowed?.(player, btn) !== false) {
+      if (this.callbacks.keyAimDirection && control?.aim && !control.tangentRelease && (btn === 'skill' || btn === 'skill2')) {
+        if (!pending && !this.aimRecords().some(r => r.hit.player === player)) {
+          this.keyboardAims.set(player, {
+            hit: control, code, keyboard: true, aiming: false, aim: 0,
+            // The first continuous step starts at the hold threshold.
+            dx: 0, dy: 0, updatedAt: now + AIM_HOLD_MS,
+          });
+        }
+      } else if (btn !== 'sketch' || control) {
+        if (ctrl.court3D) this.updateMove();
+        ctrl.push(btn, undefined, this.callbacks.serveAt?.(player, btn));
       }
     }
     this.updateMove();
@@ -31430,8 +31503,8 @@ class UI {
       g.restore();
     }
     if (!editing) for (const p of a.input.aimRecords()) {
-      const b = p.hit, col = p.cancelled ? C.red : b.color, c = !p.keyboard && b.cancel;
-      if (b.aim === 'court-shot') { this.circle(b.x, b.y, b.r + 5, null, col, 2); continue; }
+      const b = p.hit, col = p.cancelled ? C.red : b.color, c = b.cancel;
+      if (p.keyboard || b.aim === 'court-shot') { this.circle(b.x, b.y, b.r + 5, null, col, 2); continue; }
       this.circle(p.startX,p.startY,68,'rgba(15,28,22,.28)',col,1.5);
       const dx=p.x-p.startX,dy=p.y-p.startY,n=Math.max(68,Math.hypot(dx,dy));
       this.circle(p.startX+dx/n*68,p.startY+dy/n*68,15,this.alpha(col,.3),col,2);
@@ -39416,7 +39489,7 @@ function createSurface(emit) {
   const fullscreen = document.getElementById('fullscreen'), portraitReturn = document.getElementById('portrait-return');
   const coarse = matchMedia('(pointer: coarse)'), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const activePointers = new Set(), focusButtons = new Map();
-  let app, layout, forceLandscape = false, keyboard = !coarse.matches, mouse = null, focusKey = '';
+  let app, layout, forceLandscape = false, keyboard = !coarse.matches, focusKey = '';
 
   function syncLayout() {
     const portrait = coarse.matches && court.clientHeight > court.clientWidth;
@@ -39448,7 +39521,6 @@ function createSurface(emit) {
     const next = viewport(), prev = app?.ui?.v;
     if (prev && (layout !== previousLayout || Object.keys(next).some(key => prev[key] !== next[key]))) {
       activePointers.clear();
-      mouse = null;
       emit('resize');
     }
   }
@@ -39485,15 +39557,12 @@ function createSurface(emit) {
   canvas.addEventListener('lostpointercapture', event => onPointer('pointerCancel', event));
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
-  window.addEventListener('pointermove', event => {
+  canvas.addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse' || !app?.ui) return;
-    mouse = localPoint(event);
-    const point = app.ui.point(mouse.x, mouse.y);
-    app.input.steerKeyboardAim(point);
-    if (event.target !== canvas) return;
+    const local = localPoint(event), point = app.ui.point(local.x, local.y);
     const clickable = app.ui.buttons.some(button => !button.disabled && button.h > 0 && app.ui.contains(button, point)) ||
       !app.screen && app.input.hit(point.x, point.y);
-    canvas.style.cursor = app.input.keyAim ? 'crosshair' : clickable ? 'pointer' : '';
+    canvas.style.cursor = clickable ? 'pointer' : '';
   });
 
   canvas.addEventListener('wheel', event => {
@@ -39607,10 +39676,6 @@ function createSurface(emit) {
     canvas, viewport, syncButtons, reducedMotion: () => reducedMotion.matches,
     usesKeyboard: () => keyboard,
     attach(value) { app = value; },
-    keyboardAimPoint() {
-      const p = mouse ? app.ui.point(mouse.x, mouse.y) : { x: app.ui.W / 2, y: app.ui.H / 2 };
-      return { x: Math.min(app.ui.W - 14, Math.max(14, p.x)), y: Math.min(app.ui.H - 14, Math.max(14, p.y)) };
-    },
   };
 }
 
@@ -39791,10 +39856,19 @@ const secondary = {
   Numpad1: [1, 'clear'], Numpad2: [1, 'drop'], Numpad3: [1, 'smash'],
 };
 const skills = new Set(['skill', 'skill2', 'sketch']);
+const aimKeys = { KeyW: [0, 1], KeyA: [-1, 0], KeyS: [0, -1], KeyD: [1, 0] };
+const arrowAimKeys = { ArrowUp: [0, 1], ArrowLeft: [-1, 0], ArrowDown: [0, -1], ArrowRight: [1, 0] };
 
 function keyBinding(code, duo, spatial) {
   if (duo && spatial && code === 'Numpad0') return [1, 'jump'];
   return primary[code] || (duo ? secondary[code] : null);
+}
+
+function keyAimDirection(code, duo) {
+  const arrows = arrowAimKeys[code], axes = arrows || aimKeys[code];
+  if (!axes) return;
+  const [x, y] = axes;
+  return { player: arrows && duo ? 1 : 0, x, y };
 }
 
 function arrangeControls(ui, controls) {
@@ -39829,24 +39903,34 @@ function drawKeyboardHints(ui, controls, server) {
     const w = Math.max(18, ui.measure(b.keyHint, 10, 800) + 11);
     keyBadge(ui, b.keyHint, b.x - w / 2, b.y + 33);
   }
-  const playerCount = app.academy ? 0 : duo ? 2 : 1;
+  const playerCount = duo ? 2 : 1;
   for (let player = 0; player < playerCount; player++) {
     const p2 = player === 1, serving = player === server;
-    const move = p2 ? spatial ? '↑↓←→' : '←→' : spatial ? 'WASD' : 'A D';
-    const jump = p2 ? spatial ? 'Enter' : '↑' : duo ? spatial ? 'R' : 'W' : 'Space';
-    const stroke = p2 ? ', . /' : duo ? 'F G H' : 'J K L';
+    const aiming = app.input.keyboardAims.get(player)?.aiming;
+    if (app.academy && !aiming) continue;
     const x = 18 + (p2 ? W / 2 : 0), y = H - 31;
-    const groups = [[move, '走位'], serving ? [stroke, '发球'] : [jump, '跳'], serving ? null : [stroke, '击球']].filter(Boolean);
-    const cells = groups.map(([key, label]) => ({
-      key, label, w: Math.max(18, ui.measure(key, 10, 800) + 11) + ui.measure(label, 11, 650) + 11,
-    }));
-    const width = cells.reduce((total, cell) => total + cell.w, 10);
-    ui.rect(x, y - 13, width, 26, '#101e2ce8', 7, '#6b829355');
-    let left = x + 6;
-    for (const cell of cells) {
-      const keyWidth = keyBadge(ui, cell.key, left, y);
-      ui.text(cell.label, left + keyWidth + 4, y, 11, colors.text, 650);
-      left += cell.w;
+    if (aiming) {
+      const label = `${p2 ? '方向键' : 'WASD'} 瞄准 · 松键释放 · Esc 取消`;
+      const width = ui.measure(label, 11, 750) + 18;
+      const left = app.academy ? (W - width) / 2 : x;
+      ui.rect(left, y - 13, width, 26, '#152936f5', 7, '#d7be7e');
+      ui.text(label, left + 9, y, 11, colors.goldHi, 750);
+    } else {
+      const move = p2 ? spatial ? '↑↓←→' : '←→' : spatial ? 'WASD' : 'A D';
+      const jump = p2 ? spatial ? 'Enter' : '↑' : duo ? spatial ? 'R' : 'W' : 'Space';
+      const stroke = p2 ? ', . /' : duo ? 'F G H' : 'J K L';
+      const groups = serving ? [[move, '走位'], [stroke, '发球']] : [[move, '走位'], [jump, '跳'], [stroke, '击球']];
+      const cells = groups.map(([key, label]) => ({
+        key, label, w: Math.max(18, ui.measure(key, 10, 800) + 11) + ui.measure(label, 11, 650) + 11,
+      }));
+      const width = cells.reduce((total, cell) => total + cell.w, 10);
+      ui.rect(x, y - 13, width, 26, '#101e2ce8', 7, '#6b829355');
+      let left = x + 6;
+      for (const cell of cells) {
+        const keyWidth = keyBadge(ui, cell.key, left, y);
+        ui.text(cell.label, left + keyWidth + 4, y, 11, colors.text, 650);
+        left += cell.w;
+      }
     }
     const skillButtons = controls.filter(b => b.player === player && b.keyHint);
     const actor = match?.players[app.isOnline() ? app.playerIndex : player];
@@ -39863,21 +39947,18 @@ function drawKeyboardHints(ui, controls, server) {
       const barX = x + captionWidth;
       ui.bar(barX, H - 91, right - barX - detailWidth - 5, 3, energy / 100, colors.gold);
       if (detail) ui.text(detail, right - 5, H - 89, 10, colors.sub, 650, 'right');
+      if (!aiming && skillButtons.some(b => b.aim && !b.tangentRelease)) {
+        ui.text('长按技能键瞄准', right, H - 109, 11, colors.sub, 650, 'right');
+      }
     }
-  }
-  if (app.input.keyAim) {
-    const label = '移动鼠标瞄准 · 松键释放 · Esc 取消';
-    const w = ui.measure(label, 12, 750) + 22;
-    ui.rect((W - w) / 2, H - 82, w, 28, '#152936f5', 7, '#d7be7e');
-    ui.text(label, W / 2, H - 68, 12, colors.goldHi, 750, 'center');
   }
 }
 
 function keyboardGuide(spatial) {
   return [
     `单人用 ${spatial ? 'W A S D 四向' : 'A / D 左右'}走位，空格跳跃，J 高远、K 吊球、L 扣杀。Esc 暂停。`,
-    'Q / E 释放两个技能槽。需要定向的技能可按住 Shift 再按技能键，移动鼠标瞄准，松开技能键释放，Esc 取消。二段技能再按同键，小管按 U 写生。',
-    `同屏时，1 号用 ${spatial ? 'W A S D 走位、R 跳跃' : 'A / D 走位、W 跳跃'}，F / G / H 击球，Q / E 放技能。2 号用方向键${spatial ? '走位、Enter 跳跃' : '左右走位、↑ 跳跃'}，逗号 / 句号 / 斜杠击球，单引号 / 分号放技能，数字小键盘 4 写生。`,
+    'Q / E 轻按快放。长按定向技能键后用 W A S D 调整落点或方向，松开技能键释放，Esc 取消。二段技能再按同键，小管按 U 写生。',
+    `同屏时，1 号用 ${spatial ? 'W A S D 走位、R 跳跃' : 'A / D 走位、W 跳跃'}，F / G / H 击球，Q / E 放技能。2 号用方向键${spatial ? '走位、Enter 跳跃' : '左右走位、↑ 跳跃'}，逗号 / 句号 / 斜杠击球，单引号 / 分号放技能，长按技能键时用方向键瞄准，小键盘 4 写生。`,
   ];
 }
 
@@ -39887,7 +39968,7 @@ function serveLabel(app, player) {
   return `${keys[0]} 长球 · ${keys[1]} 短球 · ${keys[2]} 抽球`;
 }
 
-module.exports = { keyBinding, arrangeControls, drawKeyboardHints, keyboardGuide, serveLabel };
+module.exports = { keyBinding, keyAimDirection, arrangeControls, drawKeyboardHints, keyboardGuide, serveLabel };
 
 }]};
   const cache = new Map();
