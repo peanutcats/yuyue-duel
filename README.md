@@ -1,12 +1,14 @@
 # 羽跃对决 · 网页版
 
-支持 2D 横版与 3D 纵深的 1v1 羽毛球游戏。使用 HTML5 Canvas 与原生 JavaScript，适配电脑键盘、手机竖屏浏览与横屏对战，无需构建即可运行。当前网页资源版本为 `web-court-guide-20261129`，联机物理规则 `69`。
+新版网页 1.40 复用微信小游戏的球馆主页、24 位角色、96 项技能、59 关故事、器械库、羽球课堂和 2D／3D 对战。联机物理规则为 `74`，房间协议为 `2`。
 
-## 新手教程
+## PC 与手机
 
-首次游玩会从「移动与急停」开始。手机竖屏可以先浏览主页，横屏后再练。主页、自由对战和操作指南均有「新手教程」入口，可随时练习 7 堂基础课和 4 堂进阶课。进度保存在浏览器，离开后可继续当前步骤。
+PC 端可用鼠标或 Tab 键浏览页面，用滚轮翻阅说明。单人对局用 `A`／`D` 走位，3D 加用 `W`／`S`，空格起跳，`J`／`K`／`L` 击球。用 `Q`／`E` 或原来的 `I`／`O` 快放两个技能槽。需要定向时按住 `Shift` 再按技能键，移动鼠标瞄准，松开技能键释放，`Esc` 取消。小管用 `U` 写生。
 
-对局中按 `Esc` 或 `P` 暂停，可打开当前模式的操作指南。指南可切换 2D、3D、单人键位、同屏双人和手机触屏。
+手机可自然横屏，也可在竖屏入口点「进入横屏球馆」。对局支持多指操作、触控瞄准和自定义键位。
+
+首次进入会显示毛毛的新手指引，也可从「自由对战」进入羽球课堂。训练场和技能研习支持 2D、3D、分步回放与实战试招。
 
 ## 2026-11-29 技能实战回放
 
@@ -14,7 +16,7 @@
 
 本次更新同步沐秋的三色藤触发规则，回放按球场比例取景，击球评价跟随触球位置。优化球网和球场图层绘制，统一共享 Canvas 字体设置。
 
-## 2026-11-16 网页 1.34 冉冉控网更新
+## 2026-11-16 经典网页 1.34 冉冉控网更新
 
 冉冉的网前搓放在最终出球时校验过网与落点，穿花、牵丝后的手动接续放得更短，蝶域短球收紧至约 0.65 米。低位接球适当抬弧，保留手选长短与左右球道。详见 [冉冉控网优化](RANRAN_NET_FINESSE.md)。
 
@@ -48,48 +50,33 @@ python3 tools/serve.py
 
 访问 [http://localhost:8765](http://localhost:8765)。也可直接打开 `index.html` 玩单机；好友邀请链接需要 HTTP(S) 地址。静态文件可部署至 Vercel、GitHub Pages 或 Nginx。
 
-已交付完整 MP3 音乐资源，运行网站不需要 FFmpeg 或 npm 依赖。JS 与 CSS 使用统一缓存标记，避免更新后混用旧代码。
+新版网页的 JS 和游戏资源已随静态站点提供。运行网站无需 Node.js、npm 或 FFmpeg。
 
 ## 模式与操作
 
 - 快速对战：2D / 3D、四档 AI、自选或随机对手、技能开关与自由器械，支持 7 / 15 / 21 分制。
-- 好友对战：PeerJS / WebRTC 邀请码房间，或同屏双人；沿用 Cloudflare TURN 中转配置。
+- 好友对战：同屏双人、可配置的跨端好友房与真人匹配，以及经典网页的 PeerJS 邀请码房间。
 - 故事模式：《十六根羽毛》，本机独立存档；角色和装备按剧情规则解锁。
 - 训练场：全角色试用、2D / 3D、自选发球机参数及技能练习；专项课程提供接球、高远、吊球、跳杀及战术训练。
 - 挑战成就：各难度分别记录角色胜场，解锁并佩戴称号。
-
-- 2D 单人用 `A` / `D` 或左右方向键移动，`W` / `↑` / 空格起跳。
-- 3D 单人用 `WASD` 或方向键四向移动，空格起跳。按住左右方向触球可改变球道。
-- `J` 高远或长发球，`K` 吊球或短发球，`L` 扣杀。`I` / `O` 用装配的技能，小管用 `U` 写生。
-- 单机中按住 `Shift` 加方向再按击球键可选落点。2D 用 `W` 打深、`S` 收短。3D 用 `A` / `D` 选边线，`W` / `S` 调整深浅。
 
 物理按 120Hz 固定步长计算；球拍、球网、边线与落点使用真实碰撞判定。7 / 15 / 21 分均需领先两分，分别在 11 / 21 / 30 分封顶。
 
 ## 在线配置
 
-好友邀请码房间通过 `/api/turn` 申请临时 TURN 凭证。Vercel 环境变量为 `CF_TURN_KEY_ID` 与 `CF_TURN_API_TOKEN`，凭据不写入网页源码。未配置时退回直接连接。
+从「联机对决 → 经典网页房间」进入旧版 PeerJS／WebRTC 好友房。旧邀请链接的 `?room=四位房间码` 会转到经典网页，新版邀请使用 `?matchRoom=四位房间码`。经典网页以已有进度起步，之后独立保存进度。
 
-`js/online-config.js` 默认配置：
+新版公开匹配、好友房与云存档配置在 `web-client/js/online-config.js`。部署为纯静态站点时默认关闭这些入口。启用后，比赛服务需兼容物理规则 `74` 和房间协议 `2`，并允许本站 Origin。同源提供 `/ws` 时可留空 `serverUrl`。云存档使用 `accountApiUrl` 指定的 HTTPS 服务，由微信小游戏确认关联码。
 
-```js
-window.YY.MATCH_CONFIG = {
-  serverUrl: '',
-  enabled: false,
-  accountEnabled: false,
-  accountApiUrl: ''
-};
-```
-
-配置兼容物理规则 `69`、房间协议 `2` 的公开 `wss://` 比赛服务并允许本站 Origin 后，可启用 `enabled` 并填写 `serverUrl`。同源反向代理 `/ws` 时可留空地址。
-
-云存档需要支持 `/api/account/*` 的账号服务。配置其 HTTPS Origin 为 `accountApiUrl`，然后启用 `accountEnabled`；微信小游戏确认关联码后即可关联。纯静态网站默认使用本机存档。原有好友邀请码房间独立运行。
+经典网页沿用 `/api/turn`。中转凭证来自部署环境中的 `CF_TURN_KEY_ID` 与 `CF_TURN_API_TOKEN`。
 
 ## 维护与验证
 
 使用 Node.js 22 或更新版本：
 
 ```sh
-node --test --test-concurrency=2 tools/*.test.js
+node --test --test-concurrency=2 tools/*.test.js web-client/tools/web-controls.test.js
+node web-client/tools/build-web.js
 node tools/build-story-v3.js
 node tools/export-story-art.js
 node tools/export-character-art.js
@@ -102,13 +89,13 @@ node tools/build-score.js
 node tools/score-audit.js
 ```
 
-- `index.html`、`css/`：网页菜单、手机控制与布局。
-- `js/`：玩法、物理、角色、AI、声音、故事与网页联机 / 账号客户端。
+- `index.html`、`web-client/`：新版网页入口及静态资源。
+- `classic.html`、`css/`、`js/`：经典网页入口与源码。
 - `assets/audio/score/`：15 首完整背景配乐；`assets/story/sixteen/` 保存故事场景、CG 和章节主题。
 - `tools/web-ui-upgrade.browser.js`：角色与器械确认、选择取消、搭配持久化、技能试用、训练配置和四种视口验收。
-- 用 `tools/web-academy.browser.js` 验证首次进入、断点续练、键位切换及 11 堂实操课。
+- 在 `/classic.html` 运行旧版浏览器验收脚本。
 - `tools/web-release.browser.js`：在本机静态预览上验证音乐、2D / 3D 对战、训练、技能说明与手机布局，供 Playwright CLI `run-code --filename` 使用。
 - `assets/characters/index.html`、`assets/skills/index.html`：角色立绘册和技能图鉴。
 - [技能设计](SKILL_DESIGN.md)、[第三版剧本](STORY_SCRIPT_V3.md)：当前技能和故事内容。
 
-`main` 保持独立网页版结构。微信小游戏工程与权威比赛服务分别维护和部署。
+`main` 交付独立静态网页。权威比赛服务与微信小游戏由各自发布流程部署。

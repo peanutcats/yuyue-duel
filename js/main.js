@@ -87,9 +87,10 @@
       G.addEventListener('keydown', unlock);
       this.startAttract();
       // 邀请链接：?room=CODE
-      const room = new URLSearchParams(location.search).get('room');
+      const params = new URLSearchParams(location.search);
+      const room = params.get('room');
       if (room) { $('joinCode').value = room.toUpperCase(); this.joinOnline(room); }
-      else this.show('menu');
+      else this.show(params.get('screen') === 'friend' ? 'friend' : 'menu');
       this.checkRotate();
       this.last = performance.now();
       requestAnimationFrame((t) => this.frame(t));

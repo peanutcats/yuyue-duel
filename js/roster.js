@@ -1008,7 +1008,9 @@
   };
 
   // ---------- 存档 ----------
-  const KEY = 'yuyue.sixteen.profile';
+  const originalKey = 'yuyue.sixteen.profile';
+  const classic = G.document?.documentElement.dataset.edition === 'classic';
+  const KEY = classic ? 'yuyue.classic.sixteen.profile' : originalKey;
   // v1 → v2：故事扩写后插入了新章节，旧关卡编号顺延
   const STAGE_V2 = { 2: 3, 3: 5, 4: 6, 5: 7 };
   YY.migrateStageId = (id) => id.replace(/^(\d+)-/, (m, c) => (STAGE_V2[c] || c) + '-');
@@ -1066,7 +1068,10 @@
     d: null,
     load(source) {
       let d = source;
-      if (!arguments.length) try { d = JSON.parse(YY.platform.getStorage(KEY)); } catch (_) {}
+      if (!arguments.length) try {
+        const stored = YY.platform.getStorage(KEY) ?? (classic ? YY.platform.getStorage(originalKey) : null);
+        d = JSON.parse(stored);
+      } catch (_) {}
       const def = DEFAULT();
       if(d==null && !arguments.length){
         // Start the screenplay afresh while retaining independently earned battle records.

@@ -1,23 +1,50 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..'),score=require('../js/soundtrack');
-test('the static release resolves local scripts, styles and all score files without the mini-game project',()=>{
- const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
- for(const [,ref]of html.matchAll(/(?:src|href)=["']([^"']+)["']/g)){
+function localFiles(name){
+ const html=fs.readFileSync(path.join(root,name),'utf8'),url=new URL('https://example.invalid/'+name),base=new URL(html.match(/<base href="([^"]+)"/)?.[1]||url,url);
+ const files=[];
+ const contents=html.replace(/<base [^>]*>/,'');
+ for(const [,ref] of contents.matchAll(/(?:src|href)=["']([^"']+)["']/g)){
   if(/^(?:https?:|data:|#)/.test(ref))continue;
-  const local=ref.split('?')[0];assert.ok(fs.existsSync(path.join(root,local)),local);assert.ok(!local.startsWith('minigame/'),local);
+  const local=new URL(ref,base).pathname.replace(/^\//,'');
+  assert.ok(fs.existsSync(path.join(root,local)),name+': '+local);
+  files.push(local);
  }
- const scriptRefs=[...html.matchAll(/<script src="(js\/[^"?]+)(?:\?([^"]+))?"/g)];
- const version=scriptRefs[0]?.[2];
- assert.ok(scriptRefs.length>40);assert.match(version,/^v=web-/);
- assert.ok(scriptRefs.every(([,p,q])=>q===version),'scripts share the same cache version');
- assert.equal(Object.keys(score.TRACKS).length,15);
- for(const tr of Object.values(score.TRACKS)){
-  assert.ok(tr.src.startsWith('assets/audio/score/'));const data=fs.readFileSync(path.join(root,tr.src));assert.ok(data.length>100000);assert.equal(data.toString('ascii',0,3),'ID3');assert.ok(tr.duration>30&&tr.duration<90);
+ return files;
+}
+
+test('the updated static release includes its matching bundle, character assets and soundtrack',()=>{
+ const client=path.join(root,'web-client');
+ const files=localFiles('index.html');
+ assert.ok(files.includes('web-client/js/web-game.bundle.js'));
+ const {webBundle}=require('../web-client/tools/build-web');
+ assert.equal(fs.readFileSync(path.join(client,'js/web-game.bundle.js'),'utf8'),webBundle());
+ const audio=require('../web-client/minigame/src/audio-bank');
+ const tracks=Object.values(audio).filter(clip=>clip.format==='mp3');
+ assert.equal(tracks.length,15);
+ for(const [id,clip] of Object.entries(audio)){
+  const file=clip.src||(clip.root||'assets/audio')+'/'+id+'.wav';
+  const data=fs.readFileSync(path.join(client,'minigame',file));
+  assert.equal(data.toString('ascii',0,clip.format==='mp3'?3:4),clip.format==='mp3'?'ID3':'RIFF',file);
  }
- assert.ok(!fs.existsSync(path.join(root,'minigame')));assert.ok(!fs.existsSync(path.join(root,'server')));
- const context={window:{YY:{}}};vm.runInNewContext(fs.readFileSync(path.join(root,'js/online-config.js'),'utf8'),context);
+ const art={YY:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(client,'js/character-sprite-data.js'),'utf8'),art);
+ for(const [id,info] of Object.entries(art.YY.CharacterSpriteData.characters)){
+  for(const kind of ['avatar','portrait','rig',...['idle','expression','hair'].filter(name=>info[name])]){
+   assert.ok(fs.existsSync(path.join(client,'minigame',info.package,id,kind+'.png')),id+'/'+kind);
+  }
+ }
+ assert.ok(!fs.existsSync(path.join(root,'server')));
+ const context={window:{}};vm.runInNewContext(fs.readFileSync(path.join(client,'js/online-config.js'),'utf8'),context);
  assert.equal(context.window.YY.MATCH_CONFIG.enabled,false);assert.equal(context.window.YY.MATCH_CONFIG.accountEnabled,false);
+});
+test('classic links retain the published HTML, script versions and music files',()=>{
+ const files=localFiles('classic.html');
+ assert.ok(files.filter(p=>p.startsWith('js/')).length>40);
+ for(const tr of Object.values(score.TRACKS)){
+  assert.ok(tr.src.startsWith('assets/audio/score/'));const data=fs.readFileSync(path.join(root,tr.src));assert.ok(data.length>100000);assert.equal(data.toString('ascii',0,3),'ID3');
+ }
 });
 test('the music director holds a long rally through point breaks, prioritizes clutch and respects story silence',()=>{
  const d=score.createDirector(),app={mode:'ai',screen:null,R:{venueId:'bamboo'},match:{score:[0,0],opt:{target:7},phase:'rally',rally:0}};

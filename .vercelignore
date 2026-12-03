@@ -1,5 +1,6 @@
 # Development and local artifacts are not needed by the static website.
 tools/
+web-client/tools/
 output/
 .playwright-cli/
 .claude/
