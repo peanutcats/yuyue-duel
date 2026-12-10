@@ -1,0 +1,50 @@
+[
+  {
+    "level": "easy",
+    "proxyWins": 21,
+    "games": 21,
+    "points": 147,
+    "enemyPoints": 16,
+    "manualAttacks": 0,
+    "deviceAttacks": 1,
+    "hits": 741,
+    "skills": 39,
+    "unfinished": 0
+  },
+  {
+    "level": "normal",
+    "proxyWins": 17,
+    "games": 21,
+    "points": 140,
+    "enemyPoints": 88,
+    "manualAttacks": 25,
+    "deviceAttacks": 5,
+    "hits": 1350,
+    "skills": 174,
+    "unfinished": 0
+  },
+  {
+    "level": "hard",
+    "proxyWins": 0,
+    "games": 21,
+    "points": 26,
+    "enemyPoints": 147,
+    "manualAttacks": 142,
+    "deviceAttacks": 11,
+    "hits": 875,
+    "skills": 143,
+    "unfinished": 0
+  },
+  {
+    "level": "nightmare",
+    "proxyWins": 0,
+    "games": 21,
+    "points": 5,
+    "enemyPoints": 147,
+    "manualAttacks": 127,
+    "deviceAttacks": 4,
+    "hits": 348,
+    "skills": 60,
+    "unfinished": 0
+  }
+]

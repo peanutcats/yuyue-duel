@@ -107,8 +107,8 @@ test('cloud SDK errors and unsupported runtimes fail clearly without an implicit
   h.calls[0].reject({ errMsg: '服务访问失败' }); await denied;
   assert.equal(h.inits.length, 2); assert.equal(h.fallbacks, 0);
   delete h.net.P.wx.cloud.connectContainer;
-  await assert.rejects(h.net.connect({ t: 'create' }), /更新微信/);
-  assert.equal(h.fallbacks, 0);
+  await assert.rejects(h.net.connect({ t: 'create' }), /不支持在线对战/);
+  assert.equal(h.net.status, 'closed'); assert.equal(h.fallbacks, 0);
 });
 
 test('cloud reconnect opens just one async request and resumes the existing seat', async () => {

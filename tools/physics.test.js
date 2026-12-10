@@ -137,7 +137,7 @@ test('jump trajectory matches the height used by contact planning; tired/affecte
   }
   const { m, p } = rally(); p.stamina = 0;
   assert.equal(m.jumpVelocity(p), C.JUMP_V_LOW);
-  p.buff.shensuo = 1; const vy0 = p.vy; m.handlePress(p, { btn: 'jump' }); // 伸着长拍时不能起跳
+  p.buff.prone = 1; const vy0 = p.vy; m.handlePress(p, { btn: 'jump' }); // 趴地恢复时不能起跳
   assert.equal(p.vy, vy0); assert.equal(p.onGround, true);
   const hint = YY.findContact(m, p.idx, ['smash', 'over', 'low']); assert.notEqual(hint?.band, 'smash');
   for (const handling of [.75, 1, 1.25]) {

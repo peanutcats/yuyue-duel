@@ -5,7 +5,7 @@ const BANK = require('../minigame/src/audio-bank');
 const { EFFECTS, RATE, wav } = require('./sound-design');
 const { loadGame } = require('./wechat-test-harness');
 
-function fixture({ rejectEnhanced = false, noAudio = false } = {}) {
+function fixture({ rejectEnhanced = false, noAudio = false, loadSubpackage } = {}) {
   let time = 1000;
   const contexts = [], plays = [], requested = [];
   const wx = { setInnerAudioOption() {}, createInnerAudioContext(options) {
@@ -14,23 +14,24 @@ function fixture({ rejectEnhanced = false, noAudio = false } = {}) {
     const listeners = {};
     const ctx = { listeners, volume: 0, seekCount: 0, destroyed: false, active: false,
       onEnded: fn => listeners.end = fn, onError: fn => listeners.error = fn,
-      play() { if (this.destroyed) throw Error('destroyed context played'); this.active = true; plays.push({ name: this.src.split('/').pop().replace('.wav', ''), ctx, time }); },
+      play() { if (this.destroyed) throw Error('destroyed context played'); this.active = true; plays.push({ name: this.src.split('/').pop().replace(/\.(wav|mp3)$/, ''), ctx, time }); },
       stop() { this.active = false; }, destroy() { this.destroyed = true; this.active = false; },
       seek() { this.seekCount++; }, end() { this.active = false; listeners.end?.(); },
     };
     contexts.push(ctx); return ctx;
   } };
   if (noAudio) delete wx.createInnerAudioContext;
+  if (loadSubpackage) wx.loadSubpackage = loadSubpackage;
   const A = createAudio(wx, { now: () => time });
   return { A, contexts, plays, requested, advance(ms) { time += ms; A.update(); } };
 }
 
-test('spoken dialogue reserves headroom and restores impact mix after stopping', async () => {
-  const h=fixture(),id=Object.keys(require('../minigame/src/voice-bank'))[0];
-  await h.A.speech.play(id);h.A.play('story-rain');h.A.play('story-paper');h.A.play('story-door');
-  h.A.update();
-  const peak=()=>h.contexts.filter(c=>c.active&&!c.src.endsWith('.mp3')).reduce((sum,c)=>sum+c.volume*BANK[c.src.split('/').pop().replace('.wav','')].peak,0);
-  assert.ok(peak()<=.32001);const quiet=peak();h.A.stopVoice();h.A.update();assert.ok(peak()>=quiet);h.A.destroy();
+test('original score replaces the previous phrase, shares headroom and stops without cutting Foley', () => {
+ const h=fixture();h.A.storyTheme(2);const old=h.plays.at(-1).ctx;assert.ok(old.src.endsWith('summer-2.wav'));
+ h.A.storyTheme(4);assert.ok(old.destroyed);const score=h.plays.at(-1).ctx;assert.ok(score.src.endsWith('summer-4.wav'));
+ h.A.storyAction('clamp');const clamp=h.plays.at(-1).ctx;h.A.hit(.9,true,{shot:'smash'});
+ const peak=h.contexts.filter(c=>c.active&&!c.destroyed).reduce((n,c)=>n+c.volume*BANK[c.src.split('/').pop().replace(/\.(wav|mp3)$/,'')].peak,0);assert.ok(peak<=.920001);
+ h.A.storySilence();assert.ok(score.destroyed);assert.ok(!clamp.destroyed);h.A.destroy();
 });
 
 test('new PCM bank has fast clean attack, no clipping or DC, faded tails and distinct strike variants', () => {
@@ -52,9 +53,16 @@ test('new PCM bank has fast clean attack, no clipping or DC, faded tails and dis
   assert.notDeepEqual(EFFECTS.perfect.samples, EFFECTS.power.samples);
 });
 
-test('prewarm is silent, opts into short-audio driver, rotates strikes and reuses ended voices', () => {
+test('startup warms the click, court clips warm one at a time and strike variants reuse ended voices', () => {
   const h = fixture(); h.A.init();
-  assert.equal(h.plays.length, 0); assert.ok(h.contexts.length > 10 && h.contexts.length <= 24);
+  assert.equal(h.contexts.length, 1);
+  for (let i = 1; i <= 7; i++) {
+    h.A.prewarmCourt();
+    assert.equal(h.contexts.length, i + 1);
+  }
+  h.A.prewarmCourt();
+  assert.equal(h.contexts.length, 8);
+  assert.equal(h.plays.length, 0);
   assert.ok(h.requested.every(o => o.useWebAudioImplement));
   for (let i = 0; i < 4; i++) { h.A.hit(.7, false, { shot: 'clear' }); h.advance(180); h.plays.at(-1).ctx.end(); }
   assert.deepEqual(h.plays.map(p => p.name), ['hit', 'hit-2', 'hit-3', 'hit']);
@@ -62,11 +70,53 @@ test('prewarm is silent, opts into short-audio driver, rotates strikes and reuse
   h.A.destroy(); assert.ok(h.contexts.every(c => c.destroyed));
 });
 
+test('contact variations load once per attempt and cold hits play immediately', async () => {
+  const requests = [];
+  const h = fixture({ loadSubpackage: request => requests.push(request) });
+  try {
+    h.A.prepareContacts();
+    h.A.prepareContacts();
+    assert.deepEqual(requests.map(request => request.name), ['court-foley']);
+    h.A.hit(.7, false);
+    h.advance(180);
+    h.A.hit(.7, false);
+    assert.deepEqual(h.plays.map(p => p.name), ['hit', 'hit']);
+
+    requests[0].fail(Error('offline'));
+    await Promise.resolve();
+    h.A.prepareContacts();
+    assert.deepEqual(requests.map(request => request.name), ['court-foley', 'court-foley']);
+    requests[1].success();
+    await Promise.resolve();
+    assert.equal(h.plays.length, 2);
+    h.advance(180);
+    h.A.hit(.7, false);
+    assert.equal(h.plays.at(-1).ctx.src, 'court-foley/hit-3.wav');
+  } finally { h.A.destroy(); }
+});
+
 test('contact chooses soft, imperfect, sweet, heavy and net-kill timbres; serves and feeds stay light', () => {
   const h = fixture();
   for (const [q, power, event] of [[.9, false, { shot: 'clear' }], [.2, false, { shot: 'clear' }], [.9, false, { shot: 'drop' }], [.9, true, { shot: 'smash' }], [.9, true, { shot: 'kill' }], [.9, false, { serve: true }], [1, false, { feed: true }]]) { h.A.hit(q, power, event); h.advance(400); }
   assert.deepEqual(h.plays.map(p => p.name.replace(/-\d$/, '')), ['perfect', 'mishit', 'touch', 'power', 'kill', 'touch', 'touch']);
   assert.ok(h.plays.at(-1).ctx.volume < h.plays[2].ctx.volume);
+  h.A.destroy();
+});
+
+test('2D contact force changes playback level and selects separate brush, drive, tape and mesh sounds', () => {
+  const h=fixture();
+  for(const force of [.18,.92]){
+    h.A.hit(.8,false,{shot:'drive',impactForce:force});
+    h.advance(600);
+  }
+  h.A.hit(.8,false,{shot:'slice',impactForce:.25});
+  h.A.net({surface:'tape',force:.3});h.advance(600);
+  h.A.net({surface:'mesh',force:.9});
+  assert.deepEqual(h.plays.map(p=>p.name),['drive','drive','brush','net-tape','net']);
+  const profile={shot:'drive',impactForce:.18};
+  const volume=()=>{h.advance(600);h.A.hit(.8,false,profile);return h.plays.at(-1).ctx.volume;};
+  const quiet=volume();profile.impactForce=.92;
+  assert.ok(volume()>quiet);
   h.A.destroy();
 });
 
@@ -91,7 +141,7 @@ test('long sessions, missing ended callbacks and memory pressure never exhaust o
     h.A.play(names[i % names.length]); h.advance(200);
     assert.ok(h.A.diagnostics().contexts <= 24); assert.ok(h.A.diagnostics().voices <= 7);
   }
-  h.advance(2000); assert.equal(h.A.diagnostics().voices, 0);
+  h.advance(Math.max(...Object.values(BANK).map(e=>e.duration))*1000+400); assert.equal(h.A.diagnostics().voices, 0);
   h.A.releaseCache(); assert.equal(h.A.diagnostics().contexts, 0);
   h.A.hit(.8, false); assert.ok(h.A.diagnostics().voices > 0);
   h.A.destroy(); assert.equal(h.A.diagnostics().contexts, 0);

@@ -28,10 +28,10 @@ test('feeder: every shot type, landing zone, height and speed lands where asked 
 test('training ground: pick any character, tune the feeder, free energy and stamina, skills usable', () => {
   const h = loadGame(), { app, YY } = h;
   h.click('battle'); h.click('practice'); assert.equal(app.screen, 'practice');
-  assert.ok(app.ui.buttons.some(b => b.id === 'drills'), 'fixed drills remain one tap away');
+  assert.ok(!app.ui.buttons.some(b => b.id === 'drills'), 'courses have a single entrance in the battle hub');
   // 未解锁角色可以试用
   const locked = YY.CHARS.find(c => !YY.Profile.has('char', c.id));
-  while (app.trainDraft.char !== locked.id) h.click('train-next');
+  app.ui.scroll['train-roster'] = Math.floor(YY.CHARS.indexOf(locked)/4)*68; h.click('train-char-'+locked.id);
   h.click('train-type-smash'); h.click('train-depth-mid'); h.click('train-speed-fast'); h.click('train-gap-fast'); h.click('train-freeStamina');
   same(YY.cleanTrain(app.settings.train), { ...YY.TRAIN_DEFAULT, char: locked.id, type: 'smash', depth: 'mid', speed: 'fast', gap: 'fast', freeStamina: true }, 'setup changes are saved immediately');
   h.click('train-start');
@@ -68,12 +68,12 @@ test('training overlay: change feeder live, or switch character / skills which r
   // 关闭不保存
   h.click('train-open'); h.click('train-type-drop'); h.click('back'); assert.equal(app.practice.cfg.type, 'net');
   // 换角色：重新入场
-  h.click('train-open'); h.click('train-next'); const next = app.trainDraft.char; h.click('train-apply');
+  h.click('train-open'); h.click('train-char-'+YY.CHARS.find(c=>c.id!==app.trainDraft.char).id); const next = app.trainDraft.char; h.click('train-apply');
   assert.notEqual(app.match, first); assert.equal(app.practice.cfg.char, next); assert.equal(app.screen, null);
   // 换技能：同样重新入场并带上新组合
   const acts = YY.char(next).acts, want = [acts[2], acts[0]];
   h.click('train-open'); h.click('train-kit'); assert.ok(app.ui.picker);
-  app.ui.picker.sel = want.slice(); h.click('kit-ok'); h.click('train-apply');
+  h.click('kit-slot-0');h.click('kit-slot-1');h.click('pick-'+want[0]);h.click('pick-'+want[1]); h.click('kit-ok'); h.click('train-apply');
   same(app.match.players[0].kit.act, want);
   // 关掉技能：比赛里没有技能键
   h.click('train-open'); h.click('train-skills'); h.click('train-apply');
@@ -86,17 +86,20 @@ test('training overlay: change feeder live, or switch character / skills which r
   app.destroy();
 });
 
-test('pre-serve skills can be tried while the machine is waiting between feeds', () => {
+test('the wait between feeds allows court placement and explains rally-only skills', () => {
   const h = loadGame(), { app, YY } = h;
-  YY.Profile.setKit('xiaohong', ['pingyi', 'fanshe']);
+  YY.Profile.setKit('xiaohong', ['pingyi', 'zipao']);
   app.startTraining({ char: 'xiaohong', gap: 'slow' });
   const m = app.match, me = m.players[0];
   h.frames(1); assert.equal(m.phase, 'idle'); assert.equal(me.energy, 100);
-  assert.ok(m.useSkill(me, 0), 'coordinate shift works before the feed');
-  assert.equal(m.sk.shift, 1);
-  // 一球结束后回合规则复原
-  for (let i = 0; i < 900 && !(app.practice.att >= 1 && m.phase === 'idle'); i++) h.frames();
-  h.frames(2); assert.equal(m.sk.shift, 0);
+  assert.ok(m.useSkill(me, 0), 'plant a prism while waiting for the machine');
+  const prism = m.entOf('geoPlane', 0), energy = me.energy;
+  assert.equal(energy, 100 - YY.SKILLS.pingyi.cost);
+  m.skStep(.5); assert.equal(prism.t, 7); assert.equal(prism.age, 0);
+  me.skillCd = 0; m.events.length = 0;
+  assert.equal(m.useSkill(me, 1), false, 'a prepared stroke still waits for the feed');
+  assert.ok(m.events.some(e => e.type === 'skillFail' && e.label === '发球后才能用'));
+  assert.equal(me.energy, energy);
   app.destroy();
 });
 
@@ -105,30 +108,52 @@ test('quick match: choose your character, the AI character and both skill kits; 
   YY.Profile.unlock('char', 'ranran');
   h.click('battle'); h.click('ai'); assert.equal(app.screen, 'ai');
   assert.equal(app.quick.opp, 'random');
-  // 自己：只能在已解锁角色中切换，同时成为出战角色
-  const owned = app.quickOwned(); h.click('me-next');
-  assert.equal(YY.Profile.sel.char, owned[1]);
+  // 网格先预览，确认后才成为出战角色；自由对战可使用完整角色池。
+  const owned = app.quickOwned(), before = owned.indexOf(app.myChar()), selected = owned[(before + 1) % owned.length]; h.click('me-choose');
+  app.ui.characterPicker.value=selected;h.click('roster-confirm');
+  assert.equal(YY.Profile.sel.char, selected);
   // 对手：任意角色（不与自己相同）
-  while (app.quick.opp !== 'xingxing') h.click('opp-next');
+  h.click('opp-choose');app.ui.characterPicker.value='xingxing';h.click('roster-confirm');
   h.click('opp-kit'); assert.equal(app.ui.picker.char, 'xingxing');
-  app.ui.picker.sel = ['zhongli', 'xingmen']; h.click('kit-ok');
+  h.click('kit-slot-0');h.click('kit-slot-1');h.click('pick-zhongli');h.click('pick-xingmen'); h.click('kit-ok');
   same(app.quick.kit, ['zhongli', 'xingmen']);
   h.click('level-hard');
   h.click('ai-start');
   const m = app.match;
   assert.equal(app.mode, 'ai'); assert.equal(app.level, 'hard');
   assert.equal(app.R.lookOf(m, 1).name, YY.lookOf('xingxing').name);
-  assert.equal(app.R.lookOf(m, 0).name, YY.lookOf(owned[1]).name);
+  assert.equal(app.R.lookOf(m, 0).name, YY.lookOf(selected).name);
   same(m.players[1].kit.act, ['zhongli', 'xingmen']);
   // 再来一局沿用同一设置
-  app.restart(); assert.equal(app.R.lookOf(app.match, 1).name, YY.lookOf('xingxing').name); same(app.match.players[1].kit.act, ['zhongli', 'xingmen']);
+  h.click('pause'); h.click('restart');
+  assert.equal(app.R.lookOf(app.match, 1).name, YY.lookOf('xingxing').name); same(app.match.players[1].kit.act, ['zhongli', 'xingmen']);
   // 换对手后技能回到随机；切到和对手相同的角色时对手改为随机
-  app.quit(); h.click('ai'); h.click('opp-kit-random'); assert.equal(app.quick.kit, null);
+  h.click('pause'); h.click('quit'); assert.equal(app.screen, 'ai');
+  h.click('opp-kit-random'); assert.equal(app.quick.kit, null);
   app.quick.opp = owned[0]; app.saveQuick(); YY.Profile.choose('char', owned[0]); app.show('ai'); assert.equal(app.quick.opp, 'random');
   app.quick.opp = 'xingxing'; app.saveQuick(); app.destroy();
   const next = loadGame({ storage });
   assert.equal(next.app.quick.opp, 'xingxing'); assert.equal(next.app.quick.level, 'hard');
   next.app.destroy();
+});
+
+test('quick match scoreboard displays the selected difficulty on both court modes', () => {
+  const h = loadGame({ width: 1024, height: 500, safe: true }), { app } = h;
+  try {
+    h.click('battle'); h.click('ai');
+    const levels = ['easy', 'normal', 'hard', 'nightmare'];
+    for (const [court, names] of [['2d', ['简单', '普通', '困难', '噩梦']], ['3d', ['轻松', '认真', '高手', '噩梦']]]) {
+      h.click('court-mode-' + court);
+      for (const [i, level] of levels.entries()) {
+        h.click('level-' + level); h.click('ai-start');
+        h.texts.length = 0;
+        app.render(0);
+        assert.ok(h.texts.includes('AI · ' + names[i]), `${court}/${level}`);
+        h.click('pause'); h.click('quit');
+        assert.equal(app.screen, 'ai');
+      }
+    }
+  } finally { app.destroy(); }
 });
 
 test('random opponent still works, and corrupt saved setups fall back safely', () => {

@@ -20,89 +20,147 @@ const endPoint = (m) => { m.phase = 'rally'; Object.assign(m.shuttle, { lastHitt
 test('field devices survive the end of a point with their countdown paused', () => {
   const m = M('houzi', 'xiaohong', ['haomao', 'jindou'], ['fanshe', 'zipao']); serve(m, 0, 'clear');
   assert.ok(cast(m, 0, 'haomao')); assert.ok(cast(m, 1, 'fanshe'));
-  run(m, 0.5); const mini = m.entOf('mini', 0), board = m.entOf('board', 1), t0 = [mini.t, board.t];
+  run(m, 0.5); const mini = m.entOf('mini', 0), [board] = m.geometryBoards(m.players[1]), t0 = [mini.t, board.t];
   endPoint(m); assert.equal(m.phase, 'serve', 'next point');
-  assert.ok(m.entOf('mini', 0) === mini && m.entOf('board', 1) === board, 'the monkey and the reflector are still on court');
+  assert.ok(m.entOf('mini', 0) === mini && m.geometryBoards(m.players[1])[0] === board, 'the monkey and the reflector are still on court');
   for (let i = 0; i < 120; i++) m.step(C.DT); // 发球前等一秒
   assert.ok(Math.abs(mini.t - t0[0]) < 0.05 && Math.abs(board.t - t0[1]) < 0.05, 'timers do not run between points');
   m.startServe(m.players[0], 'clear', 0.9); for (let i = 0; i < 20 && m.phase !== 'rally'; i++) m.step(C.DT); run(m, 1);
   assert.ok(mini.t < t0[0] - 0.8, 'and resume in the next rally');
-  // 网上的机关（糖网 / 借网）与防火墙也一样
-  const n = M('ranran', 'lu', ['tangqiu', 'jiewang'], ['fanghuo', 'fuzhi']); serve(n, 0, 'clear');
-  cast(n, 0, 'jiewang'); cast(n, 1, 'fanghuo'); const left = [n.players[0].buff.jiewang, n.sk.netUp];
+  // 网上的机关（糖网 / 借网）与复制体也一样
+  const n = M('ranran', 'lu', ['tangqiu', 'jiewang'], ['fuzhi', 'jieli']); serve(n, 0, 'clear');
+  n.addEnt('bow',0,0,C.NET_H,99);cast(n, 0, 'jiewang'); cast(n, 1, 'fuzhi'); const clone = n.entOf('clone', 1), left = [n.players[0].buff.silkReady, clone.t];
   endPoint(n); for (let i = 0; i < 120; i++) n.step(C.DT);
-  assert.ok(Math.abs(n.players[0].buff.jiewang - left[0]) < 0.05 && Math.abs(n.sk.netUp - left[1]) < 0.05);
-  assert.equal(n.players[0].cnt.slings, 2, 'remaining slings are kept');
+  assert.ok(n.entOf('clone', 1) === clone, 'the clone stays for the next rally');
+  assert.ok(Math.abs(clone.t-left[1])<.05);assert.equal(n.players[0].buff.silkReady,left[0],'unused ribbon charge pauses with the rally');
   // 一次性的动作（潮水、长拍）照常在回合结束时收掉
   const w = M('canglan', 'lingfeng'); serve(w, 0, 'clear'); cast(w, 0, 'chaolai'); endPoint(w);
   assert.ok(!w.entOf('wave', 0));
 });
 
-test('lingfeng: air step charges a gust shot that is faster and knocks the receiver back', () => {
-  const m = M('lingfeng', 'canglan', ['tafeng', 'yuyue']); m.phase = 'rally'; const p = m.players[0], o = m.players[1];
-  p.onGround = false; p.y = 0.5; assert.ok(cast(m, 0, 'tafeng')); assert.ok(p.buff.jifeng > 0);
-  const shot = { type: 'smash', vx: 20, vy: -6 }, ctx = {}; m.skShot(p, shot, ctx);
-  assert.ok(ctx.gust && Math.abs(shot.vx - 24.4) < 1e-9, 'gust smash is faster');
-  Object.assign(m.shuttle, { x: -2, y: 2.5, vx: shot.vx, vy: shot.vy, live: true, held: false }); m.afterHit(p, shot, 0.8, ctx);
-  assert.deepEqual({ ...m.shuttle.gust }, { o: 0 });
-  o.x = 3; Object.assign(m.shuttle, { x: 2.5, y: 1.2 }); m.afterHit(o, { type: 'lift', vx: -6, vy: 8 }, 0.6, {});
-  assert.ok(o.buff.knock > 0, 'the receiver is knocked back'); const x0 = o.x;
-  for (let i = 0; i < 40; i++) m.updatePlayer(o, C.DT);
-  assert.ok(o.x - x0 > 0.6, 'pushed away from the net: ' + (o.x - x0)); assert.equal(m.shuttle.gust, null);
+test('lingfeng keeps wind mobility after a stroke and loses the air jump at expiry', () => {
+  const m=M('lingfeng','canglan',['tafeng','yuyue']),p=m.players[0];m.phase='rally';
+  const base=m.maxSpeed(p);assert.ok(cast(m,0,'tafeng'));assert.equal(m.maxSpeed(p),base*1.25);
+  const shot={type:'smash',vx:20,vy:-6},ctx={};m.skShot(p,shot,ctx);m.afterHit(p,shot,.8,ctx);
+  assert.equal(p.buff.jifeng,10);assert.equal(m.shuttleScale(),1);
+  m.shuttle.live=false;run(m,10.1);assert.equal(m.maxSpeed(p),base);
+  Object.assign(p,{y:1,onGround:false,vy:-1});m.handlePress(p,{btn:'jump'});assert.equal(p.vy,-1);
 });
 
-test('canglan: the tide pushes harder and soaks whoever it catches', () => {
-  const m = M('canglan', 'lingfeng'); serve(m, 0, 'clear'); const o = m.players[1], ox = o.x;
-  cast(m, 0, 'chaolai'); let wet = false; run(m, 1.6, () => { m.inputs[1].move = 0; if (o.buff.soaked > 0) wet = true; });
-  assert.ok(o.x - ox > 1.0, 'flood tide carries a standing player well back: ' + (o.x - ox));
-  assert.ok(wet && m.mods(o).move < 0.8, 'and leaves them slowed');
-  assert.ok(!(m.players[0].buff.soaked > 0), 'she does not soak herself');
+test('canglan: the pool saves the first landing with a bounce, the second landing scores', () => {
+  const m = M('canglan', 'lingfeng', ['chaolai', 'huichao']); m.phase = 'rally'; const p = m.players[0]; p.x = -6; m.players[1].x = 3;
+  assert.ok(cast(m, 0, 'chaolai')); const pool = m.entOf('pool', 0); assert.equal(pool.t, 8); assert.ok(pool.x < 0, 'on her own half');
+  assert.equal(cast(m, 0, 'chaolai'), false, 'one pool at a time');
+  incoming(m.shuttle, { x: -2, y: 1.2, vx: -3, vy: -3, crossedNet: true }); m.events.length = 0;
+  let bounce = null; run(m, 0.8, () => { if (!bounce && m.shuttle.puddle) bounce = { vy: m.shuttle.vy, y: m.shuttle.y }; });
+  assert.ok(bounce && bounce.vy > 3, 'the first landing pops up from the water');
+  assert.ok(ev(m, 'splash').length === 1 && pool.hits === 1);
+  run(m, 3); assert.deepEqual(m.score, [0, 1], 'the second landing scores as usual');
 });
 
-test('ruibao: floor ball sends a shockwave that roots a grounded opponent; jumping dodges it', () => {
-  const play = (jump) => {
-    const g = M('ruibao', 'canglan', ['diban', 'baozi']); g.phase = 'rally'; const r = g.players[0], o = g.players[1]; r.x = -3.5; o.x = 4;
-    incoming(g.shuttle, { x: r.x + r.dir * 0.6, y: 1.6, vx: -8, vy: -2, crossedNet: true });
-    assert.ok(g.useSkill(r, 0, { aim: 0 })); let stunned = false, quake = false;
-    run(g, 1.5, () => { g.inputs[1].move = 0; if (g.entOf('quake', 0)) quake = true; if (jump && quake && o.onGround) g.inputs[1].presses.push({ btn: 'jump' }); if (o.buff.stun > 0) stunned = true; });
-    return { stunned, quake, shake: ev(g, 'quake').length };
-  };
-  const hit = play(false); assert.ok(hit.quake && hit.stunned && hit.shake === 1);
-  assert.ok(!play(true).stunned, 'jumping over the wave avoids it');
-  // 超大肉包球：对手打到己方半场的球也能包起来——飞得慢、好接，回击更好
-  const b = M('ruibao', 'canglan', ['baozi', 'diban']); b.phase = 'rally'; const rb = b.players[0];
-  incoming(b.shuttle, { x: -1.5, y: 2.5, vx: -12, vy: -3, crossedNet: true, shot: 'smash' });
-  assert.ok(cast(b, 0, 'baozi')); assert.ok(b.shuttle.bun.def && b.shuttleScale() < 1, 'the incoming smash is wrapped and slowed');
-  assert.ok(b.skHitQ(rb, 0.5, {}) > 0.6, 'returning his own bun is easier');
-  assert.ok(b.reachFor(rb) > new YY.Match().reachFor(new YY.Match().players[0]), 'and the big bun is easy to reach');
+test('canglan: recalling a pool bounce rides the tide without extending the pool and leaves a heavy ball', () => {
+  const m = M('canglan', 'lingfeng', ['chaolai', 'huichao']); m.phase = 'rally'; m.players[0].x = -6;
+  cast(m, 0, 'chaolai'); const pool = m.entOf('pool', 0);
+  incoming(m.shuttle, { x: -1.4, y: 3, vx: -3, vy: -2, crossedNet: true, path: [] });
+  run(m, 2, () => { if (m.shuttle.puddle && m.shuttle.vy < 2) m.phase = 'hold'; }); m.phase = 'rally';
+  const t0 = pool.t; m.players[0].skillCd = 0; assert.ok(cast(m, 0, 'huichao'));
+  assert.equal(m.shuttle.ctl.k, 'rewind'); assert.equal(m.shuttle.ctl.tide, 1); assert.equal(pool.t,t0,'rewind does not renew the pool');
+  run(m, 0.08); m.players[0].skillCd = 0; assert.ok(cast(m, 0, 'huichao'));
+  assert.equal(m.shuttle.tide, 0); assert.ok(m.shuttle.oppQ < 1, 'the tide ball is harder to return');
 });
 
-test('xingxing: the star gate sends her next shot out from behind the opponent', () => {
-  const m = M('xingxing', 'canglan', ['xingmen', 'yueliang']); m.phase = 'rally'; const p = m.players[0], o = m.players[1];
-  p.x = -3; o.x = 2; m.addEnt('star', 0, -2, 1, 99); m.addEnt('star', 0, -3, 1, 99); const e0 = p.energy;
-  assert.ok(cast(m, 0, 'xingmen')); assert.equal(p.energy, e0 - 30, 'star passive no longer depends on casting the gate');
-  endPoint(m); assert.ok(p.buff.xingmen > 0, 'the gate waits for her next shot'); m.phase = 'rally'; o.x = 2;
+test('ranran: the ribbon is aimed, wraps the incoming ball and releases a chosen short return', () => {
+  const m = M('ranran', 'canglan', ['hongxian', 'jiewang']); m.phase = 'rally'; const p = m.players[0]; p.x = -3;
+  incoming(m.shuttle, { x: -1.2, y: 2.4, vx: -5, vy: 0, crossedNet: true });
+  assert.ok(cast(m, 0, 'hongxian', { x: .85, y: .5 })); assert.ok(m.entOf('ribbon', 0));
+  let got = false; run(m, 0.5, () => { const c = m.shuttle.ctl; if (c && c.k === 'tether') got = true; });
+  assert.ok(got && m.shuttle.ctl && m.shuttle.ctl.k === 'tether', 'the ribbon wraps the ball and pulls it in');
+  m.events.length = 0; p.skillCd = 0; assert.ok(cast(m, 0, 'hongxian', { x: -.9, y: .2 }));
+  const s = m.shuttle; assert.equal(s.ctl, null); assert.equal(s.lastHitter, 0); assert.ok(s.vx>0,'released toward the opponent');const path=YY.simulate(s.x,s.y,s.vx,s.vy,6,false,false,m.physEnv());assert.ok(!path.netHit&&path.landX>0&&path.landX<C.HALF,'short return is legal');
+  assert.ok(ev(m, 'skillProc').some(e => e.id === 'hongxian' && /回旋压短/.test(e.label)));
+  assert.ok(ev(m, 'hit').some(e => e.p === 0 && e.skill === 'hongxian'));
+  // 丝带过不了网
+  const n = M('ranran', 'canglan', ['hongxian', 'jiewang']); n.phase = 'rally'; n.players[0].x = -1; n.shuttle.live = false;
+  assert.ok(cast(n, 0, 'hongxian', { x: 1, y: -.1 })); let far = -9; run(n, 0.4, () => { const e = n.entOf('ribbon', 0); if (e) far = Math.max(far, e.x); });
+  assert.ok(far <= -0.12 + 1e-9, 'stops at the net: ' + far);
+});
+
+test('ruibao: the floor slam raises two walls; every bounce speeds the ball up and only the far side scores', () => {
+  const g = M('ruibao', 'canglan', ['diban', 'baozi']); g.phase = 'rally'; const r = g.players[0]; r.x = -3.5; g.players[1].x = 4;
+  incoming(g.shuttle, { x: r.x + r.dir * 0.6, y: 1.6, vx: -8, vy: -2, crossedNet: true });
+  assert.ok(cast(g, 0, 'diban')); const walls = g.entsOf('wall', 0); assert.equal(walls.length, 2);
+  assert.ok(walls.some(w => w.v && w.x < r.x) && walls.some(w => !w.v && w.y > 3), 'one wall behind him, one overhead');
+  assert.ok(r.swing && r.swing.slam && r.swing.style === 'smash', 'a full overhead slam motion');
+  g.events.length = 0; let last = null, jumps = 0;
+  run(g, 4, () => { const sp = Math.hypot(g.shuttle.vx, g.shuttle.vy), n = g.shuttle.slam ? g.shuttle.slam.n : -1; if (last && n > last.n) { if (sp > last.sp * 1.1) jumps++; } last = { sp, n }; });
+  const bounces = ev(g, 'skillProc').filter(e => e.id === 'diban' && /反弹/.test(e.label)).length;
+  assert.ok(bounces >= 1 && jumps === bounces, 'every bounce speeds it up: ' + jumps + ' / ' + bounces);
+  assert.deepEqual(g.score, [1, 0], 'his own floor is exempt once; it scores on the far side');
+  // 手动朝后墙砸：撞墙也算一次反弹
+  const w = M('ruibao', 'canglan', ['diban', 'baozi']); w.phase = 'rally'; const wr = w.players[0]; wr.x = -3.5;
+  incoming(w.shuttle, { x: wr.x + wr.dir * 0.6, y: 1.6, vx: -8, vy: -2, crossedNet: true }); assert.ok(cast(w, 0, 'diban', { x: -.95, y: .2 }));
+  w.events.length = 0; run(w, 0.5); assert.ok(ev(w, 'skillProc').some(e => /后墙/.test(e.label)), 'the back wall returns it');
+});
+
+test('ruibao: the bun wraps the shuttle, soaks up both players\' power and releases it on demand', () => {
+  const b = M('ruibao', 'canglan', ['baozi', 'diban']); b.phase = 'rally'; const rb = b.players[0], o = b.players[1]; rb.x = -3;
+  incoming(b.shuttle, { x: 1, y: 2.6, vx: -11, vy: -1, crossedNet: false }); b.rePred();
+  assert.ok(cast(b, 0, 'baozi')); assert.ok(b.entOf('bunFly', 0), 'the bun is thrown');
+  let wrap = null; run(b, 1, () => { if (!wrap && b.shuttle.bun) wrap = { st: b.shuttle.bun.st, sp: Math.hypot(b.shuttle.vx, b.shuttle.vy) }; });
+  assert.ok(wrap && wrap.st > 2 && wrap.sp < 8, 'wrapped, slowed, and the lost speed is stored');
+  // 对手的重扣打在肉包上：力量被吃掉，球变成软绵绵的高球
+  const c = M('ruibao', 'canglan', ['baozi', 'diban']); c.phase = 'rally'; const cr = c.players[0], co = c.players[1]; cr.x = -3; co.x = 3;
+  Object.assign(c.shuttle, { x: 2.5, y: 2.6, vx: -24, vy: -6, live: true, held: false, ctl: null, bun: { o: 0, st: 4, t: 5 } });
+  c.afterHit(co, { type: 'smash', vx: -24, vy: -6 }, 0.8, {});
+  assert.ok(Math.hypot(c.shuttle.vx, c.shuttle.vy) < 20 && c.shuttle.bun.st > 4, 'the smash is absorbed');
+  // 5 秒内再按：吸收的动能一次性还给球
+  Object.assign(c.shuttle, { x: -2, y: 2, vx: 6, vy: 1, lastHitter: 0, crossedNet: false });
+  const st = c.shuttle.bun.st, sp = Math.hypot(6, 1); c.events.length = 0; cr.skillCd = 0;
+  assert.ok(cast(c, 0, 'baozi')); assert.ok(Math.hypot(c.shuttle.vx,c.shuttle.vy)<=30 && Math.hypot(c.shuttle.vx,c.shuttle.vy)>=sp, 'bounded delayed force'); const land=YY.simulate(c.shuttle.x,c.shuttle.y,c.shuttle.vx,c.shuttle.vy,6,false,false,c.physEnv()); assert.ok(!land.netHit && land.landX>0 && land.landX<6.7, 'release preserves a legal landing');
+  assert.equal(c.shuttle.bun, null); assert.ok(ev(c, 'skillProc').some(e => e.id === 'zheteng'), 'releasing feeds the passive');
+});
+
+test('xingxing: the gate exit holds for 0.4 s and gravity gives a bounded lift after the net', () => {
+  const m = M('xingxing', 'canglan', ['xingmen', 'zhongli']); m.phase = 'rally'; const p = m.players[0], o = m.players[1]; p.x = -3; o.x = 2;
+  assert.ok(cast(m, 0, 'xingmen'));p.skillCd=0;assert.ok(cast(m,0,'xingmen'));
   Object.assign(m.shuttle, { x: -2.4, y: 2.2, live: true, held: false, ctl: null });
   const sh = m.resolveShot(p, 'drop', 0.8, false); m.shuttle.vx = sh.vx; m.shuttle.vy = sh.vy; m.afterHit(p, sh, 0.8, {});
-  assert.equal(m.entsOf('gate', 0).length, 2); run(m, 0.2);
-  assert.ok(ev(m, 'skillProc').some(e => e.label === '星门穿越！'));
-  const s = m.shuttle; assert.ok(s.x > 5.5 && s.crossedNet, 'it comes out at the back of his court');
-  assert.ok(s.vx < 0, 'flying back toward the net, behind him');
-  const land = m.pred.landX; assert.ok(land > o.x + 0.8 && land < C.HALF, 'and lands behind the opponent: ' + land);
-  run(m, 3); assert.deepEqual(m.score, [2, 0], 'the gate shot wins the rally');
+  assert.equal(m.entsOf('gate', 0).length, 2); let warp = 0, at = null;
+  run(m, .85, () => { const c = m.shuttle.ctl; if (c && c.k === 'warp') { warp += C.DT; at = at || { x: m.shuttle.x }; } });
+  assert.ok(Math.abs(warp - 0.4) < 0.03, 'the ball waits in the exit: ' + warp.toFixed(3));
+  assert.ok(at.x < 0,'the ball is drawn into the entry'); assert.ok(m.shuttle.vx > 0 && m.shuttle.crossedNet);
+  // 重力换班：被动把她打过的球变成重力球；开关翻转重力，按秒耗能，0.5 秒切换冷却
+  const g = M('xingxing', 'canglan', ['zhongli', 'xingmen']); g.phase = 'rally'; const q = g.players[0], r = g.players[1]; q.x = -3; r.x = 3;
+  Object.assign(g.shuttle, { x: q.x + .5, y: 2.4, vx: 12, vy: 6, live: true, held: false, ctl: null, crossedNet: false });
+  g.afterHit(q, { type: 'clear', vx: 12, vy: 6 }, 0.8, {}); assert.deepEqual({ ...g.shuttle.grav }, { o: 0 }, 'passive: her shot is a gravity ball');
+  assert.ok(!g.flightEnv()?.gravityPulse, 'gravity is normal while the switch is off');
+  Object.assign(g.shuttle, { x: r.x - .5, y: 2.4 }); g.afterHit(r, { type: 'clear', vx: -12, vy: 6 }, 0.8, {});
+  assert.deepEqual({ ...g.shuttle.grav }, { o: 0 }, 'still a gravity ball after the opponent returns it');
+  const plain = M('lingfeng', 'canglan'); plain.phase = 'rally'; plain.afterHit(plain.players[0], { type: 'clear' }, 0.8, {}); assert.ok(!plain.shuttle.grav, 'only when she carries the skill');
+  Object.assign(g.shuttle, { x: -1, y: 3, vx: -2.5, vy: -2, lastHitter: 1, crossedNet: true });
+  g.rePred(); const natural=g.pred;
+  assert.ok(cast(g, 0, 'zhongli')); assert.ok(q.buff.gravOn > 0); assert.equal(q.skillCd, 0.5);
+  assert.equal(g.useSkill(q, 0, null), false, 'toggle cooldown');
+  assert.equal(g.flightEnv().gravityPulse, YY.starGravity.pulse);
+  const aimed=g.pred;
+  assert.ok(aimed.apex>natural.apex+.3 && aimed.apex<=YY.GRAV_CEIL);
+  assert.ok(aimed.t>natural.t && Math.abs(aimed.landX)<g.halfOf(0));
+  const e0=q.energy; run(g, .3);
+  assert.ok(Math.abs(e0-q.energy-1.8)<.1, 'drains 6 energy per second');
+  run(g, 1.23);
+  assert.equal(q.buff.gravOn, 0, 'automatically switches off after 1.5 seconds'); assert.ok(q.buff.gravRest > 0); q.skillCd = 0; assert.equal(cast(g,0,'zhongli'),false,'settling window cannot be bypassed');
+  run(g, 2);
+  assert.deepEqual(g.score, [0, 1]);
+  assert.ok(Math.abs(g.landMark.x-aimed.landX)<.03, 'the real landing agrees with the forecast');
+  q.energy = 0.01; q.skillCd = 0; q.buff.gravOn = 99; g.phase = 'rally'; g.skPlayer(q, 0.1); assert.equal(q.buff.gravOn, 0, 'switches off with no energy');
 });
 
-test('laochen: standby partner returns balls; unguided guesses read the sign-in sheet', () => {
-  const m = M('laochen', 'canglan', ['shuangji', 'yati']); m.phase = 'rally'; const p = m.players[0];
-  p.x = -2; assert.ok(cast(m, 0, 'shuangji')); p.x = -5.5; const mate = m.entOf('partner', 0);
-  incoming(m.shuttle, { x: 1, y: 2.1, vx: -7, vy: -0.5, crossedNet: false }); m.events.length = 0; run(m, 1);
-  assert.ok(ev(m, 'hit').some(e => e.skill === 'shuangji' && e.p === 0), 'the partner returns it'); assert.equal(mate.n, 1);
-  // 押题：不按方向时按对手最近三拍的习惯押
-  const g = M('laochen', 'canglan', ['yati', 'yueqiu']); g.phase = 'rally'; g.history[1] = ['drop', 'drop', 'clear'];
-  assert.ok(cast(g, 0, 'yati')); assert.equal(g.players[0].cnt.guess.front, 1); assert.ok(g.players[0].cnt.guess.auto);
-  Object.assign(g.shuttle, { x: 3, y: 1.4, vx: -6, vy: 2, live: true, held: false }); g.rePred();
-  const e1 = g.players[0].energy; g.afterHit(g.players[1], { type: 'drop' }, 0.7, {});
-  if (-g.pred.landX > 0 && -g.pred.landX < 3.35) assert.ok(g.players[0].buff.yati > 0 && g.players[0].energy === e1 + 8, 'a correct guess sprints and refunds energy');
+test('laochen: two manual rewrites and opposing ground ice preserve physical ball motion', () => {
+  const m=M('laochen','canglan',['yati','shuangji']);m.phase='rally';const p=m.players[0],o=m.players[1];
+  assert.ok(cast(m,0,'yati'));const rule=m.entOf('replace',0);rule.age=.2;
+  for(const type of ['drop','smash']){Object.assign(m.shuttle,{x:2.5,y:2.6,live:true,held:false,ctl:null,lastHitter:0,crossedNet:true,selfToss:-1});const shot={type,vx:-12,vy:-2},ctx={};assert.ok(m.replaceShot(o,shot,ctx));assert.equal(shot.type,'lift');assert.equal(ctx.replaced,1);}
+  assert.ok(!m.entOf('replace',0));p.skillCd=0;assert.ok(cast(m,0,'shuangji'));const ice=m.entOf('pane',0);assert.ok(ice.x*o.side>0);assert.equal(ice.ground,1);ice.age=.4;o.x=ice.x;o.vx=4;
+  assert.equal(m.iceAt(o),ice);m.inputs[1].move=0;const vx=o.vx;m.updatePlayer(o,C.DT);assert.ok(o.vx>vx-.1);assert.equal(m.shuttle.ctl,null);
 });
 
 test('ranran sling, ding devices and guoge leverage give heavy feedback events', () => {
@@ -112,7 +170,7 @@ test('ranran sling, ding devices and guoge leverage give heavy feedback events',
 });
 
 test('AI uses every reworked skill without breaking a match', () => {
-  for (const [id, kit] of [['houzi', ['jindou', 'haomao']], ['lu', ['fuzhi', 'bug']], ['zhu', ['jiezou', 'tingyixia']], ['guoge', ['ganggan', 'qiquan']],
+  for (const [id, kit] of [['houzi', ['jindou', 'haomao']], ['lu', ['fuzhi', 'zangshu']], ['zhu', ['jiezou', 'tingyixia']], ['guoge', ['ganggan', 'qiquan']],
     ['laochen', ['yueqiu', 'shuangji']], ['xingxing', ['xingmen', 'yueliang']], ['ranran', ['jiewang', 'tangqiu']], ['ruibao', ['diban', 'baozi']], ['lingfeng', ['yuyue', 'tafeng']]]) {
     const used = new Set();
     for (let k = 0; k < 3; k++) {

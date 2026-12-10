@@ -4,45 +4,64 @@ const createGearArt = require('./gear-art');
 /*
  * 羽跃对决 · 微信小游戏 Canvas 界面
  * 逻辑坐标以 380 高（或 700 宽）为基准，手机横屏下约 1 逻辑像素 = 1pt，正文 ≥ 14pt。
- * 视觉：夜场球馆深蓝玻璃卡片 + 羽毛球金主色，矢量图标全部用 Canvas 绘制，不依赖图片资源。
+ * 视觉：夜场球馆墨青纹理 + 暖金细框 + 人物册视觉，矢量图标全部用 Canvas 绘制，不依赖图片资源。
  */
-const C = {
-  ink: '#111726', text: '#f5f7fc', sub: '#c2cce0', dim: '#8693ad', line: 'rgba(150,180,240,.18)',
-  panelTop: 'rgba(36,52,92,.94)', panelBot: 'rgba(18,27,52,.95)',
-  gold: '#ffcf4a', goldHi: '#ffe48a', goldLo: '#ffad1f', goldLip: '#b86e10',
-  red: '#ff5d6c', cyan: '#5fd4ff', green: '#5fe3a1', purple: '#b59cff', orange: '#ff9a52',
-};
-const HELP = [
-  '左手移动有两种方案（设置或键位编辑里切换）：「方向键」按住左/右半边即全速移动，在区内左右滑动即可换向；「浮动摇杆」在移动区任意处按下，推得越远跑得越快，轻推可小碎步调整站位。',
-  '右手点「跳」起跳；点「高远」「吊球」「扣杀」击球。支持多指同时操作。',
-  '发球时观察头顶指针：靠近中间时点高远或吊球，发球更稳。',
-  '球必须过网并进入己方半场，靠近肩部甜区时挥拍。太早、太晚都会落空。',
-  '体力会贯穿整场比赛：冲刺跑动、急停折返、起跳和扣杀消耗最多，高远、挑球与弓步救球也会消耗。回合中站稳回位能慢慢回气，每分结束只恢复一部分。体力条变黄后移动、挥拍、起跳变慢，高远和挑球打不深，杀球变慢；变红时请多打高远过渡、少跳杀。',
-  '向球网移动时击球，可打出平高、劈吊或近网扣杀；向后移动时扣杀打得更深。',
-  '每名角色有 1 个被动和 3 个主动技能，赛前在「角色装备 · 技能」里选 2 个携带；「器械库」可以预览并更换球拍、球线、磅数和球鞋；能量环达到技能消耗即可按对应技能键；带“再按”的技能（拖拽、牵引、月亮、飞拍等）再按一次同一个键即可释放或取消。分身、假球和投影只是干扰，场上只有一只带拖尾的真球会计分。故事模式可以解锁新角色、球拍、球线和球鞋。',
-  '快速对战为 7 分制，需领先 2 分，10:10 后先得 11 分者获胜。压线算界内。',
-  '「自由对战」里集中了快速对战、训练场与专项课程。训练场可任选角色（未解锁的也能试用），自由调整发球机的球路、落点、高度、速度和节奏，并可开启无能耗、无限体力专门练技能；对局中点左上角齿轮随时修改。快速对战可以自选你和 AI 对手的角色与携带技能。',
-  '同屏和在线对战采用相同基础能力，不带入装备加成；角色技能按赛前确认的规则启用。',
+const C = require('./ui-theme').colors;
+// 版式尺度：页面留白、卡片间距与字号统一从这里取，避免各页面各写一套。
+const SP = { page: 20, gap: 12, row: 8, radius: 4 };
+const FS = { display: 25, title: 19, lead: 15, body: 13, caption: 11, micro: 9.5 };
+const SERVE_HELP = '发球前可以走位。看头顶力度条，按「吊球」发短球、「高远」发长球或「抽球」发平快球。指针越靠右，球发得越深。发球阶段无法起跳。';
+const HELP_2D = [
+  '左手按住方向键移动，松开停止；左右滑动可换向。设置里可切换浮动摇杆：轻推慢移，推远加速。',
+  '右手点「跃起」起跳，点「高远」「吊球」「扣杀」击球，支持多指同时操作。',
+  '球靠近肩部甜区时挥拍，太早或太晚都会落空。',
+  '设置里开启「划动控落点」：击球键上划打深、下划收短，松手挥拍；轻点保持默认落区，拖到 × 取消。',
+  '引拍早期补按另一种击球键可变拍一次；变拍不重置挥拍时间，命中后不能取消收招。',
+  '按住技能键拖动瞄准，松手释放；拖到红色 × 取消且不扣能量，点按用默认方向。',
+  '能量 0–100 由两个主动技能共用；能量不够或条件不满足时不会释放，也不扣能量。',
+  '冲刺、折返、起跳和击球消耗体力；站稳回位恢复。体力条变红时少跳杀，多过渡。',
+  '向网移动时击球更容易打出平高、劈吊和近网扣杀；向后移动扣杀会更深。',
+  SERVE_HELP,
+  '自由对战 7 / 15 / 21 分制，领先 2 分获胜，封顶 11 / 21 / 30 分；压线算界内。',
+  '每名角色有 1 个被动和 3 个主动，赛前可带 0 至 2 个主动；标有「再按」的技能可再按同键触发第二段。',
+  '训练场可试用全部角色与技能，调发球机并开无限能量、体力；对局中左上角齿轮改设置。',
+  '果哥初始 500 金币：回球 +15、完美再 +15、赢分 +100、丢分 −120；金币越高装备越强。',
+  '球馆藏册可查看成就目标、追踪进度和佩戴称号；战绩保留最近 80 场。',
+];
+const HELP_3D = [
+  '左侧浮动摇杆四向走位。外圈标出羽球落点，内圈收紧变亮时准备挥拍。差一步时按击球键可跨步救球。',
+  '点按高远、吊球或扣杀出拍。也可按住击球键，朝画面上的目标球道划动，松手出拍。',
+  '轻点时推杆可以打斜线，松杆沿来球球道回直线。暂停菜单可以切换默认机位和全场机位。',
+  '技能点按释放，方向由摇杆决定；松杆时会辅助对准来球。二段技能再按同键。',
+  '起跳、扣杀和冲刺消耗体力；站稳回位恢复，体力条变红时少跳杀。',
+  SERVE_HELP,
+  '7 / 15 / 21 分制，领先 2 分，封顶 11 / 21 / 30；压线算界内。',
+  '每名角色 1 个被动 + 3 个主动，赛前选 2 个；技能条件或能量不足时不会释放。',
+  '训练场可试角色与技能，调发球机并开无限能量、体力；左上角齿轮改设置。',
+  '果哥初始 500 金币：回球 +15、完美再 +15、赢分 +100、丢分 −120；金币越高装备越强。',
 ];
 const PAD = 20;
 // 技能说明富文本：{关键效果} 金色加粗、[操作] 青色按键底、<代价> 红色
-const RICH = { key: [C.gold, 800], op: [C.cyan, 700], risk: ['#ff7f8a', 700] };
-const NO_HEAD = '，。、；：！？）》」』,.;:!?)';
+const RICH = { key: ['#ffd257', 800], op: ['#6be2ff', 750], risk: ['#ff8d96', 700] };
+const TEXT_UNITS = /[+\-−]?\d+(?:[.,:/–-]\d+)*(?:[%％])?|[\s\S]/gu;
+const NO_HEAD = '，。、；：！？）》】」』,.;:!?)]%％';
 const KIND = { inspect:['调查','eye',C.gold], board:['战术板','map',C.cyan], lab:['实验','spark',C.purple], combo:['三拍战术','racket',C.green], pick:['选择','book',C.gold], drill: ['训练', 'target', C.cyan], quiz: ['问答', 'help', C.purple], match: ['比赛', 'racket', C.red], footwork: ['步法', 'steps', C.green], serve: ['发球', 'up', C.orange], special: ['特殊', 'spark', C.gold] };
 const DRILL_LOOK = { receive: ['target', C.cyan], clear: ['up', C.gold], drop: ['down', C.green], net: ['spark', C.purple], smash: ['bolt', C.red] };
 
 class UI {
   constructor(YY, app, platform) {
-    this.YY = YY; this.app = app; this.P = platform;
+    this.YY = YY; this.app = app; this.P = platform; app.R.uiTheme = C;
     this.buttons = []; this.regions = []; this.scroll = {}; this.pointers = new Map(); this.portraits = new Map();
-    this.now = 0;
+    this.textWidths = new Map(); this.wrappedText = new Map();
+    this.now = 0; this.enterAt = null; this.enterDir = 1; this.prevScreen = null; this.tapFx = [];
     this.GA = createGearArt(YY);
     this.savedControls = ControlLayout.clean(platform.read(ControlLayout.KEY, null));
     this.resize();
   }
-  resize() {
+  resize(viewport) {
     this.cancel();
-    const v = this.P.viewport(); this.v = v; this.isPortrait = v.H > v.W;
+    const v = viewport || this.app.R.hostViewport || this.P.viewport(); this.v = v; this.isPortrait = v.H > v.W;
+    if(this.isPortrait)this.stopDialogKeyboard();
     // Use equal gutters even if the device has a cutout on only one side.
     // The capsule limits the header locally; it must not push the entire page left.
     const side = Math.max(v.left, v.right, this.isPortrait ? 12 : 16);
@@ -50,7 +69,7 @@ class UI {
     this.scale = this.isPortrait ? Math.min(sw / 360, sh / 560) : Math.min(sh / 380, sw / 700);
     this.W = sw / this.scale; this.H = sh / this.scale;
     this.originX = (v.W - sw) / 2; this.originY = v.top;
-    const cap = v.capsule;
+    const cap = v.nativeMenu || v.capsule;
     const hasCap = cap && cap.left > v.W * .5 && cap.bottom > 0;
     this.capL = hasCap ? Math.min(this.W - 8, (cap.left - this.originX) / this.scale - 10) : this.W - PAD;
     this.capB = hasCap ? Math.max(0, (cap.bottom - this.originY) / this.scale + 6) : 0;
@@ -58,15 +77,43 @@ class UI {
     if (this.editor) this.refreshControlEditor();
   }
   point(x, y) { return { x: (x - this.originX) / this.scale, y: (y - this.originY) / this.scale }; }
-  reset() { this.scroll = {}; this.buttons = []; this.regions = []; this.pointers.clear(); }
+  reset() {
+    this.closeDialog();
+    this.app.requestDraw();
+    const next = this.app.screen;
+    if (next !== this.prevScreen) {
+      this.enterDir = next === 'menu' || !next ? -1 : 1;
+      this.enterAt = this.P.now() / 1000;
+      this.prevScreen = next;
+      this.tapFx.length = 0;
+    }
+    this.scroll = {}; this.prepGearList=null; this.prepStats=false; this.buttons = []; this.regions = []; this.pointers.clear(); this.picker = null; this.info = null; this.characterPicker = null; this.battleDetail = null; this.galleryPanel = null;
+  }
   cancel() {
     if (this.editor?.drag) { this.editor.drag = null; this.refreshControlEditor(); }
+    if (this.pointers?.size) this.app.requestDraw();
     this.pointers?.clear();
+  }
+  releaseCaches() {
+    this.faceTiles?.clear();
+    this.portraits.clear();
+    this.GA.clear();
+    if (this.picker) this.picker.gearArt = null;
+    this.inkPaper = this.homeCurtain = this.skillReplayView = null;
+    this.groupQr = null;
+    this.guideLayers?.clear();
+    this.surfaceLayers?.clear();
+    this.venuePreviews?.clear();
+    this.storyImages?.clear();
+    this.skillProseLayouts?.clear();
+    this.textWidths.clear();
+    this.wrappedText.clear();
   }
 
   // ---------- 触摸 ----------
   touchStart(id, p) {
     if (this.isPortrait) return;
+    this.app.requestDraw();
     const list = [...this.buttons].reverse();
     // 精确命中优先；其次给手指 8 逻辑像素的容差，避免点在按钮边缘没反应。
     const b = list.find(b => this.contains(b, p)) || list.find(b => !b.disabled && b.h > 0 && this.contains(b, p, 8));
@@ -92,6 +139,7 @@ class UI {
     s.lastY = p.y;
   }
   touchEnd(id, p, cancelled) {
+    this.app.requestDraw();
     const e = this.editor;
     if (this.app.screen === 'controlEditor' && e?.drag?.id === id) {
       const group = e.drag.group;
@@ -103,14 +151,28 @@ class UI {
     const s = this.pointers.get(id); this.pointers.delete(id);
     if (!s || cancelled || s.moved || s.screen !== this.app.screen || !s.b || !this.contains(s.b, p, 14)) return;
     const current = this.buttons.find(b => b.id === s.b.id);
-    if (current && !current.disabled) { this.YY.Audio.click(); current.onClick(); }
+    if (current && !current.disabled) { this.emitTap?.(current); this.YY.Audio.click(); current.onClick(); }
   }
   contains(b, p, slop = 0) { return p.x >= b.x - slop && p.x <= b.x + b.w + slop && p.y >= b.y - slop && p.y <= b.y + b.h + slop; }
   isPressed(id) { for (const p of this.pointers.values()) if (p.b?.id === id && !p.moved) return true; return false; }
 
   // ---------- 绘制基础 ----------
-  font(size, weight = 500) { this.g.font = `${weight} ${size}px ${this.YY.FONT}`; }
-  measure(text, size, weight = 500) { this.font(size, weight); return this.g.measureText(String(text)).width; }
+  font(size, weight = 500) {
+    const font = this.YY.canvasFont(size, weight);
+    this.g.font = font;
+    return font;
+  }
+  textWidth(text, font) {
+    const key = font + '\n' + text;
+    let width = this.textWidths.get(key);
+    if (width == null) {
+      width = this.g.measureText(text).width;
+      if (this.textWidths.size >= 1024) this.textWidths.delete(this.textWidths.keys().next().value);
+      this.textWidths.set(key, width);
+    }
+    return width;
+  }
+  measure(text, size, weight = 500) { return this.textWidth(String(text), this.font(size, weight)); }
   grad(x0, y0, x1, y1, stops) { const gr = this.g.createLinearGradient(x0, y0, x1, y1); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
   rect(x, y, w, h, fill, radius = 14, stroke, lineWidth = 1) {
     const g = this.g; this.YY.rr(g, x, y, w, h, Math.max(0, Math.min(radius, w / 2, h / 2)));
@@ -123,89 +185,115 @@ class UI {
     if (stroke) { g.strokeStyle = stroke; g.lineWidth = lineWidth; g.stroke(); }
   }
   text(text, x, y, size = 16, color = C.text, weight = 500, align = 'left', maxWidth) {
-    const g = this.g; this.font(size, weight); g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
-    let str = String(text);
-    if (maxWidth && g.measureText(str).width > maxWidth) {
-      while (str.length > 1 && g.measureText(str + '…').width > maxWidth) str = str.slice(0, -1);
-      str += '…';
-    }
-    g.fillText(str, x, y);
+    if (maxWidth != null && !(maxWidth > 0)) return;
+    const g = this.g, font = this.font(size, weight);
+    g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
+    const str = maxWidth == null ? String(text) : this.fitLine(String(text), maxWidth, font);
+    if (str) g.fillText(str, x, y);
   }
-  lines(text, width, size, weight = 500) {
-    this.font(size, weight);
-    const g = this.g, out = []; let line = '';
-    for (const c of String(text == null ? '' : text)) {
-      if (c === '\n') { out.push(line); line = ''; continue; }
-      if (line && g.measureText(line + c).width > width) {
-        // 中文标点不放在行首
-        if ('，。、；：！？）》」』,.;:!?)'.includes(c)) { out.push(line + c); line = ''; continue; }
-        out.push(line); line = c;
-      } else line += c;
+  fitLine(text, width, font) {
+    if (this.textWidth(text, font) <= width) return text;
+    if (this.textWidth('…', font) > width) return '';
+    const units = text.replace(/…$/, '').match(TEXT_UNITS) || [];
+    while (units.length && this.textWidth(units.join('') + '…', font) > width) units.pop();
+    return units.join('') + '…';
+  }
+  /** 普通和富文本共用换行规则，测宽与绘制使用同一套字体。 */
+  layoutLines(text, width, size, weight, rich) {
+    const plain = this.YY.canvasFont(size, weight), value = String(text ?? '');
+    const key = (rich ? 'rich' : 'plain') + '\n' + plain + '\n' + width + '\n' + value;
+    const cached = this.wrappedText.get(key);
+    if (cached) return cached;
+
+    const segs = rich && this.YY.richText ? this.YY.richText(value) : [{ t: value, k: null }];
+    const fonts = { plain };
+    let currentFont;
+    const measure = (t, k) => {
+      const font = fonts[k || 'plain'] ??= this.YY.canvasFont(size, RICH[k][1]);
+      if (font !== currentFont) this.g.font = currentFont = font;
+      return this.textWidth(t, font);
+    };
+    const rows = [];
+    let line = [], lineWidth = 0, runWidth = 0, tail = '';
+    const newLine = () => { rows.push(line); line = []; lineWidth = runWidth = 0; };
+    const append = (t, k, width) => {
+      const last = line[line.length - 1];
+      if (last && last.k === k) { last.t += t; lineWidth -= runWidth; }
+      else line.push({ t, k });
+      lineWidth += runWidth = width;
+      tail = t;
+    };
+    const place = (t, k) => {
+      if (t === '\n') { newLine(); return; }
+      const last = line[line.length - 1], same = last?.k === k;
+      const next = measure(same ? last.t + t : t, k);
+      if (!last || lineWidth + next - (same ? runWidth : 0) <= width) {
+        append(t, k, next);
+        return;
+      }
+      if (NO_HEAD.includes(t) && !NO_HEAD.includes(tail) && (line.length > 1 || last.t.length > tail.length)) {
+        const tailWidth = measure(tail, last.k);
+        const joined = same ? measure(tail + t, k) : measure(t, k);
+        if (joined + (same ? 0 : tailWidth) <= width) {
+          last.t = last.t.slice(0, -tail.length);
+          if (!last.t) line.pop();
+          newLine(); append(tail, last.k, tailWidth); append(t, k, joined);
+          return;
+        }
+      }
+      newLine(); append(t, k, measure(t, k));
+    };
+    for (const { t, k } of segs) {
+      // 短操作提示尽量留在同一行。过长的数字只能在窄栏里逐字换行。
+      if (k === 'op' && line.length) {
+        const hintWidth = measure(t, k);
+        if (lineWidth + hintWidth > width && hintWidth <= width * .7) newLine();
+      }
+      for (const unit of t.match(TEXT_UNITS) || []) {
+        if (unit.length > 1 && measure(unit, k) > width) {
+          for (const c of unit) place(c, k);
+        } else place(unit, k);
+      }
     }
-    if (line) out.push(line);
+    if (line.length) newLine();
+    const out = rich ? rows : rows.map(row => row[0]?.t || '');
+    if (this.wrappedText.size >= 96) this.wrappedText.delete(this.wrappedText.keys().next().value);
+    this.wrappedText.set(key, out);
     return out;
   }
+  lines(text, width, size, weight = 500) { return this.layoutLines(text, width, size, weight, false); }
+  richLines(text, width, size, weight = 500) { return this.layoutLines(text, width, size, weight, true); }
   wrap(text, x, y, width, size = 16, color = C.sub, leading = Math.round(size * 1.5), maxLines = Infinity, weight = 500) {
+    if (!(width > 0) || maxLines < 1) return 0;
     let ls = this.lines(text, width, size, weight);
     if (ls.length > maxLines) {
-      ls = ls.slice(0, maxLines); let last = ls[maxLines - 1];
-      while (last.length > 1 && this.g.measureText(last + '…').width > width) last = last.slice(0, -1);
-      ls[maxLines - 1] = last + '…';
+      ls = ls.slice(0, maxLines);
+      ls[ls.length - 1] = this.fitLine(ls[ls.length - 1].replace(/…$/, '') + '…', width, this.font(size, weight));
     }
-    ls.forEach((l, i) => this.text(l, x, y + i * leading, size, color, weight));
+    ls.forEach((l, i) => this.text(l, x, y + i * leading, size, color, weight, 'left', width));
     return ls.length * leading;
   }
   /** 在给定区域内排版：放不下就逐步缩小字号（不低于 min）；仍放不下则截断并返回 false */
   fitWrap(text, x, y, width, height, color = C.sub, { size = 12, min = 9.5, weight = 500, lead = 1.36 } = {}) {
+    const lh = Math.round(min * lead * 10) / 10, max = Math.floor((height + 0.5) / lh);
+    if (!(width > 0) || max < 1) return false;
     for (let s = size; s >= min - 1e-6; s -= 0.5) {
       const ls = this.lines(text, width, s, weight), lh = Math.round(s * lead * 10) / 10;
-      if (ls.length * lh <= height + 0.5) { ls.forEach((l, i) => this.text(l, x, y + i * lh, s, color, weight)); return true; }
+      if (ls.length * lh <= height + 0.5) { ls.forEach((l, i) => this.text(l, x, y + i * lh, s, color, weight, 'left', width)); return true; }
     }
-    const lh = Math.round(min * lead * 10) / 10;
-    this.wrap(text, x, y, width, min, color, lh, Math.max(1, Math.floor((height + 0.5) / lh)), weight);
+    this.wrap(text, x, y, width, min, color, lh, max, weight);
     return false;
   }
-  /** 富文本分行：按字测宽，中文标点不放行首；每行是若干 { t, k } 文字段 */
-  richLines(text, width, size, weight = 500) {
-    const YY = this.YY, segs = YY.richText ? YY.richText(text) : [{ t: String(text == null ? '' : text), k: null }];
-    const g = this.g, cache = {}, lines = [];
-    let line = [], lw = 0;
-    const wOf = (c, k) => {
-      const key = (k || '') + c;
-      if (cache[key] == null) { this.font(size, k ? RICH[k][1] : weight); cache[key] = g.measureText(c).width; }
-      return cache[key];
-    };
-    const add = (c, k, w) => { const last = line[line.length - 1]; if (last && last.k === k) last.t += c; else line.push({ t: c, k }); lw += w; };
-    const br = () => { lines.push(line); line = []; lw = 0; };
-    for (const sg of segs) {
-      // 操作标记（如“前进 / 后退”）尽量不拆行：整段放不下就先换行
-      if (sg.k === 'op' && line.length) {
-        let sw = 0; for (const c of sg.t) sw += wOf(c, sg.k);
-        if (lw + sw > width && sw <= width * .7) br();
-      }
-      for (const c of sg.t) {
-      if (c === '\n') { br(); continue; }
-      const w = wOf(c, sg.k);
-      if (line.length && lw + w > width) {
-        if (NO_HEAD.includes(c)) { add(c, sg.k, w); br(); continue; }
-        br();
-      }
-      add(c, sg.k, w);
-      }
-    }
-    if (line.length) lines.push(line);
-    return lines;
-  }
-  /** 画富文本行（y 为首行中线）；操作段带一层浅色按键底 */
+  /** 画富文本行（y 为首行中线）；操作段带青色按键胶囊，注意/代价带浅红底 */
   richDraw(lines, x, y, lh, size, color, weight = 500) {
     const g = this.g;
     lines.forEach((ln, i) => {
       let cx = x; const cy = y + i * lh;
       for (const sg of ln) {
         const st = sg.k && RICH[sg.k];
-        this.font(size, st ? st[1] : weight);
-        const w = g.measureText(sg.t).width;
-        if (sg.k === 'op') this.rect(cx - 2, cy - size * .62, w + 4, size * 1.24, 'rgba(95,212,255,.16)', 4);
+        const w = this.textWidth(sg.t, this.font(size, st ? st[1] : weight));
+        if (sg.k === 'op') this.rect(cx - 2, cy - size * .60, w + 4, size * 1.20, 'rgba(95,212,255,.15)', 4, 'rgba(95,212,255,.34)', .7);
+        else if (sg.k === 'risk') this.rect(cx - 1.5, cy - size * .58, w + 3, size * 1.16, 'rgba(255,127,138,.10)', 3.5);
         g.fillStyle = st ? st[0] : color; g.textAlign = 'left'; g.textBaseline = 'middle';
         g.fillText(sg.t, cx, cy); cx += w;
       }
@@ -213,39 +301,31 @@ class UI {
   }
   /** fitWrap 的富文本版：逐步缩小字号直到放下；仍放不下就截断加“…”并返回 false */
   fitRich(text, x, y, width, height, color = C.sub, { size = 12, min = 9.5, weight = 500, lead = 1.4 } = {}) {
+    const lh = Math.round(min * lead * 10) / 10, max = Math.floor((height + 0.5) / lh);
+    const ellipsis = this.measure('…', min, 800);
+    if (!(width >= ellipsis) || max < 1) return false;
     for (let s = size; s >= min - 1e-6; s -= 0.5) {
       const ls = this.richLines(text, width, s, weight), lh = Math.round(s * lead * 10) / 10;
       if (ls.length * lh <= height + 0.5) { this.richDraw(ls, x, y, lh, s, color, weight); return true; }
     }
-    const lh = Math.round(min * lead * 10) / 10, max = Math.max(1, Math.floor((height + 0.5) / lh));
-    const ls = this.richLines(text, width - this.measure('…', min), min, weight).slice(0, max), last = ls[ls.length - 1];
-    if (last && last.length) last[last.length - 1].t += '…'; else ls.push([{ t: '…', k: null }]);
+    const ls = this.richLines(text, width - ellipsis, min, weight).slice(0, max), last = ls[ls.length - 1];
+    const end = last?.[last.length - 1];
+    // 截断只修改当前绘制的行，其他面板仍可复用完整的缓存内容。
+    ls[Math.max(0, ls.length - 1)] = end
+      ? [...last.slice(0, -1), { t: end.t + '…', k: end.k }]
+      : [{ t: '…', k: null }];
     this.richDraw(ls, x, y, lh, min, color, weight);
     return false;
   }
   /** 富文本总高度（用于弹窗量尺寸） */
   richHeight(text, width, size, lh, weight = 500) { return this.richLines(text, width, size, weight).length * lh; }
-  /** 玻璃卡片：投影 + 竖向渐变 + 顶部高光 + 细描边 */
-  card(x, y, w, h, opt = {}) {
-    const g = this.g, r = opt.radius != null ? opt.radius : 18;
-    if (!opt.flat) this.rect(x, y + 4, w, h, 'rgba(0,0,0,.30)', r);
-    this.rect(x, y, w, h, this.grad(0, y, 0, y + h, [[0, opt.top || C.panelTop], [1, opt.bottom || C.panelBot]]), r);
-    g.save(); this.YY.rr(g, x, y, w, h, Math.min(r, w / 2, h / 2)); g.clip();
-    g.fillStyle = this.grad(0, y, 0, y + Math.min(h, 46), [[0, 'rgba(255,255,255,.09)'], [1, 'rgba(255,255,255,0)']]);
-    g.fillRect(x, y, w, Math.min(h, 46));
-    if (opt.accent) { g.fillStyle = opt.accent; g.fillRect(x, y, w, 3); }
-    if (opt.glow) {
-      const gl = g.createRadialGradient(x + w, y, 0, x + w, y, Math.max(w, h) * .9);
-      gl.addColorStop(0, opt.glow); gl.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gl; g.fillRect(x, y, w, h);
-    }
-    g.restore();
-    this.rect(x + .5, y + .5, w - 1, h - 1, null, r, opt.stroke || C.line);
-  }
+  /** Ink-paper surface shared by every native screen. */
+  card(x, y, w, h, opt = {}) { this.inkSurface(x,y,w,h,opt); }
   panel(x, y, w, h) { this.card(x, y, w, h); }
   chip(label, x, y, color = C.gold, opt = {}) {
     const size = opt.size || 12, h = opt.h || size + 10, w = this.measure(label, size, 700) + (opt.icon ? size + 22 : 18);
     const left = opt.align === 'right' ? x - w : opt.align === 'center' ? x - w / 2 : x;
-    this.rect(left, y - h / 2, w, h, opt.fill || this.alpha(color, .16), h / 2, opt.stroke || this.alpha(color, .45));
+    this.rect(left, y - h / 2, w, h, opt.fill || this.alpha(color, .10), 3, opt.stroke || this.alpha(color, .45));
     if (opt.icon) this.icon(opt.icon, left + 9 + size / 2, y, size + 1, opt.color || color);
     this.text(label, left + (opt.icon ? size + 15 : 9), y + .5, size, opt.color || color, 700);
     return w;
@@ -253,6 +333,43 @@ class UI {
   alpha(hex, a) {
     if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
     const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  /** 分区标题：短竖条 + 标题 + 细分隔线，返回下一行内容起点。 */
+  section(x, y, w, title, opt = {}) {
+    const color = opt.color || C.gold, size = opt.size || 12;
+    this.rect(x, y + 6, 3, size, color, 1.5);
+    this.text(title, x + 10, y + 6 + size / 2, size, opt.dim ? C.dim : color, 800, 'left', w - 10);
+    const tw = this.measure(title, size, 800);
+    if (w > tw + 26 && opt.line !== false) this.rect(x + tw + 18, y + 6 + size / 2, w - tw - 18, 1, C.hair, 0);
+    return y + 6 + size + (opt.gap != null ? opt.gap : 8);
+  }
+  /** 一行说明：左侧彩色圆点 + 可自动折行的正文。 */
+  note(text, x, y, w, color = C.dim, opt = {}) {
+    const size = opt.size || 11.5, lead = opt.lead || Math.round(size * 1.5);
+    this.circle(x + 3, y + size * .52, opt.dot || 2.4, color);
+    return this.wrap(text, x + 12, y + size * .52, w - 12, size, color, lead, opt.maxLines || 3);
+  }
+  /** 键帽：触屏 / 键盘操作提示，避免正文里混用括号解释。 */
+  keycap(label, x, y, opt = {}) {
+    const size = opt.size || 11, h = size + 9, w = this.measure(label, size, 700) + 14;
+    this.rect(x, y - h / 2, w, h, opt.fill || 'rgba(155,198,182,.12)', 5, opt.stroke || 'rgba(155,198,182,.32)');
+    this.text(label, x + 7, y + .5, size, opt.color || C.cyan, 700, 'left', w - 12);
+    return w;
+  }
+  /** 紧凑数据块：标签在上、数值在下，用于结算与资料页。 */
+  statCell(x, y, w, h, label, value, color = C.text, sub) {
+    this.rect(x, y, w, h, '#1a304c', 4, C.hair);
+    this.text(label, x + 12, y + 16, 10.5, C.dim, 700, 'left', w - 24);
+    this.text(value, x + 12, y + (sub ? h / 2 + 2 : h / 2 + 6), 22, color, 900, 'left', w - 24);
+    if (sub) this.text(sub, x + 12, y + h - 14, 10, C.dim, 500, 'left', w - 24);
+  }
+  /** 空状态：图标 + 一句话 + 可选操作，居中排版。 */
+  emptyState(icon, title, desc, x, y, w, h, color = C.dim) {
+    const cy = y + h * .42;
+    this.circle(x + w / 2, cy, 24, this.alpha(color, .08), this.alpha(color, .25));
+    this.icon(icon, x + w / 2, cy, 22, color);
+    this.text(title, x + w / 2, cy + 40, 16, C.text, 800, 'center', w - 30);
+    if (desc) this.wrap(desc, x + 20, cy + 62, w - 40, 12, C.dim, 18, 3);
   }
   bar(x, y, w, h, ratio, color = C.gold) {
     this.rect(x, y, w, h, 'rgba(0,0,0,.35)', h / 2);
@@ -266,23 +383,9 @@ class UI {
   /** 统一按钮：primary 金色实体，selected 金色描边，danger 红色，默认玻璃。按下时下沉 2px。 */
   button(id, label, x, y, w, h, onClick, opt = {}) {
     const g = this.g, disabled = !!opt.disabled, pressed = !disabled && this.isPressed(id);
-    const r = opt.radius != null ? opt.radius : Math.min(14, h / 2), dy = pressed ? 2 : 0;
-    g.globalAlpha = disabled ? .42 : 1;
-    if (opt.primary) {
-      this.rect(x, y + 3, w, h, C.goldLip, r);
-      this.rect(x, y + dy, w, h, this.grad(0, y, 0, y + h, [[0, C.goldHi], [1, C.goldLo]]), r);
-      this.rect(x + 2, y + dy + 1.5, w - 4, h * .42, 'rgba(255,255,255,.28)', r - 2);
-    } else {
-      const tone = opt.tone === 'good' ? C.green : opt.tone === 'bad' ? C.red : null;
-      const top = opt.danger ? 'rgba(102,36,58,.96)' : tone ? this.alpha(tone, .22) : opt.selected ? 'rgba(92,80,40,.95)' : 'rgba(52,72,120,.95)';
-      const bot = opt.danger ? 'rgba(66,22,40,.96)' : tone ? this.alpha(tone, .12) : opt.selected ? 'rgba(54,46,24,.95)' : 'rgba(30,44,80,.96)';
-      if (!opt.flat) this.rect(x, y + 3, w, h, 'rgba(0,0,0,.32)', r);
-      this.rect(x, y + dy, w, h, this.grad(0, y, 0, y + h, [[0, top], [1, bot]]), r);
-      this.rect(x + 1, y + dy + 1, w - 2, Math.min(h * .45, 18), 'rgba(255,255,255,.06)', r - 1);
-      const stroke = opt.danger ? 'rgba(255,93,108,.55)' : tone ? this.alpha(tone, .8) : opt.selected ? C.gold : 'rgba(160,190,255,.22)';
-      this.rect(x + .5, y + dy + .5, w - 1, h - 1, null, r, stroke, opt.selected || tone ? 1.6 : 1);
-    }
-    if (pressed) this.rect(x, y + dy, w, h, 'rgba(255,255,255,.10)', r);
+    const dy = pressed ? 1 : 0;
+    g.globalAlpha = disabled ? .48 : 1;
+    this.inkSurface(x,y+dy,w,h,{...opt,pressed,stroke:opt.danger?C.red:opt.tone==='good'?C.green:undefined});
     const size = opt.size || 16, weight = opt.weight || 700;
     const color = opt.primary ? C.ink : opt.danger ? '#ffc3ca' : opt.tone === 'good' ? C.green : opt.selected ? C.gold : opt.color || C.text;
     const cy = y + dy + h / 2;
@@ -290,7 +393,7 @@ class UI {
     else if (opt.align === 'left') {
       let tx = x + 14;
       if (opt.icon) { this.icon(opt.icon, tx + 9, cy, size + 2, opt.iconColor || color); tx += size + 12; }
-      if (opt.sub) { this.text(label, tx, cy - 9, size, color, weight, 'left', x + w - tx - 10); this.text(opt.sub, tx, cy + 11, 12, opt.primary ? 'rgba(17,23,38,.7)' : C.dim, 500, 'left', x + w - tx - 10); }
+      if (opt.sub) { this.text(label, tx, cy - 9, size, color, weight, 'left', x + w - tx - 10); this.text(opt.sub, tx, cy + 11, 12, opt.primary ? 'rgba(22,42,67,.7)' : C.dim, 500, 'left', x + w - tx - 10); }
       else this.text(label, tx, cy + .5, size, color, weight, 'left', x + w - tx - 10);
     } else {
       const iconW = opt.icon ? size + 8 : 0, tw = Math.min(this.measure(label, size, weight), w - 20 - iconW);
@@ -299,7 +402,7 @@ class UI {
       this.text(label, left + iconW + tw / 2, cy + .5, size, color, weight, 'center', w - 20 - iconW);
     }
     g.globalAlpha = 1;
-    this.buttons.push({ id, x, y, w, h, onClick, disabled });
+    this.buttons.push({ id, label: opt.ariaLabel || label, x, y, w, h, onClick, disabled });
   }
   /** 整张卡片可点击的入口：图标方块 + 标题 + 副标题 + 右箭头 */
   tile(id, x, y, w, h, o) {
@@ -315,35 +418,47 @@ class UI {
     } else this.card(x, y + dy, w, h, { radius: 18, glow: this.alpha(color, .16), flat: pressed });
     if (pressed) this.rect(x, y + dy, w, h, 'rgba(255,255,255,.08)', 18);
     const s = Math.min(46, h - 22), ix = x + 14, iy = y + dy + (h - s) / 2;
-    this.rect(ix, iy, s, s, o.primary ? 'rgba(17,23,38,.88)' : this.alpha(color, .18), 13, o.primary ? null : this.alpha(color, .4));
+    this.rect(ix, iy, s, s, o.primary ? 'rgba(22,42,67,.88)' : this.alpha(color, .18), 13, o.primary ? null : this.alpha(color, .4));
     this.icon(o.icon, ix + s / 2, iy + s / 2, s * .52, o.primary ? C.gold : color);
     const tx = ix + s + 13, ink = o.primary ? C.ink : C.text;
     const titleSize = o.titleSize || 18;
     if (o.sub) {
       this.text(o.title, tx, y + dy + h / 2 - 10, titleSize, ink, 800, 'left', x + w - tx - 30);
-      this.text(o.sub, tx, y + dy + h / 2 + 13, 13, o.primary ? 'rgba(17,23,38,.72)' : C.dim, 500, 'left', x + w - tx - 30);
+      this.text(o.sub, tx, y + dy + h / 2 + 13, 13, o.primary ? 'rgba(22,42,67,.72)' : C.dim, 500, 'left', x + w - tx - 30);
     } else this.text(o.title, tx, y + dy + h / 2, titleSize, ink, 800, 'left', x + w - tx - 30);
     if (!o.noArrow) this.icon('next', x + w - 18, y + dy + h / 2, 14, o.primary ? C.ink : C.dim);
     g.globalAlpha = 1;
-    this.buttons.push({ id, x, y, w, h, onClick: o.onClick, disabled: !!o.disabled });
+    this.buttons.push({ id, label: o.title, x, y, w, h, onClick: o.onClick, disabled: !!o.disabled });
   }
   toggle(x, y, on) {
     const w = 44, h = 26;
     this.rect(x, y - h / 2, w, h, on ? this.grad(x, 0, x + w, 0, [[0, C.goldLo], [1, C.goldHi]]) : 'rgba(0,0,0,.35)', h / 2, on ? null : 'rgba(255,255,255,.18)');
-    this.circle(on ? x + w - h / 2 : x + h / 2, y, h / 2 - 3, on ? '#fff' : '#9aa6bf');
+    this.circle(on ? x + w - h / 2 : x + h / 2, y, h / 2 - 3, on ? C.text : C.dim);
   }
-  header(title, subtitle, back) {
-    this.button('back', '', PAD, 10, 44, 40, back || (() => this.app.show('menu')), { icon: 'back', iconSize: 20, radius: 14 });
-    const tx = PAD + 58;
-    this.text(title, tx, 30, 23, C.text, 800, 'left', this.capL - tx - 20);
-    if (subtitle) {
-      const tw = this.measure(title, 23, 800), sx = tx + tw + 14, room = this.capL - sx - 8;
-      if (room > 90) { this.rect(sx - 7, 22, 1.5, 16, 'rgba(255,255,255,.2)', 1); this.text(subtitle, sx + 2, 31, 14, C.dim, 500, 'left', room); }
+  header(title, subtitle, back, backId = 'back', rightPad = 0) {
+    this.button(backId, '', PAD, 10, 40, 36, back || (() => this.app.back()), { icon: 'back', iconSize: 19, radius: 7, ariaLabel: '返回' });
+    const left=PAD+48, right=Math.max(left+40,this.capL-rightPad);
+    const width=this.titleTicket(title,left,12,right-left-8);
+    if(subtitle){
+      const sx=left+width+9;
+      if(right-sx-8>24)this.text(subtitle,sx,29,11.5,C.sub,650,'left',right-sx-8);
     }
+  }
+  recommendButton(x, y, opt = {}) {
+    if (this.P.web) return;
+    const done = !!this.app.isRecommended?.();
+    const w = opt.w || 100, h = opt.h || 36;
+    const label = done ? '已推荐' : (opt.label || '推荐游戏');
+    const style = done
+      ? { icon: 'check', tone: 'good', size: opt.size || 13 }
+      : opt.highlight
+        ? { icon: 'star', selected: true, color: C.goldHi, size: opt.size || 13 }
+        : { icon: 'star', color: C.goldHi, size: opt.size || 13 };
+    this.button(opt.id || 'recommend-game', label, x, y, w, h, () => this.app.openRecommend(), style);
   }
   portrait(id, x, y, size, ring) {
     if (id === 'mm' || id === 'nar') {
-      this.rect(x, y, size, size, this.grad(0, y, 0, y + size, [[0, '#2c4374'], [1, '#162544']]), size * .22);
+      this.rect(x, y, size, size, this.grad(0, y, 0, y + size, [[0, '#3f6480'], [1, '#192a22']]), size * .22);
       this.shuttle(x + size * .5, y + size * .52, size * .62);
     } else {
       id = id === 'me' ? 'lingfeng' : id;
@@ -400,7 +515,16 @@ class UI {
         g.closePath(); g.fill(); break;
       case 'share': dot(-7, 0, 3); dot(7, -7, 3); dot(7, 7, 3); P([[-7, 0], [7, -7]]); g.stroke(); P([[-7, 0], [7, 7]]); g.stroke(); break;
       case 'check': P([[-8, 0], [-2.5, 6], [9, -6]]); g.lineWidth = 3; g.stroke(); break;
+      case 'clock': ring(0, 0, 10); P([[0, -6], [0, 0], [5, 3]]); g.stroke(); break;
       case 'cross': P([[-7, -7], [7, 7]]); g.stroke(); P([[7, -7], [-7, 7]]); g.stroke(); break;
+      case 'expand': case 'collapse': {
+        const i = name === 'expand' ? 9 : 4, j = name === 'expand' ? 3 : 10;
+        for (const x of [-1, 1]) for (const y of [-1, 1]) {
+          P([[x*j,y*i],[x*i,y*i],[x*i,y*j]]); g.stroke();
+        }
+        break;
+      }
+      case 'exit': P([[-1,-10],[-10,-10],[-10,10],[-1,10]]); g.stroke(); P([[-3,0],[11,0]]); g.stroke(); P([[5,-6],[11,0],[5,6]]); g.stroke(); break;
       case 'racket':
         g.save(); g.rotate(-.75); g.beginPath(); g.ellipse(0, -4.5, 6.5, 8.5, 0, 0, Math.PI * 2); g.stroke();
         P([[0, 4], [0, 13]]); g.lineWidth = 3; g.stroke(); g.lineWidth = 1; P([[-3, -9], [-3, 0]]); g.stroke(); P([[3, -9], [3, 0]]); g.stroke(); P([[-5, -4.5], [5, -4.5]]); g.stroke(); g.restore(); break;
@@ -417,8 +541,11 @@ class UI {
       case 'retry': g.beginPath(); g.arc(0, 0, 8.5, -Math.PI * .1, Math.PI * 1.55); g.stroke(); P([[5, -12], [8.5, -3], [-.5, -3.5]]); g.stroke(); break;
       case 'sound': P([[-10, -4], [-5, -4], [1, -9], [1, 9], [-5, 4], [-10, 4]]); g.closePath(); g.fill(); g.beginPath(); g.arc(2, 0, 6, -.8, .8); g.stroke(); g.beginPath(); g.arc(2, 0, 10.5, -.8, .8); g.stroke(); break;
       case 'vibrate': this.YY.rr(g, -5, -10, 10, 20, 2.5); g.stroke(); P([[-9, -5], [-9, 5]]); g.stroke(); P([[9, -5], [9, 5]]); g.stroke(); break;
+      case 'smile': ring(0, 0, 10.5); dot(-3.8, -2.5, 1.7); dot(3.8, -2.5, 1.7); g.beginPath(); g.arc(0, 1.5, 5.2, .2, Math.PI - .2); g.stroke(); break;
+      case 'mute': g.beginPath(); g.moveTo(-10, -4); g.lineTo(-5, -4); g.lineTo(1, -9); g.lineTo(1, 9); g.lineTo(-5, 4); g.lineTo(-10, 4); g.closePath(); g.stroke(); P([[5, -4], [11, 4]]); g.stroke(); P([[11, -4], [5, 4]]); g.stroke(); break;
       case 'eye': g.beginPath(); g.moveTo(-11, 0); g.quadraticCurveTo(0, -11, 11, 0); g.quadraticCurveTo(0, 11, -11, 0); g.stroke(); dot(0, 0, 3.4); break;
       case 'shield': g.beginPath(); g.moveTo(0, -11); g.lineTo(9, -7); g.quadraticCurveTo(9, 6, 0, 11); g.quadraticCurveTo(-9, 6, -9, -7); g.closePath(); g.stroke(); P([[-4, 0], [-1, 3.5], [5, -3]]); g.stroke(); break;
+      case 'plus': P([[-8, 0], [8, 0]]); g.stroke(); P([[0, -8], [0, 8]]); g.stroke(); break;
       case 'trash': P([[-10, -6], [10, -6]]); g.stroke(); P([[-7, -6], [-6, 10], [6, 10], [7, -6]]); g.stroke(); P([[-3, -6], [-3, -10], [3, -10], [3, -6]]); g.stroke(); break;
       case 'flag': P([[-7, 11], [-7, -10]]); g.stroke(); P([[-7, -10], [9, -6], [-7, -1]]); g.closePath(); g.fill(); break;
       case 'stats': this.YY.rr(g, -10, 0, 5, 10, 1.5); g.fill(); this.YY.rr(g, -2.5, -6, 5, 16, 1.5); g.fill(); this.YY.rr(g, 5, -10, 5, 20, 1.5); g.fill(); break;
@@ -427,10 +554,11 @@ class UI {
     }
     g.restore();
   }
-  scrollArea(id, x, y, w, h, contentHeight, draw) {
-    const max = Math.max(0, contentHeight - h), off = Math.min(max, this.scroll[id] || 0); this.scroll[id] = off;
+  scrollArea(id, x, y, w, h, contentHeight, draw, { bleed = 6, fade = true } = {}) {
+    if (!(w > 0 && h > 0)) return 0;
+    const max = Math.max(0, contentHeight - h), off = Math.max(0, Math.min(max, this.scroll[id] || 0)); this.scroll[id] = off;
     this.regions.push({ id, x, y, w, h, max });
-    this.g.save(); this.g.beginPath(); this.g.rect(x - 6, y, w + 12, h); this.g.clip();
+    this.g.save(); this.g.beginPath(); this.g.rect(x - bleed, y, w + 2 * bleed, h); this.g.clip();
     const start = this.buttons.length; draw(y - off);
     for (let i = start; i < this.buttons.length; i++) {
       const b = this.buttons[i], top = Math.max(b.y, y), bottom = Math.min(b.y + b.h, y + h);
@@ -438,55 +566,51 @@ class UI {
     }
     this.g.restore();
     if (max > 0) {
-      // 底部渐隐提示还有更多内容
-      if (off < max - 2) { this.g.fillStyle = this.grad(0, y + h - 22, 0, y + h, [[0, 'rgba(8,13,30,0)'], [1, 'rgba(8,13,30,.75)']]); this.g.fillRect(x - 6, y + h - 22, w + 12, 22); }
-      const th = Math.max(28, h * h / contentHeight);
+      // 上下渐隐：明确告诉玩家列表还有内容，而不是把下一行硬切掉。
+      const topFade = Math.min(16, h * .25), bottomFade = Math.min(22, h * .25);
+      if (fade && off > 2) { this.g.fillStyle = this.grad(0, y, 0, y + topFade, [[0, 'rgba(12,25,40,.8)'], [1, 'rgba(12,25,40,0)']]); this.g.fillRect(x - bleed, y, w + 2 * bleed, topFade); }
+      if (fade && off < max - 2) { this.g.fillStyle = this.grad(0, y + h - bottomFade, 0, y + h, [[0, 'rgba(12,25,40,0)'], [1, 'rgba(12,25,40,.78)']]); this.g.fillRect(x - bleed, y + h - bottomFade, w + 2 * bleed, bottomFade); }
+      const th = Math.max(Math.min(28, h * .6), h * h / contentHeight);
       this.rect(x + w + 2, y, 3, h, 'rgba(255,255,255,.07)', 2);
-      this.rect(x + w + 2, y + off / max * (h - th), 3, th, 'rgba(255,207,74,.7)', 2);
+      this.rect(x + w + 2, y + off / max * (h - th), 3, th, 'rgba(135,195,235,.75)', 2);
     }
+    return max;
   }
-  backdrop(kind) {
-    const g = this.g, x = -this.originX / this.scale, y = -this.originY / this.scale, w = this.v.W / this.scale, h = this.v.H / this.scale;
-    if (kind === 'dialog') {
-      g.fillStyle = this.grad(0, y + h * .3, 0, y + h, [[0, 'rgba(5,9,22,0)'], [.55, 'rgba(5,9,22,.7)'], [1, 'rgba(5,9,22,.92)']]); g.fillRect(x, y, w, h);
-      g.fillStyle = this.grad(0, y, 0, y + 70, [[0, 'rgba(5,9,22,.7)'], [1, 'rgba(5,9,22,0)']]); g.fillRect(x, y, w, 70);
-      return;
-    }
-    g.fillStyle = kind === 'menu' ? this.grad(x, 0, x + w, 0, [[0, 'rgba(6,10,26,.95)'], [.45, 'rgba(6,10,26,.80)'], [1, 'rgba(6,10,26,.68)']]) : 'rgba(6,10,26,.88)';
-    g.fillRect(x, y, w, h);
-    let gl = g.createRadialGradient(x + w * .12, y, 0, x + w * .12, y, h * 1.1);
-    gl.addColorStop(0, 'rgba(255,190,60,.13)'); gl.addColorStop(1, 'rgba(255,190,60,0)'); g.fillStyle = gl; g.fillRect(x, y, w, h);
-    gl = g.createRadialGradient(x + w, y + h, 0, x + w, y + h, h * 1.2);
-    gl.addColorStop(0, 'rgba(70,150,255,.14)'); gl.addColorStop(1, 'rgba(70,150,255,0)'); g.fillStyle = gl; g.fillRect(x, y, w, h);
-    // 斜向球场线装饰
-    g.strokeStyle = 'rgba(255,255,255,.035)'; g.lineWidth = 2;
-    for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(x + w * (.3 + i * .22), y + h); g.lineTo(x + w * (.5 + i * .22), y); g.stroke(); }
-  }
+  backdrop(kind) { this.inkBackdrop(kind); }
 
   // ---------- 对局触控 ----------
-  makeControls(mode, preview = false) {
+  makeControls(mode, preview = false, actionOffset = mode === 'duo' ? 6 : 24) {
     const controls = [], W = this.W, H = this.H;
     const circle = (id, action, player, x, y, r, label, color, extra) => controls.push({ id, action, player, x, y, r, hitR: r + 12, label, color, ...extra });
     const SK = this.YY.SKILLS, kits = this.app.input.skill;
     // 携带的两个主动技能：kits 单人为 [a, b]，双人为 [[a, b], [c, d]]
     const list = (k) => Array.isArray(k) ? k : typeof k === 'string' ? [k] : [];
-    const kitOf = (i) => mode === 'duo' ? list(Array.isArray(kits) ? kits[i] : null) : i === 0 ? list(kits) : [];
+    const match=this.app.isOnline()?this.app.view:this.app.match;
+    const actor=i=>match?.players[this.app.isOnline()?this.app.playerIndex:i];
+    const kitOf=i=>!preview&&actor(i)?.cnt?.borrow?.act||(mode==='duo'?list(Array.isArray(kits)?kits[i]:null):i===0?list(kits):[]);
+    const book=(i,x,y)=>{
+      const ownsBook=actor(i)?.passive==='suxieben'||this.app.isOnline()&&list(kits).some(id=>SK[id]?.portraitSkill);
+      if(!preview&&ownsBook)circle(mode==='duo'?'p'+i+'-sketch':'sketch','sketch',i,x,y,22,'写生','#dab985',{skillId:'suxieben'});
+    };
     const skillKey = (id, slot, player, x, y, r) => {
       const sk = SK[kitOf(player)[slot]];
-      if (sk || preview) circle(id, slot ? 'skill2' : 'skill', player, x, y, r, preview ? (slot ? '技能二' : '技能一') : sk.short, sk?.color || C.purple, { cost: sk?.cost || 100, skillId:kitOf(player)[slot] });
+      if (sk || preview) circle(id, slot ? 'skill2' : 'skill', player, x, y, r, preview ? (slot ? '技能二' : '技能一') : sk.short, sk?.color || C.purple, { cost: sk?.cost || 100, skillId:kitOf(player)[slot], aim:sk?.aim });
     };
     // 方向区：左右两半共用一块大判定区，手指在区内左右滑动即换向，压在中缝也不会丢方向。
-    const stick = this.app.settings?.moveCtrl === 'stick';
+    const spatial = this.app.input.ctrls.some(c=>c.court3D) || preview && !this.app.inGame() && this.app.settings.courtMode === '3d';
+    const preferStick = this.app.settings.moveCtrl === 'stick';
     const pad = (prefix, player, cx, cy, r, off, zone) => {
-      if (stick) {
-        // 摇杆方案：同一块区域换成浮动摇杆，底盘半径与原方向键宽度相当，推得越远跑得越快
-        const R = Math.round(r * 1.15);
-        controls.push({ id: prefix + 'move', player, x: cx, y: cy, r: R, stick: true, label: '摇杆', zone: { ...zone, rest: { x: cx, y: cy } } });
+      const layout = { cx, cy, r, off };
+      if (spatial || preferStick) {
+        const R = preferStick ? Math.round(r * 1.15) : r;
+        // Use the same saved movement footprint in both courts. In 3D the
+        // joystick fits inside the space reserved for the directional pad.
+        controls.push({ id: prefix + 'move', player, x: cx, y: cy, r: R, stick: true, label: '摇杆', pad: preferStick ? undefined : layout, zone });
         return;
       }
       zone.cx = cx;
-      controls.push({ id: prefix + 'left', player, x: cx - off, y: cy, r, dir: -1, label: '‹', zone, pad: { cx, cy, r, off } });
-      controls.push({ id: prefix + 'right', player, x: cx + off, y: cy, r, dir: 1, label: '›', zone, pad: { cx, cy, r, off } });
+      controls.push({ id: prefix + 'left', player, x: cx - off, y: cy, r, dir: -1, label: '‹', zone, pad: layout });
+      controls.push({ id: prefix + 'right', player, x: cx + off, y: cy, r, dir: 1, label: '›', zone, pad: layout });
     };
     if (mode === 'duo') {
       for (let i = 0; i < 2; i++) {
@@ -496,6 +620,7 @@ class UI {
         circle(`p${i}-clear`, 'clear', i, base + half - 128, H - 56, 28, '高远', C.cyan);
         circle(`p${i}-drop`, 'drop', i, base + half - 118, H - 128, 28, '吊球', C.green);
         circle(`p${i}-smash`, 'smash', i, base + half - 48, H - 140, 28, '扣杀', C.red);
+        book(i,base+half-190,H-198);
         skillKey(`p${i}-skill`, 0, i, base + half - 124, H - 196, 23);
         skillKey(`p${i}-skill2`, 1, i, base + half - 58, H - 208, 23);
       }
@@ -509,23 +634,76 @@ class UI {
       circle('clear', 'clear', 0, W - 182, H - 62, 34, '高远', C.cyan);
       circle('drop', 'drop', 0, W - 170, H - 150, 34, '吊球', C.green);
       circle('smash', 'smash', 0, W - 82, H - 174, 34, '扣杀', C.red);
+      book(0,W-249,H-251);
       skillKey('skill', 0, 0, W - 84, H - 260, 27);
       skillKey('skill2', 1, 0, W - 168, H - 250, 27);
+    }
+    for (const button of controls) if (button.action) button.x += actionOffset;
+    const shotControl = this.app.academy?.shotControl ?? this.app.settings.shotControl;
+    if(!spatial&&shotControl==='swipe')for(const b of controls)if(['clear','drop','smash'].includes(b.action))b.aim='shot';
+    if (spatial) for (const b of controls) {
+      b.spatialShot = ['clear', 'drop', 'smash'].includes(b.action);
+      b.aim = this.YY.spatialSkillDrag(b.skillId)?'vector':b.spatialShot && this.app.spatialSwipe() ? 'court-shot' : false;
     }
     return controls;
   }
   arrangedControls(mode, saved, preview = false) {
     const result = ControlLayout.apply(this.makeControls(mode, preview), saved, this.W, this.H, mode);
     if (result.fits) return result;
+    // Older saves store only the buttons the player dragged. A moved default
+    // can now collide with one of those buttons on the same screen.
+    if (Object.keys(saved || {}).length) {
+      const previous = ControlLayout.apply(this.makeControls(mode, preview, 0), saved, this.W, this.H, mode);
+      if (previous.fits) return previous;
+    }
     // A much narrower screen may no longer fit a stored layout. Use a valid
     // default without deleting the saved layout for the original screen.
     return { ...ControlLayout.apply(this.makeControls(mode, preview), {}, this.W, this.H, mode), adapted: true };
+  }
+  /** 触屏按键在屏幕上的矩形（渲染器的技能播报卡据此让位） */
+  screenRect(r) {
+    const k = this.scale;
+    return { x: this.originX + r.x * k, y: this.originY + r.y * k, w: r.w * k, h: r.h * k };
+  }
+  courtButtons() {
+    const a = this.app, x = PAD - 6;
+    const tools = [{ id: 'pause', x, icon: 'pause', run: () => a.togglePause() }];
+    if (a.isTraining()) tools.push({ id: 'train-open', x: x + 48, icon: 'gear', run: () => a.openTrainer() });
+    if (a.skillTrial) tools.push({ id: 'trial-back', x: x + 96, icon: 'book', run: () => a.returnSkillGuide() });
+    return tools.map(b => ({ ...b, y: 10, w: 42, h: 40 }));
+  }
+  headerControlRects() {
+    const buttons = this.courtButtons();
+    if (this.app.emoteOn?.()) buttons.push(...this.emoteButtons());
+    return buttons.map(b => this.screenRect(b));
+  }
+  courtOverlayHit(p) {
+    return this.courtButtons().some(b => this.contains(b, p, 4)) || this.emoteHit(p);
+  }
+  courtControlRects() {
+    const rects = this.headerControlRects();
+    for (const b of this.controls || []) if (b.r > 0) rects.push(this.screenRect({ x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 }));
+    return rects;
+  }
+  controlRects() {
+    const rects = this.courtControlRects();
+    const open = this.app.emotePanel && this.emoteButtons().find(b => b.who === this.app.emotePanel.who);
+    const panel = open && this.emotePanelRect(open);
+    if (panel) rects.push(this.screenRect(panel));
+    return rects;
+  }
+  painterLayoutKey() {
+    const m=this.app.isOnline()?this.app.view:this.app.match;
+    return m?.players.map(p=>p.passive==='suxieben'?'book:'+ (p.cnt?.borrow?.act||[]).join():'').join('|');
   }
   layoutControls() {
     if (!this.app.input) return;
     const mode = this.app.input.layout;
     const { controls } = this.arrangedControls(mode, this.savedControls[mode]);
-    this.controls = controls; this.app.input.setControls(controls);
+    this.controls = this.P.web?.arrangeControls(this, controls) || controls;
+    this.app.input.setControls(this.controls);
+    this.painterControls=this.painterLayoutKey();
+    for (const b of this.controls) if (b.aim && b.aim !== 'court-shot') b.cancel = { x:Math.max(60,b.x-110), y:Math.max(68,b.y-90), r:25 };
   }
   openControlEditor(back = 'settings') {
     this.app.show('controlEditor');
@@ -547,7 +725,7 @@ class UI {
       this.savedControls = ControlLayout.clean(e.draft);
     }
     this.editor = null; this.app.show(e.back); this.layoutControls();
-    if (save) this.P.toast('键位已保存在本机');
+    if (save) this.P.toast('键位已保存');
   }
   controlEditor() {
     const e = this.editor; if (!e) return;
@@ -566,200 +744,488 @@ class UI {
     g.save(); g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
     for (let x = PAD; x < W; x += 32) { g.beginPath(); g.moveTo(x, 100); g.lineTo(x, H - 12); g.stroke(); }
     for (let y = 100; y < H; y += 32) { g.beginPath(); g.moveTo(PAD, y); g.lineTo(W - PAD, y); g.stroke(); }
-    if (e.mode === 'duo') { g.strokeStyle = 'rgba(255,207,74,.35)'; g.beginPath(); g.moveTo(W / 2, 100); g.lineTo(W / 2, H - 12); g.stroke(); }
+    if (e.mode === 'duo') { g.strokeStyle = 'rgba(135,195,235,.35)'; g.beginPath(); g.moveTo(W / 2, 100); g.lineTo(W / 2, H - 12); g.stroke(); }
     g.restore();
     this.drawControls(e.controls, true);
     for (const item of e.groups) {
       const color = e.conflicts.has(item.id) ? C.red : item.id === e.selected ? C.gold : 'rgba(220,235,255,.48)';
       this.rect(item.x - item.off - item.r - 4, item.y - item.r - 4, (item.off + item.r + 4) * 2, (item.r + 4) * 2, null, item.r + 4, color, item.id === e.selected ? 2 : 1);
-      if (item.off || item.buttons[0]?.stick) this.text(e.mode === 'duo' ? `P${item.player + 1} 移动` : '移动区', item.x, item.y - (item.off ? 0 : item.r + 12), 11, color, 700, 'center');
+      if (item.off || item.buttons[0]?.stick) this.text(e.mode === 'duo' ? `${item.player + 1}号移动` : '移动区', item.x, item.y - (item.buttons[0]?.stick ? item.r + 12 : 0), 11, color, 700, 'center');
     }
   }
   drawControls(controls = this.controls, editing = false) {
     const g = this.g, a = this.app;
     if (!controls) { this.layoutControls(); controls = this.controls; }
-    const held = b => { if (editing) return false; for (const p of a.input.pointers.values()) if (p.hit?.id === b.id || (b.dir && p.hit?.player === b.player && p.dir === b.dir)) return true; for (const k of a.input.keys.values()) if (b.dir ? k.hit?.player === b.player && k.dir === b.dir : false) return true; return false; };
-    const pads = new Set();
+    const m = a.isOnline() ? a.view : a.match;
+    if(!editing&&controls===this.controls&&m?.players){
+      if(this.painterControls!==this.painterLayoutKey()){this.layoutControls();controls=this.controls;}
+    }
+    const server = editing ? null : a.serveControlPlayer();
+    const ready = !editing && m?.courtMode === '3d' ? m.players.map(p => this.YY.courtContactPrompt(m, p)) : [];
+    const renderer=a.R, motion=renderer.nativeMotion;
+    const frame=!editing && m && motion?.source===m ? motion.view : null;
+    const bodies=[];
+    const addBody=(points,pad)=>{
+      const xs=points.map(q=>(q.x-this.originX)/this.scale), ys=points.map(q=>(q.y-this.originY)/this.scale);
+      pad/=this.scale;
+      bodies.push({left:Math.min(...xs)-pad,right:Math.max(...xs)+pad,top:Math.min(...ys)-pad,bottom:Math.max(...ys)+pad*.4});
+    };
+    if(frame)for(const p of frame.players){
+      if(frame.practice && !frame.tutorial && !frame.sparring && p.idx===1 || this.YY.teacherAlpha?.(frame,p,renderer.teacherViewer)===0)continue;
+      if(frame.courtMode==='3d'){
+        const rig=motion.rigs.get(p), view=renderer.court3D;
+        if(rig&&view){
+          const points=[rig.hd,rig.W,rig.headR,rig.F1,rig.F2].map(v=>view.project(...v));
+          addBody(points,points[0].k*.24);
+        }
+      }else{
+        const pose=motion.cache.get(p), project=v=>renderer.screenPoint(p.x+p.dir*v[0],p.y+v[1]);
+        const low=p.buff?.dive>0||p.buff?.prone>0;
+        const joints=low ? [[-.5,0],[1.45,.7]] : pose ? [pose.hd,pose.F1,pose.F2,pose.W,this.YY.racketHead(pose)] : [[-.34,0],[.42,1.65]];
+        addBody(joints.map(project),renderer.sc*renderer.cam.z*.25);
+      }
+    }
+    const shuttles=frame ? motion.shuttles.map(q=>({...this.point(q.x,q.y),r:q.r/this.scale})) : [];
+    const faceAlpha = (x, y, r) => {
+      let opacity = 1;
+      for (const body of bodies) {
+        const dx = Math.max(body.left-x, x-body.right, 0), dy = Math.max(body.top-y, y-body.bottom, 0);
+        opacity = Math.min(opacity, .14 + .86 * this.YY.clamp((Math.hypot(dx,dy) / r - .35) / .85, 0, 1));
+      }
+      for(const s of shuttles)opacity=Math.min(opacity,.16+.84*this.YY.clamp((Math.hypot(s.x-x,s.y-y)-s.r)/r,0,1));
+      return opacity;
+    };
+    // Keep the actual shuttle pixels untouched. Controls remain interactive
+    // over this area, but their paint is clipped away so the flight path is
+    // always readable beneath the HUD.
+    if (shuttles.length) {
+      g.save();
+      g.beginPath();
+      g.rect(-this.originX / this.scale, -this.originY / this.scale, this.v.W / this.scale, this.v.H / this.scale);
+      for (const s of shuttles) { g.moveTo(s.x + s.r, s.y); g.arc(s.x, s.y, s.r, Math.PI * 2, 0, true); }
+      g.clip('evenodd');
+    }
+    const held = b => { if (editing) return false; for (const p of a.input.pointers.values()) if (p.hit?.id === b.id || (b.dir && p.hit?.player === b.player && p.dir === b.dir)) return true; for (const k of a.input.keys.values()) if (b.dir ? k.hit?.player === b.player && k.dir === b.dir : k.hit?.id === b.id) return true; return false; };
+    const pads = new Set(), energyAnchor = controls.some(c => c.action === 'skill2') ? 'skill2' : 'skill';
     for (const b of controls) {
-      if (b.stick) { this.drawStick(b, editing); continue; }
+      if (b.stick) {
+        this.drawStick(b, editing, faceAlpha);
+        const sp = !editing && m?.players?.[a.isOnline() ? a.playerIndex : b.player];
+        if (sp?.buff?.prismDizzy > 0) {
+          this.circle(b.x, b.y, b.r + 3, null, '#ffa044', 2.2);
+          this.chip('左右反转', b.x, b.y - b.r - 12, '#ffa044', { align: 'center', size: 10, h: 18 });
+        } else if (sp?.buff?.prismFrost > 0) {
+          this.circle(b.x, b.y, b.r + 3, null, '#639bff', 2.2);
+          this.chip('冰冻减速', b.x, b.y - b.r - 12, '#639bff', { align: 'center', size: 10, h: 18 });
+        } else if (sp?.buff?.prismBurn > 0) {
+          this.circle(b.x, b.y, b.r + 3, null, '#ff685e', 2);
+        }
+        continue;
+      }
       if (b.dir) {
         if (pads.has(b.zone)) continue; pads.add(b.zone);
         const { cx, cy, r, off } = b.pad, left = controls.find(c => c.zone === b.zone && c.dir < 0), right = controls.find(c => c.zone === b.zone && c.dir > 0);
         const x = cx - off - r, w = (off + r) * 2, h = r * 2, y = cy - r;
-        this.rect(x, y, w, h, this.grad(0, y, 0, y + h, [[0, 'rgba(210,230,255,.06)'], [1, 'rgba(12,18,38,.12)']]), r, 'rgba(210,230,255,.38)', 1.2);
+        const dp = !editing && m?.players?.[a.isOnline() ? a.playerIndex : b.player];
+        const dizzy = dp?.buff?.prismDizzy > 0, frost = dp?.buff?.prismFrost > 0, burn = dp?.buff?.prismBurn > 0;
+        const padStroke = dizzy ? '#ffa044' : frost ? '#639bff' : burn ? '#ff685e' : 'rgba(190,222,247,.38)';
+        g.save();g.globalAlpha*=faceAlpha(cx,cy,r);
+        this.rect(x, y, w, h, this.grad(0, y, 0, y + h, [[0, 'rgba(190,222,247,.06)'], [1, 'rgba(26,48,76,.12)']]), r, padStroke, dizzy || frost || burn ? 2 : 1.2);
         for (const [c, d] of [[left, -1], [right, 1]]) {
           const on = held(c);
           if (on) {
             g.save(); this.YY.rr(g, x, y, w, h, r); g.clip();
-            g.fillStyle = this.grad(cx, 0, cx + d * w / 2, 0, [[0, 'rgba(255,207,74,.04)'], [1, 'rgba(255,207,74,.18)']]);
+            g.fillStyle = this.grad(cx, 0, cx + d * w / 2, 0, [[0, 'rgba(135,195,235,.04)'], [1, 'rgba(135,195,235,.18)']]);
             g.fillRect(d < 0 ? x : cx, y, w / 2, h); g.restore();
           }
           g.save(); g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 3;
-          this.icon(d < 0 ? 'left' : 'right', cx + d * off, cy, r * .62, on ? C.gold : 'rgba(235,242,255,.92)'); g.restore();
+          this.icon(d < 0 ? 'left' : 'right', cx + d * off, cy, r * .62, on ? C.gold : dizzy ? '#ffd49b' : 'rgba(255,245,224,.92)'); g.restore();
         }
         this.rect(cx - .75, cy - r * .55, 1.5, r * 1.1, 'rgba(255,255,255,.18)', 1);
+        if (dizzy) this.chip('左右反转', cx, y - 12, '#ffa044', { align: 'center', size: 10, h: 18 });
+        else if (frost) this.chip('冰冻减速', cx, y - 12, '#639bff', { align: 'center', size: 10, h: 18 });
+        g.restore();continue;
+      }
+      const on = held(b), r = b.r * (on ? .94 : 1);
+      const serveStroke = b.player === server && this.YY.SERVE_STROKES.includes(b.action);
+      const servingDrive = serveStroke && b.action === 'smash';
+      const disabled = !editing && !a.courtActionAllowed(b.player, b.action);
+      const skillButton = b.action === 'skill' || b.action === 'skill2';
+      const player = a.isOnline() ? a.playerIndex : b.player, p = m?.players[player], energy = p?.energy || 0;
+      if(!editing&&b.skillId==='yueliang'&&m?.shuttle.ctl?.k==='orbit'&&m.shuttle.ctl.o===player)b.tangentRelease=true;
+      else if(b.tangentRelease)delete b.tangentRelease;
+      const again = skillButton && !editing && p && this.YY.skillRecastReady?.(m,p,b.skillId);
+      const prepared = skillButton && !editing && p && this.YY.skillPrepared?.(m,p,b.skillId);
+      const geometry=['fanshe','zipao','pingyi'].includes(b.skillId),portrait=this.YY.SKILLS[b.skillId]?.portraitSkill;
+      const phase=skillButton&&!editing&&p&&(m.phase!=='rally'||m.courtMode!=='3d'||geometry||again||b.tangentRelease||portrait||['jiyao','suxieben'].includes(p.passive)||p.cnt?.garden)?this.YY.skillState(m,p,b.skillId):null;
+      const gold=portrait&&phase?.canAct,color=gold?'#ffdf61':b.color||C.text;
+      const cost = again || prepared ? 0 : this.YY.skillEnergyCost(p,b.skillId);
+      const energyLow = !editing && skillButton && energy < cost;
+      const opacity=faceAlpha(b.x,b.y,r+6) * (disabled ? .32 : 1);
+      g.save(); if (energyLow) g.globalAlpha *= .65;
+      if(b.action==='sketch'&&!editing&&p){
+        const seconds=Math.ceil((p.cnt?.drawReady||0)-m.time);
+        this.circle(b.x,b.y,r,'#344254','#d8bd88',2);
+        this.YY.SkillIcons.draw(g,'suxieben',b.x,b.y-r*.23,r*.93,'#f1dca7');
+        this.text(seconds>0?seconds+'秒':'写生',b.x,b.y+r*.42,11,seconds>0?C.sub:C.text,800,'center');
+        g.restore();continue;
+      }
+      const recipe=b.skillId==='luchao'&&p&&this.YY.botanyButtonRecipe(m,p);
+      const face = servingDrive ? { ...b, glyph: 'drive', label: '抽球' } : recipe ? { ...b, recipe, color: recipe.color } : gold ? { ...b, color } : b;
+      this.controlFace(face,r,on,editing,opacity);
+      g.restore();
+      g.save(); g.globalAlpha*=opacity;
+      if (!editing && p?.buff) {
+        if (!serveStroke && (p.buff.prismScrambleA > 0 || p.buff.prismScrambleB > 0) && ['clear', 'drop', 'smash'].includes(b.action)) {
+          const mapped = this.YY.prismShotButton?.(p.buff, b.action) || b.action;
+          const mappedName = { clear: '高远', drop: '吊球', smash: '扣杀' }[mapped] || '';
+          g.save(); g.globalAlpha *= .65 + .3 * Math.sin(this.now * 10);
+          this.circle(b.x, b.y, r + 4.5, null, '#58dfdc', 2.2); g.restore();
+          this.chip('→' + mappedName, b.x, b.y - r - 8, '#58dfdc', { align: 'center', size: 9.5, h: 16 });
+        } else if (p.buff.prismThorns > 0 && b.action === 'jump') {
+          this.circle(b.x, b.y, r, 'rgba(16,38,24,.58)', '#75e781', 2);
+          this.text('禁跳', b.x, b.y, 12, '#a9f8a6', 900, 'center');
+        }
+      }
+      if (ready[player] && b.spatialShot) this.circle(b.x, b.y, r + 4, null, '#acffde', 2);
+      if (skillButton && !editing) {
+        const ready = phase?phase.canAct:prepared || energy >= cost && !(again && this.YY.skillRecastWait?.(m,p,b.skillId)>0) && (p?.skillCd||0) <= (again ? .1 : 0) && ['rally','serve','idle'].includes(m?.phase) && (again || !m?.castCheck || !m.castCheck(p,b.skillId));
+        if(gold){
+          g.save();g.globalAlpha*=.9+.1*Math.sin(this.now*7);this.circle(b.x,b.y,b.r+8,null,'#ffdf61',3.2);this.circle(b.x,b.y,b.r+4,null,'#fff0a0',1);g.restore();
+        }else if (ready && (phase||!prepared)) { g.save(); g.globalAlpha *= .35 + .3 * Math.sin(this.now * 8); this.circle(b.x, b.y, b.r + 7, null, color, 1.5); g.restore(); }
+        else if(!prepared) { g.save(); g.globalAlpha *= .18; this.circle(b.x, b.y, b.r - 2, 'rgba(0,0,0,.5)'); g.restore(); }
+        g.lineCap = 'round'; g.beginPath(); g.arc(b.x, b.y, b.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (phase?phase.ratio:cost?Math.min(1, energy / cost):1)); g.strokeStyle = color; g.lineWidth = 4; g.stroke(); g.lineCap = 'butt';
+        if(b.skillId==='xingyin'&&phase?.recast||this.YY.skillFollowUpAvailable(m,p,b.skillId,phase))this.followUpRing(b.x,b.y,r-2,this.now,b.skillId==='xingyin'?phase?.ratio:undefined);
+        const caption = b.skillId === 'fanshe' ? '' :
+          b.tangentRelease ? phase.label :
+          again ? (phase?.label || this.YY.skillRecastText?.(m,p,b.skillId) || '再按').split(' · ')[0] :
+          p.cnt?.garden && (phase?.active||phase?.label==='集齐三拍') ? phase.label :
+          (phase?.active && p.passive==='jiyao'||phase&&p.passive==='suxieben') ? phase.label :
+          phase?.active || prepared ? '' : String(cost);
+        if(b.skillId==='xingyin'&&p.cnt?.garden){
+          const book=p.cnt.garden,order=book.vines?.order||book.notes;
+          for(let i=0;i<3;i++){
+            const used=i<(book.vines?.spent||0),tint=this.YY.BOTANY_NOTES[order[i]]?.color||'#8a999a';
+            this.circle(b.x+(i-1)*r*.35,b.y-r*.83,r*.085,used||!order[i]?'#29373c':tint,tint,1);
+          }
+        }
+        if (caption) this.text(caption, b.x, b.y + b.r * .77, 9.5, ready ? '#fff' : 'rgba(255,255,255,.6)', 800, 'center', b.r * 1.85);
+        const charges = phase?.charges ?? (!phase && prepared ? this.YY.skillState?.(m,p,b.skillId)?.charges : null);
+        if(phase?.maxCharges){
+          const radius = Math.max(2.6, r * .115);
+          for(let i=0;i<phase.maxCharges;i++){
+            const x = b.x + (i - (phase.maxCharges - 1) / 2) * radius * 3;
+            const filled = i < charges;
+            this.circle(x, b.y - r * .75, radius, filled ? color : '#17283c', this.alpha(color, filled ? 1 : .55), 1);
+          }
+        }else if(charges != null&&b.skillId!=='xingyin'){
+          this.text('×'+charges,b.x,b.y-b.r*.8,10,color,800,'center',b.r*1.8);
+        }
+        if (!b.keyHint && a.input.layout !== 'duo' && b.action === energyAnchor) {
+          const below=p.passive==='suxieben';
+          const meter=!below&&phase&&p.passive!=='biaochi'&&this.YY.skillPassiveState?.(m,p);
+          this.drawControlEnergy(b,energy,meter,below,shuttles);
+        }
+      }
+      g.restore();
+    }
+    if (!editing) for (const p of a.input.aimRecords()) {
+      const b = p.hit, col = p.cancelled ? C.red : b.color, c = b.cancel;
+      if(a.academy && a.practice.gesture && b.action===a.practice.gate){
+        if(c&&!p.keyboard){
+          this.rect(c.x-22,c.y-14,44,28,p.cancelled?'#9c5046':'#293d39',6,p.cancelled?'#ffe4d5':'#cb9e89');
+          this.text('× 取消',c.x,c.y,11.5,'#fff1e4',750,'center');
+        }
         continue;
       }
-      const on = held(b), r = b.r * (on ? .94 : 1), color = b.color || C.text;
-      this.circle(b.x, b.y + 3, r, 'rgba(0,0,0,.28)');
-      if (b.action === 'jump') {
-        this.circle(b.x, b.y, r, this.grad(0, b.y - r, 0, b.y + r, on ? [[0, C.gold], [1, C.goldLip]] : [[0, C.goldHi], [1, C.goldLo]]));
-        this.circle(b.x, b.y - r * .25, r * .7, 'rgba(255,255,255,.16)');
-        this.text(b.label, b.x, b.y + 1, Math.round(r * .62), C.ink, 900, 'center');
-      } else {
-        this.circle(b.x, b.y, r, this.grad(0, b.y - r, 0, b.y + r, on ? [[0, this.alpha(color, .55)], [1, this.alpha(color, .3)]] : [[0, 'rgba(34,48,86,.80)'], [1, 'rgba(10,16,34,.84)']]));
-        this.circle(b.x, b.y, r - 1.5, null, color, on ? 3.5 : 2.2);
-        const isSkill = b.action === 'skill' || b.action === 'skill2';
-        if (isSkill && b.skillId && !editing) {
-          this.YY.SkillIcons.draw(g,b.skillId,b.x,b.y-8,r*.95,on?'#ffffff':color);
-          this.text(b.label,b.x,b.y+9,b.label.length>2?9:10,on?'#fff':color,800,'center');
-        } else this.text(b.label, b.x, b.y + 1, isSkill ? 11 : Math.round(r * .46), on ? '#fff' : color, 800, 'center');
-      }
-      if ((b.action === 'skill' || b.action === 'skill2') && !editing) {
-        const m = a.isOnline() ? a.view : a.match, energy = m?.players[a.isOnline() ? a.playerIndex : b.player]?.energy || 0;
-        const cost = b.cost || 100, ready = energy >= cost;
-        if (ready) { g.save(); g.globalAlpha = .35 + .3 * Math.sin(this.now * 8); this.circle(b.x, b.y, b.r + 9, null, color, 3); g.restore(); }
-        else { g.save(); g.globalAlpha = .45; this.circle(b.x, b.y, b.r - 2, 'rgba(0,0,0,.5)'); g.restore(); }
-        g.lineCap = 'round'; g.beginPath(); g.arc(b.x, b.y, b.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, energy / cost)); g.strokeStyle = color; g.lineWidth = 4; g.stroke(); g.lineCap = 'butt';
-        this.text(String(cost), b.x, b.y + b.r * .77, 9, ready ? '#fff' : 'rgba(255,255,255,.6)', 800, 'center');
-        if (a.input.layout !== 'duo' && b.action === 'skill2') this.text('能量 ' + Math.floor(energy), b.x - b.r - 10, b.y, 13, C.gold, 800, 'right');
-      }
+      if (p.keyboard || b.aim === 'court-shot') { this.circle(b.x, b.y, b.r + 5, null, col, 2); continue; }
+      this.circle(p.startX,p.startY,68,'rgba(15,28,22,.28)',col,1.5);
+      const dx=p.x-p.startX,dy=p.y-p.startY,n=Math.max(68,Math.hypot(dx,dy));
+      this.circle(p.startX+dx/n*68,p.startY+dy/n*68,15,this.alpha(col,.3),col,2);
+      if(c){ this.circle(c.x,c.y,c.r,p.cancelled?'rgba(255,70,80,.7)':'rgba(32,42,30,.85)',p.cancelled?'#fff':C.red,2); this.text('×',c.x,c.y,27,'#fff',800,'center'); }
     }
-    if (!editing) this.button('pause', '', PAD - 6, 10, 42, 40, () => a.togglePause(), { icon: 'pause', iconSize: 18, radius: 14 });
-    if (!editing && a.isTraining?.()) this.button('train-open', '', PAD - 6, 58, 42, 40, () => a.openTrainer(), { icon: 'gear', iconSize: 18, radius: 14 });
-    if (!editing && a.isOnline()) this.chip(a.net.connectionText(), this.W / 2, this.H - 14, a.net.reconnectRemaining() != null ? C.red : C.green, { align: 'center' });
+    if (shuttles.length) g.restore();
+    if (!editing) this.P.web?.drawKeyboardHints(this, controls, server);
+    if(!editing && a.isOnline() && a.net.status==='connected' && !a.net.awaitingWelcome){
+      const latency=a.net.latencyMs;
+      this.text(latency==null?'延迟 —':`延迟 ${latency} ms`,this.W/2,this.H-14,11,C.green,600,'center');
+    }
+    if (!editing) for (const b of this.courtButtons()) this.button(b.id, '', b.x, b.y, b.w, b.h, b.run, { icon: b.icon, iconSize: 18, radius: 14,
+      ariaLabel: { pause: '暂停', 'train-open': '训练设置', 'trial-back': '返回技能详情' }[b.id] });
+    if (!editing && a.emoteOn?.()) this.emoteBar();
   }
 
+  drawControlEnergy(b,energy,meter,below,shuttles) {
+    const title='能量 '+Math.floor(energy),size=below?11:13;
+    const detail=meter?meter.label+' '+meter.value+(meter.max?'/'+meter.max:''):'';
+    const width=Math.max(this.measure(title,size,800),detail?Math.min(100,this.measure(detail,10,700)):0);
+    const x=this.YY.clamp(below?b.x+width/2:b.x-b.r-10,width+2,this.W-2);
+    const above=size/2+2, under=detail?25:above;
+    const wanted=this.YY.clamp(below?b.y+b.r+15:b.y,above,this.H-under);
+    // Keep both lines intact as a shuttle crosses the readout's normal spot.
+    // Its cutout and the skill button stay at their original coordinates.
+    const near=shuttles.filter(s=>s.x+s.r>=x-width-2 && s.x-s.r<=x+2);
+    const clear=y=>near.every(s=>y+under<s.y-s.r || y-above>s.y+s.r);
+    let y=wanted;
+    if(!clear(y)){
+      const slots=near.flatMap(s=>[s.y-s.r-under-2,s.y+s.r+above+2])
+        .filter(v=>v>=above && v<=this.H-under && clear(v));
+      if(!slots.length)return;
+      y=slots.reduce((a,b)=>Math.abs(b-wanted)<Math.abs(a-wanted)?b:a);
+    }
+    this.text(title,x,y,size,C.gold,800,'right');
+    if(detail)this.text(detail,x,y+18,10,C.sub,700,'right',100);
+  }
+
+  // ---------- 对局互动表情 ----------
+  /** 表情按钮的位置：P1 / 在线在暂停键右侧；同屏 P2 在右上胶囊左侧 */
+  emoteButtons() {
+    const a = this.app;
+    const button = (who, id, x, align) => ({ who, id, x, y: 10, w: 42, h: 40, align });
+    if (a.mode === 'local') return [button(0, 'emote-0', PAD + 42, 'left'), button(1, 'emote-1', this.capL - 46, 'right')];
+    return [button(a.isOnline()?a.playerIndex||0:0, 'emote', PAD + 42, 'left')];
+  }
+  emotePanelRect(b) {
+    const hud = this.app.R.scoreboardLayout(), belowHud = (hud.y + hud.h + 5 - this.originY) / this.scale;
+    const top = hud.side ? 58 : Math.max(58, belowHud);
+    const besideHud = (hud.x + hud.w + 5 - this.originX) / this.scale;
+    const clear = (r) => {
+      const box = this.screenRect(r);
+      if (hud.side && box.x < hud.x+hud.w && box.x+box.w > hud.x && box.y < hud.y+hud.h && box.y+box.h > hud.y) return false;
+      return (this.controls || []).every((c) => {
+        if (c.dir || c.stick) {
+          const z = c.zone;
+          return r.y + r.h <= z.y || r.y >= z.y + z.h || r.x >= z.x + z.w || r.x + r.w <= z.x;
+        }
+        const nx = Math.max(r.x, Math.min(c.x, r.x + r.w)), ny = Math.max(r.y, Math.min(c.y, r.y + r.h));
+        return Math.hypot(c.x - nx, c.y - ny) >= (c.hitR || c.r) + 3;
+      });
+    };
+    if (this.app.isOnline() || this.app.mode==='ai') {
+      // Keep the trigger above its popup. Mute shares the final row so a
+      // separate header cannot push the panel down into the movement pad.
+      const y=Math.max(b.y+b.h+5,top);
+      for (const [cols,cell] of [[5,44],[7,44],[7,40],[7,36],[7,32],[14,32]]) {
+        const rows=Math.ceil((this.YY.EMOTES.length+2)/cols), w=cols*cell+10, h=rows*cell+10;
+        if(w>this.W-2*PAD || y+h>this.H-12)continue;
+        const x=this.YY.clamp(b.x+b.w/2-cell/2-5,PAD-6,this.W-PAD-w);
+        for (const py of hud.side ? [y,Math.max(y,belowHud)] : [y]) {
+          if (py+h>this.H-12)continue;
+          for (const left of hud.side ? [x,besideHud,PAD-6] : [x,PAD-6]) {
+            if (left+w>this.W-PAD)continue;
+            const panel={x:left,y:py,w,h,cell,cols};
+            if(clear(panel))return panel;
+          }
+        }
+      }
+      return null;
+    }
+    for (const [cols, cell] of [[6,48], [6,42], [6,38], [6,34], [4,38], [4,34], [12,32]]) {
+      const w = cols * cell + 10, h = Math.ceil(this.YY.EMOTES.length / cols) * cell + 10;
+      const left = PAD - 6, right = this.W - PAD - w;
+      const anchor = b.align === 'right' ? b.x + b.w - w : b.x - 48;
+      const first = Math.max(left, Math.min(right, anchor));
+      const candidates = [first, left, right];
+      for (let x = left + 18; x < right; x += 18) candidates.push(x);
+      candidates.sort((x, y) => Math.abs(x - first) - Math.abs(y - first));
+      for (const y of [top + 23, top, top + 44, top + 72]) {
+        if (y + h > this.H - 12) continue;
+        for (const x of candidates) {
+          const r = { x, y, w, h, cell, cols };
+          if (clear(r)) return r;
+        }
+      }
+    }
+    return null;
+  }
+  emoteBar() {
+    const a = this.app, YY = this.YY, g = this.g, t = this.now, panel = a.emotePanel;
+    if (panel && t - panel.t > 6) a.emotePanel = null; // 6 秒不选自动收起
+    for (const b of this.emoteButtons()) {
+      const open = a.emotePanel && a.emotePanel.who === b.who, ready = a.emoteReady(b.who);
+      this.button(b.id, '', b.x, b.y, 42, 40, () => a.toggleEmotes(b.who), { icon: 'smile', iconSize: 19, radius: 14, selected: open, color: ready ? C.text : C.dim });
+      if (a.mode === 'local') this.text(b.who ? '2号' : '1号', b.x + 21, b.y + 46, 9, C.dim, 800, 'center');
+      if (!open) continue;
+      const r = this.emotePanelRect(b);
+      if (!r) continue;
+      this.rect(r.x, r.y, r.w, r.h, 'rgba(26,48,76,.9)', 16, 'rgba(135,195,235,.45)', 1.2);
+      if (a.isOnline() || a.mode==='ai') {
+        const muted = !!a.settings.emoteMute;
+        this.button('emote-mute', muted ? '已屏蔽对方' : '屏蔽对方', r.x+r.w-2*r.cell-3,r.y+r.h-r.cell-3,2*r.cell-4,r.cell-4,
+          () => a.toggleEmoteMute(), {size:11,radius:9,selected:muted});
+      }
+      YY.EMOTES.forEach((e, i) => {
+        const cx = r.x + 5 + (i % r.cols) * r.cell, cy = r.y + 5 + Math.floor(i / r.cols) * r.cell, id = 'emo-' + e.id, pressed = this.isPressed(id);
+        this.rect(cx + 2, cy + 2 + (pressed ? 1 : 0), r.cell - 4, r.cell - 4, pressed ? this.alpha(e.color, .3) : 'rgba(255,255,255,.05)', 12, this.alpha(e.color, pressed ? .8 : .25));
+        g.save(); if (!ready) g.globalAlpha = .4;
+        YY.drawEmote(g, e.id, cx + r.cell / 2, cy + r.cell / 2 - 5, r.cell * .26, pressed ? t * 2 : t * .6);
+        this.text(e.name.replace(/[！…]/g, ''), cx + r.cell / 2, cy + r.cell - 8, r.cell < 44 ? 7.5 : 8.5, C.sub, 700, 'center', r.cell - 4);
+        if (e.kind === 'throw') this.icon('next', cx + r.cell - 9, cy + 9, 8, C.gold);
+        g.restore();
+        this.buttons.push({ id, x: cx, y: cy, w: r.cell, h: r.cell, onClick: () => a.sendEmote(e.id, b.who) });
+      });
+    }
+  }
+  /** 表情按钮与打开的面板：触摸优先交给界面（不当作移动 / 击球） */
+  emoteHit(p) {
+    const a = this.app; if (!a.emoteOn?.() || a.screen) return false;
+    for (const b of this.emoteButtons()) {
+      if (this.contains(b, p, 4)) return true;
+      const panel = a.emotePanel?.who === b.who && this.emotePanelRect(b);
+      if (panel && this.contains(panel, p)) return true;
+    }
+    return false;
+  }
   /** 浮动摇杆：松手时停在默认位置；按住时底盘出现在按下处，摇杆头跟随手指（横向决定移动） */
-  drawStick(b, editing) {
+  drawStick(b, editing, faceAlpha) {
     const g = this.g, a = this.app;
     let held = null;
     if (!editing) for (const p of a.input.pointers.values()) if (p.hit === b || p.hit?.id === b.id) { held = p; break; }
-    const R = b.r, ox = held ? held.ox : b.x, oy = held ? held.oy : b.y;
-    const dx = held ? Math.max(-R, Math.min(R, held.x - ox)) : 0;
-    const dy = held ? Math.max(-R * .35, Math.min(R * .35, (held.y - oy) * .35)) : 0;
+    const R = b.r, ox = held?.ox ?? b.x, oy = held?.oy ?? b.y;
+    const spatial = a.input.ctrls[b.player]?.court3D || editing && a.settings.courtMode === '3d';
+    const dx = held ? spatial ? held.dir * R * .65 : Math.max(-R, Math.min(R, held.x - ox)) : 0;
+    const dy = held ? spatial ? -(held.axisY || 0) * R * .65 : Math.max(-R * .35, Math.min(R * .35, (held.y - oy) * .35)) : 0;
     this.circle(ox, oy + 3, R, 'rgba(0,0,0,.22)');
-    this.circle(ox, oy, R, this.grad(0, oy - R, 0, oy + R, [[0, 'rgba(210,230,255,.10)'], [1, 'rgba(12,18,38,.20)']]), held ? 'rgba(255,207,74,.75)' : 'rgba(210,230,255,.42)', held ? 2 : 1.2);
+    this.circle(ox, oy, R, this.grad(0, oy - R, 0, oy + R, [[0, 'rgba(190,222,247,.10)'], [1, 'rgba(26,48,76,.20)']]), held ? 'rgba(135,195,235,.75)' : 'rgba(190,222,247,.42)', held ? 2 : 1.2);
+    if(spatial){this.icon('up',ox,oy-R*.7,R*.24,C.sub);this.icon('down',ox,oy+R*.7,R*.24,C.sub);}
     // 速度刻度：死区与全速位置
     g.save(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1;
     for (const k of [-.85, -.12, .12, .85]) { g.beginPath(); g.moveTo(ox + k * R, oy - 6); g.lineTo(ox + k * R, oy + 6); g.stroke(); }
     g.restore();
     const v = held ? held.dir || 0 : 0;
-    for (const d of [-1, 1]) this.icon(d < 0 ? 'left' : 'right', ox + d * R * .7, oy, R * .26, v * d > 0 ? C.gold : 'rgba(235,242,255,.7)');
+    for (const d of [-1, 1]) this.icon(d < 0 ? 'left' : 'right', ox + d * R * .7, oy, R * .26, v * d > 0 ? C.gold : 'rgba(255,245,224,.7)');
     if (v) { g.save(); g.globalAlpha = .25 + .45 * Math.abs(v); this.rect(v < 0 ? ox + dx : ox, oy - 4, Math.abs(dx), 8, C.gold, 4); g.restore(); }
     const kr = R * .46;
+    g.save(); g.globalAlpha *= faceAlpha(ox + dx, oy + dy, kr);
     this.circle(ox + dx, oy + dy + 2, kr, 'rgba(0,0,0,.3)');
-    this.circle(ox + dx, oy + dy, kr, this.grad(0, oy + dy - kr, 0, oy + dy + kr, held ? [[0, C.goldHi], [1, C.goldLo]] : [[0, 'rgba(236,242,255,.92)'], [1, 'rgba(160,176,210,.88)']]));
+    this.circle(ox + dx, oy + dy, kr, this.grad(0, oy + dy - kr, 0, oy + dy + kr, held ? [[0, C.goldHi], [1, C.goldLo]] : [[0, 'rgba(255,245,224,.92)'], [1, 'rgba(167,170,160,.88)']]));
     this.circle(ox + dx, oy + dy - kr * .25, kr * .62, 'rgba(255,255,255,.18)');
+    g.restore();
   }
 
-  draw() {
+  draw(now = this.P.now()) {
     const a = this.app, g = this.g = a.R.ctx, dpr = a.R.dpr;
-    this.buttons = []; this.regions = []; this.now = this.P.now() / 1000;
+    this.buttons = []; this.regions = []; this.now = now / 1000;
     g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(this.originX, this.originY); g.scale(this.scale, this.scale);
     g.textBaseline = 'middle';
     if (this.isPortrait) { this.portraitHint(); g.restore(); return; }
     if (this.picker && this.picker.screen !== a.screen) this.picker = null;
-    if (!a.screen) this.drawControls();
+    if (this.characterPicker && this.characterPicker.screen !== a.screen) this.characterPicker = null;
+    if (this.info && this.info.screen !== a.screen) this.info = null;
+    if (!a.screen) { if (!a.highlight?.isPlaying()) this.drawControls(); }
     else {
       if (a.screen === 'controlEditor') {
-        g.fillStyle = 'rgba(6,10,26,.18)'; g.fillRect(-this.originX / this.scale, -this.originY / this.scale, this.v.W / this.scale, this.v.H / this.scale);
-        this.rect(0, 0, this.W, 96, 'rgba(6,10,26,.92)', 12);
-      } else this.backdrop(['dialog','inspect'].includes(a.screen) ? 'dialog' : a.screen === 'menu' ? 'menu' : 'page');
+        g.fillStyle = 'rgba(18,34,60,.18)'; g.fillRect(-this.originX / this.scale, -this.originY / this.scale, this.v.W / this.scale, this.v.H / this.scale);
+        this.rect(0, 0, this.W, 96, 'rgba(18,34,60,.92)', 12);
+      } else if (a.screen !== 'courtGuide') this.backdrop(['dialog','inspect'].includes(a.screen) ? 'dialog' : a.screen === 'menu' ? 'menu' : 'page');
       const screen = this[a.screen];
       if (typeof screen === 'function') screen.call(this);
       if (this.picker) this.kitPicker();
+      if (this.characterPicker) this.characterPickerPanel();
+      if (this.info) this.skillInfoPanel();
+      if(this.battleDetail){if(a.screen==='account')this.battleDetailPanel();else this.battleDetail=null;}
+      const prep=a.roomState;
+      if(prep?.kind==='matchmaking'&&prep.phase==='lobby'&&(a.screen==='matching'&&(this.picker||this.characterPicker||this.info))){
+        this.rect(0,this.H-14,this.W,14,'#213c56');
+        this.text(`赛前准备剩余 ${prep.confirmRemaining} 秒`,this.W/2,this.H-7,10,prep.confirmRemaining<=10?C.orange:C.gold,700,'center');
+      }
+      this.drawTapFx?.();
+      if (a.guideCue) this.drawGuideFocus();
     }
+    if(this.activeDialog)this.drawDialog();
+    this.drawFeedback(now);
     g.restore();
   }
   // ---------- 技能选择面板（同屏 / 联机准备 / 快速对战共用） ----------
-  /**
-   * 打开技能面板。opt: { char, kit, title, readOnly, onDone(kit) }
-   * 可编辑时：点卡片选中/取消，选满 2 个后点未选的卡片会替换较早选中的那个；确认后回调。
-   * 只读时：仅查看对方的被动与携带的技能。
-   */
   openKitPicker(opt) {
-    const YY = this.YY, char = YY.char(opt.char);
-    this.picker = { char: char.id, sel: YY.skillSet(char.id, opt.kit).act.slice(), title: opt.title || '选择技能', readOnly: !!opt.readOnly, live: opt.live, onDone: opt.onDone, screen: this.app.screen };
+    const Y = this.YY, char = Y.char(opt.char);
+    const kit = Y.skillSet(char.id, opt.kit).act.slice();
+    const slot = opt.slot ?? Math.max(0,kit.indexOf(opt.focus));
+    const gear = opt.gear && Y.cleanGear(opt.gear);
+    this.picker = {
+      ...opt, char:char.id, screen:this.app.screen, mode:Y.cleanCourtMode(opt.mode ?? this.app.settings.courtMode),
+      sel:kit.slice(), initialKit:kit, slot, focus:opt.focus || kit[slot], editing:false,
+      gear, initialGear:gear && {...gear}, gearPick:{}, tab:opt.tab || 'skill',
+    };
+    this.scroll['kit-effect'] = this.scroll['kit-gear-effect'] = 0;
+    this.prepStats = false; this.prepGearList = null;
+    this.app.requestDraw();
   }
-  closeKitPicker() { this.picker = null; }
-  pickSkill(k) {
-    const pk = this.picker; if (!pk || pk.readOnly) return;
-    const i = pk.sel.indexOf(k);
-    if (i >= 0) pk.sel.splice(i, 1);
-    else if (pk.sel.length < 2) pk.sel.push(k);
-    else pk.sel = [pk.sel[1], k];
+  closeKitPicker() { this.picker = null; this.app.requestDraw(); }
+  kitCanEdit() {
+    const p = this.picker;
+    return !!p && !p.readOnly && (!p.room || this.roomSelectionAvailable(p.char));
   }
-  kitPicker() {
-    const a = this.app, YY = this.YY, W = this.W, H = this.H, g = this.g, pk = this.picker;
-    if (pk.live) { const cur = pk.live(); if (!cur) { this.picker = null; return; } pk.char = cur.char; pk.sel = cur.kit.slice(); }
-    // 面板是模态的：底层页面的按钮与滚动区全部失效
-    this.buttons = []; this.regions = [];
-    g.fillStyle = 'rgba(4,8,20,.78)'; g.fillRect(-this.originX / this.scale, -this.originY / this.scale, this.v.W / this.scale, this.v.H / this.scale);
-    const char = YY.char(pk.char), look = YY.lookOf(char.id), pas = YY.SKILLS[char.passive] || { name: '—', desc: '' };
-    const x = PAD, y = 12, w = W - PAD * 2, h = H - 24;
-    this.card(x, y, w, h, { glow: this.alpha(look.shirt, .18), stroke: this.alpha(look.shirt, .5) });
-    // 顶部：角色 + 被动
-    const cx = Math.min(x + w - 52, this.capL - 44); // 避开微信右上角胶囊
-    this.portrait(char.id, x + 14, y + 12, 50, look.shirt);
-    this.text(pk.title, x + 76, y + 24, 13, C.gold, 700, 'left', cx - x - 90);
-    this.text(YY.charName(char.id) + ' · ' + char.title, x + 76, y + 48, 19, C.text, 800, 'left', cx - x - 90);
-    this.button('kit-close', '', cx, y + 12, 40, 40, () => this.closeKitPicker(), { icon: 'cross', radius: 14 });
-    const py = y + 72;
-    this.rect(x + 14, py, w - 28, 44, 'rgba(255,255,255,.05)', 12, 'rgba(255,255,255,.1)');
-    this.chip('被动 · ' + pas.name, x + 24, py + 22, pas.color || C.gold, { size: 12, h: 24, icon:char.passive });
-    const pw = this.measure('被动 · ' + pas.name, 12, 700) + 54;
-    this.fitRich(pas.desc, x + 24 + pw, py + 22 - (this.richLines(pas.desc, w - 62 - pw, 13).length > 1 ? 8.5 : 0), w - 62 - pw, 34, C.sub, { size: 13, min: 10.5, lead: 1.3 });
-    // 中部：三张主动技能卡
-    const footH = 54, cy = py + 54, chH = h - (cy - y) - footH, gap = 10, cw = (w - 28 - gap * 2) / 3;
-    (char.acts || []).forEach((k, i) => {
-      const sk = YY.SKILLS[k]; if (!sk) return;
-      const on = pk.sel.indexOf(k), id = 'pick-' + k, pressed = !pk.readOnly && this.isPressed(id);
-      const bx = x + 14 + i * (cw + gap), by = cy + (pressed ? 2 : 0), dim = pk.readOnly && on < 0;
-      g.globalAlpha = dim ? .5 : 1;
-      this.card(bx, by, cw, chH, { radius: 14, accent: on >= 0 ? sk.color : null, glow: on >= 0 ? this.alpha(sk.color, .2) : null, stroke: on >= 0 ? this.alpha(sk.color, .85) : 'rgba(255,255,255,.12)', flat: pressed });
-      if (!pk.readOnly) this.buttons.push({ id, x: bx, y: cy, w: cw, h: chH, onClick: () => this.pickSkill(k), disabled: false });
-      this.icon(k,bx+27,by+25,32,sk.color);
-      this.text(sk.name, bx + 50, by + 20, 14, on >= 0 ? C.gold : C.text, 800, 'left', cw - 60);
-      this.text('能量 '+sk.cost,bx+50,by+38,11,sk.color,700);
-      const full = this.fitRich(sk.desc, bx + 12, by + 52, cw - 24, chH - 52 - 44, on >= 0 ? C.text : C.sub, { size: 14, min: 10.5 });
-      if (!full) this.button('pick-info-' + k, '', bx + cw - 38, by + chH - 38, 34, 34, () => { pk.detail = k; }, { icon: 'info', iconSize: 16, radius: 10 });
-      const ly = by + chH - 20;
-      if (on >= 0) this.chip((pk.readOnly ? '携带 · ' : '已选 · ') + (on ? '技能二' : '技能一'), bx + cw / 2, ly, C.green, { align: 'center', size: 12, h: 24 });
-      else this.text(pk.readOnly ? '未携带' : '点击选择', bx + cw / 2, ly, 12, C.dim, 600, 'center');
-      g.globalAlpha = 1;
-    });
-    // 底部：说明 + 确认
-    const fy = y + h - footH + 6;
-    if (pk.readOnly) {
-      this.text('能量够即可释放 · 对手携带的两个技能已高亮', x + 18, fy + 21, 12, C.dim, 500, 'left', w - 200);
-      this.button('kit-ok', '知道了', x + w - 150, fy, 136, 42, () => this.closeKitPicker(), { primary: true, size: 15 });
-    } else {
-      const n = pk.sel.length;
-      this.text(n === 2 ? '已选 2 / 2 · 先选的是技能一（右下大键）' : `还需选择 ${2 - n} 个 · 点卡片选中，再点一次取消`, x + 18, fy + 21, 12, n === 2 ? C.sub : C.gold, 600, 'left', w - 330);
-      this.button('kit-cancel', '取消', x + w - 290, fy, 120, 42, () => this.closeKitPicker(), { size: 15 });
-      this.button('kit-ok', '确认携带', x + w - 160, fy, 146, 42, () => { const kit = pk.sel.slice(); this.closeKitPicker(); if (pk.onDone) pk.onDone(kit); }, { primary: true, disabled: n !== 2, size: 15, icon: 'check' });
+  beginLoadoutChange() {
+    const p=this.picker;
+    if (!this.kitCanEdit()) return false;
+    if (p.room && !p.unreadyRequested && this.app.roomState.players[this.app.net.player].ready) {
+      p.unreadyRequested=true;
+      this.app.roomReady();
     }
-    // 技能详情：卡片里放不下的完整说明与应对方法
-    const dk = pk.detail && YY.SKILLS[pk.detail];
-    if (dk) {
-      g.fillStyle = 'rgba(4,8,20,.6)'; g.fillRect(x, y, w, h);
-      this.buttons.push({ id: 'pick-detail-bg', x, y, w, h, onClick: () => { pk.detail = null; }, disabled: false });
-      const dw = Math.min(w - 40, 560), dx = x + (w - dw) / 2, tw = dw - 40;
-      const body = this.richHeight(dk.desc, tw, 15, 23) + (dk.tip ? this.lines('应对：' + dk.tip, tw, 13).length * 19 + 12 : 0);
-      const dh = Math.min(h - 24, 70 + body + 58), dy = y + (h - dh) / 2;
-      this.card(dx, dy, dw, dh, { radius: 16, glow: this.alpha(dk.color, .22), stroke: this.alpha(dk.color, .85) });
-      this.icon(pk.detail,dx+22,dy+29,28,dk.color);
-      this.text(dk.name, dx + 44, dy + 29, 17, C.text, 800, 'left', dw - 150);
-      this.chip('能量 ' + dk.cost, dx + dw - 18, dy + 29, dk.color, { align: 'right', size: 12, h: 22 });
-      const ty = dy + 64, ls = this.richLines(dk.desc, tw, 15); this.richDraw(ls, dx + 20, ty, 23, 15, C.text);
-      if (dk.tip) this.wrap('应对：' + dk.tip, dx + 20, ty + ls.length * 23 + 12, tw, 13, C.sub, 19);
-      this.button('pick-detail-ok', '知道了', dx + dw / 2 - 60, dy + dh - 50, 120, 38, () => { pk.detail = null; }, { primary: true, size: 14 });
+    return true;
+  }
+  saveKitPicker() {
+    const p = this.picker;
+    if (!this.kitCanEdit()) return;
+    const skillsOn = p.room ? this.app.roomState.rules.skills : p.skills !== false;
+    const changedKit = skillsOn && (p.sel.some((id,i) => id !== p.initialKit[i]) || (p.skillTouched && p.randomKit));
+    const gearChanges = p.gearReadOnly || (p.room && !this.app.roomGearOn()) ? [] :
+      Object.entries(p.gear || {}).filter(([k,v]) => p.initialGear[k] !== v);
+    const kit = changedKit ? p.sel.slice() : null;
+    if (p.room) this.app.roomSaveLoadout(p.char, kit, gearChanges);
+    else {
+      for (const [k,v] of gearChanges) this.YY.Profile.setGear(p.char,k,v);
+      if (kit) p.onDone?.(kit);
     }
+    this.closeKitPicker();
+  }
+  // ---------- 技能详情页（技能面板、角色页共用）：完整说明、应对方法；果哥另有装备档位预览 ----------
+  /** 在 (cx, footY) 画一个站立的全身角色，h 为约 2 米对应的像素高度 */
+  figure(look, cx, footY, h, mood = 'focus') {
+    const g = this.g, k = h / 2.1, fake = { idx: 0, dir: 1, vx: 0, vy: 0, onGround: true, swing: null, runPhase: 0, land: 0, x: 0, y: 0, buff: {} };
+    g.save(); g.translate(cx - k * .08, footY); g.scale(k, -k);
+    this.YY.drawCharacter(g, fake, look, { time: this.now, mood, gazeX: 1 });
+    g.restore();
+  }
+  /** 果哥某一档金币对应的外观（与比赛中完全一致） */
+  marketLook(coins) {
+    const YY = this.YY, base = YY.lookOf('guoge'), R = this.app.R;
+    return R && R.lookOf ? R.lookOf({ looks: [base], players: [{ market: { coins }, gear: null }] }, 0) : base;
+  }
+  marketTiers() {
+    const YY = this.YY, T = YY.MARKET_TIERS;
+    return [{ ...YY.MARKET_DEBT, coins: -100, range: '≤ 0' }, ...T.map((t, i) => ({ ...t, coins: Math.min(t.max, t.min + 50), range: i === T.length - 1 ? t.min + '+' : t.min + '–' + t.max }))];
+  }
+  previewKitSkill(id) {
+    const p = this.picker;
+    p.focus = id;
+    this.scroll['kit-effect'] = 0;
+    const slot = p.sel.indexOf(id);
+    if (id && slot >= 0) p.slot = slot;
+  }
+  selectKitSkill(id) {
+    this.previewKitSkill(id);
+    const p = this.picker, empty = p.sel.indexOf(null);
+    if (empty < 0 || p.sel.includes(id) || !this.YY.char(p.char).acts.includes(id)) return;
+    if ((p.room && !this.app.roomState?.rules.skills) || !this.beginLoadoutChange()) return;
+    p.sel[empty] = id;
+    p.slot = empty;
+    p.editing = true;
+    p.skillTouched = true;
+  }
+  pickKitSlot(slot) {
+    const p = this.picker, id = p.sel[slot];
+    p.slot = slot;
+    this.previewKitSkill(id);
+    if (!id || (p.room && !this.app.roomState?.rules.skills) || !this.beginLoadoutChange()) return;
+    p.sel[slot] = null;
+    p.editing = true;
+    p.skillTouched = true;
   }
   portraitHint() {
     const g = this.g, x = -this.originX / this.scale, y = -this.originY / this.scale;
-    g.fillStyle = this.grad(0, y, 0, y + this.v.H / this.scale, [[0, '#0d1834'], [1, '#060b1c']]); g.fillRect(x, y, this.v.W / this.scale, this.v.H / this.scale);
+    g.fillStyle = this.grad(0, y, 0, y + this.v.H / this.scale, [[0, '#1b2e24'], [1, '#0e1915']]); g.fillRect(x, y, this.v.W / this.scale, this.v.H / this.scale);
     const cx = this.W / 2, cy = this.H / 2 - 60, t = this.now % 2.4, k = Math.min(1, Math.max(0, (t - .4) / .8)), ang = -Math.PI / 2 * (k * k * (3 - 2 * k));
     g.save(); g.translate(cx, cy); g.rotate(ang);
     this.rect(-30, -50, 60, 100, 'rgba(255,255,255,.06)', 12, C.gold, 3); this.rect(-10, -43, 20, 4, C.gold, 2);
@@ -771,12 +1237,12 @@ class UI {
   /** 分段选择：options 为 [[值, 文字], ...]；当前值金色高亮 */
   seg(id, x, y, w, h, options, current, onPick, opt = {}) {
     const n = options.length, gap = 3, bw = (w - 8 - gap * (n - 1)) / n, size = opt.size || 13;
-    this.rect(x, y, w, h, 'rgba(0,0,0,.28)', Math.min(12, h / 2), 'rgba(255,255,255,.08)');
+    this.rect(x,y,w,h,this.grad(x,y,x+w,y+h,[[0,'#192d41'],[1,'#102133']]),5,C.hair);
     options.forEach(([value, label], i) => {
       const sel = value === current, bx = x + 4 + i * (bw + gap), bid = id + '-' + value, dis = !!opt.disabled;
       this.g.globalAlpha = dis ? .45 : 1;
-      if (sel) this.rect(bx, y + 3, bw, h - 6, this.grad(0, y, 0, y + h, [[0, this.alpha(opt.color || C.gold, .3)], [1, this.alpha(opt.color || C.gold, .12)]]), Math.min(10, (h - 6) / 2), opt.color || C.gold);
-      else if (!dis && this.isPressed(bid)) this.rect(bx, y + 3, bw, h - 6, 'rgba(255,255,255,.08)', Math.min(10, (h - 6) / 2));
+      if (sel) this.rect(bx, y + 3, bw, h - 6, this.grad(0, y, 0, y + h, [[0, this.alpha(opt.color || C.gold, .3)], [1, this.alpha(opt.color || C.gold, .12)]]), 3, opt.color || C.gold);
+      else if (!dis && this.isPressed(bid)) this.rect(bx, y + 3, bw, h - 6, 'rgba(255,255,255,.08)', 3);
       this.text(label, bx + bw / 2, y + h / 2 + .5, size, sel ? (opt.color || C.gold) : C.sub, sel ? 800 : 600, 'center', bw - 6);
       this.g.globalAlpha = 1;
       this.buttons.push({ id: bid, x: bx, y, w: bw, h, onClick: () => onPick(value), disabled: dis });
@@ -784,67 +1250,41 @@ class UI {
   }
   /** 带勾选状态的小开关按钮 */
   switchBtn(id, label, x, y, w, h, on, onClick, opt = {}) {
-    this.button(id, label, x, y, w, h, onClick, { selected: on, icon: on ? 'check' : 'cross', size: opt.size || 13, disabled: opt.disabled, color: on ? C.gold : C.sub });
+    this.button(id, label, x, y, w, h, onClick, { selected: on, icon: on ? 'check' : null, size: opt.size || 13, disabled: opt.disabled, color: on ? C.gold : C.sub });
+  }
+  courtModeSelector(value=this.app.settings.courtMode, change=v=>this.app.setCourtMode(v), disabled=false,opt={}) {
+    const x=Math.max(opt.left||204,this.W*(opt.fraction||.31)),w=Math.min(206,this.capL-(opt.reserve??140)-x);
+    if(w<120)return;
+    if(disabled){this.text(value==='3d'?'3D 纵深 · 房主设置':'2D 横版 · 房主设置',x+w/2,29,12,C.gold,700,'center');return;}
+    this.seg('court-mode',x,12,w,32,[['2d','2D 横版'],['3d','3D 纵深']],value||'2d',change,{size:12,color:C.gold});
   }
   ai() {
-    const a = this.app, YY = this.YY, W = this.W, H = this.H, q = a.quick, me = a.myChar();
-    this.header('快速对战', '自选双方角色与技能 · 7 分制，10:10 后先得 11 分', () => this.app.show('battle'));
-    const top = 62, rowY = H - 108, cardH = rowY - 12 - top, vs = 50, cw = (W - 2 * PAD - vs) / 2, skills = a.settings.skills;
-    const owned = a.quickOwned();
-    [0, 1].forEach(i => {
-      const x = i ? PAD + cw + vs : PAD, rand = i === 1 && q.opp === 'random', id = i ? q.opp : me;
-      const look = rand ? null : YY.lookOf(id), c = rand ? null : YY.char(id), tone = i ? C.red : C.gold;
-      this.card(x, top, cw, cardH, { glow: this.alpha(look ? look.shirt : C.cyan, .18), stroke: this.alpha(look ? look.shirt : C.cyan, .45), accent: tone });
-      this.chip(i ? 'AI 对手' : '你', x + 14, top + 22, tone, { size: 12, h: 24, icon: i ? 'bolt' : 'users' });
-      const pre = i ? 'opp' : 'me';
-      this.button(pre + '-prev', '', x + cw - 92, top + 9, 38, 30, () => i ? a.quickCycleOpp(-1) : a.quickCycleMe(-1), { icon: 'back', iconSize: 16, radius: 10, disabled: !i && owned.length < 2 });
-      this.button(pre + '-next', '', x + cw - 48, top + 9, 38, 30, () => i ? a.quickCycleOpp(1) : a.quickCycleMe(1), { icon: 'next', iconSize: 16, radius: 10, disabled: !i && owned.length < 2 });
-      const ps = Math.min(76, cardH - 120), py = top + 40, tx = x + 14 + ps + 14, tw = x + cw - 14 - tx;
-      if (rand) {
-        this.rect(x + 14, py, ps, ps, this.grad(0, py, 0, py + ps, [[0, '#2c4374'], [1, '#162544']]), ps * .22, C.cyan, 2);
-        this.text('?', x + 14 + ps / 2, py + ps / 2 + 2, ps * .5, C.cyan, 900, 'center');
-        this.text('随机对手', tx, py + 16, 19, C.text, 800, 'left', tw);
-        this.text(`每局从 ${YY.CHARS.length - 1} 位角色中抽取`, tx, py + 40, 12, C.sub, 600, 'left', tw);
-        this.wrap('对手的风格与技能组合都不固定，适合检验临场应变。', x + 14, py + ps + 22, cw - 28, 12, C.dim, 17, 2);
-      } else {
-        this.portrait(id, x + 14, py, ps, look.shirt);
-        this.text(look.name, tx, py + 14, 19, C.text, 800, 'left', tw);
-        this.text(c.title, tx, py + 36, 12, C.sub, 600, 'left', tw);
-        const pas = YY.SKILLS[c.passive];
-        if (i) { const st = YY.AI_STYLES[id]; if (st) this.chip(st.name, tx, py + 60, C.red, { size: 11, h: 20 }); }
-        else this.text(`已解锁 ${owned.indexOf(id) + 1} / ${owned.length}`, tx, py + 60, 11, C.dim, 600, 'left', tw);
-        const note = i ? (YY.AI_STYLES[id]?.weakness || '') : pas ? '被动 · ' + pas.name + '：' + YY.plainText(pas.desc) : '';
-        this.wrap(note, x + 14, py + ps + 22, cw - 28, 12, C.dim, 17, Math.max(1, Math.floor((cardH - ps - 40 - 22 - 48) / 17) + 1));
-      }
-      const ky = top + cardH - 46, kw = cw - 28;
-      if (!skills) { this.button(pre + '-kit-off', '角色技能已关闭', x + 14, ky, kw, 34, () => { a.settings.skills = true; a.saveSettings(); }, { size: 13, icon: 'spark', color: C.dim }); return; }
-      if (!i) {
-        const kit = YY.Profile.kit(id);
-        this.button('loadout', '携带 ' + kit.map(k => YY.SKILLS[k].name).join(' + ') + '  ›', x + 14, ky, kw, 34, () => this.openKitPicker({ char: id, kit, title: '快速对战 · 你携带的 2 个技能', onDone: k => YY.Profile.setKit(id, k) }), { icon: 'spark', size: 13, align: 'left', iconColor: YY.SKILLS[kit[0]]?.color });
-      } else if (rand) this.button('opp-kit', '随机携带 2 个技能', x + 14, ky, kw, 34, () => {}, { icon: 'spark', size: 13, disabled: true });
-      else {
-        const kit = q.kit || null, rw = kit ? 40 : 0;
-        this.button('opp-kit', (kit ? '携带 ' + kit.map(k => YY.SKILLS[k].name).join(' + ') : '技能 · 随机 3 选 2') + '  ›', x + 14, ky, kw - rw - (rw ? 6 : 0), 34, () => this.openKitPicker({ char: id, kit: kit || YY.Profile.kit(id), title: 'AI 对手 · 指定携带的 2 个技能', onDone: k => { q.kit = k; a.saveQuick(); } }), { icon: 'spark', size: 13, align: 'left', iconColor: kit ? YY.SKILLS[kit[0]]?.color : C.dim });
-        if (kit) this.button('opp-kit-random', '', x + 14 + kw - rw, ky, rw, 34, () => { q.kit = null; a.saveQuick(); }, { icon: 'retry', iconSize: 16, radius: 12 });
-      }
-    });
-    this.circle(W / 2, top + cardH / 2, 22, 'rgba(8,13,30,.85)', 'rgba(255,207,74,.55)', 1.5);
-    this.text('VS', W / 2, top + cardH / 2 + 1, 17, C.gold, 900, 'center');
-    // 难度 + 技能开关
-    this.icon('stats', PAD + 9, rowY + 22, 15, C.dim); this.text('难度', PAD + 22, rowY + 22, 13, C.dim, 600);
-    const sw = 168, segW = W - 2 * PAD - 60 - sw - 12;
-    this.seg('level', PAD + 60, rowY, segW, 44, [['easy', '轻松热身'], ['normal', '认真切磋'], ['hard', '高手过招'], ['nightmare', '噩梦']], q.level, v => { q.level = v; a.saveQuick(); }, { size: 14, color: { easy: C.green, normal: C.gold, hard: C.red, nightmare: C.purple }[q.level] });
-    this.button('skills', '角色技能', W - PAD - sw, rowY, sw, 44, () => { a.settings.skills = !a.settings.skills; a.saveSettings(); }, { align: 'left', icon: 'spark', size: 14, iconColor: skills ? C.gold : C.dim });
-    this.toggle(W - PAD - 54, rowY + 22 + (this.isPressed('skills') ? 2 : 0), skills);
-    // 场馆 + 开始
-    const by = H - 56, ids = ['random', ...YY.VENUE_IDS], vi = Math.max(0, ids.indexOf(a.settings.venue)), vname = vi ? YY.VENUES[ids[vi]].name : '随机场馆';
-    this.icon('map', PAD + 9, by + 22, 15, C.dim); this.text('场馆', PAD + 22, by + 22, 13, C.dim, 600);
-    const vw = Math.min(260, W - 2 * PAD - 60 - 232);
-    this.rect(PAD + 60, by, vw, 44, 'rgba(0,0,0,.28)', 14, 'rgba(255,255,255,.08)');
-    this.button('venue-prev', '', PAD + 64, by + 4, 36, 36, () => a.setVenueSetting(ids[(vi - 1 + ids.length) % ids.length]), { icon: 'back', iconSize: 15, radius: 10, flat: true });
-    this.button('venue-next', '', PAD + 60 + vw - 40, by + 4, 36, 36, () => a.setVenueSetting(ids[(vi + 1) % ids.length]), { icon: 'next', iconSize: 15, radius: 10, flat: true });
-    this.text(vname, PAD + 60 + vw / 2, by + 22.5, 14, C.text, 700, 'center', vw - 90);
-    this.button('ai-start', '开始对战', W - PAD - 220, by, 220, 44, () => a.startQuick(), { primary: true, icon: 'play', size: 17 });
+    const a=this.app,Y=this.YY,W=this.W,H=this.H,q=a.quick,me=a.myChar(),skills=a.settings.skills;
+    this.header('快速对决','',()=>a.back('battle'));
+    this.courtModeSelector(a.settings.courtMode,v=>a.setCourtMode(v),false,{reserve:0});
+    const top=58,rowY=H-103,ch=rowY-top-9,gap=24,cw=(W-PAD*2-gap)/2;
+    for(const seat of [0,1]){
+      const opponent=seat===1,id=opponent?q.opp:me,random=id==='random',kit=opponent?q.kit:Y.Profile.kit(id);
+      const onSkill=(slot,tab)=>this.openKitPicker({char:id,slot,tab,skills,kit:kit||Y.Profile.kit(id),randomKit:opponent&&!kit,
+        gear:opponent?Y.recommendedGear(id):Y.Profile.gear(id),gearReadOnly:opponent,
+        onDone:next=>{if(opponent){q.kit=next;a.saveQuick();}else Y.Profile.setKit(id,next);}});
+      this.lineupCard(PAD+seat*(cw+gap),top,cw,ch,{
+        char:id,label:opponent?'电脑对手':'你的出战',color:opponent?C.cyan:C.gold,skills,kit,
+        avatarId:opponent?'opp-choose':'me-choose',onAvatar:()=>this.chooseBattleCharacter(opponent?'opponent':'me'),
+        passiveId:opponent?'opp-passive':'me-passive',skillId:opponent?'opp-kit':'loadout',onSkill,
+        onReset:opponent&&kit?()=>{q.kit=null;a.saveQuick();}:null,gearId:opponent?'ai-opp-gear':'ai-gear',
+        onLoadout:()=>onSkill(0,skills?'skill':'racket'),
+      });
+    }
+    this.text('VS',W/2,top+ch/2,11,C.gold,900,'center');
+    const sw=144,lw=W-PAD*2-sw-10;
+    const levels = Object.keys(a.ai2dTiers).map(id => [id, a.aiLevelName(id, a.settings.courtMode)]);
+    this.seg('level',PAD,rowY,lw,38,levels,q.level,v=>{q.level=v;a.saveQuick();},{size:13,color:({easy:C.green,normal:C.gold,hard:C.red,nightmare:C.purple})[q.level]});
+    this.button('skills','角色技能',W-PAD-sw,rowY,sw,38,()=>{a.settings.skills=!skills;a.saveSettings();},{align:'left',size:12});
+    this.toggle(W-PAD-53,rowY+19,skills);
+    const by=H-54,fw=Math.round((W-PAD*2-12)*.44),startX=PAD+fw+12;
+    this.formatButton(PAD,by,fw,'ai');
+    this.button('ai-start','开始对战',startX,by,W-PAD-startX,40,()=>a.startQuick(),{primary:true,icon:'play',size:17});
   }
   venues(y) {
     const a = this.app, ids = ['random', ...this.YY.VENUE_IDS], names = ['随机', ...this.YY.VENUE_IDS.map(id => this.YY.VENUES[id].name)];
@@ -853,7 +1293,7 @@ class UI {
     this.rect(x, y, w, 40, 'rgba(0,0,0,.28)', 14, 'rgba(255,255,255,.08)');
     ids.forEach((id, i) => {
       const sel = a.settings.venue === id, bx = x + 4 + i * (bw + 4);
-      if (sel) this.rect(bx, y + 4, bw, 32, this.grad(0, y, 0, y + 36, [[0, 'rgba(255,207,74,.28)'], [1, 'rgba(255,207,74,.12)']]), 11, C.gold);
+      if (sel) this.rect(bx, y + 4, bw, 32, this.grad(0, y, 0, y + 36, [[0, 'rgba(135,195,235,.28)'], [1, 'rgba(135,195,235,.12)']]), 11, C.gold);
       else if (this.isPressed('venue-' + id)) this.rect(bx, y + 4, bw, 32, 'rgba(255,255,255,.08)', 11);
       this.text(names[i], bx + bw / 2, y + 20.5, 14, sel ? C.gold : C.sub, sel ? 800 : 600, 'center', bw - 10);
       this.buttons.push({ id: 'venue-' + id, x: bx, y, w: bw, h: 40, onClick: () => a.setVenueSetting(id), disabled: false });
@@ -864,68 +1304,45 @@ class UI {
   /** 训练中暂停打开的设置面板 */
   trainer() { this.trainPanel(true); }
   trainPanel(live) {
-    const a = this.app, YY = this.YY, W = this.W, H = this.H, d = a.trainDraft || a.trainCfg;
-    if (live) this.header('训练设置', '已暂停 · 修改后点「应用」', () => a.closeTrainer());
-    else {
-      this.header('训练场', '自选角色 · 调发球机 · 试用技能', () => a.show('battle'));
-      this.button('drills', '专项课程', this.capL - 124, 12, 124, 36, () => { a.drillsBack = 'practice'; a.show('drills'); }, { icon: 'target', size: 13 });
-    }
-    const top = 62, barY = H - 54, bodyH = barY - 10 - top, LW = Math.min(240, Math.round(W * .31)), x = PAD;
-    // ---- 左：训练角色与技能 ----
-    const id = d.char, look = YY.lookOf(id), c = YY.char(id), owned = YY.Profile.has('char', id), ids = YY.CHARS.map(ch => ch.id);
-    this.card(x, top, LW, bodyH, { glow: this.alpha(look.shirt, .2), stroke: this.alpha(look.shirt, .45) });
-    this.text('训练角色', x + 14, top + 18, 12, C.dim, 700);
-    this.text(`${ids.indexOf(id) + 1} / ${ids.length}`, x + LW - 14, top + 18, 12, C.dim, 700, 'right');
-    const ps = Math.min(58, bodyH - 194), pcx = x + LW / 2, py = top + 32;
-    this.portrait(id, pcx - ps / 2, py, ps, look.shirt);
-    this.button('train-prev', '', x + 12, py + ps / 2 - 20, 40, 40, () => a.trainCycle(-1), { icon: 'back', iconSize: 17, radius: 12 });
-    this.button('train-next', '', x + LW - 52, py + ps / 2 - 20, 40, 40, () => a.trainCycle(1), { icon: 'next', iconSize: 17, radius: 12 });
-    const ny = py + ps + 16;
-    this.text(look.name, pcx, ny, 17, C.text, 800, 'center', LW - 28);
-    this.text(c.title + (owned ? '' : ' · 试用'), pcx, ny + 20, 12, owned ? C.sub : C.cyan, 600, 'center', LW - 28);
-    // 空间富余（平板）时技能区贴底，中间放被动说明
-    const pas = YY.SKILLS[c.passive], spare = Math.max(0, top + bodyH - 12 - (ny + 36 + 72 + 34));
-    const ky = ny + 36 + spare;
-    if (pas && spare > 40) this.fitRich(pas.desc, x + 16, ny + 46, LW - 32, spare - 20, C.sub, { size: 12.5, min: 10.5, lead: 1.4 });
-    this.rect(x + 14, ky, LW - 28, 1, 'rgba(255,255,255,.08)', 0);
-    this.text('携带技能', x + 14, ky + 14, 12, C.dim, 700);
-    if (pas) this.text('被动 · ' + pas.name, x + LW - 14, ky + 14, 11, pas.color || C.gold, 700, 'right', LW - 100);
-    const kit = YY.Profile.kit(id);
-    kit.forEach((k, i) => {
-      const sk = YY.SKILLS[k], ry = ky + 36 + i * 24;
-      this.g.globalAlpha = d.skills ? 1 : .4;
-      this.icon(k,x+23,ry,20,sk.color);
-      this.text(sk.name, x + 38, ry, 14, C.text, 700, 'left', LW - 118);
-      this.text((i ? '技能二' : '技能一') + ' · ' + sk.cost, x + LW - 14, ry, 11, C.dim, 600, 'right');
-      this.g.globalAlpha = 1;
+    const a=this.app,Y=this.YY,W=this.W,H=this.H,d=a.trainDraft||a.trainCfg,id=d.char,top=68,barY=H-54,bh=barY-top-12,lw=Math.round((W-PAD*2)*.42),rx=PAD+lw+16,rw=W-PAD-rx;
+    const spatial = (live ? a.match?.courtMode : a.trainCourt) === '3d';
+    this.header(live ? (spatial ? '3D 训练设置' : '训练设置') : '训练场','',()=>live?a.closeTrainer():a.back('battle'));
+    if(!live)this.courtModeSelector(a.trainCourt,v=>{a.trainCourt=v;},false,{reserve:0});
+    this.card(PAD,top,lw,bh,{radius:16,stroke:this.alpha(C.cyan,.25)});
+    this.text('选择角色',PAD+14,top+20,13,C.text,800);
+    this.text(Y.charName(id),PAD+lw-14,top+20,13,C.gold,800,'right',lw-100);
+    const cols=4,gap=6,cw=(lw-28-gap*3)/cols,gridTop=top+40,gridH=bh-91,rh=gridH/Math.max(2,Math.floor(gridH/64));
+    this.scrollArea('train-roster',PAD+14,gridTop,lw-28,gridH,Math.ceil(Y.CHARS.length/cols)*rh,yy=>Y.CHARS.forEach((c,i)=>{
+      const x=PAD+14+i%cols*(cw+gap),y=yy+Math.floor(i/cols)*rh,on=c.id===id;
+      this.button('train-char-'+c.id,'',x,y,cw,rh-6,()=>a.setTrain('char',c.id),{selected:on,radius:9});
+      this.roundPortrait(c.id,x+cw/2,y+(rh-6)*.37,18,on?C.gold:Y.lookOf(c.id).shirt);
+      this.text(Y.charName(c.id),x+cw/2,y+rh-19,11,on?C.gold:C.sub,700,'center',cw-6);
+    }));
+    const trial = live && a.skillTrial, kit = trial ? a.trainKit(id) : Y.Profile.kit(id);
+    this.button('train-kit',Y.kitNames(kit),PAD+14,top+bh-42,lw-28,30,()=>this.openKitPicker({
+      char:id,kit,title:'训练技能',mode:spatial?'3d':'2d',onDone:k=>{if(trial)a.trialKitDraft={char:id,kit:k.slice()};else Y.Profile.setKit(id,k);}
+    }),{icon:'spark',size:11,align:'left'});
+    this.card(rx,top,rw,bh,{radius:16,stroke:this.alpha(C.cyan,.25)});
+    this.text('发球机',rx+16,top+20,13,C.cyan,800);
+    const options=Y.TRAIN_OPTIONS,rows=[['type','球路'],['depth',spatial?'前后':'落点'],['height','高度'],['speed','速度'],['gap','节奏']];
+    if (spatial) rows.splice(2, 0, ['lane', '左右']);
+    const step=(bh-42)/rows.length;
+    rows.forEach(([key,label],i)=>{
+      const y=top+38+i*step;
+      this.text(label,rx+14,y+step/2,11.5,C.sub,600);
+      this.seg('train-'+key,rx+48,y+3,rw-62,step-6,options[key],d[key],v=>a.setTrain(key,v),{size:key==='type'?10.5:12});
     });
-    const bh = Math.min(34, top + bodyH - (ky + 72) - 10);
-    this.button('train-kit', d.skills ? '更换技能 · 看说明' : '查看技能说明', x + 14, ky + 72, LW - 28, bh, () => this.openKitPicker({ char: id, kit, title: '训练场 · ' + look.name + ' 携带的 2 个技能', onDone: k => YY.Profile.setKit(id, k) }), { icon: 'spark', size: 13 });
-    // ---- 右：发球机 ----
-    const rx = x + LW + 12, rw = W - PAD - rx, O = YY.TRAIN_OPTIONS;
-    this.card(rx, top, rw, bodyH, { glow: 'rgba(95,212,255,.12)' });
-    const cw = this.chip('发球机', rx + 14, top + 20, C.cyan, { size: 12, h: 24, icon: 'target' });
-    const tip = d.type === 'mix' ? '各种球路随机出球，练习判断与回位' : YY.FEED_TYPES[d.type].tip;
-    this.text(tip, rx + 24 + cw, top + 20, 12, C.sub, 500, 'left', rw - cw - 38);
-    const rows = [['type', '球路'], ['depth', '落点'], ['height', '高度'], ['speed', '速度'], ['gap', '节奏']];
-    const rh = Math.min(64, (bodyH - 40) / rows.length), sh = Math.min(42, rh - 6);
-    rows.forEach(([key, label], i) => {
-      const y = top + 38 + i * rh + (rh - sh) / 2;
-      this.text(label, rx + 16, y + sh / 2, 13, C.sub, 700);
-      this.seg('train-' + key, rx + 56, y, rw - 70, sh, O[key], d[key], v => a.setTrain(key, v), { size: O[key].length > 5 ? 12.5 : 13 });
+    const goW=156,tw=(W-PAD*2-goW-20-18)/4;
+    [['freeEnergy','无限能量'],['freeStamina','无限体力'],['hint',this.app.settings.courtMode==='3d'?'预判轨迹':'落点提示'],['skills','角色技能']].forEach(([key,label],i)=>{
+      const x=PAD+i*(tw+6),on=!!d[key];
+      this.button('train-'+key,label,x,barY,tw,40,()=>a.setTrain(key,!d[key]),{size:11.5,selected:on,icon:on?'check':null,disabled:key==='freeEnergy'&&!d.skills});
     });
-    // ---- 底部：训练开关 + 开始 / 应用 ----
-    const goW = live ? 176 : 196, tw = (W - 2 * PAD - goW - 12 - 18) / 4;
-    [['freeEnergy', '无能耗'], ['freeStamina', '无限体力'], ['hint', '落点提示'], ['skills', '角色技能']].forEach(([key, label], i) => {
-      this.switchBtn('train-' + key, label, PAD + i * (tw + 6), barY, tw, 44, !!d[key], () => a.setTrain(key, !d[key]), { disabled: key === 'freeEnergy' && !d.skills });
-    });
-    if (live) this.button('train-apply', '应用并继续', W - PAD - goW, barY, goW, 44, () => a.applyTrainer(), { primary: true, icon: 'check', size: 16 });
-    else this.button('train-start', '开始训练', W - PAD - goW, barY, goW, 44, () => a.startTrainingFromSetup(), { primary: true, icon: 'play', size: 17 });
+    this.button(live?'train-apply':'train-start',live?'应用并继续':'开始训练',W-PAD-goW,barY,goW,40,()=>live?a.applyTrainer():a.startTrainingFromSetup(),{primary:true,icon:'play',size:16});
   }
   /** 专项课程：固定目标的分项练习与三拍战术教学 */
   drills() {
-    this.header('专项课程', '按落点与挥拍提示练习', () => this.app.show(this.app.drillsBack || 'battle'));
-    const W = this.W, H = this.H, entries = Object.entries(this.YY.DRILLS), venueY = H - 54, top = 64;
+    this.header('专项课程', '', () => this.app.back('battle'));
+    const W = this.W, H = this.H, entries = Object.entries(this.YY.DRILLS), venueY = H - 54, top = Math.max(64, this.capB + 6);
     const cols = entries.length > 4 ? 3 : 2, rows = Math.ceil(entries.length / cols);
     const w = (W - 2 * PAD - 12 * (cols - 1)) / cols, h = (venueY - 12 - top - 12 * (rows - 1)) / rows;
     entries.forEach(([id, def], i) => {
@@ -943,40 +1360,38 @@ class UI {
   }
   tacticsComplete() {
     const a = this.app, W = this.W, H = this.H;
-    this.header('三拍战术 · 已掌握', '', () => { a.startAttract(); a.show('drills'); });
+    this.header('三拍战术 · 已掌握', '', () => a.quit());
     const w = (W - PAD * 2 - 24) / 3, top = 68, h = H - 152;
     this.YY.TACTIC_LESSON.forEach((step, i) => {
       const x = PAD + i * (w + 12);
-      this.card(x, top, w, h, { glow: 'rgba(255,207,74,.12)' });
+      this.card(x, top, w, h, { glow: 'rgba(135,195,235,.12)' });
       this.chip('0' + (i + 1) + '  已完成', x + 16, top + 24, C.green);
       this.text(step.title, x + 16, top + 64, 20, C.gold, 800, 'left', w - 32);
       this.wrap(step.why, x + 16, top + 100, w - 32, 14, C.sub, 22, Math.floor((h - 100) / 22) + 1);
     });
     const bw = (W - PAD * 2 - 24) / 3;
-    this.button('tactics-back', '返回课程', PAD, H - 62, bw, 46, () => { a.startAttract(); a.show('drills'); }, { icon: 'back' });
-    this.button('tactics-retry', '再练一遍', PAD + bw + 12, H - 62, bw, 46, () => a.startPractice('tactics'), { icon: 'retry' });
+    this.button('tactics-back', '返回课程', PAD, H - 62, bw, 46, () => a.quit(), { icon: 'back' });
+    this.button('tactics-retry', '再练一遍', PAD + bw + 12, H - 62, bw, 46, () => a.restart(), { icon: 'retry' });
     this.button('tactics-match', '实战试一试', PAD + 2 * (bw + 12), H - 62, bw, 46, () => a.startAI('easy'), { primary: true, icon: 'play' });
   }
   duo() {
     const a = this.app, YY = this.YY, W = this.W, H = this.H, { pick } = a.duoChars();
-    this.header('同屏对战', '左右玩家各选一名角色', () => a.show('friend'));
-    const top = 62, w = (W - 2 * PAD - 70) / 2, h = H - top - 74;
-    pick.forEach((id, i) => {
-      const x = i ? W - PAD - w : PAD, c = YY.char(id), look = YY.lookOf(id), kit = YY.Profile.kit(id);
-      this.card(x, top, w, h, { glow: this.alpha(look.shirt, .2), stroke: this.alpha(look.shirt, .5) });
-      this.chip(i ? 'P2 · 右侧' : 'P1 · 左侧', x + 16, top + 22, i ? C.cyan : C.red, { size: 12, h: 24 });
-      const ps = Math.min(108, h - 92);
-      this.portrait(id, x + w / 2 - ps / 2, top + 40, ps, look.shirt);
-      this.button(`duo-prev-${i}`, '', x + 12, top + 40 + ps / 2 - 22, 40, 44, () => a.duoCycle(i, -1), { icon: 'back', radius: 14 });
-      this.button(`duo-next-${i}`, '', x + w - 52, top + 40 + ps / 2 - 22, 40, 44, () => a.duoCycle(i, 1), { icon: 'next', radius: 14 });
-      this.text(look.name, x + w / 2, top + ps + 58, 20, C.text, 800, 'center');
-      this.text(c.title, x + w / 2, top + ps + 80, 13, C.sub, 600, 'center');
-      if (a.settings.skills) this.button(`duo-kit-${i}`, kit.map(k => YY.SKILLS[k].name).join(' + ') + '  ›', x + 18, top + ps + 92, w - 36, 32, () => this.openKitPicker({ char: id, kit, title: (i ? 'P2' : 'P1') + ' · 选择携带的 2 个技能', onDone: k => YY.Profile.setKit(id, k) }), { icon: 'spark', size: 13, radius: 12 });
+    this.header('同屏对战', '', () => a.show('friend'));
+    this.courtModeSelector();
+    const top=58,gap=24,w=(W-2*PAD-gap)/2,h=H-top-72;
+    pick.forEach((id,i)=>{
+      const open=(slot,tab)=>this.openKitPicker({char:id,slot,tab,skills:a.settings.skills,kit:YY.Profile.kit(id),
+        gear:YY.Profile.gear(id),onDone:k=>YY.Profile.setKit(id,k)});
+      this.lineupCard(PAD+i*(w+gap),top,w,h,{char:id,label:i?'2号 · 右侧':'1号 · 左侧',color:i?C.cyan:C.gold,
+        avatarId:'duo-choose-'+i,onAvatar:()=>this.openCharacterPicker({title:(i?'2号':'1号')+' · 选择角色',value:id,exclude:pick[1-i],onConfirm:next=>{pick[i]=next;}}),
+        passiveId:'duo-passive-'+i,skills:a.settings.skills,kit:YY.Profile.kit(id),skillId:'duo-kit-'+i,
+        onSkill:open,gearId:'duo-gear-'+i,onLoadout:()=>open(0,a.settings.skills?'skill':'racket')});
     });
-    this.text('VS', W / 2, top + h / 2, 30, C.gold, 900, 'center');
+    this.text('VS',W/2,top+h/2,11,C.gold,900,'center');
     const by = H - 58;
     this.button('duo-skills', '角色技能', PAD, by, 168, 44, () => { a.settings.skills = !a.settings.skills; a.saveSettings(); }, { align: 'left', icon: 'spark', size: 14, iconColor: a.settings.skills ? C.gold : C.dim });
     this.toggle(PAD + 168 - 54, by + 22 + (this.isPressed('duo-skills') ? 2 : 0), a.settings.skills);
+    this.formatButton(PAD+180,by,Math.min(180,W-2*PAD-392),'duo');
     this.button('duo-start', '开始对战', W - PAD - 200, by, 200, 44, () => a.startLocal(), { primary: true, size: 17, icon: 'play' });
   }
   join() {
@@ -985,7 +1400,7 @@ class UI {
     const sw = 50, gap = 12, sx = W / 2 - (sw * 4 + gap * 3) / 2;
     for (let i = 0; i < 4; i++) {
       const x = sx + i * (sw + gap), active = i === code.length;
-      this.rect(x, 62, sw, 58, code[i] ? 'rgba(255,207,74,.14)' : 'rgba(0,0,0,.3)', 14, code[i] || active ? C.gold : 'rgba(255,255,255,.16)', active ? 2 : 1.2);
+      this.rect(x, 62, sw, 58, code[i] ? 'rgba(135,195,235,.14)' : 'rgba(0,0,0,.3)', 14, code[i] || active ? C.gold : 'rgba(255,255,255,.16)', active ? 2 : 1.2);
       if (code[i]) this.text(code[i], x + sw / 2, 92, 30, C.gold, 900, 'center');
       else if (active && Math.floor(this.now * 2) % 2) this.rect(x + sw / 2 - 1, 78, 2, 28, C.gold, 1);
     }
@@ -994,181 +1409,6 @@ class UI {
     const ly = ky + 3 * (kh + 7), lx = kx + kw + 6, right = kx + kw * 10 + 54;
     this.button('erase', '删除', lx, ly, kw * 2 + 6, kh, () => { a.roomInput = code.slice(0, -1); }, { size: 15, icon: 'back' });
     this.button('enter', '加入比赛', lx + kw * 2 + 12, ly, right - (lx + kw * 2 + 12), kh, () => a.joinOnline(a.roomInput), { primary: true, disabled: code.length !== 4, size: 16 });
-  }
-  lobby() {
-    const a = this.app, YY = this.YY, W = this.W, H = this.H, room = a.roomState, me = a.net.player || 0;
-    const online = a.net.status === 'connected' && a.net.reconnectRemaining() == null && !a.net.awaitingWelcome;
-    const last = room?.lastResult, sub = a.roomScore() + (last ? ` · 上局 ${last.score[me]}:${last.score[1 - me]}` : ' · 双方确认后开局');
-    this.header('房间 ' + (a.net.code || '····'), sub, () => { a.net.close(); a.roomState = null; a.startAttract(); a.show('friend'); });
-    const top = 64, w = (W - PAD * 2 - 14) / 2, h = H - 224;
-    [me, 1 - me].forEach((idx, col) => {
-      const p = room?.players[idx], x = PAD + col * (w + 14), mine = idx === me;
-      this.card(x, top, w, h, { glow: this.alpha(mine ? C.gold : C.cyan, .14) });
-      this.text((mine ? '你' : '好友') + (idx === 0 ? ' · 房主' : ''), x + 16, top + 21, 13, C.sub, 700);
-      if (!p) { this.text('等待好友加入', x + w / 2, top + 82, 20, C.dim, 700, 'center'); return; }
-      const status = !p.connected ? `重连 ${p.reconnect} 秒` : p.away ? '暂时离开' : p.ready ? '已准备' : '未准备';
-      this.chip(status, x + w - 14, top + 21, p.ready && p.connected && !p.away ? C.green : C.gold, { align: 'right', size: 12 });
-      this.portrait(p.char, x + 14, top + 43, 52, mine ? C.gold : C.cyan);
-      const kit = a.roomKit(idx).map(k => YY.SKILLS[k]).filter(Boolean), pas = YY.SKILLS[YY.char(p.char).passive] || { name: '' };
-      this.text(YY.charName(p.char), x + 82, top + 55, 21, C.text, 800, 'left', w - 98);
-      this.text(room.rules.skills ? kit.map(k => k.name).join(' + ') : '标准对战 · 技能关闭', x + 82, top + 81, 13, room.rules.skills ? (kit[0]?.color || C.gold) : C.dim, 600, 'left', w - 98);
-      if (mine) {
-        this.button('room-prev', '', x + 14, top + h - 46, 40, 34, () => a.roomCycle(-1), { icon: 'back', disabled: !online });
-        this.button('room-next', '', x + 62, top + h - 46, 40, 34, () => a.roomCycle(1), { icon: 'next', disabled: !online });
-        if (room.rules.skills) this.button('room-kit', '选技能', x + 110, top + h - 46, 86, 34, () => this.openKitPicker({ char: p.char, kit: a.roomKit(idx), title: '房间 ' + (a.net.code || '') + ' · 选择携带的 2 个技能', onDone: k => a.roomSetKit(k) }), { icon: 'spark', size: 13, disabled: !online });
-        this.wrap(room.rules.skills ? '被动 · ' + pas.name + '\n换角色或技能后重新准备' : '全角色可试用\n换角色后重新准备', x + (room.rules.skills ? 206 : 116), top + h - 35, w - (room.rules.skills ? 222 : 132), 12, C.dim, 17, 2);
-      } else if (room.rules.skills) {
-        this.button('room-peek', '查看对手技能', x + 14, top + h - 46, 128, 34, () => this.openKitPicker({ char: p.char, kit: a.roomKit(idx), title: '好友的技能 · 被动与携带', readOnly: true, live: () => { const q = a.roomState?.players[idx]; return q && { char: q.char, kit: a.roomKit(idx) }; } }), { icon: 'info', size: 13 });
-        this.wrap('被动 · ' + pas.name, x + 152, top + h - 35, w - 168, 12, C.sub, 17, 2);
-      } else this.wrap('统一基础能力，不计装备加成。', x + 16, top + h - 36, w - 32, 12, C.sub, 17, 2);
-    });
-    const ry = H - 150, skills = room?.rules.skills;
-    if (me === 0) this.button('room-rules', skills ? '角色技能对战' : '标准对战 · 关闭技能', PAD, ry, W - PAD * 2, 50, () => a.roomConfigure({ skills: !skills }), { align: 'left', icon: 'spark', disabled: !room || !online, size: 16 });
-    else {
-      this.card(PAD, ry, W - PAD * 2, 50, { radius: 14 });
-      this.icon('spark', PAD + 24, ry + 25, 18, C.gold);
-      this.text(skills ? '角色技能对战' : '标准对战 · 关闭技能', PAD + 44, ry + 25, 16, C.text, 700);
-    }
-    this.text(me === 0 ? '点此切换 · 7 分制 · 改规则后双方重新准备' : '房主选择规则 · 7 分制 · 准备即确认以上设置', W - PAD - 16, ry + 25, 12, C.sub, 500, 'right', W - PAD * 2 - 245);
-    const countdown = room?.phase === 'countdown';
-    this.text(countdown ? `${room.countdown} 秒后开局 · 可取消准备` : a.net.connectionText(), W / 2, H - 82, countdown ? 20 : 13, countdown ? C.gold : online ? C.green : C.red, 700, 'center');
-    this.button('invite', '分享邀请', PAD, H - 62, 170, 46, () => this.P.share(a.net.code), { disabled: !a.net.code, icon: 'share', size: 16 });
-    const ready = room?.players[me]?.ready;
-    this.button('room-ready', ready ? '取消准备' : '确认角色与规则 · 准备', PAD + 182, H - 62, W - PAD * 2 - 182, 46, () => a.roomReady(), { primary: !ready, disabled: !online || !room || !!room.players[me]?.away, icon: ready ? 'cross' : 'check', size: 17 });
-  }
-  story() {
-    const YY = this.YY, a = this.app, W = this.W, H = this.H, total = YY.STAGES.reduce((n, s) => n + YY.Profile.storyStars(s.id), 0);
-    this.header('星光回响', `12 章故事  ★ ${total} / ${YY.STAGES.length * 3}`);
-    this.button('story-journal','球馆手记',this.capL-116,12,110,36,()=>a.show('journal'),{size:13,icon:'book'});
-    const difficulty=YY.Profile.d.campaign.difficulty;
-    this.seg('story-difficulty', PAD, 62, 220, 32, [['story','故事'],['challenge','挑战']], difficulty, v=>a.setStoryDifficulty(v), {size:13});
-    this.text(YY.STORY_DIFFICULTIES[difficulty].tip, PAD+234,78,12,C.sub,500,'left',W-PAD*2-234);
-    const railW = 172, ch = YY.STORY.find(ch => ch.id === a.storyChap) || YY.STORY[0], top = 108;
-    this.scrollArea('chapters', PAD, top, railW, H - top - 12, YY.STORY.length * 60 - 8, y => YY.STORY.forEach((c, i) => {
-      const open = YY.stageOpen(c.stages[0].id), parts = c.title.split(' · '), sel = ch.id === c.id;
-      const got = c.stages.reduce((n, s) => n + YY.Profile.storyStars(s.id), 0);
-      this.button('chapter-' + c.id, open ? parts.pop() : '未解锁', PAD, y + i * 60, railW, 52, () => { a.storyChap = c.id; this.scroll.stages = 0; }, { selected: sel, disabled: !open, size: 15, align: 'left', sub: open ? `${parts[0]} · ★ ${got}/${c.stages.length * 3}` : parts[0], icon: open ? null : 'lock' });
-    }));
-    const x = PAD + railW + 16, w = W - x - PAD;
-    // 章节横幅：金色渐层 + 章节水印 + 本章进度
-    const parts = ch.title.split(' · '), g = this.g, bh = 70, ci = YY.STORY.indexOf(ch);
-    const got = ch.stages.reduce((n, s) => n + YY.Profile.storyStars(s.id), 0), cleared = ch.stages.filter(s => YY.Profile.storyStars(s.id)).length;
-    this.card(x, top - 4, w - 6, bh, { radius: 16, top: 'rgba(78,62,30,.92)', bottom: 'rgba(30,30,48,.95)', stroke: 'rgba(255,207,74,.45)', glow: 'rgba(255,207,74,.22)' });
-    g.save(); this.YY.rr(g, x, top - 4, w - 6, bh, 16); g.clip();
-    this.font(58, 900); g.fillStyle = 'rgba(255,207,74,.08)'; g.textAlign = 'right'; g.fillText('CH.' + String(ci).padStart(2, '0'), x + w - 20, top + 34);
-    g.restore();
-    this.chip(parts[0], x + 14, top + 14, C.gold, { size: 11.5, h: 22 });
-    this.text(parts.slice(1).join(' · ') || ch.title, x + this.measure(parts[0], 11.5, 700) + 38, top + 14, 18, C.text, 900, 'left', w - 220);
-    this.fitWrap(ch.blurb, x + 14, top + 38, w - 150, 26, C.sub, { size: 12.5, min: 10.5, lead: 1.4 });
-    const px = x + w - 128, pw = 104;
-    this.text(`${cleared}/${ch.stages.length} 关`, px, top + 40, 11.5, C.sub, 700);
-    this.icon('star', px + pw - 32, top + 40, 11, C.gold); this.text(`${got}/${ch.stages.length * 3}`, px + pw, top + 40, 11.5, C.gold, 800, 'right');
-    this.bar(px, top + 53, pw, 5, cleared / ch.stages.length);
-    const ly = top + 76, ih = 70;
-    this.scrollArea('stages', x, ly, w - 6, H - ly - 12, ch.stages.length * (ih + 10) - 10, y => ch.stages.forEach((st, i) => {
-      const open = YY.stageOpen(st.id), stars = YY.Profile.storyStars(st.id), id = 'stage-' + st.id, pressed = open && this.isPressed(id), yy = y + i * (ih + 10) + (pressed ? 2 : 0);
-      const [kindName, kindIcon, kindColor] = KIND[st.kind] || KIND.special, cw = w - 6;
-      this.g.globalAlpha = open ? 1 : .55;
-      this.card(x, yy, cw, ih, { radius: 16, flat: pressed, glow: open && !stars ? 'rgba(255,207,74,.12)' : null });
-      this.rect(x + 12, yy + 13, 44, 44, open ? this.alpha(kindColor, .18) : 'rgba(255,255,255,.06)', 12, open ? this.alpha(kindColor, .45) : null);
-      if (open) this.icon(kindIcon, x + 34, yy + 30, 18, kindColor); else this.icon('lock', x + 34, yy + 30, 16, C.dim);
-      this.text(st.id, x + 34, yy + 48, 11, open ? kindColor : C.dim, 800, 'center');
-      const tx = x + 68, right = x + cw - 14;
-      this.text(st.title, tx, yy + 25, 16, open ? C.text : C.dim, 800, 'left', cw - 68 - 150);
-      const continuing=YY.Profile.d.campaign.checkpoint?.stage===st.id && YY.Profile.d.campaign.checkpoint.difficulty===difficulty;
-      this.text(open ? `${continuing?'继续上次 · ':kindName+' · '}${st.desc}` : '完成上一关后解锁', tx, yy + 48, 13, continuing?C.gold:C.dim, 500, 'left', cw - 68 - 120);
-      if (open) {
-        this.stars(stars, right - 52, yy + 25, 13, 'right', 3);
-        const pr = 17, px = right - pr, py = yy + ih / 2;
-        this.circle(px, py + 2, pr, C.goldLip); this.circle(px, py, pr, this.grad(0, py - pr, 0, py + pr, [[0, C.goldHi], [1, C.goldLo]]));
-        this.icon('play', px + 1.5, py, 13, C.ink);
-      }
-      this.g.globalAlpha = 1;
-      this.buttons.push({ id, x, y: y + i * (ih + 10), w: cw, h: ih, onClick: () => a.startStage(st.id), disabled: !open });
-    }));
-  }
-  journal() {
-    const a=this.app,YY=this.YY,W=this.W,H=this.H,save=YY.Profile.d.campaign;
-    this.header('球馆手记',`${save.clues.length} 条线索`,()=>a.show('story'));
-    const items=YY.STAGES.flatMap(st=>st.steps.filter(s=>s.t==='inspect').flatMap(s=>s.items)).filter(i=>save.clues.includes(i.clue));
-    const cp=save.checkpoint, current=cp&&YY.stage(cp.stage);
-    const text=[current?'正在进行：'+current.title+' · '+YY.STORY_DIFFICULTIES[cp.difficulty||'story'].name+'（第 '+(cp.index+1)+' 个环节）':'尚无进行中的关卡。',...Object.entries(save.choices).map(([k,v])=>'我们的约定：'+v),...items.map(i=>i.label+'\n'+i.text)].join('\n\n');
-    const top=70,tw=W-PAD*2-40;
-    this.card(PAD,top,W-PAD*2,H-top-76,{radius:18});
-    this.scrollArea('journal',PAD+20,top+15,tw,H-top-110,this.lines(text,tw,15).length*24+8,y=>this.wrap(text,PAD+20,y+12,tw,15,C.sub,24));
-    this.button('journal-return',current?'继续：'+current.title:'返回故事地图',PAD,H-54,W-PAD*2,40,()=>current?a.resumeStoryCheckpoint():a.show('story'),{primary:true,size:15});
-  }
-  dialog() {
-    const a = this.app, d = a.dlg; if (!d) return;
-    const W = this.W, H = this.H, [who, text] = d.lines[d.i], YY = this.YY;
-    const name = who === 'nar' ? '旁白' : who === 'mm' ? '毛毛' : who === 'me' ? '凌风（你）' : YY.charName(who);
-    const staged = !!(d.step && d.step.scene && YY.SCENES);
-    const tone = who === 'nar' ? 'rgba(255,255,255,.75)' : who === 'mm' ? C.gold : (YY.lookOf(who === 'me' ? 'lingfeng' : who)?.shirt || C.gold);
-    const sceneName = staged ? YY.SCENES[d.step.scene]?.name : null;
-    this.chip(a.story?.st.title || '星光故事', PAD, 30, C.gold, { size: 14, h: 30, icon: 'book', fill: 'rgba(8,13,30,.72)' });
-    if (sceneName) this.chip(sceneName, PAD, 66, C.sub, { size: 12, h: 24, icon: 'pin', fill: 'rgba(8,13,30,.55)' });
-    this.button('voice', a.settings.voice===false?'配音关':'配音开', this.capL - 256, 12, 78, 36, () => a.toggleStoryVoice(), { size: 12 });
-    this.button('replay-voice', '重听', this.capL - 170, 12, 76, 36, () => a.repeatStoryVoice(), { size: 12, disabled:a.settings.voice===false });
-    this.button('skip', '跳过', this.capL - 86, 12, 86, 36, () => a.dlgFinish(), { size: 14, icon: 'next' });
-    const ph = 132, py = H - ph - 10, px = PAD, pw = W - 2 * PAD, ps = staged ? 0 : 112;
-    const nar = who === 'nar';
-    this.card(px, py, pw, ph, { radius: 20, top: nar ? 'rgba(14,18,34,.9)' : 'rgba(24,34,66,.93)', bottom: 'rgba(10,15,32,.96)', stroke: nar ? 'rgba(255,255,255,.18)' : 'rgba(255,207,74,.3)' });
-    if (!staged) this.portrait(who, px + 16, py - 30, ps, C.gold);
-    // 名牌：用角色的主色，说话人一眼就能认出来
-    const tx = staged ? px + 24 : px + ps + 34, nw = this.measure(name, 16, 800) + 28;
-    if (!nar) {
-      this.rect(tx - 4, py - 15, nw, 30, tone, 15);
-      this.rect(tx - 4, py - 15, nw, 15, 'rgba(255,255,255,.18)', 15);
-      this.text(name, tx + nw / 2 - 4, py + .5, 16, '#fff', 800, 'center');
-    }
-    const textW = pw - (tx - px) - 24, size = 17, lead = 26, shown = text.slice(0, Math.floor(d.progress));
-    const contentHeight = this.lines(text, textW, size).length * lead;
-    const color = nar ? 'rgba(235,240,255,.9)' : C.text;
-    this.scrollArea('dialog-text', tx, py + (nar ? 14 : 24), textW + 4, nar ? 88 : 76, contentHeight, y => this.wrap(shown, tx, y + 12, textW, size, color, lead));
-    const doneTyping = d.progress >= text.length;
-    this.button('advance', doneTyping ? (d.i + 1 < d.lines.length ? '继续' : '完成') : '显示全文', px + pw - 120, py + ph - 42, 108, 32, () => a.dlgAdvance(), { size: 14, icon: doneTyping ? 'next' : null, primary: doneTyping });
-    this.text(`${d.i + 1} / ${d.lines.length}`, tx, py + ph - 24, 12, C.dim, 600);
-    if (a.settings.voice!==false) {
-      const voiceNote=YY.Audio.speech?.state==='loading'?'配音加载中':YY.Audio.speech?.failed?'配音暂不可用':'';
-      if (voiceNote) this.text(voiceNote, tx+60, py+ph-24, 11, C.dim, 500);
-    }
-    if (doneTyping) { const bob = Math.sin(this.now * 6) * 2; this.text('▼', px + pw - 132, py + ph - 26 + bob, 11, C.gold, 800, 'center'); }
-    // 整块对话框都可以点击推进；显式按钮优先命中。
-    this.buttons.unshift({ id: 'dialogue', x: px, y: staged ? 0 : py - 30, w: pw, h: staged ? py + ph - 46 : ph - 14, onClick: () => a.dlgAdvance() });
-  }
-  inspect() {
-    const a=this.app,v=a.activity;if(!v)return;const W=this.W,H=this.H;
-    this.header(v.step.title,`调查 ${v.found.length}/${v.step.items.length} · 点击场景标记`,()=>a.quit());
-    const panelY=H-154;
-    v.step.items.forEach((item,i)=>{
-      const x=Math.max(PAD,Math.min(W-PAD-142,item.x*W-71)),y=72+item.y*Math.max(30,panelY-112),seen=v.found.includes(item.id);
-      this.button('inspect-'+item.id,(seen?'✓ ':'')+item.label,x,y,142,40,()=>a.inspectItem(item.id),{selected:v.selected===item.id,icon:seen?'check':'target',size:14});
-    });
-    this.card(PAD,panelY,W-PAD*2,91,{radius:16,top:'rgba(12,23,39,.94)',bottom:'rgba(10,18,33,.96)'});
-    const item=v.step.items.find(i=>i.id===v.selected);
-    this.text(item?item.label:'从可以确认的事实开始',PAD+18,panelY+23,17,C.gold,800);
-    this.wrap(item?item.text:'点击场景标记，收集线索。',PAD+18,panelY+51,W-PAD*2-36,14,C.text,21,2);
-    this.text('已收集 '+this.YY.Profile.d.campaign.clues.length+' 条球馆线索',PAD,H-30,12,C.sub,500);
-    this.button('inspect-done','整理线索 · 继续',W-PAD-235,H-52,235,40,()=>a.finishInspect(),{primary:true,disabled:v.found.length!==v.step.items.length,size:15});
-  }
-  board() {
-    const a=this.app,v=a.activity;if(!v)return;const W=this.W,H=this.H,c=v.step.cases[v.index],left=W*.37,x=left+30,rw=W-x-PAD;
-    this.header(v.step.title,`${v.index+1}/${v.step.cases.length} · 判断后看解析，不设倒计时`,()=>a.quit());
-    this.YY.drawLessonBoard(this.g,c.picture,PAD,66,left-PAD,H-82,v.selected!=null);
-    this.wrap(c.q,x,83,rw,16,C.text,22,3,700);
-    c.options.forEach((option,i)=>this.button('board-'+i,option,x,143+i*43,rw,36,()=>a.boardAnswer(i),{size:14,align:'left',selected:v.selected===i,disabled:v.selected!=null&&i!==c.answer&&i!==v.selected,tone:v.selected!=null&&i===c.answer?'good':null}));
-    if(v.selected!=null){this.wrap(c.explanation,x,H-100,rw,12,C.sub,18,2);this.button('board-next',v.index+1<v.step.cases.length?'下一幕':'完成学习',x,H-49,rw,36,()=>a.boardNext(),{primary:true,size:15});}
-    else this.text('看清图示，再做决定',x,H-29,12,C.dim,500);
-  }
-  lab() {
-    const a=this.app,v=a.activity;if(!v)return;const W=this.W,H=this.H,d=this.YY.LABS[v.experiment],left=W*.60,x=left+16,w=W-x-PAD;
-    this.header(v.step.title,'先试验，再比较，最后作出选择',()=>a.quit());
-    this.wrap(d.hint,PAD,75,W-2*PAD,14,C.sub,20,2);
-    this.YY.drawLab(this.g,v,PAD,115,left-PAD-4,H-181);
-    d.labels.forEach((label,i)=>this.button('lab-'+i,(v.tried.includes(i)?'✓ ':'')+label,x,115+i*45,w,36,()=>a.labSelect(i),{selected:v.selected===i,size:14}));
-    this.wrap(v.note||'点击设置，再点「试打一球」',x,260,w,12,C.sub,18,3);
-    this.button('lab-try','试打一球',PAD,H-53,left-PAD-4,40,()=>a.labTry(),{icon:'play',size:15});
-    this.button('lab-done','提交我的选择',x,H-53,w,40,()=>a.finishLab(),{primary:true,size:15,disabled:v.tried.length<3});
   }
   quiz() {
     const a = this.app, q = a.quiz; if (!q) return;
@@ -1185,7 +1425,7 @@ class UI {
       this.button('answer-' + i, option, x, y, w, oh, () => a.quizAnswer(i), { disabled: q.answered && !good && !bad && !chosen, tone: good ? 'good' : bad ? 'bad' : null, selected: chosen, size: 15, align: 'left', icon: null });
       const badge = good ? 'check' : bad ? 'cross' : null;
       if (badge) this.icon(badge, x + w - 22, y + oh / 2, 16, good ? C.green : C.red);
-      else this.text('ABCD'[i], x + w - 22, y + oh / 2, 13, C.dim, 800, 'center');
+      else this.text('①②③④'[i], x + w - 22, y + oh / 2, 13, C.dim, 800, 'center');
     });
     if (q.answered) {
       const info = q.pick ? q.pick.o[q.selected].note + ' ' + q.pick.exp : (q.correct ? '答对了！' : '再想想：') + question.exp;
@@ -1196,12 +1436,12 @@ class UI {
   }
   resultCard(h) {
     const w = Math.min(600, this.W - 2 * PAD), x = (this.W - w) / 2;
-    this.card(x, 62, w, h, { glow: 'rgba(255,207,74,.14)' });
+    this.card(x, 62, w, h, { glow: 'rgba(135,195,235,.14)' });
     return { x, w };
   }
   step() {
     const a = this.app, r = a.stepRes; if (!r) return;
-    const W = this.W, H = this.H; this.header(r.win ? (a.story?.difficulty==='challenge'?'挑战成功！':'练习完成！') : '再试一次', a.story?.st.title, () => a.quit());
+    const W = this.W, H = this.H; this.header(r.win ? (a.story?.difficulty==='challenge'?'挑战成功！':'练习完成！') : r.canContinue?'故事继续':'再试一次', a.story?.st.title, () => a.quit());
     const { x, w } = this.resultCard(H - 62 - 76);
     this.stars(r.stars, W / 2, 104, 38, 'center', 10);
     this.text(r.main, W / 2, 148, 20, C.text, 800, 'center', w - 40);
@@ -1213,7 +1453,7 @@ class UI {
     const bw = (w - 24) / 3, by = H - 60;
     this.button('retry-step', '重新挑战', x, by, bw, 46, () => a.stepRetry(), { icon: 'retry', size: 15 });
     this.button('exit-step', '故事地图', x + bw + 12, by, bw, 46, () => a.quit(), { icon: 'map', size: 15 });
-    this.button('continue-step', '继续故事', x + 2 * (bw + 12), by, bw, 46, () => a.stepContinue(), { primary: true, disabled: !r.win, icon: 'next', size: 15 });
+    this.button('continue-step', '继续故事', x + 2 * (bw + 12), by, bw, 46, () => a.stepContinue(), { primary: true, disabled: !(r.win||r.canContinue), icon: 'next', size: 15 });
   }
   clear() {
     const a = this.app, r = a.clearResult, W = this.W, H = this.H; this.header((this.YY.STORY_DIFFICULTIES[r.difficulty||'story']?.name||'故事')+' · 完成', r.title, () => a.show('story'));
@@ -1223,7 +1463,7 @@ class UI {
     const ly = 150, lh = H - 76 - ly - 10, icons = { char: ['users', C.purple], gear: ['racket', C.cyan], card: ['cards', C.green], feat: ['spark', C.gold] };
     this.scrollArea('rewards', x + 20, ly, w - 46, lh, Math.max(1, r.rewards.length) * 50 - 8, y => r.rewards.forEach((item, i) => {
       const [icon, color] = icons[item.kind] || icons.feat, yy = y + i * 50;
-      this.rect(x + 20, yy, w - 46, 42, 'rgba(0,0,0,.24)', 12, 'rgba(255,255,255,.06)');
+      this.rect(x + 20, yy, w - 46, 42, 'rgba(0,0,0,.24)', 4, C.hair);
       this.icon(icon, x + 42, yy + 21, 18, color);
       this.text(item.name, x + 62, yy + 21, 15, C.text, 700, 'left', w - 190);
       this.chip(item.isNew ? '新获得' : '已解锁', x + w - 38, yy + 21, item.isNew ? C.gold : C.dim, { align: 'right' });
@@ -1264,7 +1504,13 @@ class UI {
   }
   result() {
     const a = this.app, r = a.result; if (!r) return;
-    const W = this.W, H = this.H; this.header(r.title, a.isOnline() ? a.roomScore() : `最长回合 ${r.longest || 0} 拍 · 用时 ${Math.floor(r.seconds / 60)} 分 ${r.seconds % 60} 秒`, () => a.quit());
+    if(a.match?.tournament)return this.cupResult(r,a.match.tournament);
+    const guideMatch = a.academyMatchBack === 'courtGuide';
+    const W = this.W, H = this.H;
+    const subtitle = guideMatch ? '入门实战已完成' : a.isOnline() ? a.roomScore() : `最长回合 ${r.longest || 0} 拍 · 用时 ${Math.floor(r.seconds / 60)} 分 ${r.seconds % 60} 秒`;
+    const showRecommend = !this.P.web && r.won && !guideMatch && !a.academyMatch;
+    this.header(r.title, subtitle, () => a.quit(), 'back', showRecommend ? 112 : 0);
+    if (showRecommend) this.recommendButton(this.capL - 105, 10, { highlight: true });
     const { x, w } = this.resultCard(H - 62 - 76);
     if (r.won) this.icon('trophy', W / 2, 86, 26, C.gold);
     this.text(r.score[0], W / 2 - 46, 122, 52, r.won ? C.gold : C.text, 900, 'right');
@@ -1276,45 +1522,107 @@ class UI {
     const sw = (w - 40 - 32) / 5, sy = 160;
     rows.forEach(([label, key], i) => {
       const sx = x + 20 + i * (sw + 8);
-      this.rect(sx, sy, sw, 58, 'rgba(0,0,0,.26)', 12, 'rgba(255,255,255,.06)');
+      this.rect(sx, sy, sw, 58, 'rgba(0,0,0,.26)', 4, C.hair);
       this.text(label, sx + sw / 2, sy + 18, 12, C.dim, 600, 'center');
       this.text(`${r.stats[0][key] || 0}`, sx + sw / 2 - 8, sy + 40, 18, C.text, 800, 'right');
       this.text('/', sx + sw / 2, sy + 40, 13, C.dim, 600, 'center');
       this.text(`${r.stats[1][key] || 0}`, sx + sw / 2 + 8, sy + 40, 15, C.dim, 700, 'left');
     });
+    if (r.challenge) {
+      const fresh = r.challenge.rewards.length > 0, color = fresh ? C.gold : C.purple;
+      this.rect(x + 16, sy + 70, w - 32, 54, this.alpha(color, .09), 12, this.alpha(color, .4));
+      this.icon(fresh ? 'trophy' : 'stats', x + 34, sy + 96, 18, color);
+      this.wrap(this.YY.AIChallenge.resultText(r.challenge), x + 52, sy + 88, w - 184, 13, color, 20, 2);
+      this.button('result-challenges', '查看挑战', x + w - 114, sy + 80, 88, 34, () => a.openAIChallenges('result'), { size: 12, color, icon: 'next' });
+    } else {
     this.icon('spark', x + 30, sy + 84, 14, C.gold);
     const connectionNote = a.isOnline() ? (a.net.reconnectRemaining() != null ? a.net.connectionText() : a.serverWait) : null;
     this.wrap(connectionNote || r.note, x + 44, sy + 84, w - 64, 14, C.sub, 21, Math.max(1, Math.floor((H - 76 - sy - 76) / 21) + 1));
+    }
     const bw = (w - 12) / 2;
-    this.button('result-menu', '返回主页', x, H - 60, bw, 46, () => a.quit(), { icon: 'home', size: 16 });
-    this.button('again', a.isOnline() ? '换角色再战' : '再来一局', x + bw + 12, H - 60, bw, 46, () => a.restart(), { primary: true, icon: 'retry', size: 16, disabled: a.isOnline() && a.net.reconnectRemaining() != null });
+    const returnLabel = guideMatch ? '返回新手教程' : a.academyMatch ? '返回课堂' : a.aiMatchBack === 'ai' ? '返回快速对决' : '返回主页';
+    this.button('result-menu', returnLabel, x, H - 60, bw, 46, () => a.quit(), { icon: a.academyMatch ? 'book' : 'home', size: 16 });
+    this.button('again', a.net.roomKind === 'matchmaking' ? '继续匹配' : a.isOnline() ? '换角色再战' : '再来一局', x + bw + 12, H - 60, bw, 46, () => a.restart(), { primary: true, icon:'retry', size: 16, disabled: a.isOnline() && a.net.reconnectRemaining() != null });
   }
   pause() {
-    const a = this.app, W = this.W, H = this.H, w = Math.min(400, W - 2 * PAD), h = 344, x = (W - w) / 2, y = Math.max(12, (H - h) / 2);
-    this.card(x, y, w, h, { glow: 'rgba(255,207,74,.14)', radius: 22 });
-    this.icon('pause', W / 2, y + 30, 20, C.gold);
-    this.text('稍作休息', W / 2, y + 62, 24, C.text, 800, 'center');
-    if (a.isOnline()) this.text(a.net.reconnectRemaining() != null ? a.net.connectionText() : a.serverWait || '比赛已暂停，返回后继续', W / 2, y + 90, 13, C.dim, 500, 'center', w - 30);
-    this.button('resume', '继续比赛', x + 22, y + 112, w - 44, 50, () => a.togglePause(), { primary: true, size: 18, icon: 'play' });
+    const a = this.app, W = this.W, H = this.H, w = Math.min(408, W - 2 * PAD), h = 350, x = (W - w) / 2, y = Math.max(10, (H - h) / 2);
+    this.card(x, y, w, h, { glow: 'rgba(135,195,235,.14)', radius: 22 });
+    const lesson = a.academy || a.academySpecialty;
+    const classroom = lesson || a.academyMatch;
+    const guideRun = a.academy?.intro || a.academy?.elective || a.academyMatchBack === 'courtGuide';
+    this.chip(lesson ? '羽球课堂' : a.academyMatch ? '简单实战' : a.isTraining() ? '训练场' : a.isOnline() ? '联机对局' : a.match?.tournament ? '锦标赛' : '本机对局', x + 20, y + 24, lesson || a.isTraining() ? C.cyan : a.isOnline() ? C.green : C.gold, { size: 10.5, h: 20 });
+    this.icon('pause', W / 2, y + 34, 19, C.gold);
+    this.text(lesson ? '练习暂停' : '比赛暂停', W / 2, y + 66, 24, C.text, 800, 'center');
+    const m = a.isOnline() ? a.view : a.match, score = m?.score || [0, 0], names = m?.names || ['你', '对手'];
+    if (m?.courtMode === '3d') this.button('court-camera', a.settings.courtCamera === 'wide' ? '镜头 · 全场' : a.mode === 'local' ? '镜头 · 场边' : '镜头 · 底线', Math.min(x + w - 132, this.capL - 116), y + 12, 112, 32,
+      () => a.toggleCourtCamera(), { size: 12, icon: 'eye', radius: 9 });
+    if(a.academy){
+      this.text(a.academy.lesson.name,x+w/2,y+94,14,C.sub,700,'center',w-40);
+    }else{
+      this.text(names[0], x + w / 2 - 54, y + 94, 12, C.sub, 700, 'right', 110);
+      this.text(`${score[0]} : ${score[1]}`, x + w / 2, y + 93, 19, C.gold, 900, 'center');
+      this.text(names[1], x + w / 2 + 54, y + 94, 12, C.sub, 700, 'left', 110);
+    }
+    if(a.isOnline()&&(a.net.reconnectRemaining()!=null||a.serverWait))this.text(a.net.reconnectRemaining()!=null?a.net.connectionText():a.serverWait, W / 2, y + 111, 10.5, C.dim, 500, 'center', w - 32);
+    if(m?.tournament){
+      const cup=this.YY.Tournament,plan=cup.plans[m.tournament.plan],val=cup.planProgress(plan,m),done=val>=plan.target;
+      const label=plan.name+' · '+plan.goal+'  '+val+'/'+plan.target,lw=this.measure(label,11,700);
+      this.cupStarIcon(W/2-lw/2-9,y+112,5.6,done,{glow:done?.45:0});
+      this.text(label,W/2+4,y+112.5,11,done?C.goldHi:C.sub,700,'center',w-44);
+    }
+    const me=a.isOnline()?a.playerIndex:0;
+    const marketSeat=m?.players?.[me]?.market?me:m?.players?.findIndex(p=>p.market)??-1;
+    const formsWidth=marketSeat>=0?136:0;
+    this.button('resume', lesson ? '继续练习' : '继续比赛', x + 22, y + 126, w - 44 - formsWidth, 48, () => a.togglePause(), { primary: true, size: 18, icon: 'play' });
+    if(marketSeat>=0)this.button('pause-market-forms','果哥形态',x+w-22-formsWidth+8,y+126,formsWidth-8,48,
+      ()=>this.openMarketForms(m.courtMode,marketSeat),{icon:'book',size:14});
     const bw = (w - 54) / 2;
-    this.button('help-pause', '查看操作', x + 22, y + 174, bw, 44, () => { a.helpFromPause = true; a.show('help'); }, { icon: 'help', size: 15 });
-    this.button('restart', '重新开始', x + 32 + bw, y + 174, bw, 44, () => a.restart(), { disabled: a.isOnline(), icon: 'retry', size: 15 });
+    this.button('help-pause', '操作与技能', x + 22, y + 184, bw, 42, () => a.show('help'), { icon: 'help', size: 14 });
+    this.button('restart', '重新开始', x + 32 + bw, y + 184, bw, 42, () => a.restart(), { disabled: a.isOnline(), icon: 'retry', size: 14 });
     if (a.isTraining()) {
-      this.button('trainer-pause', '训练设置', x + 22, y + 230, bw, 44, () => a.openTrainer(), { icon: 'target', size: 15 });
-      this.button('layout-pause', '调整键位', x + 32 + bw, y + 230, bw, 44, () => this.openControlEditor('pause'), { icon: 'gear', size: 15 });
-    } else this.button('layout-pause', '调整键位', x + 22, y + 230, w - 44, 44, () => this.openControlEditor('pause'), { icon: 'gear', size: 15 });
-    this.button('quit', '离开对局', x + 22, y + 282, w - 44, 44, () => a.quit(), { danger: true, icon: 'home', size: 15 });
+      this.button('trainer-pause', '训练设置', x + 22, y + 234, bw, 42, () => a.openTrainer(), { icon: 'target', size: 14 });
+      this.button('layout-pause', '调整键位', x + 32 + bw, y + 234, bw, 42, () => this.openControlEditor('pause'), { icon: 'gear', size: 14 });
+    } else this.button('layout-pause', '调整键位', x + 22, y + 234, w - 44, 42, () => this.openControlEditor('pause'), { icon: 'gear', size: 14 });
+    const returnLabel = m?.tournament ? '暂离赛事 · 本轮可重打' : a.skillTrial ? '返回技能详情' : guideRun ? '返回新手教程' : classroom ? '返回课堂' : '离开对局';
+    this.button('quit', returnLabel, x + 22, y + 286, w - 44, 42, () => a.quit(), { danger: true, icon: classroom || a.skillTrial ? 'book' : 'home', size: 14 });
   }
   help() {
-    const a = this.app, W = this.W, H = this.H;
-    this.header('玩法说明', '', () => { a.show(a.helpFromPause ? 'pause' : 'menu'); a.helpFromPause = false; });
-    const top = 62, tw = W - 2 * PAD - 70, size = 15, lead = 23;
-    const heights = HELP.map(line => this.lines(line, tw, size).length * lead + 22);
-    this.scrollArea('help-text', PAD, top, W - 2 * PAD - 6, H - top - 12, heights.reduce((s, h) => s + h + 8, -8), y => {
+    const a = this.app, YY = this.YY, W = this.W, H = this.H;
+    const m = a.isOnline() ? a.view : a.match, idx = a.isOnline() ? (a.playerIndex || 0) : 0;
+    const mode3 = (a.inGame() ? m?.courtMode || '2d' : a.settings.courtMode) === '3d';
+    this.header('玩法说明', mode3 ? '3D 纵深' : '2D 横版', () => a.inGame() ? a.show('pause') : a.back());
+    if (!a.inGame()) this.button('onboarding-help', '新手教程', this.capL - 130, 10, 122, 36, () => a.openOnboarding('help'), { icon: 'book', size: 13 });
+    const top = 62, tw = W - 2 * PAD - 70, size = 14, lead = 22;
+    const touchGuide = !mode3 ? HELP_2D : a.spatialSwipe() ? HELP_3D :
+      [HELP_3D[0], '当前房间使用点按击球。触球时推杆打斜线，松杆沿来球球道打直线。', ...HELP_3D.slice(3)];
+    const guideLines = this.P.web ? [...this.P.web.keyboardGuide(mode3), ...touchGuide] : touchGuide;
+    const kit = (m?.players?.[idx]?.kit?.act || []).filter(id => YY.SKILLS[id]);
+    const kitH = kit.length ? 28 + kit.length * 58 : 0;
+    const heights = guideLines.map(line => this.lines(line, tw, size).length * lead + 22);
+    const total = kitH + heights.reduce((s, h) => s + h + 8, 0) + (kit.length ? 10 : 0) + 22;
+    this.scrollArea('help-text', PAD, top, W - 2 * PAD - 6, H - top - 12, total, y => {
       let yy = y;
-      HELP.forEach((line, i) => {
+      if (kit.length) {
+        this.section(PAD, yy + 2, W - 2 * PAD - 6, '本局携带技能', { color: C.gold, line: false });
+        yy += 28;
+        kit.forEach(id => {
+          const court = mode3 ? '3d' : '2d', sk = YY.skillDescription ? YY.skillDescription(id, court) : YY.SKILLS[id], color = sk.color || C.gold;
+          this.button('help-skill-' + id, '', PAD, yy, W - 2 * PAD - 6, 52, () => { this.openSkillInfo(id); this.info.mode = court; }, { radius: 13, flat: true });
+          this.rect(PAD, yy + 9, 3, 34, color, 2);
+          this.rect(PAD + 14, yy + 10, 32, 32, this.alpha(color, .16), 9, this.alpha(color, .4));
+          this.icon(id, PAD + 30, yy + 26, 23, color);
+          this.text(sk.name, PAD + 56, yy + 17, 13.5, C.text, 800, 'left', W - PAD * 2 - 160);
+          this.text(sk.passive ? '被动' : '能量 ' + sk.cost, PAD + 56, yy + 36, 10, color, 700, 'left', 120);
+          this.fitRich(sk.desc, PAD + 148, yy + 15, W - PAD * 2 - 218, 34, C.sub, { size: 11, min: 10, lead: 1.3 });
+          this.icon('next', W - PAD - 20, yy + 26, 11, C.dim);
+          yy += 58;
+        });
+        this.section(PAD, yy + 2, W - 2 * PAD - 6, '通用操作', { color: C.cyan, line: false });
+        yy += 30;
+      }
+      guideLines.forEach((line, i) => {
         this.card(PAD, yy, W - 2 * PAD - 6, heights[i], { radius: 14, flat: true });
-        this.circle(PAD + 26, yy + 23, 13, 'rgba(255,207,74,.16)', 'rgba(255,207,74,.5)');
+        this.circle(PAD + 26, yy + 23, 13, 'rgba(135,195,235,.16)', 'rgba(135,195,235,.5)');
         this.text(i + 1, PAD + 26, yy + 23.5, 13, C.gold, 900, 'center');
         this.wrap(line, PAD + 52, yy + 22, tw, size, C.text, lead);
         yy += heights[i] + 8;
@@ -1322,25 +1630,40 @@ class UI {
     });
   }
   settings() {
-    const a = this.app, W = this.W, H = this.H; this.header('设置', '');
-    const w = (W - 2 * PAD - 12) / 2, top = 60;
-    [['sound', '游戏音效', 'sound'], ['haptics', '击球振动', 'vibrate'], ['hint', '落点提示', 'eye'], ['skills', '对战角色技能', 'spark']].forEach(([key, label, icon], i) => {
-      const x = PAD + i % 2 * (w + 12), y = top + Math.floor(i / 2) * 58;
-      this.button('setting-' + key, label, x, y, w, 50, () => { a.settings[key] = !a.settings[key]; a.saveSettings(); }, { align: 'left', icon, size: 16, iconColor: a.settings[key] ? C.gold : C.dim });
-      this.toggle(x + w - 58, y + 25 + (this.isPressed('setting-' + key) ? 2 : 0), a.settings[key]);
+    const a=this.app,W=this.W,H=this.H,w=W-PAD*2,top=68,bottom=H-64,gap=18,lw=Math.round(w*.4),rx=PAD+lw+gap,rw=w-lw-gap;
+    this.header('设置','',()=>a.back(),'back',this.P.web?0:236);
+    this.recommendButton(this.capL-228,10,{w:100,h:36,label:'推荐评价'});
+    this.exitButton(this.capL-120,10,120,36);
+    this.card(PAD,top,lw,bottom-top,{radius:18,stroke:this.alpha(C.gold,.24)});
+    this.card(rx,top,rw,bottom-top,{radius:18,stroke:this.alpha(C.cyan,.24)});
+    this.rect(PAD+2,top+2,lw-4,32,this.grad(PAD,top,PAD+lw,top+32,[[0,'#35536b'],[1,'#20374c']]),12);
+    this.text('声音与反馈',PAD+17,top+18,14,C.text,850);
+    const rows=[['music','背景音乐','sound'],['sound','游戏音效','sound'],['haptics','击球振动','vibrate'],['highlightReplay','精彩回放','spark'],['hint',this.app.settings.courtMode==='3d'?'预判轨迹':'落点提示','eye'],['skills','角色技能','spark']],rh=Math.min(42,(bottom-top-46)/rows.length);
+    rows.forEach(([key,label,icon],i)=>{
+      const y=top+38+i*rh,on=a.settings[key]!==false;
+      this.icon(icon,PAD+26,y+rh/2,15,on?C.gold:C.dim);
+      this.text(label,PAD+48,y+rh/2,13,C.text,600,'left',lw-116);
+      this.toggle(PAD+lw-66,y+rh/2,on);
+      if(i<rows.length-1)this.rect(PAD+16,y+rh-1,lw-32,1,C.hair);
+      this.buttons.push({id:'setting-'+key,label,x:PAD+12,y,w:lw-24,h:rh,onClick:()=>{a.settings[key]=!on;a.saveSettings();}});
     });
-    // 移动操作：方向键（按住左右）或浮动摇杆（推得越远跑得越快）
-    const my = top + 2 * 58;
-    this.card(PAD, my, W - 2 * PAD, 46, { radius: 14, flat: true });
-    this.icon('steps', PAD + 22, my + 23, 15, C.gold);
-    this.text('移动操作', PAD + 40, my + 23, 15, C.text, 700);
-    this.seg('movectl', PAD + 124, my + 6, 220, 34, [['pad', '左右方向键'], ['stick', '浮动摇杆']], a.settings.moveCtrl === 'stick' ? 'stick' : 'pad', v => a.setMoveCtrl(v), { size: 13 });
-    this.text(a.settings.moveCtrl === 'stick' ? '轻推慢移，推远加速' : '按住全速移动，松开停止', PAD + 356, my + 23, 12, C.dim, 500, 'left', W - 2 * PAD - 366);
-    const by = my + 56;
-    this.button('data', '数据与隐私说明', PAD, by, w, 46, () => a.message('数据与隐私', '故事星级、角色和装备解锁、图鉴及装备选择会自动保存在本机。剧情会保存当前环节、对话位置、调查发现和人物选择；重新进入可继续该环节。未打完的比赛与训练从本环节开头重来。当前没有微信账号云存档，换手机不会自动同步，清除小游戏数据会丢失本机进度。当前版本不索取头像、昵称、手机号或位置。在线比赛处理房间码、操作指令和临时重连凭证；云通道可能附带微信身份信息，但本游戏没有用它保存个人进度。', 'settings'), { icon: 'shield', size: 15 });
-    this.button('share-game', '分享游戏', PAD + w + 12, by, w, 46, () => this.P.share(), { icon: 'share', size: 15 });
-    this.button('reset-save', '重置故事进度', PAD, by + 56, w, 44, () => this.P.confirm('重置故事进度', '这会清空已解锁的角色、装备和图鉴，无法撤销。', () => { this.YY.Profile.reset(); a.storyChap = null; a.teamPeek = null; a.codexSel = null; this.P.toast('故事进度已重置'); }), { danger: true, icon: 'trash', size: 15 });
-    this.button('layout-settings', '自定义键位', PAD + w + 12, by + 56, w, 44, () => this.openControlEditor('settings'), { icon: 'gear', size: 15 });
+    this.rect(rx+2,top+2,rw-4,32,this.grad(rx,top,rx+rw,top+32,[[0,'#304f67'],[1,'#20374c']]),12);
+    this.text('画面与操作',rx+17,top+18,14,C.text,850);
+    const bodyY=top+38,step=Math.min(60,(bottom-48-bodyY)/3),sx=rx+91,sw=rw-107;
+    this.text('对局帧率',rx+16,bodyY+16,12,C.sub,700);
+    if (this.P.web && !this.P.web.usesKeyboard()) this.text('60 FPS',sx,bodyY+16,13,C.text,750);
+    else this.seg('match-fps',sx,bodyY,sw,32,this.YY.matchFrameRates.map(v=>[v,v+' FPS']),a.settings.matchFps,v=>{a.settings.matchFps=v;a.saveSettings();},{size:12});
+    if(this.P.wx.setPreferredFramesPerSecond)this.text('微信当前最高 60 FPS',sx+4,bodyY+41,10,C.dim,500);
+    this.text(this.P.web?'触屏移动':'移动方式',rx+16,bodyY+step+16,12,C.sub,700);
+    this.seg('movectl',sx,bodyY+step,sw,32,[['pad','左右方向键'],['stick','浮动摇杆']],a.settings.moveCtrl==='stick'?'stick':'pad',v=>a.setMoveCtrl(v),{size:12});
+    this.text(this.P.web?'触屏击球':'2D 击球',rx+16,bodyY+2*step+16,12,C.sub,700);
+    this.seg('shot-control',sx,bodyY+2*step,sw,32,[['tap','点按挥拍'],['swipe','划动控落点']],a.settings.shotControl||'tap',v=>{a.input.releaseAll();a.settings.shotControl=v;a.saveSettings();this.layoutControls();},{size:12});
+    this.button('layout-settings',this.P.web?'调整触控键位':'自定义键位',rx+16,bottom-46,rw-32,34,()=>this.openControlEditor('settings'),{icon:'gear',size:13});
+    const bw=(w-36)/4,by=H-50;
+    this.button('help','玩法说明',PAD,by,bw,38,()=>a.show('help'),{icon:'help',size:12.5});
+    this.button('data','个人资料',PAD+bw+12,by,bw,38,()=>a.show('account'),{icon:'users',size:12.5});
+    this.button('share-game','数据与隐私',PAD+2*(bw+12),by,bw,38,()=>a.message('数据与隐私','微信登录用于保存游戏进度。昵称、头像和玩家 ID 会向对局对手展示。微信头像与昵称经你授权后获取，游戏昵称可自行修改。游戏不索取手机号或位置。','settings'),{icon:'shield',size:12.5});
+    this.button('reset-save','重置故事',PAD+3*(bw+12),by,bw,38,()=>this.openDialog({title:'重置故事进度？',body:'故事将从序章重新开始，对应解锁内容将重置。挑战战绩会保留。',icon:'trash',danger:true,action:'重置故事',submit:()=>{this.YY.Profile.resetStory();a.storyChap=null;a.storyStagePick=null;a.teamPeek=null;a.codexSel=null;this.notify('故事进度已重置');}}),{icon:'trash',danger:true,size:12.5});
   }
   message() {
     const a = this.app, m = a.messageData, W = this.W, H = this.H;
@@ -1351,6 +1674,24 @@ class UI {
     this.button('message-ok', '知道了', W / 2 - 120, H - 60, 240, 46, () => a.show(m.back), { primary: true, size: 16 });
   }
 }
-UI.C = C; UI.PAD = PAD;
+UI.C = C; UI.PAD = PAD; UI.SP = SP; UI.FS = FS;
 require('./ui-hub')(UI, C, PAD);
+require('./ui-account')(UI, C, PAD);
+require('./ui-lineup')(UI, C);
+require('./ui-lobby')(UI, C, PAD);
+require('./ui-matchmaking')(UI, C, PAD);
+require('./ui-challenges')(UI, C, PAD);
+require('./ui-story')(UI, C, PAD);
+require('./ui-selection')(UI, C, PAD);
+require('./ui-theme').install(UI, PAD);
+require('./ui-control-art')(UI, C);
+require('./ui-gallery')(UI, C, PAD);
+require('./ui-journey')(UI, C, PAD);
+require('./ui-home')(UI, C, PAD);
+require('./ui-tournament')(UI, C, PAD);
+require('./ui-leaderboard')(UI,C,PAD);
+require('./ui-dialog')(UI, C);
+require('./ui-announcement')(UI, C, PAD);
+require('./ui-onboarding')(UI, C, PAD);
+require('./ui-academy')(UI, C, PAD);
 module.exports = UI;

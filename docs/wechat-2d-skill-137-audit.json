@@ -1,0 +1,6154 @@
+{
+  "version": "1.37.0",
+  "physics": 38,
+  "cases": 254,
+  "finite": true,
+  "seeds": [
+    261116,
+    137021
+  ],
+  "warnings": [
+    {
+      "char": "zhu",
+      "acts": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "finite": true,
+      "limited": true,
+      "noCast": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "tongqin",
+        "gongwei"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "finite": true,
+      "limited": true,
+      "noCast": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "fuzhi",
+        "jieli"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "finite": true,
+      "limited": true,
+      "noCast": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "dianbu",
+        "bianpai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "finite": true,
+      "limited": true,
+      "noCast": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "tongyin",
+        "huichao"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "finite": true,
+      "limited": true,
+      "noCast": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "xuanpai",
+        "youyou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "finite": true,
+      "limited": true,
+      "noCast": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "qiquan",
+        "ganggan"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "finite": true,
+      "limited": false,
+      "noCast": true
+    }
+  ],
+  "results": [
+    {
+      "char": "lingfeng",
+      "acts": [
+        "yuyue",
+        "tafeng"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "canglan",
+      "seconds": 53.13,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 19,
+      "casts": {
+        "tafeng": 4,
+        "yuyue": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "tafeng",
+        "fengkou"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "xiaohong",
+      "seconds": 29.57,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "fengkou": 1,
+        "tafeng": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "fengkou",
+        "yuyue"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "ranran",
+      "seconds": 49.75,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 26,
+      "casts": {
+        "yuyue": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "chaolai",
+        "tongyin"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "xiaohong",
+      "seconds": 42.78,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "chaolai": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "tongyin",
+        "huichao"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "ranran",
+      "seconds": 101.5,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 31,
+      "casts": {
+        "huichao": 4,
+        "tongyin": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "huichao",
+        "chaolai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "ruibao",
+      "seconds": 27.99,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "chaolai": 1,
+        "huichao": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "fanshe",
+        "zipao"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "ranran",
+      "seconds": 67.18,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 27,
+      "casts": {
+        "fanshe": 8
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "zipao",
+        "pingyi"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "ruibao",
+      "seconds": 13.19,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 2,
+      "casts": {
+        "zipao": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "pingyi",
+        "fanshe"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "xingxing",
+      "seconds": 44.23,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 19,
+      "casts": {
+        "fanshe": 3,
+        "pingyi": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "tangqiu",
+        "hongxian"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "ruibao",
+      "seconds": 21.96,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "tangqiu": 2
+      },
+      "recasts": {
+        "tangqiu": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "hongxian",
+        "jiewang"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "xingxing",
+      "seconds": 23.42,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "jiewang": 2,
+        "hongxian": 2
+      },
+      "recasts": {
+        "hongxian": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "jiewang",
+        "tangqiu"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "dingding",
+      "seconds": 29.96,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 18,
+      "casts": {
+        "jiewang": 3,
+        "tangqiu": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "diban",
+        "huiguo"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "xingxing",
+      "seconds": 36.77,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "huiguo": 6,
+        "diban": 1
+      },
+      "recasts": {
+        "huiguo": 3,
+        "diban": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "huiguo",
+        "baozi"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "dingding",
+      "seconds": 84.98,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 35,
+      "casts": {
+        "huiguo": 8,
+        "baozi": 5
+      },
+      "recasts": {
+        "huiguo": 4,
+        "baozi": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "baozi",
+        "diban"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "houzi",
+      "seconds": 53.4,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "baozi": 4,
+        "diban": 2
+      },
+      "recasts": {
+        "diban": 1,
+        "baozi": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "yueliang",
+        "xingmen"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "dingding",
+      "seconds": 36.04,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 19,
+      "casts": {
+        "yueliang": 2,
+        "xingmen": 2
+      },
+      "recasts": {
+        "yueliang": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "xingmen",
+        "zhongli"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "houzi",
+      "seconds": 29.07,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "xingmen": 2,
+        "zhongli": 2
+      },
+      "recasts": {
+        "zhongli": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "zhongli",
+        "yueliang"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "lu",
+      "seconds": 36.27,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "yueliang": 3,
+        "zhongli": 2
+      },
+      "recasts": {
+        "yueliang": 2,
+        "zhongli": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "shensuo",
+        "xuanpai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "houzi",
+      "seconds": 27.45,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "shensuo": 5,
+        "xuanpai": 1
+      },
+      "recasts": {
+        "xuanpai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "xuanpai",
+        "youyou"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "lu",
+      "seconds": 28.48,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "xuanpai": 1,
+        "youyou": 4
+      },
+      "recasts": {
+        "xuanpai": 1,
+        "youyou": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "youyou",
+        "shensuo"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "laochen",
+      "seconds": 96.72,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 70,
+      "casts": {
+        "youyou": 7,
+        "shensuo": 3
+      },
+      "recasts": {
+        "youyou": 7
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "jindou",
+        "dangteng"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "lu",
+      "seconds": 24.33,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "dangteng": 1,
+        "jindou": 1
+      },
+      "recasts": {
+        "dangteng": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "dangteng",
+        "haomao"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "laochen",
+      "seconds": 34.37,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "haomao": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "haomao",
+        "jindou"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "guoge",
+      "seconds": 65.9,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 29,
+      "casts": {
+        "haomao": 3,
+        "jindou": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "fuzhi",
+        "jieli"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "laochen",
+      "seconds": 73.33,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 31,
+      "casts": {
+        "fuzhi": 3,
+        "jieli": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "jieli",
+        "zangshu"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "guoge",
+      "seconds": 30.96,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "zangshu": 2,
+        "jieli": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "zangshu",
+        "fuzhi"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "tianchu",
+      "seconds": 31.19,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "zangshu": 2,
+        "fuzhi": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yati",
+        "yueqiu"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "guoge",
+      "seconds": 26.02,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "yati": 2,
+        "yueqiu": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yueqiu",
+        "shuangji"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "tianchu",
+      "seconds": 41.52,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 15,
+      "casts": {
+        "yueqiu": 2,
+        "shuangji": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "shuangji",
+        "yati"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "zhu",
+      "seconds": 33.69,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 15,
+      "casts": {
+        "shuangji": 2,
+        "yati": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "ganggan",
+        "jiepan"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "tianchu",
+      "seconds": 26.39,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "ganggan": 1,
+        "jiepan": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "jiepan",
+        "qiquan"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "zhu",
+      "seconds": 28.04,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "qiquan": 1,
+        "jiepan": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "qiquan",
+        "ganggan"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "bobo",
+      "seconds": 14.82,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 3,
+      "casts": {
+        "ganggan": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "jingxiang",
+        "meida"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "zhu",
+      "seconds": 22.07,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 2,
+      "casts": {
+        "jingxiang": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "meida",
+        "shuizhong"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "bobo",
+      "seconds": 19.37,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 4,
+      "casts": {
+        "shuizhong": 3
+      },
+      "recasts": {
+        "shuizhong": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "shuizhong",
+        "jingxiang"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 47.28,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 28,
+      "casts": {
+        "shuizhong": 2,
+        "jingxiang": 4
+      },
+      "recasts": {
+        "shuizhong": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "bobo",
+      "seconds": 38.38,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 18,
+      "casts": {
+        "tingyixia": 4,
+        "jiezou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 26.86,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "tingyixia": 2,
+        "biaozhi": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "mage",
+      "seconds": 47.73,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "biaozhi": 3,
+        "jiezou": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "jibei",
+        "yimo"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 19.4,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 4,
+      "casts": {
+        "jibei": 2,
+        "yimo": 2
+      },
+      "recasts": {
+        "jibei": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "yimo",
+        "weichui"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "mage",
+      "seconds": 41.17,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 22,
+      "casts": {
+        "weichui": 4,
+        "yimo": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "weichui",
+        "jibei"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 21.68,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "weichui": 2,
+        "jibei": 1
+      },
+      "recasts": {
+        "jibei": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "dianbu",
+        "bianpai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "mage",
+      "seconds": 53.37,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 30,
+      "casts": {
+        "bianpai": 5,
+        "dianbu": 1
+      },
+      "recasts": {
+        "bianpai": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "bianpai",
+        "jieli_jump"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 49.49,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "bianpai": 5,
+        "jieli_jump": 1
+      },
+      "recasts": {
+        "bianpai": 7
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "jieli_jump",
+        "dianbu"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "zhuzhu",
+      "seconds": 16.43,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 6,
+      "casts": {
+        "dianbu": 1
+      },
+      "recasts": {
+        "dianbu": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "tongqin",
+        "gongwei"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 140.63,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 101,
+      "casts": {
+        "tongqin": 7,
+        "gongwei": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "gongwei",
+        "jiaban"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "zhuzhu",
+      "seconds": 46.48,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 15,
+      "casts": {
+        "gongwei": 3,
+        "jiaban": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "jiaban",
+        "tongqin"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "sun",
+      "seconds": 27.46,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "jiaban": 2,
+        "tongqin": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "sanbu",
+        "yipai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "zhuzhu",
+      "seconds": 34.03,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "sanbu": 1,
+        "yipai": 3
+      },
+      "recasts": {
+        "yipai": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "yipai",
+        "jingmo"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "sun",
+      "seconds": 27.28,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "yipai": 3,
+        "jingmo": 2
+      },
+      "recasts": {
+        "yipai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "jingmo",
+        "sanbu"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "dong",
+      "seconds": 52.59,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 21,
+      "casts": {
+        "jingmo": 2,
+        "sanbu": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "feibai",
+        "liubai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "sun",
+      "seconds": 26.82,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "feibai": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "liubai",
+        "luokuan"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "dong",
+      "seconds": 72.93,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 33,
+      "casts": {
+        "luokuan": 3,
+        "liubai": 5
+      },
+      "recasts": {
+        "luokuan": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "luokuan",
+        "feibai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "pupil",
+      "seconds": 81.75,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 60,
+      "casts": {
+        "luokuan": 4,
+        "feibai": 2
+      },
+      "recasts": {
+        "luokuan": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "ouzhou",
+        "gongdan"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "dong",
+      "seconds": 26.54,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "ouzhou": 2,
+        "gongdan": 2
+      },
+      "recasts": {
+        "ouzhou": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "gongdan",
+        "kongjie"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "pupil",
+      "seconds": 39.75,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "gongdan": 3,
+        "kongjie": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "kongjie",
+        "ouzhou"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "lingfeng",
+      "seconds": 87.92,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 57,
+      "casts": {
+        "kongjie": 5,
+        "ouzhou": 8
+      },
+      "recasts": {
+        "ouzhou": 6
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "lingxin",
+        "kuorong"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "pupil",
+      "seconds": 15.79,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 3,
+      "casts": {
+        "lingxin": 1,
+        "kuorong": 1
+      },
+      "recasts": {
+        "kuorong": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "kuorong",
+        "rongzai"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "lingfeng",
+      "seconds": 20.92,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "kuorong": 2,
+        "rongzai": 1
+      },
+      "recasts": {
+        "kuorong": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "rongzai",
+        "lingxin"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "canglan",
+      "seconds": 50.49,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 27,
+      "casts": {
+        "lingxin": 4,
+        "rongzai": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "dixia",
+        "chuanmen"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "lingfeng",
+      "seconds": 16.02,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 4,
+      "casts": {
+        "chuanmen": 2,
+        "dixia": 2
+      },
+      "recasts": {
+        "chuanmen": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "chuanmen",
+        "huanzuo"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "canglan",
+      "seconds": 50.4,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 19,
+      "casts": {
+        "huanzuo": 1,
+        "chuanmen": 4
+      },
+      "recasts": {
+        "chuanmen": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "huanzuo",
+        "dixia"
+      ],
+      "seat": 0,
+      "seed": 261116,
+      "opponent": "xiaohong",
+      "seconds": 32.27,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "huanzuo": 1,
+        "dixia": 4
+      },
+      "recasts": {
+        "dixia": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "yuyue",
+        "tafeng"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "canglan",
+      "seconds": 47.03,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "tafeng": 6,
+        "yuyue": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "tafeng",
+        "fengkou"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "xiaohong",
+      "seconds": 22.43,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "tafeng": 2,
+        "fengkou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "fengkou",
+        "yuyue"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "ranran",
+      "seconds": 69.42,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 29,
+      "casts": {
+        "yuyue": 2,
+        "fengkou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "chaolai",
+        "tongyin"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "xiaohong",
+      "seconds": 31.23,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "chaolai": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "tongyin",
+        "huichao"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "ranran",
+      "seconds": 82.09,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 46,
+      "casts": {
+        "huichao": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "huichao",
+        "chaolai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "ruibao",
+      "seconds": 27.4,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "chaolai": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "fanshe",
+        "zipao"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "ranran",
+      "seconds": 20.13,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 4,
+      "casts": {
+        "fanshe": 2,
+        "zipao": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "zipao",
+        "pingyi"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "ruibao",
+      "seconds": 20.83,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "pingyi": 1,
+        "zipao": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "pingyi",
+        "fanshe"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "xingxing",
+      "seconds": 23.18,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "fanshe": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "tangqiu",
+        "hongxian"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "ruibao",
+      "seconds": 27.05,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "tangqiu": 4,
+        "hongxian": 1
+      },
+      "recasts": {
+        "tangqiu": 3,
+        "hongxian": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "hongxian",
+        "jiewang"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "xingxing",
+      "seconds": 46.18,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "jiewang": 3,
+        "hongxian": 3
+      },
+      "recasts": {
+        "hongxian": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "jiewang",
+        "tangqiu"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "dingding",
+      "seconds": 41.36,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "jiewang": 4,
+        "tangqiu": 2
+      },
+      "recasts": {
+        "tangqiu": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "diban",
+        "huiguo"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "xingxing",
+      "seconds": 51.41,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "diban": 3,
+        "huiguo": 6
+      },
+      "recasts": {
+        "huiguo": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "huiguo",
+        "baozi"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "dingding",
+      "seconds": 30.68,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "huiguo": 3,
+        "baozi": 2
+      },
+      "recasts": {
+        "baozi": 1,
+        "huiguo": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "baozi",
+        "diban"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "houzi",
+      "seconds": 54.2,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 17,
+      "casts": {
+        "baozi": 5,
+        "diban": 2
+      },
+      "recasts": {
+        "diban": 2,
+        "baozi": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "yueliang",
+        "xingmen"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "dingding",
+      "seconds": 33.17,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "yueliang": 3,
+        "xingmen": 1
+      },
+      "recasts": {
+        "yueliang": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "xingmen",
+        "zhongli"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "houzi",
+      "seconds": 70.28,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 27,
+      "casts": {
+        "xingmen": 4,
+        "zhongli": 3
+      },
+      "recasts": {
+        "zhongli": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "zhongli",
+        "yueliang"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "lu",
+      "seconds": 49.43,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 19,
+      "casts": {
+        "yueliang": 4,
+        "zhongli": 2
+      },
+      "recasts": {
+        "yueliang": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "shensuo",
+        "xuanpai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "houzi",
+      "seconds": 31.39,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 15,
+      "casts": {
+        "shensuo": 4,
+        "xuanpai": 2
+      },
+      "recasts": {
+        "xuanpai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "xuanpai",
+        "youyou"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "lu",
+      "seconds": 123.43,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 91,
+      "casts": {
+        "xuanpai": 4,
+        "youyou": 9
+      },
+      "recasts": {
+        "xuanpai": 4,
+        "youyou": 9
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "youyou",
+        "shensuo"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "laochen",
+      "seconds": 26.25,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "youyou": 3,
+        "shensuo": 3
+      },
+      "recasts": {
+        "youyou": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "jindou",
+        "dangteng"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "lu",
+      "seconds": 34.04,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "dangteng": 1,
+        "jindou": 1
+      },
+      "recasts": {
+        "dangteng": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "dangteng",
+        "haomao"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "laochen",
+      "seconds": 55.77,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 24,
+      "casts": {
+        "haomao": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "haomao",
+        "jindou"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "guoge",
+      "seconds": 31.37,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "jindou": 1,
+        "haomao": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "fuzhi",
+        "jieli"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "laochen",
+      "seconds": 87.08,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 31,
+      "casts": {
+        "fuzhi": 4,
+        "jieli": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "jieli",
+        "zangshu"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "guoge",
+      "seconds": 55.43,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 32,
+      "casts": {
+        "zangshu": 4,
+        "jieli": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "zangshu",
+        "fuzhi"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "tianchu",
+      "seconds": 32.47,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "fuzhi": 2,
+        "zangshu": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yati",
+        "yueqiu"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "guoge",
+      "seconds": 36.23,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "yati": 3,
+        "yueqiu": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yueqiu",
+        "shuangji"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "tianchu",
+      "seconds": 51.28,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 25,
+      "casts": {
+        "yueqiu": 2,
+        "shuangji": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "shuangji",
+        "yati"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "zhu",
+      "seconds": 26.15,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 4,
+      "casts": {
+        "shuangji": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "ganggan",
+        "jiepan"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "tianchu",
+      "seconds": 43.58,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 15,
+      "casts": {
+        "ganggan": 2,
+        "jiepan": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "jiepan",
+        "qiquan"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "zhu",
+      "seconds": 27.62,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 6,
+      "casts": {
+        "jiepan": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "qiquan",
+        "ganggan"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "bobo",
+      "seconds": 20.8,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "ganggan": 1,
+        "qiquan": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "jingxiang",
+        "meida"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "zhu",
+      "seconds": 55.64,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 25,
+      "casts": {
+        "jingxiang": 6,
+        "meida": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "meida",
+        "shuizhong"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "bobo",
+      "seconds": 16.31,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 3,
+      "casts": {
+        "shuizhong": 3
+      },
+      "recasts": {
+        "shuizhong": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "shuizhong",
+        "jingxiang"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 48.13,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 15,
+      "casts": {
+        "shuizhong": 3,
+        "jingxiang": 4
+      },
+      "recasts": {
+        "shuizhong": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "bobo",
+      "seconds": 38.17,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "tingyixia": 4,
+        "jiezou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 150,
+      "score": [
+        0,
+        2
+      ],
+      "finite": true,
+      "maxRally": 77,
+      "casts": {
+        "tingyixia": 5,
+        "biaozhi": 10
+      },
+      "recasts": {},
+      "limited": true
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "mage",
+      "seconds": 44.58,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 28,
+      "casts": {
+        "biaozhi": 4,
+        "jiezou": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "jibei",
+        "yimo"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 24.96,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "yimo": 2,
+        "jibei": 2
+      },
+      "recasts": {
+        "jibei": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "yimo",
+        "weichui"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "mage",
+      "seconds": 34.78,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "weichui": 3,
+        "yimo": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "weichui",
+        "jibei"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 36.65,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 17,
+      "casts": {
+        "weichui": 4,
+        "jibei": 1
+      },
+      "recasts": {
+        "jibei": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "dianbu",
+        "bianpai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "mage",
+      "seconds": 42.51,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 26,
+      "casts": {
+        "bianpai": 5
+      },
+      "recasts": {
+        "bianpai": 8
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "bianpai",
+        "jieli_jump"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 27.59,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "bianpai": 3,
+        "jieli_jump": 1
+      },
+      "recasts": {
+        "bianpai": 7
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "jieli_jump",
+        "dianbu"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "zhuzhu",
+      "seconds": 20.78,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 6,
+      "casts": {
+        "jieli_jump": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "tongqin",
+        "gongwei"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 150,
+      "score": [
+        1,
+        1
+      ],
+      "finite": true,
+      "maxRally": 108,
+      "casts": {
+        "tongqin": 8,
+        "gongwei": 4
+      },
+      "recasts": {},
+      "limited": true
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "gongwei",
+        "jiaban"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "zhuzhu",
+      "seconds": 18.01,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "gongwei": 3,
+        "jiaban": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "jiaban",
+        "tongqin"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "sun",
+      "seconds": 39.03,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 17,
+      "casts": {
+        "jiaban": 3,
+        "tongqin": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "sanbu",
+        "yipai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "zhuzhu",
+      "seconds": 62.53,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 32,
+      "casts": {
+        "sanbu": 4,
+        "yipai": 2
+      },
+      "recasts": {
+        "yipai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "yipai",
+        "jingmo"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "sun",
+      "seconds": 30.17,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "yipai": 3,
+        "jingmo": 3
+      },
+      "recasts": {
+        "yipai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "jingmo",
+        "sanbu"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "dong",
+      "seconds": 46.95,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 18,
+      "casts": {
+        "jingmo": 3,
+        "sanbu": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "feibai",
+        "liubai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "sun",
+      "seconds": 21.16,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 6,
+      "casts": {
+        "feibai": 2,
+        "liubai": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "liubai",
+        "luokuan"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "dong",
+      "seconds": 25.43,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "liubai": 2,
+        "luokuan": 1
+      },
+      "recasts": {
+        "luokuan": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "luokuan",
+        "feibai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "pupil",
+      "seconds": 79.08,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 51,
+      "casts": {
+        "luokuan": 3,
+        "feibai": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "ouzhou",
+        "gongdan"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "dong",
+      "seconds": 24.11,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "ouzhou": 2,
+        "gongdan": 2
+      },
+      "recasts": {
+        "ouzhou": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "gongdan",
+        "kongjie"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "pupil",
+      "seconds": 15.82,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "kongjie": 1,
+        "gongdan": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "kongjie",
+        "ouzhou"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "lingfeng",
+      "seconds": 21.96,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "kongjie": 3,
+        "ouzhou": 2
+      },
+      "recasts": {
+        "ouzhou": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "lingxin",
+        "kuorong"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "pupil",
+      "seconds": 26.78,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "lingxin": 1,
+        "kuorong": 2
+      },
+      "recasts": {
+        "kuorong": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "kuorong",
+        "rongzai"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "lingfeng",
+      "seconds": 26.99,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "kuorong": 3,
+        "rongzai": 1
+      },
+      "recasts": {
+        "kuorong": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "rongzai",
+        "lingxin"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "canglan",
+      "seconds": 92.57,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 39,
+      "casts": {
+        "lingxin": 5,
+        "rongzai": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "dixia",
+        "chuanmen"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "lingfeng",
+      "seconds": 35.68,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 17,
+      "casts": {
+        "dixia": 3,
+        "chuanmen": 3
+      },
+      "recasts": {
+        "dixia": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "chuanmen",
+        "huanzuo"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "canglan",
+      "seconds": 21.73,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "huanzuo": 2,
+        "chuanmen": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "huanzuo",
+        "dixia"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "xiaohong",
+      "seconds": 23.56,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "dixia": 2,
+        "huanzuo": 2
+      },
+      "recasts": {
+        "dixia": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "yuyue",
+        "tafeng"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "canglan",
+      "seconds": 55.14,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "tafeng": 5,
+        "yuyue": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "tafeng",
+        "fengkou"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "xiaohong",
+      "seconds": 24.46,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "tafeng": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "fengkou",
+        "yuyue"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 45.02,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 22,
+      "casts": {
+        "fengkou": 3,
+        "yuyue": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "chaolai",
+        "tongyin"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "xiaohong",
+      "seconds": 69.45,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 29,
+      "casts": {
+        "chaolai": 5,
+        "tongyin": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "tongyin",
+        "huichao"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 110.44,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 38,
+      "casts": {
+        "huichao": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "huichao",
+        "chaolai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "ruibao",
+      "seconds": 45.22,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "chaolai": 2,
+        "huichao": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "fanshe",
+        "zipao"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 32.98,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "fanshe": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "zipao",
+        "pingyi"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "ruibao",
+      "seconds": 43.02,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "pingyi": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "pingyi",
+        "fanshe"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "xingxing",
+      "seconds": 30.54,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "pingyi": 3,
+        "fanshe": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "tangqiu",
+        "hongxian"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "ruibao",
+      "seconds": 59.22,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 27,
+      "casts": {
+        "hongxian": 2,
+        "tangqiu": 5
+      },
+      "recasts": {
+        "hongxian": 1,
+        "tangqiu": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "hongxian",
+        "jiewang"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "xingxing",
+      "seconds": 54.25,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 26,
+      "casts": {
+        "jiewang": 5,
+        "hongxian": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "jiewang",
+        "tangqiu"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "dingding",
+      "seconds": 37.76,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "jiewang": 4,
+        "tangqiu": 2
+      },
+      "recasts": {
+        "tangqiu": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "diban",
+        "huiguo"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "xingxing",
+      "seconds": 23.23,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "diban": 1,
+        "huiguo": 3
+      },
+      "recasts": {
+        "diban": 1,
+        "huiguo": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "huiguo",
+        "baozi"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "dingding",
+      "seconds": 77.8,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 47,
+      "casts": {
+        "baozi": 5,
+        "huiguo": 5
+      },
+      "recasts": {
+        "baozi": 2,
+        "huiguo": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "baozi",
+        "diban"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "houzi",
+      "seconds": 18.02,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 3,
+      "casts": {
+        "baozi": 3,
+        "diban": 1
+      },
+      "recasts": {
+        "diban": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "yueliang",
+        "xingmen"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "dingding",
+      "seconds": 124.3,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 62,
+      "casts": {
+        "yueliang": 7,
+        "xingmen": 3
+      },
+      "recasts": {
+        "yueliang": 6
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "xingmen",
+        "zhongli"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "houzi",
+      "seconds": 32.32,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "xingmen": 3,
+        "zhongli": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "zhongli",
+        "yueliang"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 32.21,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "zhongli": 3,
+        "yueliang": 1
+      },
+      "recasts": {
+        "yueliang": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "shensuo",
+        "xuanpai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "houzi",
+      "seconds": 17.94,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "xuanpai": 1,
+        "shensuo": 3
+      },
+      "recasts": {
+        "xuanpai": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "xuanpai",
+        "youyou"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 59.96,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 42,
+      "casts": {
+        "xuanpai": 2,
+        "youyou": 6
+      },
+      "recasts": {
+        "xuanpai": 2,
+        "youyou": 6
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "youyou",
+        "shensuo"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 69.72,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 31,
+      "casts": {
+        "youyou": 5,
+        "shensuo": 4
+      },
+      "recasts": {
+        "youyou": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "jindou",
+        "dangteng"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 70.61,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 24,
+      "casts": {
+        "dangteng": 3,
+        "jindou": 3
+      },
+      "recasts": {
+        "dangteng": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "dangteng",
+        "haomao"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 76.3,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 27,
+      "casts": {
+        "haomao": 5,
+        "dangteng": 1
+      },
+      "recasts": {
+        "dangteng": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "haomao",
+        "jindou"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "guoge",
+      "seconds": 110.02,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 58,
+      "casts": {
+        "haomao": 5,
+        "jindou": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "fuzhi",
+        "jieli"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 150,
+      "score": [
+        0,
+        2
+      ],
+      "finite": true,
+      "maxRally": 90,
+      "casts": {
+        "jieli": 4,
+        "fuzhi": 6
+      },
+      "recasts": {},
+      "limited": true
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "jieli",
+        "zangshu"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "guoge",
+      "seconds": 34.28,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "zangshu": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "zangshu",
+        "fuzhi"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "tianchu",
+      "seconds": 65.92,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 32,
+      "casts": {
+        "zangshu": 3,
+        "fuzhi": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yati",
+        "yueqiu"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "guoge",
+      "seconds": 82.48,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 24,
+      "casts": {
+        "yueqiu": 3,
+        "yati": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yueqiu",
+        "shuangji"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "tianchu",
+      "seconds": 87.25,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 39,
+      "casts": {
+        "shuangji": 4,
+        "yueqiu": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "shuangji",
+        "yati"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "zhu",
+      "seconds": 97.33,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 42,
+      "casts": {
+        "shuangji": 5,
+        "yati": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "ganggan",
+        "jiepan"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "tianchu",
+      "seconds": 31.06,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "ganggan": 3,
+        "jiepan": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "jiepan",
+        "qiquan"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "zhu",
+      "seconds": 35.49,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "jiepan": 2,
+        "qiquan": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "qiquan",
+        "ganggan"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "bobo",
+      "seconds": 12.06,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 2,
+      "casts": {
+        "ganggan": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "jingxiang",
+        "meida"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "zhu",
+      "seconds": 29.38,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 6,
+      "casts": {
+        "jingxiang": 3,
+        "meida": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "meida",
+        "shuizhong"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "bobo",
+      "seconds": 24.02,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 6,
+      "casts": {
+        "shuizhong": 3,
+        "meida": 1
+      },
+      "recasts": {
+        "shuizhong": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "shuizhong",
+        "jingxiang"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "miaomiao",
+      "seconds": 65.76,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 42,
+      "casts": {
+        "shuizhong": 5,
+        "jingxiang": 3
+      },
+      "recasts": {
+        "shuizhong": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "bobo",
+      "seconds": 59.18,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 22,
+      "casts": {
+        "tingyixia": 4,
+        "jiezou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "miaomiao",
+      "seconds": 47.59,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 24,
+      "casts": {
+        "biaozhi": 4,
+        "tingyixia": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 96.61,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 36,
+      "casts": {
+        "biaozhi": 6,
+        "jiezou": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "jibei",
+        "yimo"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "miaomiao",
+      "seconds": 24.67,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "jibei": 2,
+        "yimo": 3
+      },
+      "recasts": {
+        "jibei": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "yimo",
+        "weichui"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 28.38,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "weichui": 2,
+        "yimo": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "weichui",
+        "jibei"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "nan",
+      "seconds": 34,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "weichui": 2,
+        "jibei": 2
+      },
+      "recasts": {
+        "jibei": 6
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "dianbu",
+        "bianpai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 150,
+      "score": [
+        0,
+        2
+      ],
+      "finite": true,
+      "maxRally": 107,
+      "casts": {
+        "bianpai": 8,
+        "dianbu": 5
+      },
+      "recasts": {
+        "bianpai": 9,
+        "dianbu": 4
+      },
+      "limited": true
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "bianpai",
+        "jieli_jump"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "nan",
+      "seconds": 44.83,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 21,
+      "casts": {
+        "bianpai": 4,
+        "jieli_jump": 1
+      },
+      "recasts": {
+        "bianpai": 9,
+        "jieli_jump": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "jieli_jump",
+        "dianbu"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "zhuzhu",
+      "seconds": 27.13,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "dianbu": 2,
+        "jieli_jump": 1
+      },
+      "recasts": {
+        "dianbu": 2,
+        "jieli_jump": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "tongqin",
+        "gongwei"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "nan",
+      "seconds": 53.44,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 21,
+      "casts": {
+        "gongwei": 3,
+        "tongqin": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "gongwei",
+        "jiaban"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "zhuzhu",
+      "seconds": 33.13,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "jiaban": 2,
+        "gongwei": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "jiaban",
+        "tongqin"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "sun",
+      "seconds": 22.19,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "tongqin": 2,
+        "jiaban": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "sanbu",
+        "yipai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "zhuzhu",
+      "seconds": 30.16,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "yipai": 2,
+        "sanbu": 2
+      },
+      "recasts": {
+        "yipai": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "yipai",
+        "jingmo"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "sun",
+      "seconds": 48.16,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 27,
+      "casts": {
+        "jingmo": 3,
+        "yipai": 3
+      },
+      "recasts": {
+        "yipai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "jingmo",
+        "sanbu"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "dong",
+      "seconds": 32.78,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "sanbu": 2,
+        "jingmo": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "feibai",
+        "liubai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "sun",
+      "seconds": 23.73,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "feibai": 2,
+        "liubai": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "liubai",
+        "luokuan"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "dong",
+      "seconds": 38.85,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "luokuan": 3,
+        "liubai": 2
+      },
+      "recasts": {
+        "luokuan": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "luokuan",
+        "feibai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "pupil",
+      "seconds": 146.22,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 86,
+      "casts": {
+        "luokuan": 5,
+        "feibai": 6
+      },
+      "recasts": {
+        "luokuan": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "ouzhou",
+        "gongdan"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "dong",
+      "seconds": 35.47,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "gongdan": 3,
+        "ouzhou": 3
+      },
+      "recasts": {
+        "ouzhou": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "gongdan",
+        "kongjie"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "pupil",
+      "seconds": 23.88,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "gongdan": 3,
+        "kongjie": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "kongjie",
+        "ouzhou"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "lingfeng",
+      "seconds": 27.27,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "kongjie": 5,
+        "ouzhou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "lingxin",
+        "kuorong"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "pupil",
+      "seconds": 45.03,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "lingxin": 2,
+        "kuorong": 2
+      },
+      "recasts": {
+        "kuorong": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "kuorong",
+        "rongzai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "lingfeng",
+      "seconds": 54.48,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 28,
+      "casts": {
+        "rongzai": 2,
+        "kuorong": 3
+      },
+      "recasts": {
+        "kuorong": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "rongzai",
+        "lingxin"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "canglan",
+      "seconds": 31.63,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "rongzai": 2,
+        "lingxin": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "dixia",
+        "chuanmen"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "lingfeng",
+      "seconds": 29.53,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "chuanmen": 3,
+        "dixia": 1
+      },
+      "recasts": {
+        "dixia": 1,
+        "chuanmen": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "chuanmen",
+        "huanzuo"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "canglan",
+      "seconds": 20.18,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "huanzuo": 1,
+        "chuanmen": 2
+      },
+      "recasts": {
+        "chuanmen": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "huanzuo",
+        "dixia"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "xiaohong",
+      "seconds": 28.58,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "huanzuo": 3,
+        "dixia": 1
+      },
+      "recasts": {
+        "dixia": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "yuyue",
+        "tafeng"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "canglan",
+      "seconds": 66.19,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 32,
+      "casts": {
+        "tafeng": 4,
+        "yuyue": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "tafeng",
+        "fengkou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "xiaohong",
+      "seconds": 31.68,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "tafeng": 2,
+        "fengkou": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lingfeng",
+      "acts": [
+        "fengkou",
+        "yuyue"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 53.07,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 33,
+      "casts": {
+        "fengkou": 1,
+        "yuyue": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "chaolai",
+        "tongyin"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "xiaohong",
+      "seconds": 78.6,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 45,
+      "casts": {
+        "chaolai": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "tongyin",
+        "huichao"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 150,
+      "score": [
+        0,
+        2
+      ],
+      "finite": true,
+      "maxRally": 63,
+      "casts": {
+        "huichao": 7
+      },
+      "recasts": {
+        "huichao": 1
+      },
+      "limited": true
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "huichao",
+        "chaolai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ruibao",
+      "seconds": 18.89,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "chaolai": 1,
+        "huichao": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "fanshe",
+        "zipao"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 42.47,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "fanshe": 3,
+        "zipao": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "zipao",
+        "pingyi"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ruibao",
+      "seconds": 27.3,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "pingyi": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xiaohong",
+      "acts": [
+        "pingyi",
+        "fanshe"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "xingxing",
+      "seconds": 32.11,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "fanshe": 3,
+        "pingyi": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "tangqiu",
+        "hongxian"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ruibao",
+      "seconds": 34.13,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "tangqiu": 3,
+        "hongxian": 3
+      },
+      "recasts": {
+        "tangqiu": 3,
+        "hongxian": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "hongxian",
+        "jiewang"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "xingxing",
+      "seconds": 33.58,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "jiewang": 3,
+        "hongxian": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "ranran",
+      "acts": [
+        "jiewang",
+        "tangqiu"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "dingding",
+      "seconds": 42.79,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "jiewang": 5,
+        "tangqiu": 2
+      },
+      "recasts": {
+        "tangqiu": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "diban",
+        "huiguo"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "xingxing",
+      "seconds": 16.08,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 4,
+      "casts": {
+        "diban": 2,
+        "huiguo": 1
+      },
+      "recasts": {
+        "diban": 1,
+        "huiguo": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "huiguo",
+        "baozi"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "dingding",
+      "seconds": 35.72,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 20,
+      "casts": {
+        "huiguo": 2,
+        "baozi": 4
+      },
+      "recasts": {
+        "baozi": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "ruibao",
+      "acts": [
+        "baozi",
+        "diban"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "houzi",
+      "seconds": 19.95,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "baozi": 3,
+        "diban": 2
+      },
+      "recasts": {
+        "baozi": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "yueliang",
+        "xingmen"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "dingding",
+      "seconds": 18.64,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "yueliang": 2,
+        "xingmen": 1
+      },
+      "recasts": {
+        "yueliang": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "xingmen",
+        "zhongli"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "houzi",
+      "seconds": 26.79,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "xingmen": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "xingxing",
+      "acts": [
+        "zhongli",
+        "yueliang"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 64.88,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 22,
+      "casts": {
+        "yueliang": 5,
+        "zhongli": 1
+      },
+      "recasts": {
+        "yueliang": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "shensuo",
+        "xuanpai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "houzi",
+      "seconds": 28.52,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "shensuo": 3,
+        "xuanpai": 2
+      },
+      "recasts": {
+        "xuanpai": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "xuanpai",
+        "youyou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 150,
+      "score": [
+        1,
+        1
+      ],
+      "finite": true,
+      "maxRally": 88,
+      "casts": {
+        "xuanpai": 5,
+        "youyou": 9
+      },
+      "recasts": {
+        "youyou": 9,
+        "xuanpai": 7
+      },
+      "limited": true
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "youyou",
+        "shensuo"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 86.43,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 35,
+      "casts": {
+        "youyou": 6,
+        "shensuo": 4
+      },
+      "recasts": {
+        "youyou": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "jindou",
+        "dangteng"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 37,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "jindou": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "dangteng",
+        "haomao"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 46.53,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "haomao": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "houzi",
+      "acts": [
+        "haomao",
+        "jindou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "guoge",
+      "seconds": 74.61,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 52,
+      "casts": {
+        "haomao": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "fuzhi",
+        "jieli"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 62.07,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 24,
+      "casts": {
+        "fuzhi": 5,
+        "jieli": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "jieli",
+        "zangshu"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "guoge",
+      "seconds": 44.79,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "zangshu": 1,
+        "jieli": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "zangshu",
+        "fuzhi"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "tianchu",
+      "seconds": 42.21,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 11,
+      "casts": {
+        "fuzhi": 2,
+        "zangshu": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yati",
+        "yueqiu"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "guoge",
+      "seconds": 120.67,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 49,
+      "casts": {
+        "yueqiu": 5,
+        "yati": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "yueqiu",
+        "shuangji"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "tianchu",
+      "seconds": 52.09,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 21,
+      "casts": {
+        "shuangji": 3,
+        "yueqiu": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "laochen",
+      "acts": [
+        "shuangji",
+        "yati"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "zhu",
+      "seconds": 58.5,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 18,
+      "casts": {
+        "yati": 4,
+        "shuangji": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "ganggan",
+        "jiepan"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "tianchu",
+      "seconds": 51.91,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "jiepan": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "jiepan",
+        "qiquan"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "zhu",
+      "seconds": 25.83,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "jiepan": 2,
+        "qiquan": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "guoge",
+      "acts": [
+        "qiquan",
+        "ganggan"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "bobo",
+      "seconds": 13.89,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 2,
+      "casts": {},
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "jingxiang",
+        "meida"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "zhu",
+      "seconds": 48.19,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 22,
+      "casts": {
+        "jingxiang": 5,
+        "meida": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "meida",
+        "shuizhong"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "bobo",
+      "seconds": 17.93,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "shuizhong": 2,
+        "meida": 1
+      },
+      "recasts": {
+        "shuizhong": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "tianchu",
+      "acts": [
+        "shuizhong",
+        "jingxiang"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "miaomiao",
+      "seconds": 31.29,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 18,
+      "casts": {
+        "shuizhong": 3,
+        "jingxiang": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "bobo",
+      "seconds": 23.09,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "jiezou": 1,
+        "tingyixia": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "miaomiao",
+      "seconds": 40.96,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 22,
+      "casts": {
+        "tingyixia": 2,
+        "biaozhi": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhu",
+      "acts": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 52.33,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 25,
+      "casts": {
+        "biaozhi": 5,
+        "jiezou": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "jibei",
+        "yimo"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "miaomiao",
+      "seconds": 36.65,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "yimo": 5,
+        "jibei": 2
+      },
+      "recasts": {
+        "jibei": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "yimo",
+        "weichui"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 27.11,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "weichui": 2,
+        "yimo": 3
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "bobo",
+      "acts": [
+        "weichui",
+        "jibei"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "nan",
+      "seconds": 46.9,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "weichui": 4,
+        "jibei": 1
+      },
+      "recasts": {
+        "jibei": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "dianbu",
+        "bianpai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 35.27,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "bianpai": 4,
+        "dianbu": 1
+      },
+      "recasts": {
+        "bianpai": 6,
+        "dianbu": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "bianpai",
+        "jieli_jump"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "nan",
+      "seconds": 41.69,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 16,
+      "casts": {
+        "bianpai": 4,
+        "jieli_jump": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "jieli_jump",
+        "dianbu"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "zhuzhu",
+      "seconds": 25.43,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 8,
+      "casts": {
+        "jieli_jump": 2,
+        "dianbu": 1
+      },
+      "recasts": {
+        "jieli_jump": 1,
+        "dianbu": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "tongqin",
+        "gongwei"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "nan",
+      "seconds": 104.65,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 74,
+      "casts": {
+        "tongqin": 6,
+        "gongwei": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "gongwei",
+        "jiaban"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "zhuzhu",
+      "seconds": 55.52,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 36,
+      "casts": {
+        "gongwei": 3,
+        "jiaban": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "jiaban",
+        "tongqin"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "sun",
+      "seconds": 28.03,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "jiaban": 2,
+        "tongqin": 2
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "sanbu",
+        "yipai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "zhuzhu",
+      "seconds": 43.22,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "sanbu": 2,
+        "yipai": 2
+      },
+      "recasts": {
+        "yipai": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "yipai",
+        "jingmo"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "sun",
+      "seconds": 31.26,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "yipai": 3,
+        "jingmo": 3
+      },
+      "recasts": {
+        "yipai": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "jingmo",
+        "sanbu"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "dong",
+      "seconds": 71.66,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 39,
+      "casts": {
+        "jingmo": 3,
+        "sanbu": 4
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "feibai",
+        "liubai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "sun",
+      "seconds": 30.03,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 9,
+      "casts": {
+        "feibai": 3,
+        "liubai": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "liubai",
+        "luokuan"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "dong",
+      "seconds": 28.62,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "liubai": 2,
+        "luokuan": 2
+      },
+      "recasts": {
+        "luokuan": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "zhuzhu",
+      "acts": [
+        "luokuan",
+        "feibai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "pupil",
+      "seconds": 30.18,
+      "score": [
+        3,
+        0
+      ],
+      "finite": true,
+      "maxRally": 10,
+      "casts": {
+        "luokuan": 2,
+        "feibai": 3
+      },
+      "recasts": {
+        "luokuan": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "ouzhou",
+        "gongdan"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "dong",
+      "seconds": 32.04,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 14,
+      "casts": {
+        "ouzhou": 3,
+        "gongdan": 1
+      },
+      "recasts": {
+        "ouzhou": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "gongdan",
+        "kongjie"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "pupil",
+      "seconds": 21.31,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "gongdan": 2,
+        "kongjie": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "sun",
+      "acts": [
+        "kongjie",
+        "ouzhou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lingfeng",
+      "seconds": 15.37,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 5,
+      "casts": {
+        "kongjie": 1,
+        "ouzhou": 2
+      },
+      "recasts": {
+        "ouzhou": 2
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "lingxin",
+        "kuorong"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "pupil",
+      "seconds": 35.78,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 13,
+      "casts": {
+        "lingxin": 3,
+        "kuorong": 1
+      },
+      "recasts": {
+        "kuorong": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "kuorong",
+        "rongzai"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lingfeng",
+      "seconds": 47.93,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 12,
+      "casts": {
+        "kuorong": 3,
+        "rongzai": 2
+      },
+      "recasts": {
+        "kuorong": 3
+      },
+      "limited": false
+    },
+    {
+      "char": "dong",
+      "acts": [
+        "rongzai",
+        "lingxin"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "canglan",
+      "seconds": 53.12,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 23,
+      "casts": {
+        "lingxin": 3,
+        "rongzai": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "dixia",
+        "chuanmen"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lingfeng",
+      "seconds": 20.38,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "dixia": 2,
+        "chuanmen": 1
+      },
+      "recasts": {
+        "dixia": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "chuanmen",
+        "huanzuo"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "canglan",
+      "seconds": 27.02,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 7,
+      "casts": {
+        "huanzuo": 3,
+        "chuanmen": 1
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "pupil",
+      "acts": [
+        "huanzuo",
+        "dixia"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "xiaohong",
+      "seconds": 48.65,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 25,
+      "casts": {
+        "dixia": 5,
+        "huanzuo": 1
+      },
+      "recasts": {
+        "dixia": 4
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "sanbu",
+        "yipai"
+      ],
+      "seat": 0,
+      "seed": 137600,
+      "opponent": "nan",
+      "seconds": 226.85,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 161,
+      "casts": {
+        "sanbu": 8,
+        "yipai": 7
+      },
+      "recasts": {
+        "yipai": 6
+      },
+      "limited": false
+    },
+    {
+      "char": "nan",
+      "acts": [
+        "sanbu",
+        "yipai"
+      ],
+      "seat": 1,
+      "seed": 137600,
+      "opponent": "nan",
+      "seconds": 226.85,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 161,
+      "casts": {
+        "yipai": 10,
+        "sanbu": 6
+      },
+      "recasts": {
+        "yipai": 7
+      },
+      "limited": false
+    }
+  ]
+}

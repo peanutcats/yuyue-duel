@@ -1,2237 +1,1548 @@
-/* 羽跃对决 · 比赛逻辑：选手、挥拍判定、球路、体力、计分 */
-(function (G) {
-  'use strict';
-  const YY = G.YY;
-  const C = YY.C;
-  const { clamp, gauss } = YY;
-
-  // 选手属性倍率（1 = 标准）。stamCost / handling / land / lunge 越小越好。
-  const BASE_STATS = {
-    move: 1, accel: 1, jump: 1, power: 1, control: 1, touch: 1, reach: 1, defense: 1,
-    stamCost: 1, regen: 1, handling: 1, land: 1, lunge: 1,
-  };
-  YY.BASE_STATS = BASE_STATS;
-  const SLOW_SCALE = 0.45; // 缓时技能下来球的速度倍率
-  const BUN_SCALE = 0.6; // 超大肉包球：包着的球飞得慢
-  const RUSH_SCALE = 1.3; // 刚拆包的一小段：比平常还快
-  const TOUCHY = { net: 1, drop: 1, slice: 1, block: 1, sserve: 1, tumble: 1 }; // 受“网前手感”影响的球路
-
-  // 技能修正的默认值：倍率类为 1，加成类为 0，开关类为 0
-  const BASE_MOD = { move: 1, accel: 1, reach: 1, reachFast: 1, netReach: 1, jump: 1, smash: 1, kill: 1, shot: 1, qAdd: 0, qMin: 0,
-    free: 0, jumpFree: 0, regen: 1, noSmashSlow: 0, timing: 1, hide: 0, saveFree: 0, swing: 1, drain: 0, smashCost: 1, oppQSmash: 1,
-    noSwing: 0, noJump: 0, fix: 0 };
-  const MOD_ADD = { qAdd: 1, drain: 1 }, MOD_MAX = { qMin: 1, free: 1, jumpFree: 1, noSmashSlow: 1, hide: 1, saveFree: 1, noSwing: 1, noJump: 1, fix: 1 };
-  // 对手施加的负面状态与被动产生的短暂状态（不是技能本身，不显示光环）
-  // 技能状态（buff 计时器）：move/jump 倍率；noSwing 不能挥拍；noJump 不能起跳；fix 站位固定
-  const STATUS = {
-    dive: { noSwing: 1, noJump: 1 }, prone: { move: 0, noSwing: 1, noJump: 1 },
-    shensuo: { move: 0.7, noSwing: 1, noJump: 1 }, xuanpai: { move: 0.5, noSwing: 1 }, shoushi: { move: 0.55, noSwing: 1 }, youyou: { noSwing: 1 },
-    vine: { noJump: 1 }, margin: { move: 0.3, noSwing: 1, noJump: 1 }, lag: { move: 0.6 },
-    yati: { move: 1.6, accel: 2.2 },
-    hold: { noSwing: 1 }, tripped: {},
-    // v4：击退、湿身、震麻、滑倒、卡顿、持球、驾云
-    knock: { noJump: 1 }, soaked: { move: 0.72, accel: 0.7 }, stun: { move: 0, noJump: 1 }, slip: { noSwing: 1, noJump: 1 },
-    bugged: { move: 0.6, accel: 0.7, swing: 1.3 }, cradle: { move: 0.7, noJump: 1 }, taolao: { move: 0.5, noJump: 1, swing: 1.3 },
-  };
-  // 场内持续性技能：回合结束不消失，倒计时只在回合进行中走（装置种类 / 状态计时）
-  const PERSIST = { board: 1, wind: 1, moon: 1, mini: 1, peel: 1, partner: 1, cone: 1, appoint: 1, gale: 1, bug: 1 };
-  const PERSIST_BUFF = { tangqiu: 1, jiewang: 1, xingmen: 1, clip: 1, jiezou: 1 };
-  YY.SKILL_PERSIST = PERSIST;
-  YY.SKILL_STATUS = STATUS;
-  const NET_ZONE = { net: 1, tumble: 1, drop: 1, block: 1, slice: 1 };
-  const FAST_IN = { smash: 1, halfsmash: 1, kill: 1, drive: 1 };
-  /** 技能组：字符串 = 单个主动（旧接口），数组 = 主动列表，对象 = { passive, act } */
-  function normKit(k) {
-    if (!k) return null;
-    if (typeof k === 'string') return { passive: null, act: [k] };
-    if (Array.isArray(k)) return { passive: null, act: k.filter(Boolean).slice(0, 2) };
-    return { passive: k.passive || null, act: (k.act || []).filter(Boolean).slice(0, 2) };
-  }
-  YY.normKit = normKit;
-
-  function makePlayer(idx, side, st, skill) {
-    const kit = normKit(skill);
-    return {
-      idx, side, dir: -side,
-      x: side * 3, y: 0, vx: 0, vy: 0, onGround: true,
-      stamina: C.STAM_MAX, stamDelay: 0, peakV: 0, runSgn: 0, spent: 0,
-      swing: null, cooldown: 0, slow: 0, land: 0,
-      bufferedShot: null, bufferT: 0, jumpBuffer: 0,
-      motion: { speed: 0, accel: 0, air: 0, land: 0, split: 0 },
-      runPhase: 0, lastShot: null, flash: 0,
-      st: Object.assign({}, BASE_STATS, st || {}),
-      kit, skill: kit && kit.act[0] || null, passive: kit && kit.passive || null,
-      energy: 0, buff: {}, cnt: {}, stack: 0, skillCd: 0,
-      hist: [], still: 0, push: 0, drive: null,
-    };
-  }
-  function newStats() {
-    return { hits: 0, perfect: 0, smash: 0, smashWin: 0, winners: 0, errors: 0, saves: 0 };
-  }
-  YY.blankInput = () => ({ move: 0, presses: [] });
-
-  // 三角波 0→1→0
-  const tri = (u) => 1 - Math.abs((u % 2) - 1);
-
-  class Match {
-    constructor(opt) {
-      this.opt = Object.assign({ target: 7, cap: 11, names: ['你', '对手'], firstServer: 0 }, opt || {});
-      const o = this.opt;
-      this.players = [0, 1].map((i) => makePlayer(i, i ? 1 : -1, o.stats && o.stats[i], o.skills && o.skills[i]));
-      this.skillsOn = this.players.some((p) => p.kit && (p.kit.act.length || p.kit.passive));
-      this.env = o.env || null;
-      this.slowT = 0; this.slowFor = -1;
-      this.looks = o.looks || null;
-      this.inputs = [YY.blankInput(), YY.blankInput()];
-      this.score = [0, 0];
-      this.server = this.opt.firstServer;
-      this.events = [];
-      this.time = 0;
-      this.hitstop = 0;
-      this.hitCount = 0;
-      this.stats = [newStats(), newStats()];
-      this.history = [[], []];
-      this.rally = 0;
-      this.longest = 0;
-      this.winner = -1;
-      this.pred = null;
-      this.landMark = null;
-      this.shuttle = { x: 0, y: 1, vx: 0, vy: 0, live: false, held: true, netHit: false, crossedNet: false, lastHitter: -1, shot: null, speed: 0 };
-      this.practice = !!this.opt.practice;
-      this.ents = []; this.eid = 0; // 场上的技能装置、标记、假球（真实计分的羽毛球始终只有 this.shuttle 一只）
-      this.sk = { half: [C.HALF, C.HALF], netUp: 0, shift: 0, option: null, potato: null, beat: null, used: [{}, {}], seen: [{}, {}] };
-      this.resetPoint(true);
-    }
-
-    get names() { return this.opt.names; }
-
-    emit(e) { this.events.push(e); }
-
-    serveMeter() { return tri(this.serveT * 1.15); }
-
-    resetPoint(first) {
-      this.phase = 'serve';
-      for (const p of this.players) { p.fooled = false; p.replan = false; }
-      this.serveT = 0;
-      this.serving = null;
-      this.rally = 0;
-      this.pred = null;
-      for (const p of this.players) {
-        const isSrv = p.idx === this.server;
-        p.x = p.side * (isSrv ? 2.3 : 2.8);
-        p.y = 0; p.vx = 0; p.vy = 0; p.onGround = true;
-        p.swing = null; p.cooldown = 0; p.slow = 0; p.land = 0;
-        p.bufferedShot = null; p.bufferT = 0; p.jumpBuffer = 0;
-        p.motion = { speed: 0, accel: 0, air: 0, land: 0, split: 0 };
-        // 体力不再每分回满：一分结束只喘口气，长回合的消耗会带到下一分
-        p.stamina = first || this.practice ? C.STAM_MAX : Math.min(C.STAM_MAX, p.stamina + C.STAM_POINT * p.st.regen);
-        p.stamDelay = 0; p.stack = 0; p.peakV = 0; p.runSgn = 0;
-        p.hist.length = 0; p.still = 0; p.push = 0; p.drive = null;
-      }
-      const s = this.shuttle;
-      s.live = false; s.held = true; s.netHit = false; s.crossedNet = false; s.lastHitter = -1; s.shot = null;
-      s.vx = 0; s.vy = 0; s.speed = 0; s.fire = false; s.feint = 0; s.meteor = false;
-      s.crawl = false; s.hide = false; s.veil = 0; s.wobble = false; s.oppQ = 1;
-      s.ctl = null; s.selfToss = -1; s.ver = (s.ver || 0) + 1; s.path = [];
-      this.slowT = 0;
-      if (this.skReset) this.skReset(!!first);
-      this.placeHeld();
-      this.emit({ type: 'serveReady', server: this.server, first: !!first });
-    }
-
-    placeHeld() {
-      const p = this.players[this.server];
-      this.shuttle.x = p.x + p.dir * 0.38;
-      this.shuttle.y = 0.95;
-    }
-
-    step(dt) {
-      if (this.hitstop > 0) { this.hitstop -= dt; return; }
-      this.time += dt;
-      const s = this.shuttle;
-      if (this.slowT > 0) this.slowT -= dt;
-      if (s.feint > 0) s.feint -= dt;
-      if (s.veil > 0) { s.veil -= dt; if (this.pred) this.pred.hidden = this.hintHidden(); }
-
-      if (this.phase === 'serve') {
-        this.serveT += dt;
-        if (!this.serving && this.serveT > C.SERVE_AUTO && !this.practice) {
-          this.startServe(this.players[this.server], 'clear', 0.45);
-        }
-      }
-
-      const previous = s.live ? { x: s.x, y: s.y, vx: s.vx, vy: s.vy, netHit: s.netHit,
-        players: this.players.map(p => ({ x: p.x, y: p.y })) } : null;
-      for (const p of this.players) this.updatePlayer(p, dt);
-
-      if (this.phase === 'serve') {
-        if (this.serving) {
-          this.serving.t += dt;
-          if (this.serving.t >= 0.1) this.launchServe();
-          else this.placeHeld();
-        } else this.placeHeld();
-      } else if (s.live && s.ctl) {
-        this.skControl(dt); // 挂网、绕月、牵引、哨停、倒流：球由技能控制，暂停物理
-        if (this.phase === 'rally' && s.ctl && s.ctl.k === 'tether') for (const p of this.players) if (this.checkContact(p, dt, null)) break;
-      } else if (s.live) {
-        const scale = this.shuttleScale(), r = YY.stepShuttle(s, dt * scale, this.physEnv());
-        s.speed = Math.hypot(s.vx, s.vy);
-        const netNow = !previous?.netHit && s.netHit;
-        if (netNow && this.skNet(previous)) { /* 蝴蝶结、借网、挂网：撞网的球被技能接管 */ }
-        else if (netNow) this.emit({ type: 'net', x: s.x, y: s.y });
-        const dev = this.skShuttle(previous, r);
-        let hit = false;
-        if (!dev && this.phase === 'rally' && !s.netHit) for (const p of this.players) {
-          if (this.checkContact(p, dt, previous, s.stepTime / scale)) { hit = true; break; }
-        }
-        if (r === 'floor' && !hit && !dev && s.live) this.onLand(s.x);
-      }
-      this.skStep(dt);
-
-      if (this.phase === 'point') {
-        this.pointTimer -= dt;
-        if (this.pointTimer <= 0) {
-          if (this.winner >= 0) { this.phase = 'over'; this.emit({ type: 'over', winner: this.winner }); }
-          else if (this.practice) this.phase = 'idle';
-          else this.resetPoint(false);
-        }
-      }
-    }
-
-    /** 当前的物理环境：场馆风 / 空气，加上技能（防火墙抬高网、重力换班） */
-    physEnv() {
-      const base = this.env, sk = this.sk, s = this.shuttle;
-      const zl = this.players.find(p => p.buff.zhongli > 0 && p.side * s.x > 0);
-      const gale = this.ents.length ? this.ents.find(e => e.k === 'gale') : null; // 鱼跃挂起的风
-      if (!(sk.netUp > 0) && !zl && !gale) return base;
-      const e = Object.assign({}, base || {});
-      if (sk.netUp > 0) e.netH = C.NET_H + 0.9;
-      if (zl) e.g = -0.35;
-      if (gale) e.wind = (e.wind || 0) + gale.w;
-      return e;
-    }
-    /** 选手 i 所在半场的长度（坐标平移、短场练习会改变） */
-    halfOf(i) { return this.sk.half[i]; }
-
-    updatePlayer(p, dt) {
-      const oldV = p.vx, wasGround = p.onGround;
-      p.jumpBuffer = Math.max(0, (p.jumpBuffer || 0) - dt);
-      if (this.phase !== 'rally' && this.phase !== 'idle') p.jumpBuffer = 0;
-      p.bufferT = Math.max(0, (p.bufferT || 0) - dt);
-      if (!p.bufferT || this.phase !== 'rally') p.bufferedShot = null;
-      const inp = this.inputs[p.idx];
-      for (const pr of inp.presses) this.handlePress(p, pr);
-      inp.presses.length = 0;
-
-      const lockedServer = this.phase === 'serve' && p.idx === this.server;
-      const frozen = this.phase === 'over';
-      let mv = lockedServer || frozen ? 0 : clamp(inp.move, -1, 1);
-      const st = p.st, b = p.buff, M = this.mods(p), sh = this.shuttle;
-      if (p.land > 0) mv *= 1 - .4 * clamp(p.land / (.08 * st.land), 0, 1);
-      mv = this.skMove(p, mv, dt);
-      const vig = this.vigor(p);
-      const maxV = this.maxSpeed(p, M) * (p.slow > 0 ? 1 - .4 * clamp(p.slow / .22, 0, 1) : 1);
-      const targetV = mv * p.dir * maxV;
-      if (p.drive != null) { p.vx = p.drive; p.drive = null; } // 鱼跃、弹射等技能直接给定水平速度
-      else if (p.onGround) {
-        // 疲劳时起动和急停都变慢：折返跑更吃力
-        const a = (Math.abs(mv) > 0.05 ? C.ACCEL : C.DECEL) * st.accel * M.accel * (0.6 + 0.4 * vig);
-        const dv = targetV - p.vx;
-        p.vx += clamp(dv, -a * dt, a * dt);
-      } else {
-        const dv = targetV - p.vx;
-        p.vx += clamp(dv, -C.AIR_ACCEL * dt, C.AIR_ACCEL * dt);
-      }
-      p.x += p.vx * dt + p.push * dt; p.push = 0; // push：潮水等外力
-      this.runCost(p, dt);
-      const dist = clamp(p.side * p.x, C.X_NEAR, Math.min(C.X_FAR, this.halfOf(p.idx) + 0.6));
-      if (dist !== p.side * p.x) p.vx = 0;
-      p.x = p.side * dist;
-
-      if (!p.onGround) {
-        const g = C.G * (p.buff.zhongli > 0 ? -0.35 : 1);
-        p.y += p.vy * dt - 0.5 * g * dt * dt;
-        p.vy -= g * dt;
-        if (p.y > 3.2 && p.vy > 0) { p.y = 3.2; p.vy = 0; } // 失重飘到顶
-        if (p.y <= 0) {
-          p.y = 0; p.vy = 0; p.onGround = true; p.land = 0.08 * st.land;
-          this.emit({ type: 'land', p: p.idx });
-          this.skLanded(p);
-        }
-      }
-      p.runPhase += Math.abs(p.vx) * dt * 2.6;
-      if (p.swing) {
-        p.swing.t += dt;
-        if (p.swing.t >= p.swing.dur) { p.swing = null; p.cooldown = 0.025; }
-      }
-      p.cooldown -= dt; p.slow -= dt; p.land -= dt; p.flash -= dt; p.skillCd -= dt;
-      if (p.jumpBuffer > 0 && p.onGround && p.land <= 0) {
-        p.jumpBuffer = 0; this.handlePress(p, { btn: 'jump' });
-      }
-      const motion = p.motion || { speed: 0, accel: 0, air: 0, land: 0, split: 0 };
-      p.motion = {
-        speed: YY.lerp(motion.speed, p.vx * p.dir, 1 - Math.exp(-26 * dt)),
-        accel: YY.lerp(motion.accel, clamp((p.vx - oldV) * p.dir / (C.ACCEL * dt), -1, 1), 1 - Math.exp(-22 * dt)),
-        air: p.onGround ? 0 : (wasGround ? 0 : motion.air) + dt,
-        land: !wasGround && p.onGround ? .2 : Math.max(0, motion.land - dt),
-        split: Math.max(0, motion.split - dt),
-      };
-      if (p.bufferedShot && !p.swing && p.cooldown <= 0) {
-        const btn = p.bufferedShot; p.bufferedShot = null; p.bufferT = 0;
-        this.handlePress(p, { btn });
-      }
-      p.stamDelay -= dt;
-      for (const k in b) if (b[k] > 0 && (this.phase === 'rally' || !PERSIST_BUFF[k])) b[k] -= dt; // 持续性技能：回合间暂停倒计时
-      // 回合中站稳才能真正喘过气来；碎步调整、发球准备时缓慢恢复；冲刺和腾空时不恢复
-      const still = p.onGround && Math.abs(p.vx) < 0.6 && !p.swing;
-      const rate = this.phase === 'rally' ? (still ? C.STAM_REST : Math.abs(p.vx) < C.STAM_JOG && p.onGround ? C.STAM_MOVE_REGEN : 0)
-        : this.phase === 'serve' ? C.STAM_MOVE_REGEN : C.STAM_REGEN;
-      const regen = rate * st.regen * M.regen;
-      if (p.stamDelay <= 0 || M.regen >= 2) p.stamina = Math.min(C.STAM_MAX, p.stamina + regen * dt);
-      this.skPlayer(p, dt);
-    }
-
-    /** 当前生效的技能 / 状态修正汇总 */
-    mods(p) {
-      const M = Object.assign({}, BASE_MOD), b = p.buff, SK = YY.SKILLS || {};
-      for (const k in b) {
-        if (!(b[k] > 0)) continue;
-        const mod = (SK[k] && SK[k].mod) || STATUS[k];
-        if (!mod) continue;
-        for (const f in mod) {
-          if (MOD_ADD[f]) M[f] += mod[f];
-          else if (MOD_MAX[f]) M[f] = Math.max(M[f], mod[f]);
-          else M[f] *= mod[f];
-        }
-      }
-      return M;
-    }
-
-    /** 体力消耗倍率（free：完全不耗；jumpFree：起跳不耗；smashCost：扣杀消耗倍率） */
-    costMul(p, jump) {
-      const M = this.mods(p);
-      if (M.free || (jump && M.jumpFree)) return 0;
-      return p.st.stamCost * (jump ? 1 : M.smashCost);
-    }
-
-    /** 体能状态 0（力竭）~ 1（充沛）：高于 STAM_FRESH 没有惩罚 */
-    vigor(p) {
-      if (this.mods(p).free) return 1;
-      return clamp(p.stamina / C.STAM_FRESH, 0, 1);
-    }
-    /** 当前最大移动速度：力竭时降到约 72% */
-    maxSpeed(p, M) {
-      return C.MOVE * p.st.move * (M || this.mods(p)).move * (0.72 + 0.28 * this.vigor(p));
-    }
-    /** 扣除体力（已乘装备 / 技能倍率）；delay=true 时短暂停止恢复 */
-    spend(p, n, delay = true) {
-      if (!(n > 0)) return;
-      const was = p.stamina;
-      p.stamina = Math.max(0, p.stamina - n);
-      p.spent = (p.spent || 0) + (was - p.stamina);
-      if (delay) p.stamDelay = Math.max(p.stamDelay, C.STAM_DELAY);
-      if (was >= C.STAM_FRESH * 0.5 && p.stamina < C.STAM_FRESH * 0.5) this.emit({ type: 'tired', p: p.idx, low: true });
-    }
-    /** 跑动消耗：冲刺持续耗体力；高速时急停反向（折返跑）一次性扣一笔 */
-    runCost(p, dt) {
-      if (this.phase !== 'rally' || !p.onGround) { p.peakV = 0; p.runSgn = 0; return; }
-      const mul = this.costMul(p, true);
-      const sp = Math.abs(p.vx);
-      if (sp > C.STAM_JOG) this.spend(p, (sp - C.STAM_JOG) * C.STAM_RUN * dt * mul, false);
-      const sgn = sp > 0.4 ? Math.sign(p.vx) : 0;
-      if (sgn && p.runSgn && sgn !== p.runSgn && p.peakV > 2.2) {
-        this.spend(p, C.STAM_TURN * clamp(p.peakV / C.MOVE, 0, 1.2) * mul);
-        this.emit({ type: 'turn', p: p.idx, v: p.peakV });
-        p.peakV = 0;
-      }
-      if (sgn) { if (sgn !== p.runSgn) p.peakV = 0; p.runSgn = sgn; }
-      p.peakV = Math.max(p.peakV * Math.exp(-dt * 1.5), sp);
-    }
-
-    /** 落点提示是否隐藏 */
-    hintHidden() {
-      const s = this.shuttle;
-      return !!(s.hide || s.veil > 0 || s.ctl);
-    }
-
-    /** 当前来球的时间倍率（缓时技能只放慢飞向技能方的球） */
-    shuttleScale() {
-      const s = this.shuttle;
-      if (s.bun) return BUN_SCALE;
-      if (s.rush > 0) return RUSH_SCALE;
-      return this.slowT > 0 && s.lastHitter !== this.slowFor ? SLOW_SCALE : 1;
-    }
-    /** 把“模拟时间”换算成真实时间（缓时期间球飞得慢，AI 与提示据此修正时机） */
-    realT(tau) {
-      const ts = this.shuttleScale();
-      if (ts === 1) return tau;
-      if (this.shuttle.bun) return tau / ts;
-      const R = Math.max(0, this.slowT);
-      return tau <= R * ts ? tau / ts : R + (tau - R * ts);
-    }
-
-    /** 当前携带技能里最便宜的消耗（用于“可以发动”的提示） */
-    minCost(p) {
-      const SK = YY.SKILLS || {};
-      let c = Infinity;
-      for (const id of (p.kit && p.kit.act) || []) if (SK[id]) c = Math.min(c, SK[id].cost || 100);
-      return c;
-    }
-
-    gainEnergy(p, n) {
-      if (!this.skillsOn || !p.kit) return;
-      const was = p.energy;
-      p.energy = clamp(p.energy + n, 0, 100);
-      const need = this.minCost(p);
-      if (was < need && p.energy >= need) this.emit({ type: 'skillReady', p: p.idx });
-    }
-
-    handlePress(p, pr) {
-      if (this.phase === 'over' || this.phase === 'point') return;
-      if (pr.btn === 'skill' || pr.btn === 'skill2') { this.useSkill(p, pr.btn === 'skill2' ? 1 : 0, pr); return; }
-      const M = this.mods(p);
-      if (pr.btn === 'jump') {
-        if (M.noJump) return;
-        if (this.phase === 'serve' && p.idx === this.server) return;
-        if (!p.onGround || p.land > 0) {
-          if (this.phase === 'rally' && ((p.onGround && p.land > 0) || (p.vy < -1 && p.y < .18))) p.jumpBuffer = C.JUMP_BUFFER;
-          return;
-        }
-        const v = this.jumpVelocity(p);
-        const cost = C.JUMP_COST * this.costMul(p, true);
-        if (p.stamina < cost) this.emit({ type: 'tired', p: p.idx });
-        this.spend(p, cost);
-        p.vy = v; p.onGround = false; p.jumpBuffer = 0;
-        this.emit({ type: 'jump', p: p.idx });
-        return;
-      }
-      if (!['clear', 'drop', 'smash'].includes(pr.btn)) return;
-      if (this.phase === 'rally' && this.skSwingBlocked(p, pr.btn, M)) return; // 鱼跃、翻滚、守门、卧推、哨停……此时挥不了拍
-      if (this.phase === 'serve') {
-        if (p.idx === this.server && !this.serving) this.startServe(p, pr.btn, null);
-        return;
-      }
-      if (p.swing || p.cooldown > 0) {
-        if (this.phase === 'rally') { p.bufferedShot = pr.btn; p.bufferT = C.SW_BUFFER; }
-        return;
-      }
-      p.bufferedShot = null; p.bufferT = 0;
-      this.beginSwing(p, pr.btn, pr.lead);
-    }
-
-    beginSwing(p, btn, lead = 0) {
-      const s = this.shuttle;
-      const vy = s.y - (p.y + C.SHOULDER);
-      const kind = vy > 0.25 ? 'over' : vy < -0.4 ? 'under' : 'side';
-      p.swing = {
-        t: clamp(lead || 0, 0, 0.08), btn, kind, dur: Math.max(C.SW_W1 + C.DT, C.SW_DUR * p.st.handling),
-        hit: false, prevE: 99, judged: false, serve: false,
-      };
-      // 疲劳让收拍变慢：下一拍准备不及（击球窗口本身不变，保证判定公平）
-      p.swing.dur = Math.max(C.SW_W1 + C.DT, p.swing.dur * this.mods(p).swing * (1 + 0.32 * (1 - this.vigor(p))));
-      p.swing.style = this.swingStyle(p, btn);
-      this.emit({ type: 'swing', p: p.idx, btn, style: p.swing.style });
-    }
-
-    /** 起跳初速：体力越少跳得越低（力竭时只剩“垫一下”） */
-    jumpVelocity(p) {
-      const f = this.vigor(p);
-      const base = C.JUMP_V_LOW + (C.JUMP_V - C.JUMP_V_LOW) * Math.sqrt(f);
-      return base * p.st.jump * this.mods(p).jump;
-    }
-
-    /** 挥拍动作风格：起拍时按击球点预判（真正击中后改为实际球路），供动画与好友端使用 */
-    swingStyle(p, btn) {
-      const s = this.shuttle;
-      if (this.phase !== 'rally') return btn === 'drop' ? 'sserve' : 'lserve';
-      // 估计约 0.1 秒后球在身前的高度（起拍到击球的典型间隔）
-      const h = Math.max(0.1, s.y + s.vy * 0.1 - 0.05), d = Math.abs(p.x), mod = clamp(this.inputs[p.idx].move, -1, 1);
-      if (btn === 'smash') {
-        if (d <= 1.9 && h >= 1.6) return 'kill';
-        if (!p.onGround) return 'smash';
-        return h >= 1.95 ? 'halfsmash' : h >= 1.3 ? 'drive' : 'lift';
-      }
-      if (btn === 'clear') {
-        if (h >= 1.7) return mod > 0.5 ? 'flatclear' : 'clear';
-        if (d <= 2.6 && h >= 1.1 && mod > 0.5) return 'push';
-        return 'lift';
-      }
-      if (d <= 2.3 && h < 1.95) return h >= 1.2 && mod >= -0.5 ? 'tumble' : 'net';
-      if (h >= 1.7) return mod > 0.5 ? 'slice' : 'drop';
-      return 'block';
-    }
-
-    startServe(p, btn, forceQ) {
-      const m = this.serveMeter();
-      const q = forceQ != null ? forceQ : clamp(1 - Math.abs(m - 0.5) * 2, 0, 1);
-      this.serving = { t: 0, btn: btn === 'drop' ? 'sserve' : 'lserve', q };
-      p.swing = { t: 0, btn, kind: 'under', dur: 0.32, hit: true, prevE: 99, judged: true, serve: true, style: this.serving.btn };
-    }
-
-    launchServe() {
-      const p = this.players[this.server];
-      const s = this.shuttle;
-      const q = this.serving.q;
-      s.held = false; s.live = true; s.netHit = false;
-      s.x = p.x + p.dir * 0.42; s.y = 0.9;
-      const shot = this.resolveShot(p, this.serving.btn, q, true);
-      s.vx = shot.vx; s.vy = shot.vy;
-      this.afterHit(p, shot, q, { serve: true });
-      this.phase = 'rally';
-      this.serving = null;
-    }
-
-    /** 拍面误差：距离甜区圆环的偏差 + 角度越界惩罚 */
-    ringError(p, s) {
-      const sx = (s.x - p.x) * p.dir;
-      const sy = s.y - (p.y + C.SHOULDER);
-      const r = Math.hypot(sx, sy);
-      const ang = (Math.atan2(sy, sx) * 180) / Math.PI;
-      let pen = 0;
-      if (ang > C.ANG_MAX) pen = (ang - C.ANG_MAX) * 0.02;
-      else if (ang < C.ANG_MIN) pen = (C.ANG_MIN - ang) * 0.02;
-      return Math.abs(r - C.ARM) + pen;
-    }
-
-    checkContact(p, dt, previous, flightTime = dt) {
-      const sw = p.swing;
-      const s = this.shuttle;
-      if (!sw || sw.hit || sw.serve) return;
-      const toss = s.selfToss === p.idx; // 自抛自扣：允许这一次连续触球
-      if (!s.live || s.held || (s.lastHitter === p.idx && !toss)) return;
-      if (s.ctl && s.ctl.k !== 'tether') return;
-      if (previous && !s.netHit && s.crossedNet && !toss) return this.checkSweptContact(p, dt, previous, flightTime);
-      if (sw.t < C.SW_W0) return;
-      if (sw.t > C.SW_W1) {
-        if (!sw.judged) { sw.judged = true; this.judgeWhiff(p); }
-        return;
-      }
-      // 必须实际越过球网且球头完全进入己方半场；扑救容差不能越网或救回下网球。
-      if (s.netHit || (!s.crossedNet && !toss) || p.side * s.x <= C.SHUTTLE_R) { sw.prevE = 99; return; }
-      const e = this.ringError(p, s);
-      const reach = this.reachFor(p);
-      if (e < reach && (e > sw.prevE + 1e-4 || e < 0.07 || sw.t + dt > C.SW_W1)) {
-        this.doHit(p, sw, e, reach);
-        return true;
-      }
-      sw.prevE = e;
-    }
-
-    checkSweptContact(p, dt, previous, flightTime) {
-      const sw = p.swing, s = this.shuttle, startT = sw.t - dt;
-      const duration = Math.max(1e-12, flightTime), endU = Math.min(1, flightTime / dt);
-      const lo = Math.max(0, (C.SW_W0 - startT) / dt), hi = Math.min(endU, (C.SW_W1 - startT) / dt);
-      const old = previous.players[p.idx], end = { x: s.x, y: s.y };
-      let best = null, lastE = 99;
-      if (hi >= lo) {
-        const relative = Math.hypot(end.x - previous.x - (p.x - old.x), end.y - previous.y - (p.y - old.y));
-        const n = Math.max(2, Math.min(96, Math.ceil(relative / 0.025)));
-        for (let i = 0; i <= n; i++) {
-          const u = lo + (hi - lo) * i / n, f = Math.min(1, u * dt / duration);
-          const q = { x: YY.lerp(previous.x, end.x, f), y: YY.lerp(previous.y, end.y, f) };
-          if (p.side * q.x <= C.SHUTTLE_R || q.y <= C.SHUTTLE_R + 1e-8) continue;
-          const player = { dir: p.dir, x: YY.lerp(old.x, p.x, u), y: YY.lerp(old.y, p.y, u) };
-          const e = this.ringError(player, q); lastE = e;
-          if (!best || e < best.e) best = { e, u, q, player };
-        }
-      }
-      const reach = this.reachFor(p);
-      if (best && best.e < reach && (best.e < 0.07 || lastE > best.e + 1e-4 ||
-          best.e > sw.prevE + 1e-4 || sw.t + dt > C.SW_W1)) {
-        const pose = { x: p.x, y: p.y, onGround: p.onGround }, time = sw.t;
-        s.x = best.q.x; s.y = best.q.y;
-        p.x = best.player.x; p.y = best.player.y; p.onGround = p.y <= 0;
-        sw.t = startT + best.u * dt;
-        this.doHit(p, sw, best.e, reach);
-        Object.assign(p, pose); sw.t = time;
-        return true;
-      }
-      sw.prevE = lastE;
-      if (sw.t > C.SW_W1 && !sw.judged) { sw.judged = true; this.judgeWhiff(p); }
-      return false;
-    }
-
-    /** 当前来球的击球判定容差：快球允许扑救；平抽、点杀更宽容，跳杀更苛刻 */
-    reachFor(p) {
-      const s = this.shuttle, st = p.st, M = this.mods(p), fast = s.speed > 12;
-      let reach = fast ? C.REACH_FAST * st.defense * M.reachFast : C.REACH * st.reach;
-      if (fast && (s.shot === 'drive' || s.shot === 'halfsmash')) reach *= 1.12;
-      if (s.lever > 1 && s.lastHitter !== p.idx) reach *= 1 - 0.08 * (s.lever - 1); // 加了杠杆的杀球更难接
-      else if (fast && s.shot === 'smash') reach *= 0.9;
-      if (M.netReach !== 1 && Math.abs(p.x) < 2.5) reach *= M.netReach;
-      if (s.selfToss === p.idx) reach *= 1.25; // 自抛的球就在头顶：好找点
-      if (s.bun && s.lastHitter !== p.idx) reach *= 1.25; // 大肉包：体积大，好接
-      return reach * M.reach * (0.9 + 0.1 * this.vigor(p)); // 累了够球范围变小
-    }
-
-    judgeWhiff(p) {
-      const s = this.shuttle;
-      if (!s.live || s.netHit || s.lastHitter === p.idx) return;
-      const dx = s.x - p.x, dy = s.y - (p.y + C.SHOULDER);
-      const r = Math.hypot(dx, dy);
-      if (r > 4.5) {
-        this.emit({ type: 'whiff', p: p.idx, label: '挥空：球还远' });
-        this.skWhiff(p,dx*s.vx+dy*s.vy<0,dy);
-        return;
-      }
-      const approaching = dx * s.vx + dy * s.vy < 0;
-      let label;
-      if (r > C.ARM + C.REACH + 0.9) label = approaching ? '挥拍太早' : '没够到';
-      else label = approaching ? '挥拍太早' : '挥拍太晚';
-      this.emit({ type: 'whiff', p: p.idx, label });
-      this.skWhiff(p, approaching, dy);
-    }
-
-    doHit(p, sw, e, reach) {
-      const s = this.shuttle;
-      sw.hit = true;
-      const M = this.mods(p), b = p.buff;
-      const tq = clamp(1 - Math.abs(sw.t - C.SW_SWEET) / (0.1 * M.timing), 0, 1);
-      const pq = clamp(1 - e / (reach || C.REACH), 0, 1);
-      let q = clamp(0.55 * pq + 0.45 * tq, 0, 1);
-      const inSpeed = s.speed, inShot = s.shot;
-      const ctx = { save: false, lowSave: false };
-      if (inSpeed > 15 && inShot === 'smash') { q *= 1 - 0.38; ctx.save = true; } // 接跳杀：回球质量明显下降
-      if (s.y < 0.45) { q *= 1 - 0.15; ctx.lowSave = true; }
-      // 跑动中勉强击球：速度越快，回球质量越差（防侧翻鞋可减轻）
-      const lunge = clamp((Math.abs(p.vx) - 2.2) / 3, 0, 1) * p.st.lunge;
-      if (lunge > 0) { q *= 1 - 0.3 * Math.min(1, lunge); ctx.stretch = true; }
-      const oq = s.oppQ == null ? 1 : s.oppQ;
-      if (oq < 1) q *= oq;
-      if (inShot === 'tumble') ctx.tumbled = true;
-      if (b.tripped > 0) { q *= 0.7; ctx.tripped = true; } // 被弹线绊了一下：接球姿态变形
-      // 体能不足：拍面控制变差（力竭时质量约打八五折）
-      const vig = this.vigor(p);
-      if (vig < 1) { q *= 0.85 + 0.15 * vig; if (vig < 0.35) ctx.tired = true; }
-      q = clamp(q + M.qAdd, 0, 1);
-      if (M.qMin) q = Math.max(q, M.qMin);
-      if (s.selfToss === p.idx) { q = Math.max(q, s.tossSkill === 'huiguo' ? 0.85 : 0.7); ctx.skill = s.tossSkill || 'zipao'; } // 自抛自扣 / 假拍的第二段
-      q = this.skHitQ(p, q, ctx); // 节拍、闪现、押题
-      const shot = this.resolveShot(p, sw.btn, q, false);
-      this.skShot(p, shot, ctx); // 杠杆
-      s.vx = shot.vx; s.vy = shot.vy;
-      sw.kind = s.y > p.y + C.SHOULDER + 0.25 ? 'over' : s.y < p.y + C.SHOULDER - 0.4 ? 'under' : 'side';
-      if (sw.style !== shot.type || shot.type === 'smash') { sw.fromStyle = sw.style; sw.fromDur = sw.dur; }
-      sw.style = shot.type; // 从预判球路平滑过渡到实际球路的随挥
-      s.oppQ = shot.type === 'tumble' ? 0.82 : 1;
-      const back = Math.abs(p.x);
-      if (shot.type === 'smash') {
-        sw.dur = C.SW_SMASH_DUR * p.st.handling * (1 + 0.32 * (1 - vig));
-        p.slow = 0.22;
-        this.spend(p, C.SMASH_COST * this.costMul(p, false));
-        this.hitstop = 2 * C.DT;
-      } else if (shot.type === 'kill' || shot.type === 'halfsmash') {
-        this.spend(p, C.SMASH_COST * 0.35 * this.costMul(p, false));
-        this.hitstop = C.DT;
-      } // 普通回球不冻结模拟；力量感由短拍风、接触闪光与音效提供。
-      // 发力球：高远、挑球、推后场要全身发力，后场起跳点越深越累
-      if (shot.type === 'clear' || shot.type === 'lift' || shot.type === 'flatclear' || shot.type === 'push')
-        this.spend(p, C.STAM_POWER * (back > 5 ? 1.5 : 1) * this.costMul(p, true), false);
-      // 跑动中弓步够球、下手救低球：腿部负荷大
-      if (ctx.stretch || ctx.lowSave) this.spend(p, C.STAM_LUNGE * this.costMul(p, true), false);
-      this.afterHit(p, shot, q, ctx);
-    }
-
-    afterHit(p, shot, q, ctx) {
-      const s = this.shuttle;
-      s.lastHitter = p.idx;
-      s.netHit = false;
-      s.crossedNet = false;
-      s.shot = shot.type;
-      s.isServe = !!ctx.serve;
-      s.speed = Math.hypot(s.vx, s.vy);
-      s.hitX = s.x;
-      // 绘制和联机快照使用实际接触点，发球也遵循同一条路径。
-      if (p.swing) p.swing.contact = { x: s.x, y: s.y, t: p.swing.t };
-      p.lastShot = shot.type;
-      p.flash = 0.15;
-      const receiver = this.players[1 - p.idx];
-      if (receiver.onGround) receiver.motion = { ...receiver.motion, split: .18 };
-      s.selfToss = -1; s.ctl = null; s.ver = (s.ver || 0) + 1; s.path = [];
-      this.hitCount++;
-      if (!ctx.serve) this.rally++;
-      if (ctx.serve) { s.fire = false; s.feint = 0; s.meteor = false; s.crawl = false; s.wobble = false; s.oppQ = 1; }
-      else this.gainEnergy(p, 3 + (q >= 0.85 ? 2 : 0) + (ctx.save || ctx.lowSave ? 3 : 0));
-      s.hide = false; s.veil = 0;
-      const st = this.stats[p.idx];
-      st.hits++;
-      if (q >= 0.85) st.perfect++;
-      if (shot.type === 'smash' || shot.type === 'halfsmash') st.smash++;
-      if (ctx.save || ctx.lowSave) st.saves++;
-      this.history[p.idx].push(YY.SHOT_CAT[shot.type] || shot.type);
-      if (this.history[p.idx].length > 6) this.history[p.idx].shift();
-      this.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv());
-      this.pred.t0 = this.time;
-      this.pred.hidden = this.hintHidden();
-      this.skAfterHit(p, shot, q, ctx);
-      const label = q >= 0.85 ? '完美' : q >= 0.6 ? '好球' : q >= 0.35 ? '一般' : '勉强';
-      this.emit({
-        type: 'hit', p: p.idx, shot: shot.type, name: YY.SHOT_NAMES[shot.type], q, label,
-        speed: s.speed, x: s.x, y: s.y, vx: s.vx, vy: s.vy, reason: shot.reason || null,
-        save: ctx.save, lowSave: ctx.lowSave, serve: !!ctx.serve, weak: q < 0.35,
-        skill: ctx.skill || null, burned: !!ctx.burned, fire: !!s.fire, meteor: !!s.meteor || !!s.crawl, tumbled: !!ctx.tumbled, hurt: !!ctx.meteor,
-        cursed: !!ctx.cursed, guard: ctx.guard || null, device: !!ctx.device, big: !!ctx.big, gust: !!ctx.gust,
-      });
-    }
-
-    /** 根据按键、击球点与质量决定球路与初速度 */
-    resolveShot(p, btn, q, isServe, opt) {
-      const s = this.shuttle;
-      const dir = p.dir;
-      const d = Math.abs(s.x);
-      const back = -dir * s.x; // 击球点在己方离网距离（可为负：已过网）
-      const h = s.y;
-      const opp = this.players[1 - p.idx];
-      const oppD = Math.abs(opp.x);
-      const mod = clamp(this.inputs[p.idx].move, -1, 1); // +1 = 向网，-1 = 向后
-      const st = p.st, fire = false, pro = false;
-      const M = isServe ? BASE_MOD : this.mods(p);
-      const atk = M.shot;
-      // 对手半场被缩短（坐标平移、短场练习）：深球按比例收进来，但击球质量越差越容易出界
-      const oh = this.halfOf(1 - p.idx), short = oh < C.HALF - 0.05;
-      const fit = (t) => !short || t <= oh - 0.6 ? t : (oh - 0.6) + (t - (oh - 0.6)) * 0.3 + (1 - q) * 0.9;
-      let type, reason = null;
-
-      if (isServe) type = btn;
-      else if (btn === 'smash') {
-        const air = !p.onGround;
-        const cost = C.SMASH_COST * this.costMul(p, false);
-        if (d <= 1.9 && h >= 1.78 && p.stamina >= cost * 0.35 && !(air && h >= C.SMASH_MIN_Y && d > 1.2)) type = 'kill'; // 网前高点：扑球
-        else if (air && h >= C.SMASH_MIN_Y - (fire ? 0.3 : 0) && p.stamina >= cost) type = 'smash';
-        else if (h >= 2.0 && p.stamina >= cost * 0.35) type = 'halfsmash'; // 不起跳的点杀：快、准、省体力
-        else {
-          reason = p.stamina < cost * 0.35 ? '体力不足' : '击球点太低';
-          type = h >= 1.45 ? 'drive' : 'lift';
-        }
-      } else if (btn === 'clear') {
-        if (h >= 1.7) type = mod > 0.5 ? 'flatclear' : 'clear';
-        else if (d <= 2.6 && h >= 1.1 && mod > 0.5) type = 'push'; // 网前推后场：又平又快
-        else type = 'lift';
-      } else {
-        if (d <= 2.3 && h < 1.95) type = h >= 1.2 && q >= 0.6 && mod >= -0.5 ? 'tumble' : 'net';
-        else if (h >= 1.7) type = mod > 0.5 ? 'slice' : 'drop';
-        else type = 'block';
-      }
-
-      // 控制 / 网前手感越好，同样的击球质量误差越小
-      const prec = TOUCHY[type] ? st.touch : st.control;
-      const miss = clamp((1 - q) / prec, 0, 1) * (pro ? 0.5 : 1);
-      // 体能：力竭时发力球打不到底线、挑球不够高，杀球与平抽球速下降
-      const vig = isServe ? 1 : this.vigor(p), weak = 1 - vig;
-      const deep = (st.power - 1) * 1.2 - weak * 1.15; // 力量让高远球更深；疲劳让它变浅
-      const pace = 0.86 + 0.14 * vig;
-      // 选手按“平常的手感”出球：特殊环境（风、高原）只被部分适应
-      const E = this.env, ad = E ? (E.adapt != null ? E.adapt : 0.5) : 0;
-      const senv = E ? { drag: C.DRAG + ((E.drag != null ? E.drag : C.DRAG) - C.DRAG) * ad, wind: (E.wind || 0) * ad } : undefined;
-      let ang, speed, target;
-      const tNoise = gauss() * miss * 0.45;
-      const solveUp = (a0, tgt, margin) => {
-        // 固定角度求速度；若过网高度不足则抬高角度
-        let a = a0, v = 0;
-        for (let k = 0; k < 10; k++) {
-          v = YY.solveSpeed(s.x, s.y, dir, a, tgt + back, senv);
-          const rad = (a * Math.PI) / 180;
-          const ny = YY.netClear(s.x, s.y, v * Math.cos(rad) * dir, v * Math.sin(rad), senv);
-          if (ny >= C.NET_CLEAR + margin) break;
-          if (a >= 72 || k === 9) break;
-          a = Math.min(72, a + 6);
-        }
-        return [a, v];
-      };
-
-      switch (type) {
-        case 'clear':
-          target = fit(Math.min(6.2, 5.95 - miss * 2.6 + tNoise + deep));
-          [ang, speed] = solveUp(h > 2.6 ? 46 : 50, target, 1.6);
-          break;
-        case 'flatclear':
-          target = fit(5.75 - miss * 2.2 + tNoise - weak * 0.9);
-          [ang, speed] = solveUp(30, target, 0.7);
-          break;
-        case 'lift':
-          target = fit(Math.min(6.1, 5.7 - miss * 2.7 + tNoise + deep));
-          [ang, speed] = solveUp(d < 1.5 ? 66 : 60, target, 1.6 - weak * 0.6);
-          break;
-        case 'drop':
-          target = 1.55 - miss * 0.45 + tNoise * 0.6 + (d > 5.3 ? 0.25 : 0);
-          [ang, speed] = solveUp(h > 2.6 ? 0 : 7, Math.max(0.5, target), 0.14);
-          break;
-        case 'slice':
-          target = 2.35 - miss * 0.4 + tNoise * 0.6;
-          [ang, speed] = solveUp(-6, Math.max(0.6, target), 0.12);
-          break;
-        case 'net':
-          target = 0.72 + miss * 0.7 + Math.abs(tNoise) * 0.5;
-          [ang, speed] = solveUp(h > 1.5 ? 35 : 62, target, 0.05);
-          break;
-        case 'tumble':
-          // 搓球：贴着网带翻滚过网，落点极近
-          target = 0.55 + miss * 0.5 + Math.abs(tNoise) * 0.35;
-          [ang, speed] = solveUp(h > 1.5 ? 28 : 50, target, 0.03);
-          break;
-        case 'push':
-          target = fit(Math.min(6.0, 5.2 - miss * 1.8 + tNoise - weak * 0.8));
-          [ang, speed] = solveUp(14, target, 0.35);
-          break;
-        case 'kill': {
-          speed = (15 + 4.5 * q) * st.power * (fire ? 1.22 : 1) * atk * M.kill * pace;
-          target = clamp(oppD + (oppD < 3 ? 1.6 : -0.9), 1.4, 3.4) + tNoise * 0.4;
-          ang = YY.solveAngle(s.x, s.y, dir, speed, target + back, -70, 0, senv);
-          for (let k = 0; k < 12; k++) {
-            const rad = (ang * Math.PI) / 180;
-            if (YY.netClear(s.x, s.y, speed * Math.cos(rad) * dir, speed * Math.sin(rad), senv) >= C.NET_CLEAR + 0.05) break;
-            ang += 3;
-          }
-          break;
-        }
-        case 'halfsmash': {
-          // 点杀：不起跳、出手快，但球速明显低于跳杀，给接球方留出反应时间
-          speed = (13.8 + 3.6 * q) * st.power * (fire ? 1.22 : 1) * atk * pace;
-          target = fit(clamp(oppD < 3.4 ? oppD + 1.2 : oppD - 1.0, 2.0, 4.6) + tNoise);
-          ang = YY.solveAngle(s.x, s.y, dir, speed, target + back, -40, 8, senv);
-          for (let k = 0; k < 12; k++) {
-            const rad = (ang * Math.PI) / 180;
-            if (YY.netClear(s.x, s.y, speed * Math.cos(rad) * dir, speed * Math.sin(rad), senv) >= C.NET_CLEAR + 0.1) break;
-            ang += 2.5;
-          }
-          break;
-        }
-        case 'block':
-          target = 1.5 + tNoise * 0.6;
-          [ang, speed] = solveUp(40, Math.max(0.6, target), 0.25);
-          break;
-        case 'smash': {
-          // 跳杀：全场最快的球，越靠近网越凶
-          speed = (21 + 6.5 * q) * (d < 3.6 ? 1.1 : d > 5.2 ? 0.9 : 1) * st.power * atk * M.smash * pace;
-          // 自动瞄向对手站位的空当一侧；偏离距离取决于击球质量
-          const off = 1.0 + 0.9 * q + (d < 3.6 ? 0.4 : 0);
-          let deep = oppD < 3.4;
-          if (mod > 0.5) deep = false;
-          else if (mod < -0.5) deep = true;
-          target = clamp(oppD + (deep ? off : -off), 1.7, 5.7);
-          target = fit(Math.min(target + tNoise, 6.3));
-          ang = YY.solveAngle(s.x, s.y, dir, speed, target + back, -50, 8, senv);
-          // 过网检查
-          for (let k = 0; k < 12; k++) {
-            const rad = (ang * Math.PI) / 180;
-            if (YY.netClear(s.x, s.y, speed * Math.cos(rad) * dir, speed * Math.sin(rad), senv) >= C.NET_CLEAR + 0.08) break;
-            ang += 2.5;
-          }
-          break;
-        }
-        case 'drive':
-          // 平抽：又平又快，但比杀球慢，能看清再挡
-          speed = (12.6 + 3.4 * q) * st.power * atk * pace;
-          target = fit((oppD < 3.3 ? 4.6 : 3.4) + tNoise);
-          // 击球点低时又快又平的球很难压进界内：自动收力，保证技能强化的平抽不会白白出界
-          for (let tries = 0; tries < 8; tries++) {
-            ang = YY.solveAngle(s.x, s.y, dir, speed, target + back, -20, 30, senv);
-            for (let k = 0; k < 12; k++) {
-              const rad = (ang * Math.PI) / 180;
-              if (YY.netClear(s.x, s.y, speed * Math.cos(rad) * dir, speed * Math.sin(rad), senv) >= C.NET_CLEAR + 0.12) break;
-              ang += 3;
-            }
-            if (!short) break;
-            const rad = (ang * Math.PI) / 180, land = YY.simulate(s.x, s.y, speed * Math.cos(rad) * dir, speed * Math.sin(rad), 6, false, false, senv).landX;
-            if (land * dir <= oh - 0.35) break;
-            speed *= 0.9;
-          }
-          break;
-        case 'lserve':
-          target = fit(5.55 - miss * 2.3 + tNoise * 0.6);
-          [ang, speed] = solveUp(64, target, 1.2);
-          break;
-        case 'sserve':
-          target = 2.45 + tNoise * 0.4;
-          [ang, speed] = solveUp(26, target, 0.12);
-          break;
-        default:
-          [ang, speed] = solveUp(45, 4, 0.5);
-      }
-
-      // 击球误差：质量越低，角度与力度越不稳定
-      const sa = miss * (type === 'net' || type === 'drop' || type === 'sserve' ? 5.5 : 4);
-      const ss = miss * 0.09;
-      ang += gauss() * sa;
-      speed *= 1 + gauss() * ss;
-      if (q < 0.2) speed *= 0.86;
-      const rad = (ang * Math.PI) / 180;
-      const attack = type === 'smash' || type === 'kill' || type === 'halfsmash';
-      return { type, reason, attack, vx: Math.cos(rad) * speed * dir, vy: Math.sin(rad) * speed };
-    }
-
-    onLand(x) {
-      if (this.skLand(x)) return; // 技能接管落地（目前没有）
-      this.scorePoint(x);
-    }
-
-    scorePoint(x) {
-      const s = this.shuttle;
-      s.live = false; s.ctl = null;
-      s.vx = 0; s.vy = 0; s.speed = 0;
-      for (const p of this.players) { p.bufferedShot = null; p.bufferT = 0; p.jumpBuffer = 0; }
-      this.phase = 'point';
-      this.pointTimer = this.practice ? 1.0 : 1.9;
-      const H = this.halfOf(x < 0 ? 0 : 1);
-      const inB = Math.abs(x) <= H + C.LINE_TOL;
-      const nearLine = inB && Math.abs(x) > H - 0.12;
-      this.landMark = { x, inB, t: this.time };
-      const hitter = s.lastHitter;
-      this.longest = Math.max(this.longest, this.rally);
-
-      if (this.practice) {
-        this.emit({ type: 'pland', x, inB, nearLine, hitter, netHit: s.netHit, shot: s.shot });
-        return;
-      }
-
-      let loser, reason, kind;
-      const landIdx = x < 0 ? 0 : 1;
-      if (!inB || s.netHit) {
-        loser = hitter; reason = s.netHit ? '下网' : '出界'; kind = 'error';
-      } else if (landIdx === hitter) {
-        loser = hitter; reason = s.netHit ? '下网' : '未过网'; kind = 'error';
-      } else {
-        loser = landIdx; kind = 'winner';
-        reason = nearLine ? '压线好球！' : (YY.SHOT_NAMES[s.shot] || '') + '得分';
-        if (s.shot === 'smash' || s.shot === 'halfsmash' || s.shot === 'kill') this.stats[hitter].smashWin++;
-        this.stats[hitter].winners++;
-      }
-      if (kind === 'error') {
-        this.stats[hitter].errors++;
-        if (s.isServe) reason = '发球失误 · ' + reason;
-      }
-      const winner = 1 - loser;
-      const pts = this.skPts(x, winner, kind); // 看涨期权：落进金区的致胜球值两分
-      this.score[winner] += pts;
-      const W = this.players[winner], Lp = this.players[loser];
-      this.gainEnergy(Lp, 13);
-      this.gainEnergy(W, 4);
-      this.skPointEnd(x, winner, loser, kind);
-      s.fire = false; s.feint = 0; s.meteor = false; s.crawl = false; s.wobble = false; s.hide = false; s.veil = 0;
-      this.server = winner;
-      const [a, b] = this.score;
-      const wins = (i) => {
-        const me = this.score[i], ot = this.score[1 - i];
-        return me >= this.opt.cap || (me >= this.opt.target && me - ot >= 2);
-      };
-      if (wins(0)) this.winner = 0;
-      else if (wins(1)) this.winner = 1;
-      if (this.winner >= 0) this.pointTimer = 2.2;
-      let banner = null;
-      if (this.winner < 0) {
-        const gp = (i) => {
-          const me = this.score[i] + 1, ot = this.score[1 - i];
-          return me >= this.opt.cap || (me >= this.opt.target && me - ot >= 2);
-        };
-        if (gp(0) || gp(1)) banner = '赛点';
-        if (a === 10 && b === 10) banner = '10:10 · 下一分定胜负';
-      }
-      this.emit({ type: 'point', winner, loser, reason, kind, x, inB, nearLine, shot: s.shot, banner, rally: this.rally, pts });
-    }
-  }
-
-  // ============================ 技能引擎 ============================
-  // 场上只有一只真实计分的羽毛球（this.shuttle）。假球、投影、分身都只是 this.ents 里的干扰物。
-  // 装置：都有可见的绘制、倒计时和对应的破解办法；特殊回球一律重新走击球流程、必须过网。
-  const SKD = (id) => (YY.SKILLS || {})[id];
-  const KEEP = { foot: 1, star: 1, drop: 1, bow: 1, sign: 1 }; // 回合之间保留的被动标记
-  const STREAK = { 2: '双杀！', 3: '三杀！', 4: '四杀！', 5: '五杀！' };
-  const KILLS = { smash: 1, halfsmash: 1, kill: 1 };
-  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
-  /** 线段 p1→p2 与线段 q1→q2 的交点参数（无交点返回 null） */
-  /** 二次贝塞尔曲线上的点 */
-  function bez(P, u) {
-    const a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
-    return [a * P[0][0] + b * P[1][0] + c * P[2][0], a * P[0][1] + b * P[1][1] + c * P[2][1]];
-  }
-  function segHit(p1x, p1y, p2x, p2y, q1x, q1y, q2x, q2y) {
-    const rx = p2x - p1x, ry = p2y - p1y, sx = q2x - q1x, sy = q2y - q1y, den = rx * sy - ry * sx;
-    if (Math.abs(den) < 1e-9) return null;
-    const t = ((q1x - p1x) * sy - (q1y - p1y) * sx) / den, u = ((q1x - p1x) * ry - (q1y - p1y) * rx) / den;
-    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
-  }
-
-  Object.assign(Match.prototype, {
-    addEnt(k, o, x, y, t, extra) {
-      const e = Object.assign({ id: ++this.eid, k, o, x, y: y || 0, t: t == null ? 99 : t, age: 0 }, extra || {});
-      this.ents.push(e); return e;
-    },
-    entOf(k, o) { return this.ents.find(e => e.k === k && (o == null || e.o === o)); },
-    entsOf(k, o) { return this.ents.filter(e => e.k === k && (o == null || e.o === o)); },
-    dropEnt(e) { const i = this.ents.indexOf(e); if (i >= 0) this.ents.splice(i, 1); },
-    hasSkill(p, id) { return !!(this.skillsOn && p.kit && (p.passive === id || p.kit.act.includes(id))); },
-    hasPassive(p, id) { return !!(this.skillsOn && p.kit && p.passive === id); },
-    proc(p, id, label, extra) { this.emit(Object.assign({ type: 'skillProc', p: typeof p === 'number' ? p : p.idx, id, label }, extra || {})); },
-    /** 来球离拍面的距离（以肩前一臂为甜区） */
-    racketGap(p, x, y) { return dist(x, y, p.x + p.dir * 0.6, p.y + C.SHOULDER); },
-    incomingTo(p) { const s = this.shuttle; return s.live && !s.held && !s.netHit && s.lastHitter !== p.idx; },
-
-    /** 每一分开始：回合规则复原、回合装置清空；被动标记按规则保留 */
-    skReset(first) {
-      const sk = this.sk;
-      sk.half = [C.HALF, C.HALF]; sk.shift = 0; sk.option = null; sk.potato = null; sk.beat = null;
-      if (first) { this.ents = []; sk.netUp = 0; }
-      else this.ents = this.ents.filter(e => {
-        if (PERSIST[e.k]) { // 场内持续性技能：保留到下一回合，倒计时暂停（见 skStep）
-          e.hop = 0; e.armed = 0; e.used = e.k === 'moon' ? 0 : e.used;
-          if (e.k === 'appoint' && e.home != null) e.x = e.home;
-          return e.t > 0;
-        }
-        if (!KEEP[e.k]) return false;
-        if (e.k === 'foot') { e.n = (e.n || 0) + 1; return e.n < 2; } // 遗憾脚印只等一个回合
-        return true;
-      });
-      for (const p of this.players) {
-        for (const k in p.buff) if (first || !PERSIST_BUFF[k]) p.buff[k] = 0;
-        const c = p.cnt;
-        const keep = { log: c.log || null, streak: c.streak || 0, starCount:first?0:c.starCount||0 };
-        if (!first) { // 持续性的“下一拍”效果跟着状态计时一起保留
-          if (p.buff.clip > 0) keep.clip = c.clip;
-          if (p.buff.jiezou > 0) keep.combo = c.combo;
-          if (p.buff.jiewang > 0) keep.slings = c.slings;
-        }
-        p.cnt = keep;
-      }
-    },
-
-    /** 能否发动第 slot 个主动技能（只看能量与比赛阶段；具体条件见 castCheck） */
-    canUse(p, slot = 0) {
-      const id = p.kit && p.kit.act[slot], def = id && SKD(id);
-      if (!this.skillsOn || !def || def.passive) return false;
-      if (this.phase === 'over' || this.phase === 'point' || p.skillCd > 0) return false;
-      return p.energy >= (def.cost || 100);
-    },
-    /** 发动条件不满足时返回提示文字 */
-    castCheck(p, id) {
-      const s = this.shuttle, def = SKD(id), sk = this.sk, o = this.players[1 - p.idx];
-      const mine = s.live && s.lastHitter === p.idx && !s.ctl && !s.netHit && s.selfToss !== p.idx;
-      if (def.pre) {
-        if ((this.phase !== 'serve' && !(this.practice && this.phase === 'idle')) || this.serving) return '发球前才能用';
-        if (id === 'pingyi' && sk.shift) return '这一分的场地已经改过了';
-        return null;
-      }
-      if (id === 'qiquan') return sk.option ? '这一分已经买过期权' : this.phase === 'serve' || this.phase === 'rally' ? null : '现在不能买';
-      if (this.phase !== 'rally') return '发球后才能用';
-      switch (id) {
-        case 'yuyue': return p.onGround ? null : '落地才能用';
-        case 'diban': return this.incomingTo(p) && !s.ctl && s.crossedNet && p.side * s.x > 0.2 && s.y > 0.25 && this.racketGap(p, s.x, s.y) < 1.9 ? null : '球不在拍前';
-        case 'huiguo': return mine ? (s.wok ? '已经加了回旋' : this.racketGap(o, s.x, s.y) < 1.8 ? '球已经到对手身前' : null) : '先把球打出去';
-        case 'baozi': { // 刚打出去的球（进攻），或者对手打到己方半场的球（防守）
-          if (s.bun) return '已经包好了';
-          if (mine && !s.crossedNet && this.time - (s.hitAt || 0) < 0.5) return null;
-          return this.incomingTo(p) && !s.ctl && s.crossedNet && p.side * s.x > 0.1 && s.y > 0.5 ? null : '击球后或球到己方半场时用';
-        }
-        case 'shensuo': case 'xuanpai': case 'youyou': return this.entOf('pole', p.idx) || this.entOf('spin', p.idx) || this.entOf('yoyo', p.idx) ? '球拍还没收回' : null;
-        case 'tafeng': return p.onGround ? '在空中才能踏风' : p.cnt.airJ ? '这一跳已经踏过风' : null;
-        case 'zipao': return this.incomingTo(p) && !s.ctl && p.side * s.x > 0.2 && this.racketGap(p, s.x, s.y) < 1.5 ? null : '球不在拍前';
-        case 'hongxian': return this.incomingTo(p) && !s.ctl && p.side * s.x > 0.2 && dist(s.x, s.y, p.x, p.y + 1.4) < 1.9 ? null : '够不着球';
-        case 'huichao': return this.incomingTo(p) && !s.ctl && s.crossedNet && p.side * s.x > 0.15 && (s.path || []).length > 12 ? null : '球不在己方半场';
-        case 'xingmen': return p.buff.xingmen > 0 ? '星门已经开着' : null;
-        case 'jindou': return p.cnt.cloud ? '已经在云上' : null;
-        case 'fuzhi': return this.incomingTo(p) && !s.ctl ? (p.buff.clip > 0 ? '剪贴板里已经有球路' : null) : '没有可以复制的来球';
-        case 'bug': return this.entsOf('bug', p.idx).length >= 3 ? 'Bug 已经够多了' : null;
-        case 'yueqiu': return this.entOf('appoint', p.idx) ? '已经有预约' : null;
-        case 'meida': return this.incomingTo(p) && !s.ctl && s.crossedNet && p.side * s.x > 0.2 && this.racketGap(p, s.x, s.y) < 1.6 ? null : '球不在拍前';
-        case 'jingxiang':
-          if (!(s.live && s.lastHitter === p.idx && !s.netHit && !s.ctl && s.selfToss !== p.idx)) return '先把球打出去';
-          return this.entsOf('fake', p.idx).length ? '镜像还没散' : s.y < 1.0 && s.vy < 0 ? '球太低了' : null;
-        case 'shuizhong': return s.live && s.lastHitter === p.idx && !s.netHit ? (p.cnt.wob ? '水纹已经布下' : null) : '先把球打出去';
-        case 'tingyixia': return this.incomingTo(p) && !s.ctl && s.crossedNet && p.side * s.x > 0.2 && s.y > 0.35 && this.racketGap(p, s.x, s.y) < 1.7 ? null : '球不在拍前';
-        case 'yati': return p.cnt.guess ? '已经押过了' : null;
-        case 'ganggan': return p.buff.ganggan > 0 ? '杠杆已经加上了' : null;
-        case 'jiepan': return s.live ? (sk.potato ? '球上已经有仓位' : null) : '没有在飞的球';
-        case 'dangteng': return p.buff.vine > 0 ? '已经在藤上' : null;
-        case 'jiezou': return p.buff.jiezou > 0 ? '节拍还在' : null;
-        case 'jiewang': return s.ctl && ((s.ctl.k === 'stick') || (s.ctl.k === 'tether' && s.ctl.o === p.idx)) ? null : p.buff.jiewang > 0 ? '网已经借到了' : null;
-        case 'tangqiu': return p.buff.tangqiu > 0 ? '已经在等球' : null;
-      }
-      return null;
-    },
-
-    /** 发动技能：slot 0 / 1 对应携带的两个主动技能；可再按的技能先处理第二段 */
-    useSkill(p, slot = 0, pr) {
-      const id = p.kit && p.kit.act[slot], def = id && SKD(id);
-      if (!this.skillsOn || !def || def.passive) return false;
-      const aimOf = () => pr && pr.aim != null ? pr.aim : clamp(this.inputs[p.idx].move, -1, 1); // +1 向网 / -1 向后
-      if (def.recast && p.skillCd <= 0 && this.recast(p, id, aimOf())) { p.skillCd = 0.25; return true; }
-      if (!this.canUse(p, slot)) return false;
-      const why = this.castCheck(p, id);
-      if (why) { p.skillCd = 0.3; this.emit({ type: 'skillFail', p: p.idx, id, label: why }); return false; }
-      p.energy -= def.cost || 100; p.skillCd = 0.4;
-      this.cast(p, id, aimOf());
-      this.emit({ type: 'skill', p: p.idx, id, name: def.name, slot });
-      // 三十年，看得懂：对手第一次用某个技能时给出应对提示
-      const o = this.players[1 - p.idx], seen = this.sk.seen[o.idx];
-      if (this.hasPassive(o, 'kandong') && !seen[id] && def.tip) { seen[id] = 1; this.proc(o, 'kandong', def.tip, { tip: true }); }
-      return true;
-    },
-
-    cast(p, id, aim) {
-      const s = this.shuttle, o = this.players[1 - p.idx], b = p.buff, sk = this.sk;
-      const own = (d, lo, hi) => p.side * clamp(d, lo, hi); // 己方半场内、离网 d 米的位置
-      const back = aim < -0.3, fwd = aim > 0.3;
-      switch (id) {
-        // —— 凌风 ——
-        case 'yuyue': {
-          let w;
-          if (Math.abs(aim) > 0.2) w = aim > 0 ? p.dir : p.side;
-          else { const tx = this.pred && s.live && s.lastHitter !== p.idx ? this.pred.landX : s.x; w = Math.sign(tx - p.x) || p.dir; }
-          p.cnt.diveW = w; p.cnt.diving = 1; p.cnt.diveHit = 0; b.dive = 0.42; p.vy = 0.9; p.onGround = false;
-          // 顺着扑出去的方向挂起一阵风：影响场上所有球的下落弧线
-          const old = this.entOf('gale'); if (old) this.dropEnt(old);
-          this.addEnt('gale', p.idx, p.x, 0, 4, { w: w * 1.5 });
-          break;
-        }
-        case 'tafeng': {
-          const v = this.jumpVelocity(p);
-          if (Math.abs(aim) > 0.3) { p.drive = aim * p.dir * 5.2; p.vy = v * 0.8; } else p.vy = v * 1.05;
-          p.cnt.airJ = 1; b.jifeng = 1.8; // 之后这一拍带疾风
-          this.addEnt('ring', p.idx, p.x, p.y + 0.1, 0.45);
-          break;
-        }
-        case 'fengkou': {
-          const x = own(p.side * p.x - 1.2, 0.5, this.halfOf(p.idx) - 0.3);
-          this.addEnt('wind', p.idx, x, 1.6, 7, { push: (back ? p.side : p.dir) * 4.2 });
-          break;
-        }
-        // —— 沧澜 ——
-        case 'chaolai': { // 涨潮：己方底线 → 对面；退潮：对面底线 → 己方
-          const ebb = back;
-          this.addEnt('wave', p.idx, ebb ? o.side * this.halfOf(o.idx) : p.side * this.halfOf(p.idx), 0, 6, { v: (ebb ? p.side : p.dir) * 6.5, lift: 1, ebb: ebb ? 1 : 0, wet: [0, 0] });
-          this.proc(p, id, ebb ? '退潮！' : '涨潮！');
-          break;
-        }
-        case 'tongyin': {
-          const avg = (p.stamina + o.stamina) / 2;
-          this.proc(p, id, '体力 ' + Math.round(p.stamina) + ' → ' + Math.round(avg));
-          p.stamina = o.stamina = avg;
-          break;
-        }
-        case 'huichao': { // 沿原路倒流：再按一次在当前位置松手
-          const path = s.path.slice();
-          s.ctl = { k: 'rewind', o: p.idx, path, i: path.length - 1, f: 0, t: 6 }; s.ver++;
-          this.addEnt('rewind', p.idx, s.x, s.y, 6, { pts: path.filter((_, k) => k % 6 === 0).map(q => [q[0], q[1]]) });
-          break;
-        }
-        // —— 小红 ——
-        case 'fanshe': {
-          const th = (fwd ? 18 : back ? 55 : 35) * Math.PI / 180;
-          const x = own(p.side * p.x - 1.3, 0.6, this.halfOf(p.idx) - 0.4);
-          this.addEnt('board', p.idx, x, 1.45, 8, { nx: p.dir * Math.cos(th), ny: Math.sin(th) });
-          break;
-        }
-        case 'zipao': {
-          s.vx = p.dir * 0.45; s.vy = 6.6; s.ctl = null;
-          this.touchShuttle(p, 'lift', '自抛', id, 0.6);
-          s.selfToss = p.idx; s.tossSkill = id;
-          break;
-        }
-        case 'pingyi': {
-          const d = back ? -0.8 : 0.8;
-          sk.half[p.idx] = C.HALF + d; sk.half[o.idx] = C.HALF - d; sk.shift = 1;
-          for (const q of this.players) q.x = q.side * Math.min(q.side * q.x, this.halfOf(q.idx) - 0.3);
-          this.placeHeld();
-          this.proc(p, id, d > 0 ? '球网 → 对面' : '球网 → 自己这边');
-          break;
-        }
-        // —— 冉冉 ——
-        case 'tangqiu': b.tangqiu = 6; break;
-        case 'hongxian': s.ctl = { k: 'tether', o: p.idx, t: 1.2 }; s.ver++; break;
-        case 'jiewang': { // 挂在糖网上 / 红线牵着的球：立即弹射；否则这 6 秒网归她
-          const c = s.ctl;
-          if (c && (c.k === 'stick' || (c.k === 'tether' && c.o === p.idx))) { this.sling(p, aim); break; }
-          b.jiewang = 6; p.cnt.slings = 2;
-          break;
-        }
-        // —— 王瑞 ——
-        case 'diban': { // 砸向己方地面，再借一次反弹送过网（这次落地有豁免）
-          const d = fwd ? 2.3 : back ? clamp(p.side * p.x - 0.5, 2.6, this.halfOf(p.idx) - 0.6) : 3.1, bx = p.side * d;
-          const T = clamp(dist(s.x, s.y, bx, 0.1) / 16, 0.1, 0.3);
-          s.vx = (bx - s.x) / T; s.vy = (0.1 - s.y) / T;
-          this.touchShuttle(p, 'smash', '地板开球', id, 0.7);
-          s.ctl = { k: 'floor', o: p.idx, x0: s.x, y0: s.y, x1: bx, f: 0, T, mode: fwd ? 1 : back ? -1 : 0 }; s.ver++;
-          this.addEnt('bounce', p.idx, bx, 0, 1.0, { mode: fwd ? 1 : back ? -1 : 0 });
-          break;
-        }
-        case 'huiguo': s.wok = { o: p.idx, used: 0 }; s.ver++; this.proc(p, id, '回旋上身'); break;
-        case 'baozi': { // 自己的球：慢吞吞飞过去；对手的球：裹住了慢慢落，给自己争取时间
-          const def = s.lastHitter !== p.idx ? 1 : 0;
-          s.bun = { o: p.idx, crack: 0, def }; s.ver++;
-          this.proc(p, id, def ? '包住了，慢点来' : '大肉包！');
-          break;
-        }
-        // —— 星星 ——
-        case 'yueliang': this.addEnt('moon', p.idx, own(p.side * p.x - 1.3, 1.3, 5.5), 2.5, 6, { used: 0 }); break;
-        case 'xingmen': { // 下一拍射进星门，从对手身后飞出
-          b.xingmen = 8;
-          break;
-        }
-        case 'zhongli': b.zhongli = 1.5; if (p.onGround) { p.onGround = false; p.vy = 1.2; } break;
-        // —— 丁丁 ——
-        case 'shensuo': { // 拍杆沿身前斜上方越伸越长；再按一次拍头就地击球
-          b.shensuo = 9; const e = this.addEnt('pole', p.idx, p.x, p.y + 1.35, 9, { L: 0.45, ph: 0, a: 0.72, sw: 0, used: 0 });
-          this.poleHead(p, e);
-          break;
-        }
-        case 'xuanpai': // 双头拍绕身一圈：向网先扫身前，后退先扫身后
-          b.xuanpai = 0.65;
-          this.addEnt('spin', p.idx, p.x, p.y + 1.25, 0.65, { ph0: Math.PI / 2, w: (back ? 1 : -1) * Math.PI * 2 / 0.6, r: 1.35, used: 0, ref: back ? -1 : 1 });
-          break;
-        case 'youyou': { // 拍头连着球线甩出去，再按一次拉回
-          b.youyou = 9; const e = this.addEnt('yoyo', p.idx, p.x, p.y + 1.5, 9, { dx: back ? p.side : p.dir, d: 0.3, ph: 0, hang: 0, used: 0 });
-          this.yoyoHead(p, e);
-          break;
-        }
-        // —— 猴子 ——
-        case 'jindou': { // 筋斗云：飞到来球的最高点悬停，等着空中暴扣
-          const t = this.cloudTarget(p);
-          p.cnt.cloud = { tx: t.x, ty: t.y, t: 1.4, hi: t.hi }; p.onGround = false; p.vy = 0; p.replan = true;
-          this.addEnt('afterimg', p.idx, p.x, p.y, 0.5);
-          this.proc(p, id, t.hi ? '筋斗云 → 高点' : '筋斗云');
-          break;
-        }
-        case 'dangteng': { // 抓住头顶的藤蔓：单摆
-          let w = Math.abs(aim) > 0.3 ? (fwd ? p.dir : p.side) : 0;
-          if (!w) { const tx = this.interceptX(p); w = tx != null ? Math.sign(tx - p.x) || p.dir : p.dir; }
-          const L = 2.6, ay = 4.9, ax = own(p.side * p.x, 1.4, this.halfOf(p.idx) - 1.0);
-          p.cnt.vine = { ax, ay, L, th: Math.asin(clamp((p.x - ax) / L, -0.9, 0.9)), w: w * 2.4 + p.vx / L };
-          b.vine = 2.4; p.onGround = false; p.vy = 0; p.cnt.fling = null;
-          this.addEnt('vine', p.idx, ax, ay, 2.4);
-          break;
-        }
-        case 'haomao': { // 毫毛小猴：在己方前后巡逻拦球，还会往对面丢香蕉皮
-          const old = this.entOf('mini', p.idx); if (old) this.dropEnt(old);
-          this.addEnt('mini', p.idx, p.side * (back ? 3.0 : 0.8), 0, 12, { n: 2, ph: back ? Math.PI : 0, throwT: 1.2 + Math.random() * 1.2 });
-          break;
-        }
-        // —— 路先森 ——
-        case 'fuzhi': { // Ctrl+C：记下来球的出手速度、角度和落点深度
-          const q0 = (s.path && s.path[0]) || [s.x, s.y, s.vx, s.vy];
-          const type = { lserve: 'clear', sserve: 'drop', feed: 'clear' }[s.shot] || s.shot || 'clear';
-          const land = this.pred ? p.side * this.pred.landX : 3.5;
-          p.cnt.clip = { type, speed: Math.max(6, Math.hypot(q0[2], q0[3])), ang: Math.atan2(q0[3], Math.abs(q0[2]) || 1e-6) * 180 / Math.PI,
-            depth: clamp(land, 0.9, C.HALF - 0.3) };
-          b.clip = 8;
-          this.proc(p, id, '已复制：' + (YY.SHOT_NAMES[type] || type));
-          break;
-        }
-        case 'fanghuo': sk.netUp = 4; break;
-        case 'bug': this.addEnt('bug', p.idx, o.side * 0.6, 0, 6, { ra: 0 }); this.proc(p, id, 'git push'); break;
-        // —— 老陈 ——
-        case 'yati': { // 押题：对手只看得到“？”；不按方向时按签到表押对手最常去的区域
-          const front = fwd ? 1 : back ? 0 : this.habitFront(o);
-          p.cnt.guess = { front, auto: !fwd && !back ? 1 : 0 };
-          break;
-        }
-        case 'yueqiu': { // 预约半场：投影在半场中间等着，对手的球落进来就替你接
-          const home = p.side * (fwd ? 1.7 : 4.4);
-          this.addEnt('appoint', p.idx, home, 0, 8, { zone: fwd ? 1 : 0, home, tx: home, btn: fwd ? 'drop' : 'clear' });
-          break;
-        }
-        case 'shuangji': { const old = this.entOf('partner', p.idx); if (old) this.dropEnt(old); this.addEnt('partner', p.idx, p.x, 0, 10, { n: 2 }); break; }
-        // —— 果哥 ——
-        case 'ganggan': b.ganggan = 4; p.cnt.levOn = 1; break;
-        case 'jiepan': sk.potato = { o: p.idx, t: 3.0 }; break;
-        case 'qiquan': sk.option = { o: p.idx, n: 0 }; this.proc(p, id, '买入期权'); break; // 每回一拍涨一档
-        // —— 田楚 ——
-        case 'jingxiang': { // 一分为三：近 / 中 / 远，方向键决定真球走哪条
-          const H = this.halfOf(o.idx), cur = this.landOf(1), want = [Math.max(1.1, cur - 1.9), Math.min(H - 0.3, cur + 1.9)];
-          const ks = [1, this.solveVx(want[0]), this.solveVx(want[1])], pick = fwd ? 1 : back ? 2 : 0, vx0 = s.vx;
-          ks.forEach((k, i) => { if (i !== pick) this.addFake(p, s.x, s.y, vx0 * k, s.vy, s.shot); });
-          s.vx = vx0 * ks[pick]; s.ver++;
-          if (this.pred) this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()), { t0: this.time, hidden: this.pred.hidden });
-          o.fooled = true; o.cnt.fakeT = this.time;
-          break;
-        }
-        case 'meida': { // 虚挥一拍：假回球飞向对手，真球被垫起留在身前
-          const tx = o.side * clamp(o.side * o.x > 3.4 ? 1.7 : 5.3, 1.2, this.halfOf(o.idx) - 0.5);
-          const vx0 = s.x, vy0 = clamp(s.y, 0.8, 2.6), a = Math.abs(tx) > 3 ? 48 : 20;
-          const v = YY.solveSpeed(vx0, vy0, p.dir, a, Math.abs(tx - vx0), this.env), r = a * Math.PI / 180;
-          s.vx = p.dir * 0.35; s.vy = 4.4; s.ctl = null;
-          p.swing = { t: 0, btn: 'clear', kind: 'side', dur: 0.26, hit: true, prevE: 99, judged: true }; // 虚挥：动作是真的
-          this.touchShuttle(p, 'lift', '假拍', id, 0.5, true); // 不弹字：假回球要看起来像真的
-          s.selfToss = p.idx; s.tossSkill = id;
-          this.addFake(p, vx0, vy0, Math.cos(r) * v * p.dir, Math.sin(r) * v, Math.abs(tx) > 3 ? 'clear' : 'drop');
-          o.fooled = true; o.cnt.fakeT = this.time;
-          break;
-        }
-        case 'shuizhong': p.cnt.wob = 1; break; // 过网后起水纹，再按一次（或 0.6 秒后）变轨
-        // —— 朱老师 ——
-        case 'jiezou': b.jiezou = 10; p.cnt.combo = 3; break; // 接下来三拍自动调动
-        case 'biaozhi': this.addEnt('cone', p.idx, o.side * clamp(o.side * o.x + (back ? 1.0 : -1.0), 0.7, this.halfOf(o.idx) - 0.3), 0, 4.5); break;
-        case 'tingyixia': // 把球停在拍面上：可以走动、看站位，按击球键再出手
-          s.ctl = { k: 'cradle', o: p.idx, t: 1.0 }; s.vx = 0; s.vy = 0; s.ver++;
-          b.cradle = 1.0;
-          break;
-      }
-    },
-
-    /** 再按一次：第二段、提前结束或回收。没有可处理的状态时返回 false（会当作新发动） */
-    recast(p, id, aim) {
-      const s = this.shuttle, b = p.buff, c = s.ctl;
-      switch (id) {
-        case 'hongxian': if (c && c.k === 'tether' && c.o === p.idx) { this.releaseTether(); return true; } return false;
-        case 'yueliang': if (c && c.k === 'orbit' && c.o === p.idx) { this.releaseOrbit(); return true; } return false;
-        case 'huichao': if (c && c.k === 'rewind' && c.o === p.idx) { this.releaseRewind(); return true; } return false;
-        case 'dangteng': if (p.cnt.vine) { this.releaseVine(p); return true; } return false;
-        case 'shuizhong': {
-          const r = this.entOf('ripple', p.idx);
-          if (r) { this.dropEnt(r); this.wobble(p.idx, aim); return true; }
-          if (p.cnt.wob) { this.emit({ type: 'skillFail', p: p.idx, id, label: '过网后才能变轨' }); return true; }
-          return false;
-        }
-        case 'zhongli': if (b.zhongli > 0) { b.zhongli = 0; return true; } return false;
-        case 'huiguo': {
-          const w = s.wok; if (!w || w.o !== p.idx) return false;
-          if (w.used) return true;
-          if (!s.live || s.lastHitter !== p.idx || s.ctl || s.netHit) { s.wok = null; return false; }
-          if (this.racketGap(this.players[1 - p.idx], s.x, s.y) < 1.6) { this.emit({ type: 'skillFail', p: p.idx, id, label: '来不及收了' }); return true; }
-          this.recallWok(p); return true;
-        }
-        case 'baozi': {
-          const bz = s.bun; if (!bz || bz.o !== p.idx) return false;
-          if (bz.crack > 0 || bz.def) return true; // 防守包子不拆：接到时自然破开
-          const o = this.players[1 - p.idx];
-          if (p.side * s.x < 0 && (this.racketGap(o, s.x, s.y) < 2.4 || s.y < 0.9)) { this.emit({ type: 'skillFail', p: p.idx, id, label: '太近了，拆不开' }); return true; }
-          bz.crack = 0.3; s.ver++; this.proc(p, id, '裂开了……'); return true;
-        }
-        case 'shensuo': {
-          const e = this.entOf('pole', p.idx); if (!e) return false;
-          if (e.ph === 0) this.poleSwing(p, e);
-          return true;
-        }
-        case 'youyou': {
-          const e = this.entOf('yoyo', p.idx); if (!e) return false;
-          if (e.ph < 2) this.yoyoBack(p, e);
-          return true;
-        }
-        case 'shuangji': {
-          const e = this.entOf('partner', p.idx); if (!e) return false;
-          const from = p.x; p.x = e.x; e.x = from; p.vx = 0;
-          this.emit({ type: 'blink', p: p.idx, from, to: p.x, swap: true });
-          return true;
-        }
-      }
-      return false;
-    },
-
-    /** 技能触球：球的归属改为 p，重新开始一段飞行（不经过挥拍，但同样必须过网） */
-    touchShuttle(p, shotType, name, id, q, quiet) {
-      const s = this.shuttle;
-      s.lastHitter = p.idx; s.netHit = false; s.crossedNet = false; s.shot = shotType; s.isServe = false;
-      s.speed = Math.hypot(s.vx, s.vy); s.hitX = s.x; s.selfToss = -1; s.ver++; s.path = []; s.oppQ = 1;
-      s.bun = null; s.wok = null; s.floorBy = null; s.rush = 0; s.hitAt = this.time;
-      this.hitCount++;
-      this.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()); this.pred.t0 = this.time; this.pred.hidden = false;
-      this.emit({ type: 'hit', p: p.idx, shot: shotType, name, q: q || 0.6, label: name, speed: s.speed, x: s.x, y: s.y, vx: s.vx, vy: s.vy,
-        reason: null, save: false, lowSave: false, serve: false, weak: false, skill: quiet ? null : id, device: true });
-    },
-    /** 装置代替挥拍完成一次回球：按正常球路求解（会过网），记为 p 的击球 */
-    deviceReturn(p, btn, q, id, at, big) {
-      const s = this.shuttle;
-      if (at) { s.x = at.x; s.y = at.y; }
-      s.y = Math.max(0.25, s.y); s.ctl = null;
-      const shot = this.resolveShot(p, btn, q, false);
-      s.vx = shot.vx; s.vy = shot.vy; s.live = true; s.held = false; s.netHit = false;
-      if (big) this.hitstop = Math.max(this.hitstop, 0.07); // 装置打中的重击：顿帧 + 震屏
-      this.afterHit(p, shot, q, { skill: id, device: true, big: big ? 1 : 0 });
-    },
-    releaseTether() {
-      const s = this.shuttle; s.ctl = null; s.vx = 0; s.vy = 1.3; s.ver++;
-      this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()), { t0: this.time });
-    },
-    releaseOrbit() {
-      const s = this.shuttle, c = s.ctl, p = this.players[c.o];
-      const tx = -Math.sin(c.a) * Math.sign(c.w), ty = Math.cos(c.a) * Math.sign(c.w);
-      s.ctl = null; s.vx = tx * 10.5; s.vy = ty * 10.5;
-      this.afterHit(p, { type: ty > 0.4 ? 'clear' : 'drive' }, 0.7, { skill: 'yueliang', device: true });
-      const m = this.entOf('moon', p.idx); if (m) this.dropEnt(m);
-    },
-    /** 回潮松手：球从当前位置自然下坠，记为她的一次触球 */
-    releaseRewind() {
-      const s = this.shuttle, c = s.ctl, p = this.players[c.o];
-      const q = c.path[clamp(c.i, 0, c.path.length - 1)] || [s.x, s.y, 0, 0];
-      s.ctl = null; s.y = Math.max(0.3, s.y);
-      s.vx = -q[2] * 0.12; s.vy = 0.6;
-      this.touchShuttle(p, 'drop', '回潮', 'huichao', 0.6);
-      s.crossedNet = p.side * s.x < 0;
-      const e = this.entOf('rewind', p.idx); if (e) e.t = Math.min(e.t, 0.5);
-      this.proc(p, 'huichao', s.crossedNet ? '放！' : '还没过网……');
-    },
-    /** 荡藤松手：保持当时的速度飞出去，落地前收不住 */
-    releaseVine(p) {
-      const c = p.cnt; c.vine = null; p.buff.vine = 0; c.fling = p.vx; p.onGround = false;
-      const e = this.entOf('vine', p.idx); if (e) { e.t = Math.min(e.t, 0.35); e.cut = 1; }
-      this.proc(p, 'dangteng', '飞！');
-    },
-    /** 来球在 p 身前合适高度的接球站位（闪现、荡藤用） */
-    interceptX(p) {
-      const s = this.shuttle, pr = this.pred;
-      if (!this.incomingTo(p) || !pr || !pr.pts || s.ctl) return null;
-      const el = this.time - (pr.t0 == null ? this.time : pr.t0);
-      let pt = null, last = null;
-      for (const k of pr.pts) {
-        if (p.side * k.x < 0.4 || k.vy >= 0 || k.y > 2.3 || k.y < 1.0) continue;
-        last = k; if (k.t >= el + 0.12) { pt = k; break; }
-      }
-      pt = pt || last;
-      return pt ? pt.x - p.dir * 0.65 : pr.landX - p.dir * 0.6;
-    },
-    /** 筋斗云的目的地：来球第一个够高的点（头顶前方），没有高点就去接球点，没有来球就回中场 */
-    cloudTarget(p) {
-      const s = this.shuttle, pr = this.pred;
-      const lo = C.X_NEAR + 0.2, hi = Math.min(C.X_FAR, this.halfOf(p.idx) + 0.3), fix = (x) => p.side * clamp(p.side * x, lo, hi);
-      if (this.incomingTo(p) && pr && pr.pts && !s.ctl) {
-        const el = this.time - (pr.t0 == null ? this.time : pr.t0);
-        for (const k of pr.pts) {
-          if (k.t < el + 0.2 || k.t > el + 1.3 || p.side * k.x < 0.5) continue;
-          if (k.y >= 2.55 && k.y <= 4.2) return { x: fix(k.x - p.dir * 0.3), y: clamp(k.y - C.SHOULDER - 0.8, 0.25, 2.3), hi: 1 };
-        }
-        const ix = this.interceptX(p);
-        if (ix != null) return { x: fix(ix), y: 0.35, hi: 0 };
-      }
-      return { x: fix(p.side * 3), y: 0.8, hi: 0 };
-    },
-    /** 签到表：对手最近三拍里吊网前多，就押网前 */
-    habitFront(o) {
-      const reader = this.players[1-o.idx], marks = this.hasPassive(reader,'qiandao') ? this.entsOf('sign',reader.idx).slice(-3) : [];
-      const h = marks.length ? marks.map(e=>e.cat) : this.history[o.idx].slice(-3);
-      return h.length && h.filter(c => c === 'drop').length * 2 > h.length ? 1 : 0;
-    },
-    /** 重新预测落点（技能改了球路之后） */
-    rePred(hidden) {
-      const s = this.shuttle;
-      this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, s.netHit, this.physEnv()), { t0: this.time, hidden: hidden != null ? hidden : this.hintHidden() });
-    },
-    /** 借网弹射：挂在糖网上 / 红线牵着的球被网绳弹出去，记为冉冉的一拍 */
-    sling(p, aim) {
-      const s = this.shuttle, c = s.ctl, o = this.players[1 - p.idx], H = this.halfOf(o.idx);
-      if (c && c.k === 'stick') { s.x = o.side * 0.12; s.y = C.NET_H + 0.18; }
-      s.ctl = null; s.y = Math.max(s.y, 0.8);
-      if (p.side * s.x > 0) s.x = p.side * Math.max(0.3, p.side * s.x);
-      const kill = aim > 0.3 || (c && c.k === 'stick' && aim > -0.3);
-      const tgt = kill ? clamp(o.side * o.x < 2.6 ? 3.4 : 1.3, 1.2, H - 0.5) : H - 0.6;
-      if (p.side * s.x < 0) { // 已经在网那边：直接朝落点射出，不用再判过网
-        const a = kill ? -18 : 6, v = YY.solveSpeed(s.x, s.y, p.dir, a, tgt - Math.abs(s.x), this.physEnv()), r = a * Math.PI / 180;
-        s.vx = Math.cos(r) * v * p.dir; s.vy = Math.sin(r) * v; s.crossedNet = true;
-      } else [s.vx, s.vy] = this.launchFrom(s.x, s.y, p.dir, kill ? -12 : 8, tgt, 0.12);
-      const over = p.side * s.x < 0;
-      this.hitstop = Math.max(this.hitstop, 0.06);
-      this.afterHit(p, { type: kill ? 'kill' : 'drive' }, 0.85, { skill: 'jiewang', device: true, big: 1 });
-      if (over) s.crossedNet = true; // 从网带另一侧弹出：已经过网
-      this.proc(p, 'jiewang', '弹弓！');
-    },
-    /** 停一下：按下击球键，从拍面上精准出手（落点不给对手看） */
-    releaseCradle(p, btn) {
-      const s = this.shuttle;
-      s.ctl = null; p.buff.cradle = 0;
-      s.x = p.x + p.dir * 0.55; s.y = p.y + C.SHOULDER + 0.3;
-      if (p.side * s.x < 1.3) s.x = p.side * 1.3; // 贴网太近不好出手：球停在离网 1.3 米处
-      p.swing = { t: C.SW_SWEET, btn, kind: 'side', dur: 0.3, hit: true, prevE: 99, judged: true, serve: false, style: btn === 'drop' ? 'net' : btn === 'smash' ? 'drive' : 'lift' };
-      const shot = this.resolveShot(p, btn, 1, false); // 手感细腻：没有出手误差
-      s.vx = shot.vx; s.vy = shot.vy; s.live = true; s.held = false; s.netHit = false;
-      this.afterHit(p, shot, 1, { skill: 'tingyixia' });
-      s.hide = true; if (this.pred) this.pred.hidden = true;
-      this.proc(p, 'tingyixia', '——走！');
-    },
-    /** 当前球的横向速度乘 k 后，落点离网多远（不计球网） */
-    landOf(k) {
-      const s = this.shuttle, hitter = this.players[s.lastHitter];
-      return -hitter.side * YY.simulate(s.x, s.y, s.vx * k, s.vy, 6, false, true, this.physEnv()).landX;
-    },
-    solveVx(want) {
-      let lo = 0.3, hi = 2.2;
-      for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (this.landOf(mid) < want) lo = mid; else hi = mid; }
-      return (lo + hi) / 2;
-    },
-    /** 假球：样子、拖尾、落点提示都和真球一样；下落到 1 米高时碎掉 */
-    addFake(p, x, y, vx, vy, kind) {
-      const lx = YY.simulate(x, y, vx, vy, 6, false, true, this.env).landX;
-      return this.addEnt('fake', p.idx, x, y, 5, { vx, vy, lx, kind: kind || null });
-    },
-    /** 从 (x, y) 朝 dir 出球：固定角度求速度，过网高度不够就抬角度（地板反弹用） */
-    launchFrom(x, y, dir, a0, tgt, margin) {
-      const back = -dir * x; let a = a0, v = 0;
-      for (let k = 0; k < 12; k++) {
-        v = YY.solveSpeed(x, y, dir, a, tgt + back, this.env);
-        const r = a * Math.PI / 180, ny = YY.netClear(x, y, v * Math.cos(r) * dir, v * Math.sin(r), this.env);
-        if (ny >= C.NET_CLEAR + margin || a >= 76) break;
-        a = Math.min(76, a + 4);
-      }
-      const r = a * Math.PI / 180;
-      return [v * Math.cos(r) * dir, v * Math.sin(r)];
-    },
-    /** 地板开球：球砸到反弹点，获得一次豁免后弹向对面 */
-    floorBounce() {
-      const s = this.shuttle, c = s.ctl, p = this.players[c.o];
-      s.ctl = null; s.x = c.x1; s.y = 0.12;
-      const [a0, tgt, margin] = c.mode > 0 ? [14, 3.3, 0.15] : c.mode < 0 ? [58, 5.9, 1.3] : [34, 4.3, 0.45];
-      [s.vx, s.vy] = this.launchFrom(s.x, s.y, p.dir, a0, tgt, margin);
-      s.speed = Math.hypot(s.vx, s.vy); s.floorBy = p.idx; s.crossedNet = false; s.netHit = false; s.ver++;
-      this.hitCount++; // 对手要按反弹后的球路重新判断
-      this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()), { t0: this.time });
-      this.addEnt('splash', p.idx, s.x, 0.15, 0.5);
-      this.addEnt('quake', p.idx, s.x, 0, 1.6, { v: p.dir * 10, hit: 0 }); // 震波沿地面冲向对面
-      this.hitstop = Math.max(this.hitstop, 0.06);
-      this.emit({ type: 'quake', p: p.idx, x: s.x });
-      this.proc(p, 'diban', c.mode > 0 ? '贴地突袭！' : c.mode < 0 ? '弹高了！' : '弹！');
-    },
-    /** 回锅再炒：沿弧线折返己方，落到王瑞头顶前方，等他自己再打一拍 */
-    recallWok(p) {
-      const s = this.shuttle; s.wok.used = 1;
-      const ex = p.side * clamp(p.side * p.x - 0.4, 1.4, this.halfOf(p.idx) - 0.6), ey = 2.7;
-      const top = Math.max(s.y, ey) + 1.5, P = [[s.x, s.y], [(s.x + ex) / 2, top], [ex, ey]];
-      const T = clamp(Math.abs(s.x - ex) / 6, 0.55, 1.0);
-      s.ctl = { k: 'wok', o: p.idx, P, f: 0, T }; s.ver++;
-      this.addEnt('wokArc', p.idx, s.x, s.y, T + 0.2, { pts: [0, 0.2, 0.4, 0.6, 0.8, 1].map(u => bez(P, u)) });
-      this.proc(p, 'huiguo', '收回来！');
-    },
-    releaseWok() {
-      const s = this.shuttle, c = s.ctl, p = this.players[c.o];
-      s.ctl = null; s.wok = null; s.vx = p.side * 0.5; s.vy = 0.6; s.ver++;
-      s.selfToss = p.idx; s.tossSkill = 'huiguo'; s.crossedNet = false; s.netHit = false;
-      this.hitCount++;
-      this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()), { t0: this.time });
-    },
-    /** 球拍装置能否碰到这只球（对手打来的、在己方这边、没被控住） */
-    devHit(p) {
-      const s = this.shuttle;
-      return s.live && !s.ctl && !s.held && !s.netHit && s.lastHitter !== p.idx && p.side * s.x > 0.05;
-    },
-    poleHead(p, e) {
-      e.x = p.x + p.dir * (0.25 + e.L * Math.cos(e.a)); e.y = p.y + 1.35 + e.L * Math.sin(e.a);
-    },
-    poleSwing(p, e) { e.ph = 1; e.sw = 0.14; this.poleTry(p, e); },
-    /** 拍头碰到球：伸长途中自动出手（半径更大），挥出去的那一下也能打 */
-    poleTry(p, e) {
-      const s = this.shuttle;
-      if (e.used || !this.devHit(p) || dist(s.x, s.y, e.x, e.y) > (e.ph === 0 ? 0.8 : 0.75)) return;
-      if (e.ph === 0) e.ph = 1;
-      e.used = 1; e.sw = Math.min(e.sw || 0.05, 0.05);
-      const smash = e.y >= 1.9 && s.vy < 1.5;
-      this.deviceReturn(p, smash ? 'smash' : 'clear', 0.88, 'shensuo', null, true);
-      this.proc(p, 'shensuo', smash ? '长拍暴扣！' : '长拍够到了！');
-    },
-    yoyoHead(p, e) {
-      let x = p.x + e.dx * e.d;
-      x = p.side * clamp(p.side * x, 0.25, this.halfOf(p.idx) + 0.6);
-      e.x = x; e.y = p.y + 1.5 + 0.35 * Math.sin(Math.PI * clamp(e.d / 4.2, 0, 1));
-    },
-    yoyoBack(p, e) { if(e.ph===2)return; e.ph = 2; this.startRecall(p, e.dx === p.dir ? 1 : -1, e); },
-    /** 机械回收：收招时反向移动，球拍瞬间收回并返还能量 */
-    startRecall(p, ref, e) {
-      if (!this.hasPassive(p, 'jixie')) return;
-      if (e?.recallStarted) return;
-      if(e)e.recallStarted=1;
-      p.cnt.recall = { t: 0.45, ref, done: 0, e: e ? e.id : 0, kind:e?.k||'spin' };
-    },
-    /** 越折腾，越来劲：完成一次特殊操作，每拍最多一次 */
-    zheteng(p, label) {
-      if (!this.hasPassive(p, 'zheteng') || p.cnt.ztAt === this.hitCount) return;
-      p.cnt.ztAt = this.hitCount; this.gainEnergy(p, 6); this.proc(p, 'zheteng', label + ' +6');
-    },
-
-    // ---------- 选手 ----------
-    skMove(p, mv, dt) {
-      const b = p.buff, M = this.mods(p), c = p.cnt;
-      if (c.vine) return 0; // 藤上：方向键用来荡
-      if (c.fling != null && !p.onGround) { p.drive = c.fling; return 0; } // 松手飞出去：落地前收不住
-      if (M.fix) { p.vx = 0; return 0; }
-      if (b.prone > 0) { p.vx *= 0.8; return 0; }
-      if (b.dive > 0) { p.drive = p.cnt.diveW * 7.2; return 0; }
-      if (c.cloud) return 0; // 驾云：云带着走
-      if (b.knock > 0) { p.drive = (c.kbV || 0) * clamp(b.knock / 0.32, 0.3, 1); return 0; } // 疾风球太重：被击退
-      if (b.slip > 0) { p.drive = (c.slipV || 0) * clamp(b.slip / 0.5, 0.2, 1); return 0; } // 香蕉皮：滑出去
-      for (const e of this.ents) {
-        if (e.k !== 'wave' || !p.onGround || Math.abs(p.x - e.x) > 0.6) continue;
-        p.push += e.v * 0.75; // 潮来：站在地上被冲走（潮头经过时冲出约两米）
-        if (e.o !== p.idx && e.wet && !e.wet[p.idx]) { e.wet[p.idx] = 1; b.soaked = 2.2; this.proc(p, 'chaolai', '湿身 · 减速'); }
-      }
-      return mv;
-    },
-    skLanded(p) {
-      p.cnt.airJ = 0; p.cnt.fling = null;
-      if (p.cnt.diving) { p.y = 0; }
-      // 跳起来落下踩扁 Bug
-      for (const e of this.entsOf('bug')) if (e.o !== p.idx && Math.abs(e.x - p.x) < 0.45) { this.dropEnt(e); this.addEnt('splash', e.o, e.x, 0.15, 0.5); this.proc(p, 'bug', '踩扁了 Bug'); }
-    },
-    skPlayer(p, dt) {
-      const b = p.buff, c = p.cnt;
-      p.hist.push({ t: this.time, x: p.x }); while (p.hist.length && p.hist[0].t < this.time - 1.1) p.hist.shift();
-      p.still = p.onGround && Math.abs(p.vx) < 0.15 ? p.still + dt : 0;
-      // 标志桶：在地上跑不过去，起跳才能越过
-      for (const e of this.ents) {
-        if (e.k !== 'cone' || e.o === p.idx || p.y > 0.35) continue;
-        const pv = c.px != null ? c.px : p.x;
-        if (Math.abs(pv - p.x) > 0.6) continue; // 闪现、换位之类的瞬移不算跑过去
-        if ((pv - e.x) * (p.x - e.x) < 0 || Math.abs(p.x - e.x) < 0.22) {
-          const sg = Math.sign(pv - e.x) || Math.sign(p.x - e.x) || p.dir;
-          p.x = e.x + sg * 0.23; p.vx = 0; p.drive = null;
-          if (!e.bump || this.time - e.bump > 0.8) { e.bump = this.time; this.proc(p, 'biaozhi', '被标志桶挡住'); }
-        }
-      }
-      c.px = p.x;
-      if (!this.skillsOn || !p.kit) return;
-      const live = this.phase === 'rally' || this.phase === 'serve';
-      // 鱼跃结束：碰到球很快起身，扑空就趴一会儿
-      if (c.diving && !(b.dive > 0)) { c.diving = 0; b.prone = c.diveHit ? 0.4 : 0.95; p.vx *= 0.3; if (!c.diveHit) this.emit({ type: 'whiff', p: p.idx, label: '扑空' }); }
-      if (b.dive > 0 && !c.diveHit) this.diveCatch(p);
-      // 机械回收：收招时反向移动，球拍瞬间收回、返还能量（每次技能一次）
-      if (c.recall) {
-        const r = c.recall; r.t -= dt;
-        const e = this.ents.find(q=>q.id===r.e && q.o===p.idx);
-        const recovering = e ? e.ph===2 : r.kind==='spin' && b.shoushi>0;
-        if (r.t>0 && recovering && !r.done && clamp(this.inputs[p.idx].move, -1, 1) * r.ref < -0.3) {
-          r.done = 1; this.gainEnergy(p, 6); this.proc(p, 'jixie', '回收 +6');
-          if(e){this.dropEnt(e);b[e.k==='pole'?'shensuo':'youyou']=0;}
-          b.shoushi = 0;
-        }
-        if (r.t <= 0 || !recovering) c.recall = null;
-      }
-      // 荡藤：单摆，顺着摆动方向按方向键越荡越高
-      if (c.vine) {
-        if (!(b.vine > 0)) this.releaseVine(p);
-        else {
-          const v = c.vine, mv = clamp(this.inputs[p.idx].move, -1, 1) * p.dir;
-          let a = -(C.G / v.L) * Math.sin(v.th);
-          if (Math.abs(mv) > 0.3 && Math.sign(mv) === Math.sign(v.w)) a += 1.8 * Math.sign(v.w);
-          v.w += a * dt; v.th = clamp(v.th + v.w * dt, -1.3, 1.3);
-          let hx = v.ax + v.L * Math.sin(v.th);
-          const lo = C.X_NEAR + 0.1, hi = Math.min(C.X_FAR, this.halfOf(p.idx) + 0.4);
-          if (p.side * hx < lo || p.side * hx > hi) { hx = p.side * clamp(p.side * hx, lo, hi); v.th = Math.asin(clamp((hx - v.ax) / v.L, -1, 1)); v.w *= -0.3; }
-          p.x = hx; p.y = Math.max(0.3, v.ay - v.L * Math.cos(v.th) - 1.9);
-          p.vx = v.L * v.w * Math.cos(v.th); p.vy = v.L * v.w * Math.sin(v.th); p.onGround = false;
-        }
-      }
-      // 筋斗云：飞向目的地后悬停，时间到或打完这一拍就散
-      if (c.cloud) {
-        const cl = c.cloud; cl.t -= dt;
-        const dx = cl.tx - p.x, dy = cl.ty - p.y, d = Math.hypot(dx, dy), step = Math.min(d, 11 * dt);
-        const nx = d > 1e-6 ? p.x + dx / d * step : p.x, ny = d > 1e-6 ? p.y + dy / d * step : p.y;
-        p.vx = (nx - p.x) / dt; p.vy = 0; p.x = nx; p.y = Math.max(0.05, ny); p.onGround = false;
-        if (cl.t <= 0 || this.phase !== 'rally') { c.cloud = null; p.vy = -0.5; }
-      }
-      // 加杠杆：4 秒内没打出杀球 / 平抽就爆仓
-      if (c.levOn && !(b.ganggan > 0)) { c.levOn = 0; b.margin = 0.6; this.proc(p, 'ganggan', '爆仓！'); }
-      if (b.zhongli > 0 && p.onGround) { p.onGround = false; p.vy = 0.8; }
-      if (b.tripped > 0 && p.onGround && b.tripped < 0.2) b.tripped = 0;
-      // 对手的香蕉皮、Bug：只在地上才会中招
-      if (this.phase === 'rally' && p.onGround) for (const e of this.ents) {
-        if (e.o === p.idx || Math.abs(e.x - p.x) > (e.k === 'bug' ? 0.35 : 0.3)) continue;
-        if (e.k === 'peel' && !(e.fly > 0) && Math.abs(p.vx) > 1.4 && !(b.slip > 0)) {
-          b.slip = 0.5; c.slipV = p.vx * 1.35; this.dropEnt(e); p.swing = null;
-          this.proc(p, 'haomao', '踩到香蕉皮！'); this.emit({ type: 'slip', p: p.idx }); break;
-        }
-        if (e.k === 'bug') { this.dropEnt(e); b.bugged = 1.6; this.proc(p, 'bug', 'BUG 发作 · 卡顿'); break; }
-      }
-      // 被动
-      for (const e of this.ents) {
-        if (e.o !== p.idx || Math.abs(e.x - p.x) > 0.45 || !p.onGround) continue;
-        if (e.k === 'drop') { this.dropEnt(e); p.stamina = Math.min(C.STAM_MAX, p.stamina + 12); this.proc(p, 'dishui', '+12 体力'); break; }
-        if (e.k === 'foot' && e.n >= 1) { this.dropEnt(e); this.gainEnergy(p, 15); this.proc(p, 'yihan', '补上了 +15 能量'); break; }
-        if (e.k === 'coin' && !e.got) { e.got = 1; this.proc(p, 'jihui', '捡到机会'); }
-      }
-      // 影子慢半拍：急停 / 转向时留下残影
-      c.shCd = (c.shCd || 0) - dt;
-      if(Math.abs(p.vx)>3 && (!c.shadowV || Math.sign(c.shadowV)===Math.sign(p.vx))) c.shadowV=p.vx;
-      if (this.hasPassive(p, 'canying') && this.phase==='rally' && c.shCd <= 0 && Math.abs(c.shadowV || 0) > 3 && (Math.sign(p.vx) !== Math.sign(c.shadowV) || Math.abs(p.vx) < 0.8)) {
-        this.addEnt('shadow', p.idx, p.x, p.y, 0.55, { v: c.shadowV }); c.shCd = 0.5; c.shadowV=0;
-      }
-      c.pvx = p.vx;
-    },
-    /** 鱼跃：球拍贴地划过，碰到低球就挑起来 */
-    diveCatch(p) {
-      const s = this.shuttle, rx = p.x + p.cnt.diveW * 0.95;
-      if (!this.incomingTo(p) || s.ctl || s.y > 1.1 || Math.abs(s.x - rx) > 0.65 || p.side * s.x < 0.1) return;
-      p.cnt.diveHit = 1;
-      this.deviceReturn(p, 'clear', 0.7, 'yuyue', null, true);
-      this.shuttle.plunge = p.idx; // 过网急坠
-    },
-    /** 此刻按下击球键是否被技能状态挡住；牵引中的球直接挥拍等于松手出球 */
-    skSwingBlocked(p, btn, M) {
-      const c = this.shuttle.ctl;
-      if (c && c.k === 'tether' && c.o === p.idx) { this.releaseTether(); return false; }
-      if (c && c.k === 'cradle' && c.o === p.idx) { this.releaseCradle(p, btn); return true; } // 持球中：这一下就是出手
-      return !!M.noSwing;
-    },
-    /** 错误日志：记下挥空的原因 */
-    skWhiff(p, approaching, dy) {
-      if (!this.hasPassive(p, 'rizhi')) return;
-      const s = this.shuttle, label = dy > C.ARM + 0.25 ? '高度不够' : approaching ? '早了' : '球已过身';
-      p.cnt.log = { cat: YY.SHOT_CAT[s.shot] || s.shot, label };
-      this.proc(p, 'rizhi', '记录：' + label);
-    },
-
-    // ---------- 每帧：装置与标记 ----------
-    skStep(dt) {
-      const s = this.shuttle, sk = this.sk, rally = this.phase === 'rally';
-      if (sk.netUp > 0 && rally) sk.netUp -= dt; // 防火墙：回合间暂停
-      // 鱼跃救起的球：一过网就急坠
-      if (s.plunge != null && s.live && !s.ctl) {
-        if (s.lastHitter !== s.plunge || s.netHit) s.plunge = null;
-        else if (s.crossedNet) {
-          s.vx *= 0.32; s.vy = Math.min(s.vy, 0) - 3.2; s.plunge = null; s.ver++;
-          this.rePred(); this.addEnt('gust', s.lastHitter, s.x, s.y, 0.5, { push: 0 });
-          this.proc(s.lastHitter, 'yuyue', '急坠！');
-        }
-      }
-      if (s.live && !s.ctl && !s.held) { (s.path = s.path || []).push([s.x, s.y, s.vx, s.vy]); if (s.path.length > 480) s.path.shift(); }
-      for (const p of this.players) {
-        // 水中月：球一过网就起水纹，0.6 秒后（或再按一次）变轨
-        if (p.cnt.wob && s.live && s.lastHitter === p.idx && s.crossedNet && !s.netHit && !s.ctl && !this.entOf('ripple', p.idx)) this.addEnt('ripple', p.idx, s.x, s.y, 0.6);
-        if (p.cnt.wob && (!s.live || s.lastHitter !== p.idx || s.netHit)) { p.cnt.wob = 0; const r = this.entOf('ripple', p.idx); if (r) this.dropEnt(r); }
-      }
-      // 王瑞的球：地板球弹过网、肉包裂开、回旋失效
-      if (!s.live) { s.bun = null; s.wok = null; s.floorBy = null; }
-      if (s.rush > 0) s.rush -= dt;
-      if (s.floorBy != null && s.crossedNet && !s.netHit) { this.zheteng(this.players[s.floorBy], '地板球过网'); s.floorBy = null; }
-      if (s.bun && s.bun.crack > 0) {
-        s.bun.crack -= dt;
-        if (s.bun.crack <= 0) {
-          const p = this.players[s.bun.o]; s.bun = null; s.rush = 0.6; s.ver++;
-          this.addEnt('crumbs', p.idx, s.x, s.y, 0.7);
-          this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, s.netHit, this.physEnv()), { t0: this.time });
-          this.proc(p, 'baozi', '拆包！');
-          this.zheteng(p, '拆包');
-        }
-      }
-      // 谁接盘：倒计时归零时球在谁的半场，谁被套牢
-      if (sk.potato && s.live && this.phase === 'rally') {
-        sk.potato.t -= dt;
-        if (sk.potato.t <= 0) {
-          const owner = this.players[sk.potato.o], v = this.players.find(q => q.side * s.x > 0) || this.players[1 - s.lastHitter];
-          sk.potato = null;
-          v.buff.taolao = 2.0; this.spend(v, 12, true);
-          const lost = Math.min(15, v.energy || 0); v.energy -= lost;
-          if (v !== owner) this.gainEnergy(owner, lost);
-          this.addEnt('coins', owner.idx, s.x, s.y, 0.9);
-          this.proc(v, 'jiepan', v === owner ? '自己接盘了……' : '被套牢！');
-        }
-      }
-      // 蝴蝶结：她的网前球一过网，网带上多一个结
-      if (s.bowBy != null && s.live && s.crossedNet && !s.netHit) {
-        const bows = this.entsOf('bow');
-        if (bows.length >= 2) this.dropEnt(bows[0]);
-        this.addEnt('bow', s.bowBy, 0, C.NET_H, 99, { z: (Math.random() - 0.5) * 3 }); s.bowBy = null;
-      }
-      for (let i = this.ents.length - 1; i >= 0; i--) {
-        const e = this.ents[i]; if (!e) continue;
-        e.age += dt; if (!PERSIST[e.k] || rally) e.t -= dt; // 持续性装置：回合之间暂停倒计时
-        const p = this.players[e.o];
-        switch (e.k) {
-          case 'wave': {
-            e.x += e.v * dt; if (Math.abs(e.x) > C.HALF + 1 && Math.sign(e.x) === Math.sign(e.v)) e.t = 0;
-            // 潮头托起一只贴地的低球
-            if (e.lift && s.live && !s.ctl && !s.held && s.y < 0.6 && s.vy < 0 && Math.abs(s.x - e.x) < 0.5) {
-              e.lift = 0; s.vy = 4.2; s.vx *= 0.5; s.ver++;
-              this.addEnt('splash', e.o, s.x, 0.3, 0.6);
-              this.proc(e.o, 'chaolai', '浪花托球！');
-              if (this.pred) this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, s.netHit, this.physEnv()), { t0: this.time });
-            }
-            break;
-          }
-          case 'shadow': e.x += e.v * dt * 0.7; break;
-          case 'appoint': this.appointStep(e, p, dt); break;
-          case 'partner': if (e.n <= 0) e.t = Math.min(e.t, 0.4); break;
-          case 'peel': if (e.fly > 0) { e.fly -= dt; e.y = Math.max(0, Math.sin(clamp(e.fly / 0.55, 0, 1) * Math.PI) * 1.6); } else e.y = 0; break;
-          case 'bug': if (rally) this.bugStep(e, dt); break;
-          case 'quake': { // 地板开球的震波：沿地面跑过对面，踩在地上的人被定住
-            e.x += e.v * dt;
-            const o = this.players[1 - e.o];
-            if (!e.hit && o.onGround && Math.abs(o.x - e.x) < 0.5) { e.hit = 1; o.buff.stun = 0.5; this.proc(o, 'diban', '震麻了！'); }
-            if (Math.abs(e.x) > C.HALF + 0.5) e.t = 0;
-            break;
-          }
-          case 'pole': { // 伸缩长拍：伸长 → 拍头击球 → 缩回
-            if (e.ph === 0) { e.L = Math.min(3.4, e.L + 3.0 * dt); this.poleHead(p, e); this.poleTry(p, e); if (e.ph === 0 && e.age > 2.0) this.poleSwing(p, e); }
-            else if (e.ph === 1) { this.poleHead(p, e); this.poleTry(p, e); e.sw -= dt; if (e.sw <= 0) { e.ph = 2; this.startRecall(p, 1, e); } }
-            else { e.L -= (e.fast ? 30 : 6) * dt; this.poleHead(p, e); if (e.L <= 0.3) { e.t = 0; p.buff.shensuo = 0; break; } }
-            e.t = Math.max(e.t, 0.1); p.buff.shensuo = Math.max(p.buff.shensuo, 0.1);
-            break;
-          }
-          case 'spin': { // 双头旋拍：两只拍头绕身转一圈，碰到球的那一头决定挑还是压
-            e.x = p.x; e.y = p.y + 1.25;
-            if (!e.used && this.devHit(p)) for (let k = 0; k < 2; k++) {
-              const ph = e.ph0 + e.w * e.age + k * Math.PI, hx = p.x + p.dir * e.r * Math.cos(ph), hy = e.y + e.r * Math.sin(ph);
-              if (dist(s.x, s.y, hx, hy) > 0.75) continue;
-              const rising = e.w * Math.cos(ph) > 0;
-              e.used = 1; e.hit = { k, rising };
-              this.deviceReturn(p, rising ? 'clear' : s.y > 1.4 ? 'smash' : 'drop', 0.9, 'xuanpai', null, true);
-              this.proc(p, 'xuanpai', rising ? '挑！' : '压！');
-              break;
-            }
-            if (e.t <= 0) { p.buff.xuanpai = 0; p.buff.shoushi = 0.4; this.startRecall(p, e.ref, null); }
-            break;
-          }
-          case 'yoyo': { // 悠悠球拍：飞出 → 停一下 → 收回；途中碰到球就回击
-            if (e.ph === 0) { e.d += 11 * dt; if (e.d >= 4.2) { e.d = 4.2; e.ph = 1; } }
-            else if (e.ph === 1) { e.hang += dt; if (e.hang > 0.9) this.yoyoBack(p, e); } // 甩到头悬停一会儿：守住那片空间
-            else { e.d -= (e.fast ? 40 : 13) * dt; if (e.d <= 0.3) { e.t = 0; p.buff.youyou = 0; break; } }
-            this.yoyoHead(p, e);
-            if (!e.used && this.devHit(p) && dist(s.x, s.y, e.x, e.y) < 0.85) {
-              e.used = 1; this.deviceReturn(p, e.y > 2.1 && s.vy < 0.5 ? 'smash' : 'clear', 0.85, 'youyou', null, true);
-              this.proc(p, 'youyou', '悠悠回击！');
-              if (e.ph < 2) this.yoyoBack(p, e);
-            }
-            e.t = Math.max(e.t, 0.1); p.buff.youyou = Math.max(p.buff.youyou, 0.1);
-            break;
-          }
-          case 'fake': {
-            const f = { x: e.x, y: e.y, vx: e.vx, vy: e.vy, netHit: true };
-            const r = YY.stepShuttle(f, dt, this.env);
-            e.x = f.x; e.y = f.y; e.vx = f.vx; e.vy = f.vy;
-            if (r === 'floor' || (e.vy < 0 && e.y < 1.0)) { e.t = 0; this.addEnt('splash', e.o, e.x, Math.max(0.2, e.y), 0.6); } // 碎成水花
-            break;
-          }
-          case 'ripple': if (s.live) { e.x = s.x; e.y = s.y; } if (e.t <= 0 && s.live && s.lastHitter === e.o) this.wobble(e.o); break;
-          case 'mini': this.miniStep(e, p, dt, rally); break;
-        }
-        if (e.t <= 0) this.dropEnt(e);
-      }
-    },
-    /** 预约击球：对手出手后，球会落进预约的半场就滑到接球点，球到拍前自动回击 */
-    appointStep(e, p, dt) {
-      const s = this.shuttle;
-      if (!e.armed) { e.x += clamp(e.home - e.x, -4 * dt, 4 * dt); return; }
-      e.x += clamp(e.tx - e.x, -9 * dt, 9 * dt);
-      if (!s.live || s.ctl || s.lastHitter === e.o || s.netHit) { e.armed = 0; return; }
-      const hx = e.x + p.dir * 0.6, hy = C.SHOULDER + 0.25;
-      if (p.side * s.x > 0.1 && dist(s.x, s.y, hx, hy) < 0.8) {
-        e.armed = 0; e.t = Math.min(e.t, 0.35); e.go = 1;
-        this.addEnt('appointGo', e.o, e.x, 0, 0.35);
-        this.deviceReturn(p, s.y > 2.3 ? 'smash' : e.btn, 0.85, 'yueqiu', null, true);
-      }
-    },
-    /** 毫毛小猴：前后巡逻；隔一会儿往对面丢一块香蕉皮 */
-    miniStep(e, p, dt, rally) {
-      if (!rally) return;
-      const H = this.halfOf(p.idx);
-      e.ph = (e.ph || 0) + dt * Math.PI * 2 / 3.4;
-      if (!(e.hop > 0)) e.x = p.side * (0.8 + Math.min(2.4, H - 1.2) * (0.5 - 0.5 * Math.cos(e.ph)));
-      if (e.hop > 0) e.hop -= dt;
-      e.throwT -= dt;
-      if (e.throwT <= 0 && e.n > 0) {
-        e.throwT = 2.6 + Math.random() * 1.8;
-        const o = this.players[1 - p.idx], Ho = this.halfOf(o.idx);
-        if (this.entsOf('peel', p.idx).length < 2) {
-          const tx = o.side * clamp(o.side * o.x + (Math.random() - 0.5) * 2.4, 0.9, Ho - 0.4);
-          this.addEnt('peel', p.idx, tx, 1.6, 9, { fly: 0.55, x0: e.x });
-          this.proc(p, 'haomao', '香蕉皮！');
-        }
-      }
-    },
-    /** Bug：贴地爬向对手；2 秒没被踩扁就复制一只（最多 3 只） */
-    bugStep(e, dt) {
-      const o = this.players[1 - e.o];
-      e.ra += dt;
-      e.x += clamp(o.x - e.x, -2.6 * dt, 2.6 * dt);
-      e.x = o.side * Math.max(0.3, o.side * e.x);
-      if (e.ra > 2 && !e.split && this.entsOf('bug', e.o).length < 3) {
-        e.split = 1;
-        const away = o.x > e.x ? -1 : 1, nx = e.x + away * 0.9; // 复制体落在本体身后，绕着对手两侧包抄
-        this.addEnt('bug', e.o, o.side * clamp(o.side * nx, 0.3, 6.4), 0, Math.min(5, e.t + 1), { ra: 0, split: 1 });
-        this.proc(e.o, 'bug', 'Ctrl+V：Bug ×2');
-      }
-    },
-    /** 水中月：横向变轨，落点留下虚影 */
-    wobble(o, aim) {
-      const s = this.shuttle, opp = this.players[1 - o];
-      const cur = this.landOf(1), H = this.halfOf(opp.idx);
-      if (aim == null) aim = clamp(this.inputs[o].move, -1, 1);
-      const short = aim > 0.3 ? true : aim < -0.3 ? false : cur > 3.6;
-      const want = short ? Math.max(1.3, cur - 2.3) : Math.min(H - 0.4, cur + 2.4);
-      this.players[o].cnt.wob = 0;
-      this.addEnt('ghost', o, opp.side * cur, 0, 1.6);
-      s.vx *= this.solveVx(want); s.ver++;
-      opp.fooled = true;
-      if (this.pred) this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()), { t0: this.time, hidden: this.pred.hidden });
-      this.proc(o, 'shuizhong', '变轨！');
-    },
-
-    /** 球与装置的碰撞（反射板、挡板、风口、月亮、星门、卧推、挂网、弹线）。返回 true 表示这一帧球被装置接管 */
-    skShuttle(previous, r) {
-      const s = this.shuttle;
-      if (!previous || !this.ents.length && !this.players.some(p => p.buff.tangqiu > 0 || p.buff.jiewang > 0)) return false;
-      const px = previous.x, py = previous.y;
-      for (const p of this.players) {
-        const b = p.buff;
-        // 糖球挂网：经过网带附近的球被粘住
-        if (b.tangqiu > 0 && !s.netHit && Math.abs(s.x) < 0.35 && s.y > C.NET_H - 0.05 && s.y < C.NET_H + 0.6) {
-          b.tangqiu = 0;
-          const hitSide = this.players[s.lastHitter] ? this.players[s.lastHitter].side : -p.side;
-          const side = this.inputs[p.idx].move < -0.3 ? p.side : -hitSide;
-          s.ctl = { k: 'stick', o: p.idx, t: 1.0, side }; s.x = 0; s.y = C.NET_H + 0.1; s.vx = 0; s.vy = 0; s.ver++;
-          this.proc(p, 'tangqiu', '粘住了！');
-          return true;
-        }
-        // 把网借我一下：贴网过来的球被网绳弹一下——她的往下压，对手的往上弹
-        if (b.jiewang > 0 && !s.netHit && !s.ctl && (px < 0) !== (s.x < 0) && s.y < C.NET_H + 0.55) {
-          const mine = s.lastHitter === p.idx, d = Math.sign(s.x) || 1;
-          if (mine) { s.vx = d * Math.max(5.5, Math.abs(s.vx)); s.vy = Math.min(s.vy, 0) - 3.4; this.proc(p, 'jiewang', '弹网下压！'); }
-          else { s.vx = d * 1.5; s.vy = 6.4; this.proc(p, 'jiewang', '网把球弹高了'); }
-          s.ver++; this.rePred(); this.addEnt('netTwang', p.idx, 0, C.NET_H, 0.5);
-          if ((p.cnt.slings = (p.cnt.slings || 1) - 1) <= 0) b.jiewang = 0;
-          return false;
-        }
-      }
-      for (const e of this.ents) {
-        const p = this.players[e.o];
-        switch (e.k) {
-          case 'board': {
-            const tx = -e.ny * 0.6, ty = e.nx * 0.6;
-            const t = segHit(px, py, s.x, s.y, e.x - tx, e.y - ty, e.x + tx, e.y + ty);
-            if (t == null) break;
-            const dot = s.vx * e.nx + s.vy * e.ny;
-            if (dot >= 0) break; // 从背面穿过不反射
-            s.x = px + (s.x - px) * t + e.nx * 0.04; s.y = py + (s.y - py) * t + e.ny * 0.04;
-            let vx = (s.vx - 2 * dot * e.nx) * 0.88, vy = (s.vy - 2 * dot * e.ny) * 0.88;
-            const sp = Math.hypot(vx, vy); if (sp < 9) { vx *= 9 / sp; vy *= 9 / sp; }
-            s.vx = vx; s.vy = vy; this.dropEnt(e);
-            this.afterHit(p, { type: 'drive' }, 0.65, { skill: 'fanshe', device: true });
-            this.addEnt('shards', e.o, s.x, s.y, 0.6);
-            return true;
-          }
-          case 'wind': {
-            if ((px - e.x) * (s.x - e.x) <= 0 && px !== s.x && s.y < 6) {
-              s.vx += e.push; s.ver++; this.dropEnt(e);
-              this.addEnt('gust', e.o, e.x, s.y, 0.5, { push: e.push });
-              this.proc(e.o, 'fengkou', '起风了');
-              if (this.pred) this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, this.physEnv()), { t0: this.time, hidden: this.pred.hidden });
-              return false;
-            }
-            break;
-          }
-          case 'moon': {
-            if (e.used || s.ctl || dist(s.x, s.y, e.x, e.y) > 0.75) break;
-            const a = Math.atan2(s.y - e.y, s.x - e.x), cr = (s.x - e.x) * s.vy - (s.y - e.y) * s.vx;
-            e.used = 1; e.t = 3;
-            s.ctl = { k: 'orbit', o: e.o, cx: e.x, cy: e.y, r: Math.max(0.45, dist(s.x, s.y, e.x, e.y)), a, w: (cr >= 0 ? 1 : -1) * 5.5, t: 2.2 };
-            s.vx = 0; s.vy = 0; s.ver++;
-            this.proc(e.o, 'yueliang', '月亮抓住了球');
-            return true;
-          }
-          case 'gate': { // 星门：她的球射进入口，从对手身后的出口朝他够不着的地方飞出
-            if (e.pair || e.used || e.age < 0.04 || s.lastHitter !== e.o || s.ctl || dist(s.x, s.y, e.x, e.y) > 0.6) break;
-            const other = this.ents.find(g => g.k === 'gate' && g.o === e.o && g.pair === 1);
-            if (!other) break;
-            const o = this.players[1 - e.o], wd = o.side * Math.sign(other.L - Math.abs(other.x)) || o.dir;
-            const v = YY.solveSpeed(other.x, other.y, wd, other.a, Math.abs(other.L - Math.abs(other.x)), this.physEnv()), r = other.a * Math.PI / 180;
-            s.x = other.x; s.y = other.y; s.vx = Math.cos(r) * v * wd; s.vy = Math.sin(r) * v; s.ver++;
-            s.crossedNet = true; s.netHit = false;
-            e.t = Math.min(e.t, 0.4); other.t = Math.min(other.t, 0.6); e.used = other.used = 1;
-            this.addEnt('gateFlash', e.o, other.x, other.y, 0.5); this.addEnt('gateFlash', e.o, e.x, e.y, 0.5);
-            this.proc(e.o, 'xingmen', '星门穿越！'); o.fooled = true; o.replan = true;
-            this.rePred();
-            return true;
-          }
-          case 'partner': { // 双机热备：搭档原地替你接两次球（你自己离得更近就让给你）
-            if (!(e.n > 0) || s.lastHitter === e.o || s.ctl || s.netHit || !s.crossedNet || p.side * s.x < 0.1) break;
-            const hx = e.x + p.dir * 0.6;
-            if (Math.abs(s.x - hx) > 0.55 || s.y < 0.35 || s.y > 2.5 || this.racketGap(p, s.x, s.y) < dist(s.x, s.y, hx, C.SHOULDER)) break;
-            e.n--; e.swingT = 0.3;
-            this.deviceReturn(p, s.y > 2.2 ? 'smash' : 'clear', 0.72, 'shuangji', { x: s.x, y: s.y });
-            return true;
-          }
-          case 'mini': { // 毫毛小猴：球从它身边飞过就跳起来拦，回出去的“猴毛球”藏起落点
-            if (!(e.n > 0) || e.hop > 0 || s.lastHitter === e.o || s.ctl || s.netHit || !s.crossedNet || p.side * s.x < 0.1) break;
-            if (!((px - e.x) * (s.x - e.x) <= 0 || Math.abs(s.x - e.x) < 0.3) || s.y < 0.2 || s.y > 2.4) break;
-            e.n--; e.hop = 0.6;
-            const kill = s.y > 1.1 && p.side * e.x < 1.9;
-            this.deviceReturn(p, kill ? 'smash' : 'clear', 0.78, 'haomao', { x: e.x, y: Math.max(kill ? C.NET_H + 0.45 : 1.6, s.y) }, true);
-            s.hide = true; if (this.pred) this.pred.hidden = true; s.monkey = 1;
-            this.proc(p, 'haomao', '猴毛球：看不到落点');
-            if (e.n <= 0) e.t = Math.min(e.t, 0.8);
-            return true;
-          }
-        }
-      }
-      return false;
-    },
-    /** 球刚撞网：借网弹弓、蝴蝶结。返回 true 表示球被救起，不算撞网 */
-    skNet(previous) {
-      const s = this.shuttle, d = Math.sign(previous ? previous.vx : 0) || 1;
-      const sling = this.players.find(p => p.buff.jiewang > 0);
-      if (sling) { // 撞网也算借网：她的球被弹过去往下压，对手的球被弹高送到她那边
-        const mine = s.lastHitter === sling.idx;
-        s.netHit = false; s.crossedNet = false; s.x = -d * 0.08; s.y = C.NET_H + 0.12; s.ver++;
-        if (mine) { s.vx = d * 4.6; s.vy = 2.6; } else { s.vx = d * 1.8; s.vy = 6.8; }
-        if ((sling.cnt.slings = (sling.cnt.slings || 1) - 1) <= 0) sling.buff.jiewang = 0;
-        this.addEnt('netTwang', sling.idx, 0, C.NET_H, 0.5);
-        this.proc(sling, 'jiewang', mine ? '借网过去！' : '弹起来了！');
-        return true;
-      }
-      const bows = this.entsOf('bow');
-      if (bows.length) {
-        this.dropEnt(bows[0]);
-        s.netHit = false; s.crossedNet = false; s.x = -d * 0.07; s.y = C.NET_H + 0.1; s.vx = d * 0.45; s.vy = 3.4; s.ver++;
-        this.proc(bows[0].o, 'hudie', '蝴蝶结托了一下');
-        return true;
-      }
-      return false;
-    },
-    /** 被技能控制的球：挂网、绕月、牵引、哨停、卧推 */
-    skControl(dt) {
-      const s = this.shuttle, c = s.ctl;
-      c.t -= dt;
-      switch (c.k) {
-        case 'stick': s.x = 0; s.y = C.NET_H + 0.1; s.vx = 0; s.vy = 0; if (c.t <= 0) this.slideOff(); break;
-        case 'orbit': {
-          c.a += c.w * dt;
-          const nx = c.cx + Math.cos(c.a) * c.r, ny = c.cy + Math.sin(c.a) * c.r;
-          s.vx = (nx - s.x) / dt; s.vy = (ny - s.y) / dt; s.x = nx; s.y = ny; s.speed = Math.hypot(s.vx, s.vy);
-          if (c.t <= 0) this.releaseOrbit();
-          break;
-        }
-        case 'tether': {
-          const p = this.players[c.o], tx = p.x + p.dir * 0.6, ty = clamp(p.y + C.SHOULDER + 0.5, 1.0, 2.8), k = Math.min(1, dt * 8);
-          let nx = s.x + (tx - s.x) * k, ny = s.y + (ty - s.y) * k;
-          const gx = nx - tx, gy = ny - ty, L = Math.hypot(gx, gy);
-          if (L > 0.35) { nx = tx + gx / L * 0.35; ny = ty + gy / L * 0.35; } // 丝带只有这么长
-          nx = p.side * Math.max(0.3, p.side * nx); // 丝带拉不过网
-          s.vx = (nx - s.x) / dt; s.vy = (ny - s.y) / dt; s.x = nx; s.y = ny;
-          if (c.t <= 0) this.releaseTether();
-          break;
-        }
-        case 'cradle': { // 停一下：球停在朱老师的拍面上，跟着他走；时间到自动挑出去
-          const p = this.players[c.o];
-          s.x = p.x + p.dir * 0.55; s.y = p.y + C.SHOULDER + 0.3 + Math.sin(this.time * 12) * 0.03; s.vx = 0; s.vy = 0;
-          if (p.side * s.x < 1.3) s.x = p.side * 1.3; // 贴网太近不好出手：球停在离网 1.3 米处
-          if (c.t <= 0) this.releaseCradle(p, 'clear');
-          break;
-        }
-        case 'floor': { // 地板开球：砸向反弹点
-          c.f += dt; const u = Math.min(1, c.f / c.T);
-          s.x = c.x0 + (c.x1 - c.x0) * u; s.y = c.y0 + (0.1 - c.y0) * u;
-          if (u >= 1) this.floorBounce();
-          break;
-        }
-        case 'wok': { // 回锅再炒：沿弧线折返（弧顶高过球网）
-          c.f += dt; const u = Math.min(1, c.f / c.T), [x, y] = bez(c.P, u), [x2, y2] = bez(c.P, Math.min(1, u + 0.02));
-          s.vx = (x2 - x) / (0.02 * c.T); s.vy = (y2 - y) / (0.02 * c.T); s.x = x; s.y = y;
-          if (u >= 1) this.releaseWok();
-          break;
-        }
-        case 'rewind': { // 回潮：沿原路倒流，1.6 倍速
-          c.f += 1.6 * dt / C.DT;
-          const i = c.path.length - 1 - Math.floor(c.f);
-          if (i <= 0) { const q = c.path[0]; if (q) { s.x = q[0]; s.y = q[1]; } c.i = 0; this.releaseRewind(); break; }
-          const q = c.path[i]; c.i = i;
-          s.x = q[0]; s.y = q[1]; s.vx = -q[2] * 1.6; s.vy = -q[3] * 1.6; s.speed = Math.hypot(s.vx, s.vy);
-          break;
-        }
-      }
-    },
-    /** 糖球挂网：倒计时结束，从箭头一侧滑落 */
-    slideOff() {
-      const s = this.shuttle, c = s.ctl, hitter = this.players[s.lastHitter];
-      s.ctl = null; s.x = c.side * 0.12; s.y = C.NET_H + 0.05; s.vx = c.side * 0.6; s.vy = 0.3; s.ver++;
-      s.crossedNet = !hitter || c.side !== hitter.side; // 滑到击球方自己那边＝没过网
-      this.pred = Object.assign(YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, true, this.env), { t0: this.time });
-    },
-
-    /** 落地前：技能接管落地的钩子（地板开球的豁免在控球阶段完成） */
-    skLand(x) { return false; },
-    /** 每次击球（含装置回球）之后：注单结算、被动标记 */
-    skAfterHit(p, shot, q, ctx) {
-      const s = this.shuttle, o = this.players[1 - p.idx], sk = this.sk;
-      const gust = s.gust, bun = s.bun;
-      s.bowBy = null; s.lever = ctx.lever || 0; s.hitAt = this.time; s.gust = null; s.plunge = null; s.monkey = 0;
-      if (bun) this.addEnt('crumbs', bun.o, s.x, s.y, 0.7); // 接到包子：外壳自然破开
-      s.bun = null; s.wok = null; s.floorBy = null; s.rush = 0;
-      if (!this.skillsOn || ctx.serve) return;
-      if (ctx.skill === 'huiguo') this.zheteng(p, '回锅再打');
-      if (bun && bun.def && bun.o === p.idx) this.zheteng(p, '包子回敬');
-      // 疾风球：接下来的人被击退；踏风后的这一拍自己也带上疾风
-      if (gust && gust.o !== p.idx) { p.buff.knock = 0.32; p.cnt.kbV = p.side * 5; this.proc(p, 'tafeng', '被疾风击退'); }
-      if (ctx.gust) s.gust = { o: p.idx };
-      // 看涨期权：持仓的人每回一拍涨一档
-      if (sk.option && sk.option.o === p.idx && sk.option.n < 6) { sk.option.n++; if (sk.option.n === 3) this.proc(p, 'qiquan', '期权涨满 · 赢球 ×2'); }
-      // 星门对望：她的这一拍射进身前的入口，出口开在对手身后
-      if (p.buff.xingmen > 0 && !ctx.device && this.phase === 'rally') {
-        p.buff.xingmen = 0;
-        const sp = Math.hypot(s.vx, s.vy) || 1, H = this.halfOf(o.idx), od = o.side * o.x;
-        const back = od < 3.6, ex = back ? H - 0.4 : 0.6, L = back ? clamp(od + 1.5, 2.6, H - 1.3) : clamp(od - 1.8, 1.1, 2.8);
-        this.addEnt('gate', p.idx, s.x + s.vx / sp * 0.55, s.y + s.vy / sp * 0.55, 1.6, { pair: 0 });
-        this.addEnt('gate', p.idx, o.side * ex, back ? 2.4 : 2.7, 1.6, { pair: 1, L, a: back ? 10 : 18 });
-      }
-      // 预约击球：对手的球会落进预约的半场，投影就去接
-      const ap = this.entOf('appoint', o.idx);
-      if (ap && this.pred && !ctx.ownSide) {
-        const depth = o.side * this.pred.landX, inZone = ap.zone ? depth > 0 && depth < 3.3 : depth >= 3.3;
-        const pt = inZone && (this.pred.pts || []).find(k => k.t > 0.25 && o.side * k.x > 0.3 && k.y > 1.1 && k.y < 2.3 && (k.vy < 0 || k.y < 1.8));
-        if (pt) { ap.armed = 1; ap.tx = o.side * clamp(o.side * (pt.x - o.dir * 0.6), C.X_NEAR, this.halfOf(o.idx)); }
-        else ap.armed = 0;
-      }
-      // 这一球，表里有：对手出手的瞬间揭晓押题
-      const g = o.cnt.guess;
-      if (g) {
-        o.cnt.guess = null;
-        const land = this.pred ? this.pred.landX : s.x, front = o.side * land < 3.35;
-        if (o.side * land > 0 && front === !!g.front) { // 起步冲刺、返还能量，这一拍质量更好
-          o.buff.yati = 0.8; o.cnt.yq = 1; this.gainEnergy(o, 8); this.proc(o, 'yati', (g.auto ? '签到表押中！' : '押中了！') + ' +8');
-        } else { o.buff.lag = 0.2; this.proc(o, 'yati', '押错了'); }
-      }
-      if (ctx.lever > 1) s.oppQ = Math.min(s.oppQ == null ? 1 : s.oppQ, 1 - 0.12 * (ctx.lever - 1)); // 杠杆球很重：接的人回球变差
-      if (this.hasPassive(p, 'dishui') && !ctx.device) {
-        const drops = this.entsOf('drop', p.idx); if (drops.length >= 3) this.dropEnt(drops[0]);
-        this.addEnt('drop', p.idx, p.side * clamp(p.side * p.x + 0.6, C.X_NEAR, this.halfOf(p.idx) - 0.1), 0, 99);
-      }
-      if (this.hasPassive(p, 'yekong') && !ctx.device && !ctx.ownSide && !['zipao','meida','huiguo'].includes(ctx.skill)) {
-        const st = this.entsOf('star', p.idx); if (st.length >= 2) this.dropEnt(st[0]);
-        this.addEnt('star', p.idx, s.x, s.y, 99);
-        p.cnt.starCount=(p.cnt.starCount||0)+1;
-        if(p.cnt.starCount>=2){p.cnt.starCount=0;this.gainEnergy(p,8);this.proc(p,'yekong','双星回响 +8');}
-      }
-      if (this.hasPassive(p, 'hudie') && { net: 1, tumble: 1, block: 1, drop: 1 }[shot.type]) s.bowBy = p.idx;
-      // 机会价：捡到的金币在成功回球后兑现
-      if (this.hasPassive(p, 'jihui')) {
-        const coin = this.entOf('coin', p.idx);
-        if (coin && coin.got) { this.dropEnt(coin); this.gainEnergy(p, 12); this.proc(p, 'jihui', '机会兑现 +12'); }
-      }
-      if (this.hasPassive(o, 'jihui') && q < 0.45 && this.pred && o.side * this.pred.landX > 0.3) {
-        const old = this.entOf('coin', o.idx); if (old) this.dropEnt(old);
-        this.addEnt('coin', o.idx, o.side * clamp(o.side * this.pred.landX, 0.6, this.halfOf(o.idx) - 0.3), 0, 6, { got: 0 });
-      }
-      if (this.hasPassive(o, 'qiandao')) {
-        const marks = this.entsOf('sign', o.idx); if (marks.length >= 3) this.dropEnt(marks[0]);
-        this.addEnt('sign', o.idx, s.hitX, 0, 99, { cat: YY.SHOT_CAT[shot.type] || shot.type });
-        this.entsOf('sign', o.idx).forEach((e, i, a) => { e.n = a.length - i; });
-      }
-      if (this.hasPassive(o, 'rizhi') && o.cnt.log && o.cnt.log.cat === (YY.SHOT_CAT[shot.type] || shot.type)) {
-        this.proc(o, 'rizhi', '日志：上次' + o.cnt.log.label, { tip: true }); o.cnt.log = null;
-      }
-    },
-    /** 一分结束：遗憾脚印、注单作废 */
-    skPointEnd(x, winner, loser, kind) {
-      const Lp = this.players[loser], W = this.players[winner];
-      this.shuttle.ctl = null;
-      for (const q of this.players) if (q.cnt.vine) this.releaseVine(q);
-      if (kind === 'winner' && this.hasPassive(Lp, 'yihan') && Lp.side * x > 0 && Math.abs(Lp.x - x) < 2.4) {
-        const old = this.entOf('foot', Lp.idx); if (old) this.dropEnt(old);
-        this.addEnt('foot', Lp.idx, x, 0, 99, { n: 0 });
-        this.proc(Lp, 'yihan', '差一点……');
-      }
-      const op = this.sk.option;
-      if (op) {
-        if (op.o === winner) { this.gainEnergy(W, Math.min(12, op.n * 2)); if (op.n >= 3) this.proc(winner, 'qiquan', '行权！+2 分'); }
-        else this.proc(op.o, 'qiquan', '期权作废');
-      }
-      // 连杀播报：终结 2 连以上的猴子，对手拿赏金
-      if (this.hasPassive(Lp, 'liansha')) {
-        if ((Lp.cnt.streak || 0) >= 2) { this.gainEnergy(W, 10); this.proc(W, 'liansha', '终结！+10 赏金'); }
-        Lp.cnt.streak = 0;
-      }
-      if (this.hasPassive(W, 'liansha')) {
-        const n = W.cnt.streak = (W.cnt.streak || 0) + 1;
-        if (n >= 2) { const bonus = Math.min(15, (n - 1) * 5); this.gainEnergy(W, bonus); this.proc(W, 'liansha', (STREAK[n] || '超神！') + ' +' + bonus); }
-      }
-    },
-    /** 这一分值几分：看涨期权的金区 */
-    skPts(x, winner, kind) {
-      const op = this.sk.option;
-      return op && op.o === winner && op.n >= 3 ? 2 : 1; // 看涨期权：持仓满 3 档后赢下这一分
-    },
-    /** 挥拍击球的质量修正：驾云、押中、防守包子、节拍连招、粘贴 */
-    skHitQ(p, q, ctx) {
-      if (!this.skillsOn) return q;
-      const c = p.cnt, b = p.buff, s = this.shuttle;
-      if (c.cloud) { q += 0.2; ctx.cloud = 1; }
-      if (c.yq) { q += 0.3; c.yq = 0; }
-      if (s.bun && s.bun.def && s.bun.o === p.idx) q += 0.15;
-      if (b.jiezou > 0 && c.combo > 0) q = Math.max(q, 0.82) + 0.08;
-      if (b.clip > 0 && c.clip) q = Math.max(q, 0.85);
-      return clamp(q, 0, 1);
-    },
-    /** 球路定下之后：粘贴、节拍调动、疾风、杠杆 */
-    skShot(p, shot, ctx) {
-      if (!this.skillsOn) return;
-      const b = p.buff, c = p.cnt;
-      if (b.clip > 0 && c.clip) { this.pasteShot(p, shot, c.clip); b.clip = 0; c.clip = null; ctx.skill = 'fuzhi'; }
-      else if (b.jiezou > 0 && c.combo > 0) { this.comboShot(p, shot, c.combo); c.combo--; ctx.skill = 'jiezou'; if (!c.combo) b.jiezou = 0; }
-      if (b.jifeng > 0) {
-        b.jifeng = 0; ctx.gust = 1;
-        if (KILLS[shot.type] || shot.type === 'drive') { shot.vx *= 1.22; shot.vy *= 1.22; }
-        this.proc(p, 'tafeng', '疾风！');
-      }
-      if (b.ganggan > 0 && (KILLS[shot.type] || shot.type === 'drive')) {
-        const L = this.levOf(p), k = 1 + 0.14 * (L - 1);
-        shot.vx *= k; shot.vy *= k; ctx.lever = L;
-        b.ganggan = 0; c.levOn = 0;
-        this.proc(p, 'ganggan', '×' + L + ' 杠杆！');
-      }
-      if (c.cloud) c.cloud.t = Math.min(c.cloud.t, 0.15); // 打完这一拍，云就散了
-    },
-    levOf(p) { const t = p.buff.ganggan; return t > 0 ? Math.min(3, 1 + Math.floor((4 - t) / 0.5) * 0.5) : 0; },
-    /** Ctrl+V：用复制下来的球速、出手角度，打回同样的落点深度（必须过网） */
-    pasteShot(p, shot, clip) {
-      const s = this.shuttle, o = this.players[1 - p.idx], env = this.physEnv();
-      const tgt = clamp(clip.depth, 0.9, this.halfOf(o.idx) - 0.3), back = -p.dir * s.x;
-      let v = null;
-      if ({ smash: 1, halfsmash: 1, kill: 1, drive: 1 }[clip.type]) { // 快球：保持球速，解出落到同样深度的角度
-        const a = YY.solveAngle(s.x, s.y, p.dir, clip.speed, tgt + back, -40, 25, env), r = a * Math.PI / 180;
-        v = [Math.cos(r) * clip.speed * p.dir, Math.sin(r) * clip.speed];
-        if (YY.netClear(s.x, s.y, v[0], v[1], env) < C.NET_CLEAR + 0.08) v = null;
-      }
-      if (!v) v = this.launchFrom(s.x, s.y, p.dir, clamp(clip.ang, -15, 70), tgt, { drop: 1, net: 1, tumble: 1, block: 1, slice: 1 }[clip.type] ? 0.1 : 0.4);
-      shot.vx = v[0]; shot.vy = v[1]; shot.type = clip.type; shot.reason = null;
-      this.proc(p, 'fuzhi', 'Ctrl+V：' + (YY.SHOT_NAMES[clip.type] || clip.type));
-    },
-    /** 一、二、一：每一拍都打向离对手最远的地方（他在前就送底线，在后就收网前），第三拍更快 */
-    comboShot(p, shot, n) {
-      const s = this.shuttle, o = this.players[1 - p.idx], H = this.halfOf(o.idx), od = o.side * o.x;
-      const deep = od < 3.3, last = n === 1, high = s.y > 2.3;
-      const tgt = deep ? H - 0.45 : 1.05;
-      let a0, type;
-      if (deep) { a0 = high ? (last ? 8 : 14) : 46; type = high ? (last ? 'drive' : 'flatclear') : 'lift'; }
-      else { a0 = high ? (last ? -14 : -6) : 18; type = high ? (last ? 'smash' : 'drop') : 'net'; }
-      const v = this.launchFrom(s.x, s.y, p.dir, a0, tgt, deep ? 0.35 : 0.1);
-      shot.vx = v[0]; shot.vy = v[1]; shot.type = type; shot.reason = null;
-      this.proc(p, 'jiezou', ['一！', '二！', '一！'][3 - n] + (deep ? '底线' : '网前'));
-    },
-  });
-
-  // ---------- 联机同步：技能装置 / 规则 / 受控球 / 状态（房主打包，好友端还原） ----------
-  const r2 = (v) => Math.round(v * 100) / 100;
-  const packVal = (v) => typeof v === 'number' ? r2(v) : Array.isArray(v) ? v.map(packVal) : v;
-  const ENT_SKIP = { ver: 1, path: 1, bump: 1 };
-  YY.skPack = function (m) {
-    if (!m.skillsOn) return 0;
-    const sk = m.sk, s = m.shuttle;
-    return {
-      e: m.ents.map((e) => { const o = {}; for (const k in e) if (!ENT_SKIP[k]) o[k] = packVal(e[k]); return o; }),
-      r: [sk.half.map(r2), r2(sk.netUp || 0), sk.option ? [sk.option.o, sk.option.n || 0] : 0,
-        sk.potato ? [sk.potato.o, r2(sk.potato.t)] : 0, 0],
-      c: s.ctl ? { k: s.ctl.k, o: s.ctl.o, t: r2(s.ctl.t || 0), r: r2(s.ctl.r || 0), side: s.ctl.side || 0 } : 0,
-      l: r2(s.lever || 0), g: s.gust ? s.gust.o + 1 : 0, mk: s.monkey ? 1 : 0,
-      b: s.bun ? [s.bun.o, r2(s.bun.crack)] : 0, w: s.wok ? [s.wok.o, s.wok.used ? 1 : 0] : 0,
-      p: m.players.map((p) => {
-        const b = {}; for (const k in p.buff) if (p.buff[k] > 0) b[k] = r2(p.buff[k]);
-        const c = p.cnt || {};
-        return [b, p.passive || 0, c.bun || 0, r2(c.charge || 0), c.diveW || p.dir, c.streak || 0, c.guess ? (c.guess.front ? 2 : 1) : 0,
-          c.clip ? c.clip.type : 0, c.combo || 0, c.cloud ? 1 : 0];
-      }),
-    };
-  };
-  /** 好友端：把打包数据挂到视图上（a/b 两帧之间按 u 插值装置位置） */
-  YY.skUnpack = function (v, ka, kb, u) {
-    const k = kb || ka;
-    if (!k) { v.ents = []; v.sk = null; v.shuttle.ctl = null; return; }
-    const prev = {}; if (ka && ka !== k) for (const e of ka.e) prev[e.id] = e;
-    v.ents = k.e.map((e) => { const p = prev[e.id]; return p ? Object.assign({}, e, { x: p.x + (e.x - p.x) * u, y: p.y + (e.y - p.y) * u }) : e; });
-    const r = k.r;
-    v.sk = { half: r[0], netUp: r[1], option: r[2] ? { o: r[2][0], n: r[2][1] || 0 } : null, potato: r[3] ? { o: r[3][0], t: r[3][1] } : null, beat: null };
-    v.shuttle.ctl = k.c || null;
-    v.shuttle.lever = k.l || 0;
-    v.shuttle.gust = k.g ? { o: k.g - 1 } : null; v.shuttle.monkey = k.mk || 0;
-    v.shuttle.bun = k.b ? { o: k.b[0], crack: k.b[1] } : null;
-    v.shuttle.wok = k.w ? { o: k.w[0], used: k.w[1] } : null;
-    k.p.forEach((q, i) => {
-      const p = v.players[i];
-      p.buff = q[0]; p.passive = q[1] || null; p.kit = p.passive ? { passive: p.passive, act: [] } : null;
-      p.cnt = { bun: q[2], charge: q[3], diveW: q[4], streak: q[5] || 0, guess: q[6] ? { front: q[6] === 2 ? 1 : 0 } : null,
-        clip: q[7] ? { type: q[7] } : null, combo: q[8] || 0, cloud: q[9] ? {} : null };
-    });
-  };
-
-  YY.Match = Match;
-})(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);
+!function(){"use strict";const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.C,{clamp:i,gauss:s,lerp:n,ranranRules:a}=t,o={thrust:1.24,overdrive:1.32,jet:1.12}
+;t.returnPace=t=>t.vinePace||o[t.rocket]||t.gust?.pace||t.geoPace||1;const r=t.lingfengWind=Object.freeze({diveSpeed:8.8,diveTime:.42,readyTime:10,fieldLife:8,charges:2,radius:1.08}),l={move:1,accel:1,jump:1,power:1,control:1,touch:1,
+reach:1,defense:1,stamCost:1,regen:1,handling:1,land:1,lunge:1};t.BASE_STATS=l;const h={net:1,drop:1,slice:1,block:1,sserve:1,tumble:1},c=new Set(["smash","halfsmash","kill","drive"]),d={move:1,accel:1,reach:1,reachFast:1,netReach:1,jump:1,
+smash:1,kill:1,shot:1,qAdd:0,qMin:0,free:0,jumpFree:0,regen:1,noSmashSlow:0,timing:1,hide:0,saveFree:0,swing:1,drain:0,smashCost:1,oppQSmash:1,noSwing:0,noJump:0,fix:0,sideMove:1},u={qAdd:1,drain:1},p={qMin:1,free:1,jumpFree:1,
+noSmashSlow:1,hide:1,saveFree:1,noSwing:1,noJump:1,fix:1},f={dive:{noSwing:1,noJump:1},prone:{move:0,noSwing:1,noJump:1},shensuo:{move:.9,noSwing:1},xuanpai:{move:1.2,noSwing:1},shoushi:{move:.85},youyou:{},overclock:{accel:1.15},
+vineStrike:{reach:1.12,qAdd:.1},tailwind:{accel:1.38,move:1.16},tideSave:{move:1.14,accel:1.22,smashCost:.8},jifeng:{move:1.25},jetBurst:{move:1.18,accel:1.55},jetHover:{},seatDaze:{move:.75,accel:.75},vine:{noJump:1},margin:{move:.3,
+noSwing:1,noJump:1},lag:{move:.6},hold:{noSwing:1},tripped:{},knock:{noJump:1},soaked:{move:.72,accel:.7},stun:{move:0,noJump:1},slip:{noSwing:1,noJump:1},bugged:{accel:.55},cradle:{move:.7,noJump:1},grab:{move:0,noJump:1},prismBurn:{
+move:.7},prismDizzy:{sideMove:-1},prismThorns:{noJump:1},prismFrost:{move:.3}},y={paperCart:1,paperPuppet:1,paperStage:1,specimen:1,mouthFlower:1,siphonVine:1,vineNet:1,geoNode:1,geoLineReady:1,geoPlane:1,board:1,wind:1,moon:1,mini:1,
+peel:1,pane:1,cone:1,appoint:1,gale:1,pool:1,guide:1,geometryPrep:1,replace:1,clone:1,packet:1,gate:1,dirty:1,teacherEcho:1,teacherPlan:1
+},x=new Set(["jibei","yimo","weichui","dianbu","bianpai","tongqin","gongwei","jiaban","sanbu","yipai","jingmo"]),newPersistent=t=>"newskill"===t.k&&x.has(t.sid),persistent=t=>!!y[t.k]||newPersistent(t)||["drop","bow","sign","star","foot"].includes(t.k),m={
+smash:1,halfsmash:1,kill:1,drive:1,flatclear:1,push:1},g=t.starGravity;t.GRAV_CEIL=g.ceiling;const k={wingRest:1,tangqiu:1,jiewang:1,teacherHide:1,jifeng:1,tideSave:1,gold:1,rocketReady:1,bunSteam:1,panReady:1,wokReady:1,bunReady:1,
+wokFollow:1,cookFire:1,cookChain:1,vineStrike:1,overclock:1,tailwind:1,silkReady:1,gravOn:1,gravRest:1,soaked:1,bugged:1,lag:1,packetSafe:1,stun:1,grab:1,slip:1,knock:1,jetBurst:1,seatDaze:1};t.SKILL_PERSIST=y,t.SKILL_PERSIST_BUFF=k,
+t.skillPersistent=persistent,t.SKILL_STATUS=f;const b={net:1,tumble:1,drop:1,block:1,slice:1},M={smash:1,halfsmash:1,kill:1},z={clear:"A",flatclear:"A",lift:"A",push:"A",drop:"B",slice:"B",net:"B",tumble:"B",block:"B",drive:"C",smash:"C",
+halfsmash:"C",kill:"C"},traitOf=e=>e&&t.gearTrait?t.gearTrait(e):null,rTrait=t=>t.gear?traitOf(t.gear.r):null,sTrait=t=>t.gear?traitOf(t.gear.s):null,freshGT=()=>({bt:0,bk:0,cd:{},cats:[],tideN:0,tideGain:0,press:0,calm:0,calmOn:0,run:0,
+runDir:0,home:0,back:0,moonW:0,jumped:0,reboundW:0,hq:null});function normKit(t){return t?"string"==typeof t?{passive:null,act:[t]}:Array.isArray(t)?{passive:null,act:t.slice(0,2)}:{passive:t.passive||null,act:(t.act||[]).slice(0,2)}:null}
+t.normKit=normKit,t.blankInput=()=>({move:0,presses:[]});const w={weak:.1,medium:.47,strong:.79},S={drop:{type:"sserve",near:.09,far:.25,angle:31,angle3D:19},clear:{type:"lserve",near:.54,far:.94,angle:62,angle3D:46},smash:{type:"drive",
+near:.29,far:.66,angle:14,angle3D:12}};t.SERVE_POWERS=Object.freeze(Object.keys(w)),t.SERVE_STROKES=Object.freeze(Object.keys(S)),t.isMeterServer=(t,e)=>"serve"===t?.phase&&t.server===e&&!!t.serveMeterFor?.includes(e),
+t.isPowerServer=(e,i)=>"serve"===e?.phase&&e.server===i&&!!e.servePowerFor?.includes(i)||t.isMeterServer(e,i),t.serveJumpLocked=(t,e)=>"serve"===t?.phase&&(t.server===e||!!t.serveMeterFor?.length),t.strokeSelection=function(t,i,s,n,a,o){
+const r=Math.abs(n.x),l=n.y;let h,c=null;if("smash"===s){const s=!i.onGround||t.skillsOn&&i.cnt?.nv?.platform>0,n=e.SMASH_COST*(t.costMul?.(i,!1)??1)
+;r<=1.9&&l>=1.78&&i.stamina>=.35*n&&!(s&&l>=e.SMASH_MIN_Y&&r>1.2)?h="kill":s&&l>=e.SMASH_MIN_Y&&i.stamina>=n?h="smash":l>=2&&i.stamina>=.35*n?h="halfsmash":(c=i.stamina<.35*n?"体力不足":"击球点太低",h=l>=1.45?"drive":"lift")
+}else h="clear"===s?l>=1.7?a>.5?"flatclear":"clear":r<=2.6&&l>=1.1&&a>.5?"push":"lift":r<=2.3&&l<1.95?l>=1.2&&o>=.6&&a>=-.5?"tumble":"net":l>=1.7?a>.5?"slice":"drop":"block";return{type:h,reason:c}};class Match{constructor(i){
+this.opt=Object.assign({target:7,cap:11,names:["你","对手"],firstServer:0},i||{});const s=this.opt;this.players=[0,1].map(t=>function makePlayer(t,i,s,n,a){const o=normKit(n);return{idx:t,side:i,dir:-i,x:3*i,y:0,vx:0,vy:0,onGround:!0,
+stamina:e.STAM_MAX,stamDelay:0,peakV:0,runSgn:0,spent:0,swing:null,cooldown:0,slow:0,land:0,bufferedShot:null,bufferT:0,jumpBuffer:0,motion:{speed:0,accel:0,air:0,land:0,split:0},runPhase:0,lastShot:null,flash:0,
+st:Object.assign({},l,s||{}),kit:o,skill:o&&o.act[0]||null,passive:o&&o.passive||null,energy:0,buff:{},cnt:{},stack:0,skillCd:0,market:o&&"jihui"===o.passive?{coins:500,tier:2,bet:null,delta:0,flash:0}:null,hist:[],still:0,push:0,
+drive:null,gear:a&&(a.racket||a.shoe)?{r:a.racket||null,s:a.shoe||null}:null,gt:{bt:0,bk:0,cd:{},cats:[],tideN:0,tideGain:0,press:0,calm:0,calmOn:0,run:0,runDir:0,home:0,back:0,moonW:0,jumped:0,reboundW:0,hq:null}}
+}(t,t?1:-1,s.stats&&s.stats[t],s.skills&&s.skills[t],s.gear&&s.gear[t])),this.skillsOn=this.players.some(t=>t.kit&&(t.kit.act.length||t.kit.passive)),this.env=s.env||null,this.slowT=0,this.slowFor=-1,this.looks=s.looks||null,
+this.titles=t.titleIds?t.titleIds(s.titles):[null,null],this.inputs=[t.blankInput(),t.blankInput()],this.score=[0,0],this.server=this.opt.firstServer,this.servePowerFor=s.servePowerFor||[],this.serveMeterFor=s.serveMeterFor||[],
+this.events=[],this.time=0,this.hitstop=0,this.hitCount=0,this.stats=[{hits:0,perfect:0,smash:0,smashWin:0,winners:0,errors:0,saves:0},{hits:0,perfect:0,smash:0,smashWin:0,winners:0,errors:0,saves:0}],this.history=[[],[]],this.rally=0,
+this.longest=0,this.winner=-1,this.pred=null,this.landMark=null,this.shuttle={x:0,y:1,vx:0,vy:0,live:!1,held:!0,netHit:!1,crossedNet:!1,lastHitter:-1,shot:null,speed:0},this.practice=!!this.opt.practice,this.ents=[],this.eid=0,this.sk={
+half:[e.HALF,e.HALF],netUp:0,shift:0,option:null,potato:null,beat:null,used:[{},{}],seen:[{},{}]},this.resetPoint(!0)}get names(){return this.opt.names}random(){return(this.opt.random||Math.random)()}emit(t){this.events.push(t),
+!this.cupEffects||"serveReady"!==t.type&&"skill"!==t.type&&"point"!==t.type||this.cupEffects.event(t)}serveMeter(t=this.serveT){return e=1.15*t,1-Math.abs(e%2-1);var e}resetPoint(i){this.phase="serve"
+;for(const t of this.players)t.fooled=!1,t.replan=!1;this.serveT=0,this.serving=null,this.rally=0,this.pred=null;for(const s of this.players){const n=s.idx===this.server;s.x=s.side*(n?2.3:2.8),s.y=0,s.vx=0,s.vy=0,s.onGround=!0,s.swing=null,
+s.cooldown=0,s.slow=0,s.land=0,s.bufferedShot=null,s.bufferT=0,s.jumpBuffer=0,s.motion={speed:0,accel:0,air:0,land:0,split:0},s.stamina=i||this.practice?e.STAM_MAX:t.pointStamina(s),s.stamDelay=0,s.stack=0,s.peakV=0,s.runSgn=0,
+s.hist.length=0,s.still=0,s.push=0,s.drive=null,s.gt=freshGT()}const s=this.shuttle;s.live=!1,s.held=!0,s.netHit=!1,s.netImpact=null,s.crossedNet=!1,s.lastHitter=-1,s.shot=null,s.vx=0,s.vy=0,s.speed=0,s.fire=!1,s.feint=0,s.meteor=!1,
+s.cupFlight=null,s.monkey=0,s.crawl=!1,s.hide=!1,s.veil=0,s.wobble=!1,s.oppQ=1,s.ctl=null,s.selfToss=-1,s.cloneBy=null,s.relayQ=0,s.ver=(s.ver||0)+1,s.path=[],s.vinePace=null,s.rocket=null,s.gust=null,s.gold=null,this.slowT=0,
+this.skReset&&this.skReset(!!i),this.placeHeld(),this.emit({type:"serveReady",server:this.server,first:!!i})}placeHeld(){const e=this.players[this.server],i=t.serveCork2D("3d"===this.courtMode?0:this.serving?.t)
+;this.shuttle.x=e.x+e.dir*i.x,this.shuttle.y=i.y}step(i){if(this.hitstop>0)return void(this.hitstop-=i);this.time+=i;for(const t of this.players)"suxieben"===t.passive&&("rally"===this.phase&&resumeSketch(t,this.time-i),
+t.cnt.sketch&&!U(this,t)&&delete t.cnt.sketch,t.cnt.seenStroke?.until<=this.time&&delete t.cnt.seenStroke,t.cnt.borrow?.until<=this.time&&finishBorrow(this,t));const s=this.shuttle;this.slowT>0&&(this.slowT-=i),s.feint>0&&(s.feint-=i),
+s.veil>0&&(s.veil-=i,this.pred&&(this.pred.hidden=this.hintHidden())),"serve"===this.phase&&(this.serveT+=i,
+!this.serving&&this.serveT>e.SERVE_AUTO&&!this.practice&&!t.isPowerServer(this,this.server)&&this.startServe(this.players[this.server],"clear",.45));const n=s.live?{x:s.x,y:s.y,z:s.z,vx:s.vx,vy:s.vy,vz:s.vz,netHit:s.netHit,
+players:this.players.map(t=>({x:t.x,y:t.y,z:t.z}))}:null;for(const t of this.players)this.updatePlayer(t,i),t.buff.jawBind>0&&holdJawBite(t);for(const t of this.players)t.cnt.portraitShift&&stepPortraitShift(this,t,i)
+;for(const t of this.players)t.onGround?delete t.cnt.vineCaught:this.skillsOn&&"rally"===this.phase&&s.live&&this.ents.length&&triggerVine(this,t);if("serve"===this.phase)this.serving?(this.serving.t+=i,
+this.serving.t>=.1?this.launchServe():this.placeHeld()):this.placeHeld();else if(s.live&&s.ctl){if(this.skControl(i),
+"rally"===this.phase&&s.ctl&&("tether"===s.ctl.k||"orbit"===s.ctl.k))for(const t of this.players)if(this.checkContact(t,i,null))break}else if(s.live){this.startGravityPulse()
+;const e=s.netImpact,a=this.pred,o=this.shuttleScale(i),r=t.stepShuttle(s,i*o,this.flightEnv());s.gravityElapsed>0&&(s.gravPulse=Math.max(0,s.gravPulse-s.gravityElapsed),s.gravityElapsed=0);const l=s.stepTime/o
+;Number.isFinite(a?.t0)&&1!==o&&(a.t0+=i*(1-o)),s.speed=s.space3D?Math.hypot(s.vx,s.vy,s.vz):Math.hypot(s.vx,s.vy);const h=!n?.netHit&&s.netHit,c=s.netImpact!==e&&s.netImpact;c?(this.emit({type:"net",...c,p:s.lastHitter}),
+this.skNet(n)&&(s.speed=Math.hypot(s.vx,s.vy),this.rePred())):h&&!this.skNet(n)&&this.emit({type:"net",x:s.x,y:s.y});const d=this.skShuttle(n,r);let u=!1
+;if(!d&&"rally"===this.phase&&!s.netHit)for(const t of this.players)if(this.checkContact(t,i,n,l)){u=!0;break}u||d||"rally"!==this.phase||s.netHit||(u=this.clubSlideContact(n,i,l)),
+u||d||"rally"!==this.phase||s.netHit||!this.ents.length||(u=this.cloneContact(i,n,l)),"floor"!==r||u||d||!s.live||this.onLand(s.x)}this.skStep(i),this.gearStep();for(const t of this.players)t.buff.jawBind>0&&holdJawBite(t)
+;if("rally"===this.phase)for(const t of this.players)t.cnt.sketch&&trackSketchWindows(this,t);"point"===this.phase&&(this.pointTimer-=i,this.pointTimer<=0&&(this.winner>=0?(this.phase="over",this.emit({type:"over",winner:this.winner
+})):this.practice?this.phase="idle":this.resetPoint(!1)))}physEnv(){
+const t=this.env,i=this.sk,s=this.shuttle,n=this.ents.length?this.ents.find(t=>"gale"===t.k):null,a="dive"===s.rocket&&!s.ctl&&s.lastHitter>=0,o=s.cupLeaf&&0===s.lastHitter&&s.ver===s.cupLeaf&&!s.ctl;if(!(i.netUp>0||n||a||o))return t
+;const r=Object.assign({},t||{});return i.netUp>0&&(r.netH=e.NET_H+.9),n&&(r.wind=(r.wind||0)+n.w),o&&(r.gFar={side:this.players[1].side,m:1.65}),a&&(r.gFar={side:-this.players[s.lastHitter].side,m:2.1}),r}flightEnv(){
+const t=this.physEnv(),e=this.shuttle;return e.gravPulse>0&&!e.ctl?{...t,gravityPulse:e.gravPulse}:t}startGravityPulse(){const t=this.shuttle,i=t.grav&&this.players[t.grav.o],s=this.players[t.lastHitter]
+;if("rally"!==this.phase||!this.skillsOn||!i||!s||!t.live||t.held||t.netHit||t.ctl||!t.crossedNet||t.x*s.dir<=e.SHUTTLE_R||t.gravTried||!(i.buff.gravOn>0))return!1;t.gravTried=!0;const n=Math.min(i.cnt.gravLeft??g.active,i.energy/g.drain)
+;return t.gravPulse=safeGravityPulse(this,t,this.physEnv(),n*this.shuttleScale()),!!t.gravPulse&&(this.rePred(),this.players[1-s.idx].replan=!0,this.proc(i,"zhongli","重力反转 · 球路上飘"),!0)}halfOf(t){return this.sk.half[t]}playerSide(t){
+return t.side}serveMovementLocked(e){return!("serve"!==this.phase||e.idx!==this.server||!this.serving&&t.isPowerServer(this,e.idx))}contactAllowed(t,i,s=!1){const n=this.shuttle,a="xingmen"===n.tossSkill&&n.selfToss===t.idx
+;return!n.netHit&&(n.crossedNet||s||a)&&t.side*i.x>e.SHUTTLE_R}advanceFootsteps(t,e,i){t.runPhase+=e;const s=Math.floor(t.runPhase/Math.PI);t.onGround&&i>1.6&&s!==t.footBeat&&null!=t.footBeat&&this.emit({type:"step",p:t.idx,x:t.x,z:t.z}),
+t.footBeat=s}updatePlayer(s,n){const a=s.vx,o=s.x,r=s.onGround;s.jumpBuffer=Math.max(0,(s.jumpBuffer||0)-n),"rally"!==this.phase&&"idle"!==this.phase&&(s.jumpBuffer=0),s.bufferT=Math.max(0,(s.bufferT||0)-n),
+s.bufferT&&"rally"===this.phase||(s.bufferedShot=null);const l=this.inputs[s.idx];for(const e of l.presses){const i=t.prismShotButton(s.buff,e.btn);this.handlePress(s,i===e.btn?e:{...e,btn:i})}l.presses.length=0
+;const h=t.isPowerServer(this,s.idx),c="over"===this.phase;let d=this.serveMovementLocked(s)||c?0:i(l.move,-1,1);const u=s.st,p=s.buff,f=this.mods(s);this.shuttle,s.land>0&&(d*=1-.4*i(s.land/(.08*u.land),0,1)),
+"3d"!==this.courtMode&&(d*=f.sideMove),d=this.skMove(s,d,n,f);const y=this.vigor(s,f),x=this.maxSpeed(s,f)*(s.slow>0?1-.4*i(s.slow/.22,0,1):1),m=d*s.dir*x*("3d"===this.courtMode?t.courtMoveScale(s,s.input3D):1),g=this.gearMove(s,d,n)
+;if(null!=s.drive)s.vx=s.drive,s.drive=null;else if(s.onGround){const t=this.iceAt(s)?Math.abs(d)<.05||d*s.dir*s.vx<0?.14:.32:1,a=(Math.abs(d)>.05?e.ACCEL*g*(d*s.dir*s.vx<-.4?1.12:1):e.DECEL)*u.accel*f.accel*(.6+.4*y)*t,o=m-s.vx
+;s.vx+=i(o,-a*n,a*n)}else{const t=m-s.vx;s.vx+=i(t,-e.AIR_ACCEL*n,e.AIR_ACCEL*n)}s.x+=s.vx*n+s.push*n,s.push=0,this.runCost(s,n)
+;const b=this.playerSide(s),M=this.halfOf(s.idx),z=h?i(b*s.x,Math.min(e.SHORT_LINE,M),M):i(b*s.x,e.X_NEAR,Math.min(e.X_FAR,M+.6));if(z!==b*s.x&&(s.vx=0),s.x=b*z,!s.onGround){s.buff.canopy>0&&(s.vy=Math.max(-.7,s.vy))
+;const t=p.jetHover>0&&s.vy<0?.42*e.G:e.G;s.y+=s.vy*n-.5*t*n*n,s.vy-=t*n,p.canopy>0&&(s.vy=Math.max(-.7,s.vy)),s.y<=0&&(s.y=0,s.vy=0,s.onGround=!0,s.land=.08*u.land,this.emit({type:"land",p:s.idx}),this.skLanded(s),this.gearLanded(s))}
+if("3d"!==this.courtMode&&s.onGround&&r){const e=(s.x-o)*s.dir,i=e/n;e&&Math.abs(i)<16&&this.advanceFootsteps(s,2*Math.PI*Math.abs(e)/t.sideStride(i),Math.abs(i))}if(s.swing&&(s.swing.stepDt=p.prismThorns>0?.6*n:n,s.swing.t+=s.swing.stepDt,
+s.swing.t>=s.swing.dur)){const t=!s.swing.hit&&!s.swing.serve;t&&this.spend(s,e.SWING_MISS_COST*this.costMul(s,!0)),s.swing=null,s.cooldown=t?e.SW_MISS_RECOVER:e.SW_RECOVER}s.cooldown-=n,s.slow-=n,s.land-=n,s.flash-=n,s.skillCd-=n,
+s.jumpBuffer>0&&s.onGround&&s.land<=0&&(s.jumpBuffer=0,this.handlePress(s,{btn:"jump"}));const w=s.motion||{speed:0,accel:0,air:0,land:0,split:0};if(s.motion={speed:t.lerp(w.speed,s.vx*s.dir,1-Math.exp(-26*n)),
+accel:t.lerp(w.accel,i((s.vx-a)*s.dir/(e.ACCEL*n),-1,1),1-Math.exp(-22*n)),air:s.onGround?0:(r?0:w.air)+n,land:!r&&s.onGround?.2:Math.max(0,w.land-n),split:Math.max(0,w.split-n)},
+null!=w.scissor&&(s.onGround?s.motion.land>0:!r)&&(s.motion.scissor=Math.min(1,w.scissor+n/.14)),s.bufferedShot&&!s.swing&&s.cooldown<=0){const t=s.bufferedShot;s.bufferedShot=null,s.bufferT=0,this.handlePress(s,{btn:t,aim:s.bufferedAim,
+strokeAim:s.bufferedStrokeAim}),s.bufferedAim=s.bufferedStrokeAim=null}s.stamDelay-=n;for(const t in p)"rocketReady"!==t&&p[t]>0&&("rally"===this.phase||!k[t])&&(p[t]-=n)
+;const S=Math.hypot(s.vx,s.vz||0),E=s.onGround&&S<.6&&!s.swing&&!s.shotQueue3D,R=("rally"===this.phase?E?e.STAM_REST:S<e.STAM_JOG&&s.onGround&&!s.swing&&!s.shotQueue3D?e.STAM_MOVE_REGEN:0:"serve"===this.phase?e.STAM_MOVE_REGEN:e.STAM_REGEN)*u.regen*f.regen*this.gearRegen(s,n)
+;(s.stamDelay<=0||f.regen>=2)&&(s.stamina=Math.min(e.STAM_MAX,s.stamina+R*n)),this.skPlayer(s,n)}mods(e){const i=Object.assign({},d),s=e.buff,n=t.SKILLS||{};for(const t in s){if(!(s[t]>0))continue;if(k[t]&&"rally"!==this.phase)continue
+;const e=n[t]&&n[t].mod||f[t];if(e)for(const t in e)u[t]?i[t]+=e[t]:p[t]?i[t]=Math.max(i[t],e[t]):i[t]*=e[t]}if(e.market&&!e.cnt.borrow?.market&&t.MARKET_TIERS){const s=t.marketStyle(e.market);i.move*=s.move,i.accel*=s.accel||s.move,
+i.timing*=s.timing||1,i.swing*=s.swing||1,i.smashCost*=s.smashCost||1,i.jump*=s.jump,i.reach*=s.reach,i.smash*=s.power,i.kill*=s.power,i.shot*=1+.35*(s.power-1),i.regen*=1+.5*(s.move-1)}if(this.skillsOn&&"rally"===this.phase){
+const n=e.cnt.borrow?null:e.cnt.garden?.notes;if(n)for(const t of n)"D"===t&&(i.move+=.06);(n||s.vineWrist>0)&&(i.shot*=t.botanyPower(e)),s.jawBind>0&&(i.fix=i.noSwing=i.noJump=1,i.move=0),s.burrSlow>0?(i.move*=.55,
+i.jump*=.8):s.jawSlow>0&&(i.move*=t.mouthFlowerBite.speed),e.onGround&&(s.carpetSlow>0?i.move*=.5:s.carpetPollen>0&&(i.move*=.8),s.podStagger>0&&(i.accel*=.5)),s.lotusReach>0?i.reach*=1.2:s.rollReach>0&&(i.reach*=1.15),
+s.vineWeight>0&&(i.jump*=.65),s.canopy>0&&!e.onGround&&(i.move*=1.5),s.rollForm>0&&(i.move*=1.9,i.accel*=2.4,i.noJump=i.noSwing=1)}return i}costMul(t,e){const i=this.mods(t);return i.free||e&&i.jumpFree?0:t.st.stamCost*(e?1:i.smashCost)}
+vigor(t,s=this.mods(t)){if(s.free)return 1;const n=t.stamina,a=e.STAM_FRESH,o=e.STAM_LOW||22;return n>=a?1:n>=o?.48+.52*(n-o)/Math.max(1,a-o):i(.48*n/Math.max(1,o),0,.48)}maxSpeed(t,i=this.mods(t)){
+return e.MOVE*t.st.move*i.move*(.71+.29*this.vigor(t,i))}spend(t,i,s=!0){if(!(i>0))return;const n=t.stamina;t.stamina=Math.max(0,t.stamina-i),t.spent=(t.spent||0)+(n-t.stamina),s&&(t.stamDelay=Math.max(t.stamDelay,e.STAM_DELAY))
+;const a=e.STAM_LOW||22;n>=a&&t.stamina<a&&this.emit({type:"tired",p:t.idx,low:!0})}runCost(t,i){if("rally"!==this.phase||!t.onGround)return t.peakV=0,void(t.runSgn=0);const s=this.costMul(t,!0),n=Math.abs(t.vx)
+;n>e.STAM_JOG&&this.spend(t,(n-e.STAM_JOG)*e.STAM_RUN*i*s,!1);const a=n>.4?Math.sign(t.vx):0;a&&t.runSgn&&a!==t.runSgn&&t.peakV>2.2&&(this.turnStep(t,a,s),t.peakV=0),a&&(a!==t.runSgn&&(t.peakV=0),t.runSgn=a),
+t.peakV=Math.max(t.peakV*Math.exp(1.5*-i),n)}hintHidden(){const t=this.shuttle;return!!(t.hide||t.veil>0||t.ctl)}shuttleScale(){const e=this.shuttle,i=t.returnPace(e)
+;return e.bun?.6*i:e.rush>0?1.3*i:(this.slowT>0&&e.lastHitter!==this.slowFor?.45:1)*i}realT(e){const i=this.shuttleScale(),s=t.returnPace(this.shuttle);if(i===s||this.shuttle.bun)return e/i;const n=Math.max(0,this.slowT)
+;return e<=n*i?e/i:n+(e-n*i)/s}minCost(e){const i=t.SKILLS||{};let s=Infinity;for(const n of e.kit&&e.kit.act||[])i[n]&&(s=Math.min(s,t.skillEnergyCost(e,n)));return s}gainEnergy(t,s){if(!this.skillsOn||!t.kit)return;const n=t.energy
+;t.energy=i(t.energy+s,0,e.ENERGY_MAX);const a=this.minCost(t);n<a&&t.energy>=a&&this.emit({type:"skillReady",p:t.idx})}handlePress(s,n){if(s.buff.jawBind>0&&"rally"===this.phase)return;if("over"===this.phase||"point"===this.phase)return
+;if("sketch"===n.btn)return void function captureSketch(i,s){if(captureReason(i,s))return!1;const n=i.players[1-s.idx],a=sketchDirection(n),o=sampledStroke(i,s),r=i.shuttle,l=n.swing,h=r.live&&!r.hide&&!r.veil&&!t.clubHintHidden?.(i,s.idx)
+;s.cnt.sketch={x:n.x,y:n.y,z:n.z||0,dir:n.dir,mx:a.x,mz:a.z,heading:a.label,air:!n.onGround,vy:n.vy||0,vx:n.vx||0,vz:n.vz||0,stroke:o,style:n.swing?.style||null,kind:n.swing?.kind,swingT:n.swing?.t||0,swingDur:n.swing?.dur||e.SW_DUR,
+stillTime:i.time,phase:n.runPhase||0,identity:currentIdentity(i,n),motion:{...n.motion},gear:n.gear&&{...n.gear},pose:l&&{btn:l.btn,style:l.style,kind:l.kind,t:l.t,dur:l.dur,hand:l.hand,q:l.q,contact:null!=l.contact?.x?{...l.contact}:null,
+strike3D:l.strike3D&&{...l.strike3D}},ball:h?{x:r.x,y:r.y,z:r.z||0,vx:r.vx,vy:r.vy,vz:r.vz||0}:null,until:i.time+N.life},s.cnt.drawReady=i.time+N.cooldown,trackSketchWindows(i,s),i.addEnt("sketchDrawing",s.idx,s.x,s.y,.62,{z:s.z||0}),
+i.emit({type:"skillMotion",id:"suxieben",p:s.idx,stage:"draw"})}(this,s);if("skill"===n.btn||"skill2"===n.btn)return void this.useSkill(s,"skill2"===n.btn?1:0,n)
+;if("serve"===n.btn)return void("serve"===this.phase&&s.idx===this.server&&!this.serving&&this.servePowerFor?.includes(s.idx)&&t.SERVE_POWERS.includes(n.power)&&this.startServe(s,"weak"===n.power?"drop":"clear",null,n.power))
+;const a=this.mods(s);if("jump"===n.btn){if(a.noJump||t.serveJumpLocked(this,s.idx))return;if(!s.onGround||s.land>0){
+if(!(s.onGround||"rally"!==this.phase||!(s.buff.jifeng>0)||s.cnt.airJ||s.cnt.rocketAirJ||s.buff.prone>0||s.buff.dive>0))return s.cnt.airJ=1,s.jumpBuffer=0,s.vy=.92*this.jumpVelocity(s),this.spend(s,e.JUMP_COST*this.costMul(s,!0)),
+this.skillsOn&&this.addEnt("whirl",s.idx,s.x,s.y,.48,{z:s.z||0,w:s.dir}),void this.emit({type:"jump",p:s.idx});if(!s.onGround&&"rally"===this.phase&&!s.cnt.airJ&&!s.cnt.rocketAirJ&&this.marketGearTier(s)>=6){s.cnt.rocketAirJ=1
+;const t=this.jumpVelocity(s);this.spend(s,6*this.costMul(s,!0)),s.vy=.92*t,s.buff.jetHover=.36;const e=i(this.inputs[s.idx].move||0,-1,1);return Math.abs(e)>.25&&(s.drive=e*s.dir*4.8),this.addEnt("jetBoost",s.idx,s.x,s.y+.4,.45),
+this.proc(s,"jihui","火箭喷射器 · 二段升空"),void this.emit({type:"jump",p:s.idx})}return void("rally"===this.phase&&(s.onGround&&s.land>0||s.vy<-1&&s.y<.18)&&(s.jumpBuffer=e.JUMP_BUFFER))}
+const n=this.jumpVelocity(s),o=e.JUMP_COST*this.costMul(s,!0)*this.gearJump(s);if(s.stamina<o&&this.emit({type:"tired",p:s.idx}),this.spend(s,o),s.vy=n,s.onGround=!1,s.jumpBuffer=0,"rally"===this.phase&&this.marketGearTier(s)>=3){
+const t=this.marketGearState(s);t.jetCd<=0&&(t.jetCd=1.6,s.buff.jetBurst=.35,this.addEnt("jetStep",s.idx,s.x,.08,.32,{dir:Math.sign(s.vx)||s.dir}))}return void this.emit({type:"jump",p:s.idx})}
+if(t.SERVE_STROKES.includes(n.btn)&&("rally"!==this.phase||!this.skSwingBlocked(s,n.btn,a)))if("serve"!==this.phase)if("3d"===this.courtMode||!s.swing||s.swing.rewritten||s.swing.hit||s.swing.serve||!(s.swing.t<.085)||s.swing.feinted||s.swing.btn===n.btn){
+if(s.swing||s.cooldown>0){const i=s.swing?s.swing.dur-s.swing.t+(s.swing.hit?e.SW_RECOVER:e.SW_MISS_RECOVER):s.cooldown;return void("rally"===this.phase&&i<=e.SW_BUFFER&&(s.bufferedShot=n.btn,s.bufferedAim=t.cleanSkillAim(n.aim),
+s.bufferedStrokeAim=t.cleanSkillAim(n.strokeAim),s.bufferT=e.SW_BUFFER))}s.bufferedShot=null,s.bufferT=0,this.beginSwing(s,n.btn,n.lead,!!n.paid3D,t.cleanSkillAim(n.aim),t.cleanSkillAim(n.strokeAim))}else{
+"smash"===n.btn&&"smash"!==s.swing.btn&&this.spend(s,Math.max(0,e.SWING_POWER_COST-e.SWING_COST)*this.costMul(s,!0)),s.swing.btn=n.btn,s.swing.feinted=!0,s.swing.aim=t.cleanSkillAim(n.aim),s.swing.style=this.swingStyle(s,n.btn)
+;for(const t of this.ents)"clone"===t.k&&t.o===s.idx&&t.ref===s.swing&&t.sw&&!t.sw.hit&&Object.assign(t.sw,{btn:s.swing.btn,aim:s.swing.aim,style:s.swing.style,feinted:!0})}else{if(s.idx!==this.server||this.serving)return
+;if(t.isMeterServer(this,s.idx)){const t=n.serveAt,e=Number.isFinite(t)&&t>=0&&t>=this.serveT-.35&&t<=this.serveT?t:this.serveT;this.startServe(s,n.btn,null,this.serveMeter(e))}else t.isPowerServer(this,s.idx)||this.startServe(s,n.btn,null)
+}}beginSwing(t,s,n=0,a=!1,o=0,r=0){if(t.swing||t.cooldown>0)return;a||this.spend(t,("smash"===s?e.SWING_POWER_COST:e.SWING_COST)*this.costMul(t,!0));const l=this.shuttle.y-(t.y+e.SHOULDER),h=l>.25?"over":l<-.4?"under":"side";t.swing={
+t:i(n||0,0,.08),btn:s,kind:h,dur:Math.max(e.SW_W1+e.DT,e.SW_DUR*t.st.handling),hit:!1,prevE:99,judged:!1,serve:!1,aim:o},r&&(t.swing.strokeAim=r),t.swing.dur=Math.max(e.SW_W1+e.DT,t.swing.dur*this.mods(t).swing*(1+.32*(1-this.vigor(t)))),
+t.swing.style=this.swingStyle(t,s),this.ents.length&&this.cloneSwing(t,!1),this.emit({type:"swing",p:t.idx,btn:s,style:t.swing.style})}jumpVelocity(t){const i=this.vigor(t)
+;return(e.JUMP_V_LOW+(e.JUMP_V-e.JUMP_V_LOW)*Math.sqrt(i))*t.st.jump*this.mods(t).jump}swingStyle(t,e){const s=this.shuttle;if("rally"!==this.phase)return"drop"===e?"sserve":"lserve"
+;const n=Math.max(.1,s.y+.1*s.vy-.05),a=Math.abs(t.x),o=i(this.inputs[t.idx].move,-1,1)
+;return"smash"===e?a<=1.9&&n>=1.6?"kill":t.onGround?n>=1.95?"halfsmash":n>=1.3?"drive":"lift":"smash":"clear"===e?n>=1.7?o>.5?"flatclear":"clear":a<=2.6&&n>=1.1&&o>.5?"push":"lift":a<=2.3&&n<1.95?n>=1.2&&o>=-.5?"tumble":"net":n>=1.7?o>.5?"slice":"drop":"block"
+}startServe(t,e,s,n){const a="number"==typeof n?S[e]:null,o=null!=n?.7:s??i(1-2*Math.abs(this.serveMeter()-.5),0,1),r=a?.type||("drop"===e?"sserve":"lserve");this.serving={t:0,btn:r,q:o},null!=n&&(this.serving.power=n,
+a&&(this.serving.profile=a),t.vx=0,"3d"===this.courtMode&&(t.vz=0)),t.swing={t:0,btn:e,kind:"under",dur:.32,hit:!0,prevE:99,judged:!0,serve:!0,style:this.serving.btn}}resolvePowerServe(i,s,n,a){
+const o=this.shuttle,r=this.physEnv(),l=(r?.netH??e.NET_H)+e.SHUTTLE_R+.1;let h,c;for(let e=a?.angle??("sserve"===s?26:58);e<=76;e+=4){const s=t.solveSpeed(o.x,o.y,i.dir,e,n-i.dir*o.x,r),a=e*Math.PI/180;if(h=Math.cos(a)*s*i.dir,
+c=Math.sin(a)*s,t.netClear(o.x,o.y,h,c,r)>=l)break}return{type:s,vx:h,vy:c}}launchServe(){const i=this.players[this.server],s=this.shuttle,{btn:a,q:o,power:r,profile:l}=this.serving;s.held=!1,s.live=!0,s.netHit=!1;const h=t.serveCork2D(.1)
+;s.x=i.x+i.dir*h.x,s.y=h.y;const c=l?n(l.near,l.far,r):w[r],d=null==r?this.resolveShot(i,a,o,!0):this.resolvePowerServe(i,a,n(e.SHORT_LINE,this.halfOf(1-i.idx),c),l);s.vx=d.vx,s.vy=d.vy,this.afterHit(i,d,o,{serve:!0,servePower:r}),
+this.phase="rally";for(const t of this.players)resumeSketch(t,this.time);this.serving=null}ringError(t,i){const s=(i.x-t.x)*t.dir,n=i.y-(t.y+e.SHOULDER),a=Math.hypot(s,n),o=180*Math.atan2(n,s)/Math.PI;let r=0
+;return o>e.ANG_MAX?r=.02*(o-e.ANG_MAX):o<e.ANG_MIN&&(r=.02*(e.ANG_MIN-o)),Math.abs(a-e.ARM)+r}checkContact(t,i,s,n=i){const a=t.swing,o=this.shuttle;if(!a||a.hit||a.serve)return;const r=o.selfToss===t.idx
+;if(!o.live||o.held||o.lastHitter===t.idx&&!r)return;if(o.ctl&&"tether"!==o.ctl.k&&("orbit"!==o.ctl.k||o.ctl.o!==t.idx))return;if(s&&!o.netHit&&(!r||"xingmen"===o.tossSkill))return this.checkSweptContact(t,i,s,n);if(a.t<e.SW_W0)return
+;if(a.t>e.SW_W1)return void(a.judged||(a.judged=!0,this.judgeWhiff(t)));if(!this.contactAllowed(t,o,r))return void(a.prevE=99);const l=this.ringError(t,o),h=this.reachFor(t)
+;if(l<h&&(l>a.prevE+1e-4||l<.07||a.t+(a.stepDt??i)>e.SW_W1))return this.doHit(t,a,l,h),!0;a.prevE=l}reserveShuttleSwing(t){const i=this.shuttle,s=i.selfToss===t.idx
+;return!("3d"===this.courtMode||"rally"!==this.phase||!i.live||i.held||i.y<=e.SHUTTLE_R||i.lastHitter===t.idx&&!s)&&(!i.ctl||"tether"===i.ctl.k||"orbit"===i.ctl.k&&i.ctl.o===t.idx)&&this.contactAllowed(t,i,s)&&this.ringError(t,i)<this.reachFor(t)
+}checkSweptContact(i,s,n,a){const o=i.swing,r=this.shuttle,l=o.stepDt??s,h=o.t-l,c=Math.max(1e-12,a),d=Math.min(1,a/s),u=Math.max(0,(e.SW_W0-h)/l),p=Math.min(d,(e.SW_W1-h)/l),f=n.players[i.idx],y={x:r.x,y:r.y};let x=null,m=99;if(p>=u){
+const a=Math.hypot(y.x-n.x-(i.x-f.x),y.y-n.y-(i.y-f.y)),o=Math.max(2,Math.min(96,Math.ceil(a/.025)));for(let a=0;a<=o;a++){const r=u+(p-u)*a/o,l=Math.min(1,r*s/c),h={x:t.lerp(n.x,y.x,l),y:t.lerp(n.y,y.y,l)}
+;if(!this.contactAllowed(i,h)||h.y<=e.SHUTTLE_R+1e-8)continue;const d={dir:i.dir,cnt:i.cnt,x:t.lerp(f.x,i.x,r),y:t.lerp(f.y,i.y,r)},g=this.ringError(d,h);m=g,(!x||g<x.e)&&(x={e:g,u:r,q:h,player:d})}}const g=this.reachFor(i)
+;if(x&&x.e<g&&(x.e<.07||m>x.e+1e-4||x.e>o.prevE+1e-4||o.t+(o.stepDt??s)>e.SW_W1)){const t={x:i.x,y:i.y,onGround:i.onGround},e=o.t;return r.x=x.q.x,r.y=x.q.y,i.x=x.player.x,i.y=x.player.y,i.onGround=i.y<=0,o.t=h+x.u*l,this.doHit(i,o,x.e,g),
+Object.assign(i,t),o.t=e,!0}return o.prevE=m,o.t>e.SW_W1&&!o.judged&&(o.judged=!0,this.judgeWhiff(i)),!1}reachFor(t){const i=this.shuttle,s=t.st,n=this.mods(t),a=i.speed>12;let o=a?e.REACH_FAST*s.defense*n.reachFast:e.REACH*s.reach
+;return!a||"drive"!==i.shot&&"halfsmash"!==i.shot||(o*=1.12),i.lever>1&&i.lastHitter!==t.idx?o*=1-.08*(i.lever-1):a&&"smash"===i.shot&&(o*=.9),1!==n.netReach&&Math.abs(t.x)<2.5&&(o*=n.netReach),
+i.selfToss===t.idx&&"xingmen"!==i.tossSkill&&(o*=1.25),i.bun&&i.lastHitter!==t.idx&&(o*=1.25),i.replacedBy===t.idx&&i.lastHitter!==t.idx&&(o*=1.12),o*n.reach*(.9+.1*this.vigor(t))}judgeWhiff(t){const i=this.shuttle
+;if(!i.live||i.netHit||i.lastHitter===t.idx)return;const s=i.x-t.x,n=i.y-(t.y+e.SHOULDER),a=Math.hypot(s,n);if(a>4.5)return this.emit({type:"whiff",p:t.idx,label:"挥空：球还远"}),void this.skWhiff(t,s*i.vx+n*i.vy<0,n);const o=s*i.vx+n*i.vy<0
+;let r;r=a>e.ARM+e.REACH+.9?o?"挥拍太早":"没够到":o?"挥拍太早":"挥拍太晚",this.emit({type:"whiff",p:t.idx,label:r}),this.skWhiff(t,o,n)}doHit(s,n,a,o){
+const r=this.shuttle,l=this.players[1-s.idx],h="suxieben"===l.passive&&"rally"===this.phase&&!this.cloneHitting&&!n.serve&&r.lastHitter===l.idx&&r.crossedNet&&r.selfToss!==s.idx&&!t.teacherConcealed?.(this,s)
+;h&&function triggerPreparedRewrite(e,i,s,n){const a=i.cnt.sketch;if(!a?.rewrite||a.until<=e.time||a.stroke!==n.btn||n.rewritten)return;const o=i.kit?.act.indexOf("gaifeng"),r=t.skillEnergyCost(i,"gaifeng")
+;if(!e.skillsOn||null==o||o<0||i.buff.jawBind>0||i.energy<r)return;const l=a.rewrite;delete a.rewrite,i.energy-=r,i.skillCd=Math.max(i.skillCd,.4),rewriteSwing(e,i,s,n,l),e.emit({type:"skill",p:i.idx,id:"gaifeng",name:SKD("gaifeng").name,
+slot:o})}(this,l,s,n),n.hit=!0;const c=this.mods(s),d=s.buff,u=r.replacedBy===s.idx&&r.lastHitter!==s.idx?1.2:1;let p=i(1-Math.abs(n.t-e.SW_SWEET)/(.1*c.timing*u),0,1);const f=i(1-a/(o||e.REACH),0,1),y=rTrait(s),x=s.gt||(s.gt={bt:0,bk:0,
+cd:{},cats:[],tideN:0,tideGain:0,press:0,calm:0,calmOn:0,run:0,runDir:0,home:0,back:0,moonW:0,jumped:0,reboundW:0,hq:null}),m=[];y&&"steady"===y.k&&p<1&&(p<.8&&m.push("steady"),p=1-(1-p)*(1-y.v));let g=t.baseContactQuality(f,p)
+;const k=r.speed,b=r.shot,z={save:!1,lowSave:!1,incomingSpeed:k};k>15&&"smash"===b&&(g*=.62,z.save=!0),r.y<.45&&(g*=.85,z.lowSave=!0),(z.save||z.lowSave)&&this.marketGearTier(s)>=4&&(g=Math.min(1,g+.16))
+;const w=i((Math.hypot(s.vx,s.vz||0)-2.2)/3,0,1)*s.st.lunge;w>0&&(g*=1-.3*Math.min(1,w),z.stretch=!0);const S=null==r.oppQ?1:r.oppQ;S<1&&(g*=S),"tumble"===b&&(z.tumbled=!0),d.tripped>0&&(g*=.7,z.tripped=!0);const E=this.vigor(s)
+;if(E<1&&(g*=.85+.15*E,E<.35&&(z.tired=!0)),g=i(g+c.qAdd,0,1),c.qMin&&(g=Math.max(g,c.qMin)),
+r.selfToss===s.idx&&("xingmen"!==r.tossSkill&&(g=Math.max(g,"huiguo"===r.tossSkill?.85:"jieli"===r.tossSkill?r.relayQ||.75:"youyou"===r.tossSkill?.82:.7)),z.skill=r.tossSkill||"zipao"),g=this.skHitQ(s,g,z),n.strike3D?.receive){
+const t=n.strike3D.step;g*=1-.22*i((1.4-(r.y-s.y))/.95,0,1),t&&(g=Math.min(.82,g*(1-.3*t.length)),z.stretch=!0)}n.clubSlide&&(g=Math.min(g,.82),z.clubQ=g,z.skill="liubai"),x.hq={pq:f,tq:p,
+counter:!!M[b]&&r.lastHitter!==s.idx&&s.onGround&&Math.abs(s.vx)<1.2&&f>=.7};const R=r.lastHitter;r.cupLeaf&&delete r.cupLeaf,r.rocket=null;const O=this.resolveShot(s,n.btn,g,!1);x.hq=null,O.gtk&&m.push(...O.gtk),
+this.replaceShot(s,O,z)||this.skShot(s,O,z),"3d"!==this.courtMode&&(z.impactForce=i(Math.hypot(O.vx-r.vx,O.vy-r.vy)/36,0,1)),r.vx=O.vx,r.vy=O.vy,n.kind=r.y>s.y+e.SHOULDER+.25?"over":r.y<s.y+e.SHOULDER-.4?"under":"side",
+n.style===O.type&&"smash"!==O.type||(n.fromStyle=n.style,n.fromDur=n.dur),n.style=O.type,r.oppQ="tumble"===O.type?.82:1;const P=Math.abs(s.x),j=g>=.85?e.STAM_PERFECT_EFF||.7:1
+;"smash"===O.type?(n.dur=e.SW_SMASH_DUR*s.st.handling*this.mods(s).swing*(1+.32*(1-E)),s.slow=.22,this.spend(s,e.SMASH_COST*j*this.costMul(s,!1)*(z.replacedCounter?.5:1)),
+this.hitstop=2*e.DT):"kill"!==O.type&&"halfsmash"!==O.type||(this.spend(s,.35*e.SMASH_COST*j*this.costMul(s,!1)*(z.replacedCounter?.5:1)),this.hitstop=("kill"===O.type?2:1.5)*e.DT),
+"clear"!==O.type&&"lift"!==O.type&&"flatclear"!==O.type&&"push"!==O.type||this.spend(s,e.STAM_POWER*j*(P>5?1.5:1)*this.costMul(s,!0),!1),(z.stretch||z.lowSave)&&this.spend(s,e.STAM_LUNGE*j*this.costMul(s,!0),!1),
+g<.4&&!z.serve&&!z.device?(this.spend(s,(e.STAM_STRAIN_COST||1.4)*this.costMul(s,!0),!1),s.stamDelay=Math.max(s.stamDelay,1.25*e.STAM_DELAY)):g>=.85&&!M[O.type]&&!z.serve&&!z.device&&(s.stamDelay=0);const A=this.players[1-s.idx],C=rTrait(A)
+;if(C&&"press"===C.k&&R===A.idx&&("clear"===b||"flatclear"===b)&&Math.abs(r.x)>=4.4&&!A.gt.press&&(A.gt.press=1,this.emit({type:"gear",p:A.idx,k:"pressReady",x:A.x,y:A.y+2})),
+y&&"press"===y.k&&x.press&&!O.gtk?.includes("press")&&(x.press=0),this.afterHit(s,O,g,z),h){const t=this.time+N.window;l.cnt.seenStroke={btn:n.btn,hit:this.hitCount,until:t,used:!!n.rewritten};const e=l.cnt.sketch
+;e?.until>this.time&&e.stroke===n.btn&&!n.rewritten&&(e.gaifengUntil=t)}y&&"quick"===y.k&&M[b]&&R!==s.idx&&s.swing===n&&(n.dur-=Math.max(0,n.dur-n.t)*y.v,m.push("quick"));for(const t of m)this.emit({type:"gear",p:s.idx,k:t,x:r.x,y:r.y,
+z:r.z??0,vx:r.vx,vy:r.vy,vz:r.vz??0})}afterHit(i,s,n,a){const o=this.shuttle
+;if(!this.cupEffects||0!==i.idx||"rally"!==this.phase||!o.live||a.serve||a.device||a.ownSide||this.cloneHitting||1!==o.lastHitter||!o.crossedNet||0===o.selfToss||this.cupEffects.hit(s.type,n,a),
+("3d"!==this.courtMode||i.market||i.cnt.garden)&&(a.manualReturn=!a.serve&&!a.device&&!a.ownSide&&!this.cloneHitting&&o.lastHitter===1-i.idx&&o.crossedNet&&o.selfToss!==i.idx),
+!this.hasPassive(i,"jiyao")||!i.swing||this.cloneHitting||a.serve||a.device||o.selfToss!==i.idx||"tianan"!==o.tossSkill&&"fanlun"!==o.tossSkill||(this.gainEnergy(i,9),i.stamina=Math.min(e.STAM_MAX,i.stamina+8),
+this.proc(i,"jiyao","谢幕 · +9能 +8体"),paperBurst(this,{o:i.idx,x:i.x,y:i.y+1.1,z:i.z,sid:"jiyao",dir:i.dir},"bow")),a.manualReturn&&i.swing&&i.cnt.garden&&function markBotanyHit(t,e,i){const s=j[i?.btn]
+;if(!s||!(t.hasPassive(e,"wuhou")||e.cnt.borrow&&e.kit.act.some(t=>["luchao","xingyin"].includes(t))))return;const n=gardenOf(e);n.vines||(n.notes.push(s),n.notes.length>3&&n.notes.shift())
+;const a=e.cnt.borrow?0:2*n.notes.filter(t=>"F"===t).length;a&&t.gainEnergy(e,a),n.vines&&!a||"wuhou"!==e.passive||t.passiveCue(e)}(this,i,i.swing),a.incomingType=o.shot,a.incomingSkill=o.skillTag,"orbit"===o.ctl?.k){
+const t=this.entOf("moon",o.ctl.o);t&&this.dropEnt(t)}this.cupEffects&&(o.cupDevice=!!a.device||!!this.cloneHitting||!!a.ownSide),o.skillTag=a.skill||null,o.cloneBy=this.cloneHitting&&this.cloneHitting.o===i.idx?i.idx:null,
+o.lastHitter=i.idx,o.rocket=a.rocketShot||null,o.netImpact=null,o.netHit=!1,o.crossedNet=!1,o.shot=s.type,o.isServe=!!a.serve,this.skillsOn&&this.gravKit(i)?o.grav={o:i.idx}:a.serve&&(o.grav=null),o.gravPulse=0,o.gravTried=!1,
+o.speed=o.space3D?Math.hypot(o.vx,o.vy,o.vz):Math.hypot(o.vx,o.vy),o.hitX=o.x,!i.swing||a.device&&["haomao","jiaoyan","tianan","yueliang"].includes(a.skill)||(i.swing.contact={x:o.x,y:o.y,t:i.swing.t},i.swing.q=n,i.swing.tier=t.hitTier(n)),
+i.swing?.contact&&null!=a.impactForce&&(i.swing.contact.force=a.impactForce),"3d"===this.courtMode||"smash"!==s.type||i.onGround||!i.swing?.contact||a.device||this.cloneHitting||(i.motion.scissor=0),i.lastShot=s.type,i.flash=.15
+;const r=this.players[1-i.idx];r.onGround&&(r.motion={...r.motion,split:.18}),o.selfToss=-1,o.relayQ=0,o.ctl=null,o.ver=(o.ver||0)+1,o.path=[],a.cupLeaf&&(o.cupLeaf=o.ver),
+"xingmen"!==o.tossSkill&&"yueliang"!==o.tossSkill||(o.tossSkill=null),this.hitCount++,a.serve||this.rally++,a.serve?(o.fire=!1,o.feint=0,o.meteor=!1,o.crawl=!1,o.wobble=!1,
+o.oppQ=1):this.gainEnergy(i,e.ENERGY_RETURN+("perfect"===t.hitTier(n)?e.ENERGY_PERFECT:0)+(a.save||a.lowSave?e.ENERGY_SAVE:0)),o.hide=!1,o.veil=0;const l=this.stats[i.idx];l.hits++,n>=.85&&l.perfect++,
+"smash"!==s.type&&"halfsmash"!==s.type||l.smash++,(a.save||a.lowSave)&&l.saves++,this.history[i.idx].push(t.SHOT_CAT[s.type]||s.type),this.history[i.idx].length>6&&this.history[i.idx].shift(),
+o.space3D?this.rePred():(this.pred=t.simulate(o.x,o.y,o.vx,o.vy,6,!0,!1,this.physEnv(),o),this.pred.t0=this.time,this.pred.hidden=this.hintHidden()),this.skAfterHit(i,s,n,a),a.serve||this.gearAfterHit(i,s)
+;const h=t.hitTier(n),c=null!=a.servePower?"发球":"perfect"===h?"完美":"normal"===h?"正常":"勉强";this.emit({type:"hit",p:i.idx,shot:s.type,name:a.serve&&"drive"===s.type?"发抽球":t.SHOT_NAMES[s.type],q:n,label:c,...null!=a.servePower?{
+servePower:a.servePower}:{},...null!=a.impactForce?{impactForce:a.impactForce}:{},speed:o.speed,x:o.x,y:o.y,vx:o.vx,vy:o.vy,reason:s.reason||null,save:a.save,lowSave:a.lowSave,serve:!!a.serve,weak:n<.4,
+highSmash:"smash"===s.type&&o.y>=2.9&&n>=.6,skill:a.skill||null,...a.rocketShot?{rocket:a.rocketShot,displaySpeed:o.speed*this.shuttleScale()*e.SPEED_DISPLAY}:{},...a.edit?{edit:a.edit}:{},...a.office?{office:a.office}:{},burned:!!a.burned,
+fire:!!o.fire,meteor:!!o.meteor||!!o.crawl,tumbled:!!a.tumbled,hurt:!!a.meteor,cursed:!!a.cursed,guard:a.guard||null,device:!!a.device,big:!!a.big,gust:!!a.gust})}resolveShot(n,a,o,r,l){
+const u=this.shuttle,p=n.dir,f=Math.abs(u.x),y=-p*u.x,x=u.y,m=this.players[1-n.idx],g=Math.abs(m.x),k="3d"===this.courtMode&&!l?.device&&n.swing?.strokeAim,b=i(k?k.y:this.inputs[n.idx].move,-1,1),M=n.st,z=r?d:this.mods(n),w=z.shot,S=this.halfOf(1-n.idx),E=S<e.HALF-.05,fit=t=>!E||t<=S-.6?t:S-.6+.3*(t-(S-.6))+.9*(1-o),R=!r&&!l?.device&&n.swing?.strike3D?.receive&&u.y-n.y<.9,{type:O,reason:P}=r?{
+type:a,reason:null}:R?{type:"lift",reason:"低位救球"}:t.strokeSelection(this,n,a,u,b,o),j=r?null:this.gearShotMods(n,O);if("3d"===this.courtMode)return this.spatialShot(n,O,o,r,l,j,P)
+;const A=j?j.err:1,C=j?j.spd:1,F=h[O]?M.touch:M.control,L=1*i((1-o)/F,0,1),N=r?1:this.vigor(n),_=1-N,G=1.2*(M.power-1)-1.15*_,B=.86+.14*N,D=this.env,I=D?null!=D.adapt?D.adapt:.5:0,U=D?{drag:e.DRAG+((null!=D.drag?D.drag:e.DRAG)-e.DRAG)*I,
+wind:(D.wind||0)*I}:void 0;let X,q,W;const Z=s(this.opt.random)*L*.45*A,solveUp=(s,a,o)=>{const h=r||l?.device?1:t.botanyPower(n);1!==h&&(a=i(a*h,.45,S-.1));let c=s-16*(h-1),d=0;for(let i=0;i<10;i++){d=t.solveSpeed(u.x,u.y,p,c,a+y,U)
+;const s=c*Math.PI/180;if(t.netClear(u.x,u.y,d*Math.cos(s)*p,d*Math.sin(s),U)>=e.NET_CLEAR+o)break;if(c>=72||9===i)break;c=Math.min(72,c+6)}return[c,d]};switch(O){case"clear":W=fit(Math.min(6.2,5.95-2.6*L+Z+G)),
+[X,q]=solveUp(x>2.6?46:50,W,1.6);break;case"flatclear":W=fit(5.75-2.2*L+Z-.9*_),[X,q]=solveUp(30,W,.7);break;case"lift":W=fit(Math.min(6.1,5.7-2.7*L+Z+G)),[X,q]=solveUp(f<1.5?66:60,W,1.6-.6*_);break;case"drop":
+W=1.55-.45*L+.6*Z+(f>5.3?.25:0),[X,q]=solveUp(x>2.6?0:7,Math.max(.5,W),.14);break;case"slice":W=2.35-.4*L+.6*Z,[X,q]=solveUp(-6,Math.max(.6,W),.12);break;case"net":W=.72+.7*L+.5*Math.abs(Z),[X,q]=solveUp(x>1.5?35:62,W,.05);break
+;case"tumble":W=.55+.5*L+.35*Math.abs(Z),[X,q]=solveUp(x>1.5?28:50,W,.03);break;case"push":W=fit(Math.min(6,5.2-1.8*L+Z-.8*_)),[X,q]=solveUp(14,W,.35);break;case"kill":q=(15+4.5*o)*M.power*1*w*z.kill*B,W=i(g+(g<3?1.6:-.9),1.4,3.4)+.4*Z,
+X=t.solveAngle(u.x,u.y,p,q,W+y,-70,0,U);for(let i=0;i<12;i++){const i=X*Math.PI/180;if(t.netClear(u.x,u.y,q*Math.cos(i)*p,q*Math.sin(i),U)>=e.NET_CLEAR+.05)break;X+=3}break;case"halfsmash":q=(13.8+3.6*o)*M.power*1*w*B,
+W=fit(i(g<3.4?g+1.2:g-1,2,4.6)+Z),X=t.solveAngle(u.x,u.y,p,q,W+y,-40,8,U);for(let i=0;i<12;i++){const i=X*Math.PI/180;if(t.netClear(u.x,u.y,q*Math.cos(i)*p,q*Math.sin(i),U)>=e.NET_CLEAR+.1)break;X+=2.5}break;case"block":W=1.5+.6*Z,
+[X,q]=solveUp(40,Math.max(.6,W),.25);break;case"smash":{q=(23+7*o)*(1+.18*i((x-e.SMASH_MIN_Y)/1.5,0,1)*o)*(f<3.6?1.1:f>5.2?.9:1)*M.power*w*z.smash*B*C;const s=1+.9*o+(f<3.6?.4:0);let n=g<3.4;b>.5?n=!1:b<-.5&&(n=!0),W=i(g+(n?s:-s),1.7,5.7),
+W=fit(Math.min(W+Z,6.3)),X=t.solveAngle(u.x,u.y,p,q,W+y,-50,8,U);for(let i=0;i<12;i++){const i=X*Math.PI/180;if(t.netClear(u.x,u.y,q*Math.cos(i)*p,q*Math.sin(i),U)>=e.NET_CLEAR+.08)break;X+=2.5}break}case"drive":
+q=(12.6+3.4*o)*M.power*w*B*C,W=fit((g<3.3?4.6:3.4)+Z);for(let i=0;i<8;i++){X=t.solveAngle(u.x,u.y,p,q,W+y,-20,30,U);for(let i=0;i<12;i++){const i=X*Math.PI/180;if(t.netClear(u.x,u.y,q*Math.cos(i)*p,q*Math.sin(i),U)>=e.NET_CLEAR+.12)break
+;X+=3}if(!E)break;const i=X*Math.PI/180;if(t.simulate(u.x,u.y,q*Math.cos(i)*p,q*Math.sin(i),6,!1,!1,U).landX*p<=S-.35)break;q*=.9}break;case"lserve":W=fit(5.55-2.3*L+.6*Z),[X,q]=solveUp(64,W,1.2);break;case"sserve":W=2.45+.4*Z,
+[X,q]=solveUp(26,W,.12);break;default:[X,q]=solveUp(45,4,.5)}const V="3d"===this.courtMode||r||l?.device?null:n.swing?.aim;let Y=!1;if(V&&"object"==typeof V&&Math.abs(V.y)>.18&&Number.isFinite(W)){const e=X,s=q;if(c.has(O)){
+const e=X*Math.PI/180,s=t.simulate(u.x,u.y,Math.cos(e)*q*p,Math.sin(e)*q,6,!1,!0,U),n=i(i(p*s.landX,.45,S-.3)+1.35*V.y,.45,S-.3);"drive"!==O&&(q*=1+.18*Math.min(0,V.y)),X=t.solveAngle(u.x,u.y,p,q,n+y,"drive"===O?-20:-70,"drive"===O?30:8,U),
+Y=Number.isFinite(X+q)}else{const t=i(W+V.y*(h[O]?.8:1.35),.45,S-.3);[X,q]=solveUp(X,t,["clear","lift"].includes(O)?.8:.06)}(!Number.isFinite(X+q)||!Y&&q>38)&&(X=e,q=s,Y=!1)}const J=L*("net"===O||"drop"===O||"sserve"===O?5.5:4)*A,Q=.09*L*A
+;X+=s(this.opt.random)*J,q*=1+s(this.opt.random)*Q,o<.2&&(q*=.86),Y&&o>=.4&&([X,q]=function fitManualAttack(i,s,n,a,o,r,l){const sample=(e,a)=>{const o=e*Math.PI/180;return t.simulate(i,s,Math.cos(o)*a*n,Math.sin(o)*a,6,!1,!1,l)
+},clears=t=>!t.netHit&&null!==t.netY&&t.netY>=e.NET_CLEAR+.045&&n*t.landX>0;if(clears(sample(a,o)))return[a,o];const h=[a,o],c=r-.3-n*i;let d,u;for(let e=0;e<=12&&(d=t.solveAngle(i,s,n,o,c,-70,30,l),u=sample(d,o),!clears(u));e++){
+if(12===e)return h;o*=.9}let p=Math.min(a,d);for(let t=0;t<12;t++){const t=(p+d)/2;clears(sample(t,o))?d=t:p=t}return[d,o]}(u.x,u.y,p,X,q,S,U));const K=X*Math.PI/180;return{type:O,reason:P,attack:"smash"===O||"kill"===O||"halfsmash"===O,
+vx:Math.cos(K)*q*p,vy:Math.sin(K)*q,gtk:j&&j.keys.length?j.keys:null}}gearShotMods(t,e){const i=t.gt,s=i&&i.hq,n=rTrait(t),a={err:1,spd:1,keys:[]};if(!n||!s)return a;if("needle"===n.k&&("tumble"===e||"net"===e)&&s.pq>=.7&&(a.err*=1-n.v,
+a.keys.push("needle")),"precise"===n.k&&s.pq>=.7&&s.tq>=.85&&(a.err*=1-n.v,a.keys.push("precise")),"third"===n.k){const t=z[e],s=i.cats,o=s[s.length-1],r=s[s.length-2];t&&o&&r&&t!==o&&t!==r&&o!==r&&(a.err*=1-n.v,a.keys.push("third"))}
+return"press"===n.k&&i.press&&"smash"===e&&(a.spd*=1+n.v,a.keys.push("press")),"counter"===n.k&&s.counter&&"drive"===e&&(a.spd*=1+n.v,a.keys.push("counter")),a}gearAfterHit(t,e){const i=t.gt,s=this.shuttle,n=sTrait(t),a=rTrait(t)
+;i.pend=s.ver,a&&"third"===a.k&&(i.cats.push(z[e.type]||"?"),i.cats.length>3&&i.cats.shift()),a&&"press"===a.k&&"smash"===e.type&&(i.press=0),n&&("home"!==n.k||i.cd.home>0||(i.home=1),
+"retreat"===n.k&&!(i.cd.retreat>0)&&Math.abs(s.hitX)<=2.3&&(i.back=1),"calm"===n.k&&M[e.type]&&(i.calm=0,i.calmOn=0));const o=this.players[1-t.idx],r=sTrait(o);r&&"moon"===r.k&&(o.gt.moonW=r.w)}gearStep(){const t=this.shuttle
+;if("rally"!==this.phase||!t.live||!t.crossedNet||t.netHit||t.lastHitter<0||this.gtOver===t.ver)return;this.gtOver=t.ver;const i=this.players[t.lastHitter],s=i.gt,n=rTrait(i);if(s&&s.pend===t.ver&&n&&"tide"===n.k&&(s.tideN++,
+s.tideN%3==0&&s.tideGain<9)){const t=Math.min(n.v,9-s.tideGain);s.tideGain+=t;const a=Math.min(t,e.STAM_MAX-i.stamina);a>0&&(i.stamina+=a,this.emit({type:"gear",p:i.idx,k:"tide",n:a,x:i.x,y:i.y+1}))}}gearMove(t,i,s){const n=t.gt,a=sTrait(t)
+;if(!n||!a)return 1;for(const t in n.cd)n.cd[t]>0&&(n.cd[t]-=s);n.bt>0&&(n.bt-=s),n.moonW>0&&(n.moonW-=s);const o=Math.abs(i)>.05&&t.onGround?Math.sign(i*t.dir):0,r="rally"===this.phase,boost=(e,i,s)=>{n.bk=n.bt>0?Math.max(n.bk,i):i,
+n.bt=Math.max(n.bt,s),this.emit({type:"gear",p:t.idx,k:e,x:t.x,y:0,w:o})};if("pivot"===a.k&&(Math.abs(t.vx)>1.5&&Math.sign(t.vx)===Math.sign(i*t.dir)?(n.run+=s,n.runDir=Math.sign(t.vx)):o&&o===-n.runDir||(n.run=Math.max(0,n.run-2*s)),
+r&&o&&o===-n.runDir&&n.run>=.3&&!(n.cd.pivot>0)&&(n.run=0,n.cd.pivot=a.cd,boost("pivot",a.v,a.t))),r&&o){if("home"===a.k&&n.home){const i=t.side*e.HALF*.5;Math.abs(i-t.x)>.35&&Math.sign(i-t.x)===o&&(n.home=0,n.cd.home=a.cd,
+boost("home",a.v,a.t))}"retreat"===a.k&&n.back&&o===t.side&&(n.back=0,n.cd.retreat=a.cd,boost("retreat",a.v,a.t)),"moon"===a.k&&n.moonW>0&&o===t.side&&(n.moonW=0,boost("moon",a.v,a.t))}return n.bt>0?1+n.bk:1}gearRegen(t,e){
+const i=t.gt,s=sTrait(t);return i&&s&&"calm"===s.k&&"rally"===this.phase?(i.calm+=e,i.calm<s.t?1:(i.calmOn||(i.calmOn=1,this.emit({type:"gear",p:t.idx,k:"calm",x:t.x,y:0})),1+s.v)):1}gearJump(t){const e=t.gt,i=sTrait(t)
+;return e&&i?("calm"===i.k&&(e.calm=0,e.calmOn=0),"rebound"!==i.k?1:(e.jumped=1,e.reboundW>this.time&&!(e.rbCd>this.time)?(e.reboundW=0,e.rbCd=this.time+i.cd,this.emit({type:"gear",p:t.idx,k:"rebound",x:t.x,y:0}),1-i.v):1)):1}gearLanded(t){
+const e=t.gt,i=sTrait(t);e&&i&&"rebound"===i.k&&e.jumped&&(e.jumped=0,e.reboundW=this.time+i.t)}onLand(t){this.skLand(t)||this.scorePoint(t)}scorePoint(i){const s=this.shuttle;s.live=!1,s.ctl=null,s.vx=0,s.vy=0,s.speed=0
+;for(const t of this.players)t.bufferedShot=null,t.bufferT=0,t.jumpBuffer=0;this.phase="point";for(const t of this.players)pauseSketch(t,this.time),delete t.cnt.portraitShift;this.pointTimer=this.practice?1:1.9
+;const n=this.halfOf(i<0?0:1),a=Math.abs(i)<=n+e.LINE_TOL&&("3d"!==this.courtMode||Math.abs(s.z||0)<=2.59+e.LINE_TOL),o=a&&(Math.abs(i)>n-.12||"3d"===this.courtMode&&Math.abs(s.z||0)>2.47);this.landMark={x:i,inB:a,t:this.time}
+;const r=s.lastHitter;if(this.longest=Math.max(this.longest,this.rally),this.practice)return void this.emit({type:"pland",x:i,inB:a,nearLine:o,hitter:r,netHit:s.netHit,shot:s.shot});let l,h,c;const d=i<0?0:1;!a||s.netHit?(l=r,
+h=s.netHit?"下网":"出界",c="error"):d===r?(l=r,h=s.netHit?"下网":"未过网",c="error"):(l=d,c="winner",h=o?"压线好球！":(t.SHOT_NAMES[s.shot]||"")+"得分","smash"!==s.shot&&"halfsmash"!==s.shot&&"kill"!==s.shot||this.stats[r].smashWin++,
+this.stats[r].winners++),"error"===c&&(this.stats[r].errors++,s.isServe&&(h="发球失误 · "+h));const u=1-l,p=this.skPts(i,u,c);this.score[u]+=p;const f=this.players[u],y=this.players[l];this.gainEnergy(y,e.ENERGY_LOSS),
+this.gainEnergy(f,e.ENERGY_WIN),this.skPointEnd(i,u,l,c),s.fire=!1,s.feint=0,s.meteor=!1,s.crawl=!1,s.wobble=!1,s.hide=!1,s.veil=0,this.server=u;const[x,m]=this.score,wins=t=>{const e=this.score[t],i=this.score[1-t]
+;return e>=this.opt.cap||e>=this.opt.target&&e-i>=2};wins(0)?this.winner=0:wins(1)&&(this.winner=1),this.winner>=0&&(this.pointTimer=2.2);let g=null;if(this.winner<0){const gp=t=>{const e=this.score[t]+1,i=this.score[1-t]
+;return e>=this.opt.cap||e>=this.opt.target&&e-i>=2};(gp(0)||gp(1))&&(g="赛点"),x===this.opt.cap-1&&m===this.opt.cap-1&&(g=x+":"+m+" · 下一分定胜负")}this.emit({type:"point",winner:u,loser:l,reason:h,kind:c,x:i,inB:a,nearLine:o,shot:s.shot,
+banner:g,rally:this.rally,pts:p,...this.cupEffects?{finisher:"winner"!==c||s.lastHitter!==u||s.isServe?null:s.skillTag||null}:{}})}}const SKD=e=>(t.SKILLS||{})[e]
+;t.serveFlight=t=>"serve"===t.phase||"rally"===t.phase&&t.shuttle?.live&&t.shuttle.isServe,t.serveDeviceOpacity=()=>1,t.skillPlacementOpen=(t,e)=>!!SKD(e)?.preServePlacement&&!t.serving&&("serve"===t.phase||t.practice&&"idle"===t.phase),
+t.skillEnergyCost=(t,e)=>{if("suxieben"===e||"fanshe"===e&&t?.cnt?.reflectorFreeBoard)return 0;const i=SKD(e)?.cost||100;return t?.cupThrift?.includes(e)?Math.ceil(.75*i):i},t.moonRules=Object.freeze({life:8,hold:3.2,radius:1.12,
+chargedRadius:1.4,refund:4,maxBoost:.24,entry:.2,orbitRadius:.57,initialSpeed:5.4,speedPerTurn:1.65,maxSpeed:10.4}),t.moonCaptureRadius=function(e,i,s){
+return s?.charged||i?.buff?.gravOn>0||e?.ents?.some(t=>"gate"===t.k&&t.t>0)?t.moonRules.chargedRadius:t.moonRules.radius},t.moonNetHeight=t=>e.NET_H+(t.sk?.netUp>0?.9:0),t.moonCanCatch=function(t,i){const s=t.shuttle
+;return"rally"===t.phase&&s.live&&!s.held&&!s.ctl&&!s.netHit&&s.crossedNet&&s.lastHitter===1-i&&t.players[i].side*s.x>=e.SHUTTLE_R};const poleReach=t=>t?4.2:3.8,flywheelReach=t=>t.manual?1.6+3.2*t.r:4.2;function sampleIncoming(i,s,n,a){
+const o=i.shuttle;if(!o.live||o.held||o.netHit||o.ctl||o.lastHitter!==1-s.idx||o.hide||o.veil>0||i.pred?.hidden)return null
+;const r="3d"===i.courtMode,l=i.flightEnv?i.flightEnv():i.env,h=i.shuttleScale?.()||o.flightScale||(r?t.COURT3D.flightPace:1),c=3*e.DT,d={x:o.x,y:o.y,z:r&&o.z||0,vx:o.vx,vy:o.vy,vz:r&&o.vz||0,space3D:r,crossedNet:o.crossedNet
+},u=o.grav&&i.players[o.grav.o],p=!o.crossedNet&&!o.gravTried&&u?.buff?.gravOn>0?Math.min(u.cnt.gravLeft??g.active,u.energy/g.drain):0;let f=l,y=!1;for(let o=0;o<=n;o+=c){if(d.crossedNet&&s.side*d.x>=e.SHUTTLE_R&&d.y>e.SHUTTLE_R){
+const t=a(d,o);if(t)return t;if(!y&&p>o){y=!0;const t=safeGravityPulse(i,d,l,(p-o)*h);t&&(f={...l,gravityPulse:t})}}if(t.stepShuttle(d,c*h,f))break}return null}function starFlight(e,i,s){
+return"3d"===e.courtMode?t.simulate3D(i,s,!1,6):t.simulate(i.x,i.y,i.vx,i.vy,6,!1,!1,s)}function starLandingInside(i,s,n=0){const{landX:a,landZ:o,netHit:r,t:l}=s,h=i.halfOf(a<0?0:1)
+;return!r&&l<6&&Math.abs(a)<=h+e.LINE_TOL-n&&("3d"!==i.courtMode||Math.abs(o)<=t.COURT3D.halfWidth+e.LINE_TOL-n)}function safeGravityPulse(t,e,i,s){const n=Math.min(g.pulse,s);if(n<.08||!starLandingInside(t,starFlight(t,e,i)))return 0
+;let a=0;for(const s of[.25,.5,.75,1]){const o=n*s;if(!starLandingInside(t,starFlight(t,e,{...i,gravityPulse:o}),.045))break;a=o}return a>=.08?a:0}t.moonIntercept=function(e,s){
+const n=t.moonCaptureRadius(e,s),a="3d"===e.courtMode?t.COURT3D.halfWidth:0;let o=null;return sampleIncoming(e,s,1.25,(t,r)=>{const l=s.side*i(t.x*s.side,.65,e.halfOf(s.idx)-.3),h=i(t.y,.85,4.9),c=i(t.z,-a,a)
+;if(Math.hypot(l-t.x,h-t.y,c-t.z)>n-.08)return null;const d={x:l,y:h,z:c};return r>=.15?d:(o=d,null)})||o};const E=t.moonCharge=t=>i((t.spun||0)/(3*Math.PI),0,1);function moonOrbitMotion(e){
+const s=t.moonOrbitPoint(e),n=e.start?i((t.moonRules.hold-e.t)/t.moonRules.entry,0,1):1,a=e.w,o=-e.r*Math.sin(e.a)*a,r=e.r*Math.cos(e.a)*a,l=(e.tilt||0)*Math.cos(e.a)*a;if(n>=1)return{...s,vx:o,vy:r,vz:l}
+;const h=n*n*(3-2*n),c=6*n*(1-n)/t.moonRules.entry;return{x:t.lerp(e.start.x,s.x,h),y:t.lerp(e.start.y,s.y,h),z:t.lerp(e.start.z,s.z,h),vx:o*h+(s.x-e.start.x)*c,vy:r*h+(s.y-e.start.y)*c,vz:l*h+(s.z-e.start.z)*c}}function moonFlightEnv(e){
+const i={...e.env};e.sk?.netUp>0&&(i.netH=t.moonNetHeight(e));const s=e.ents?.find(t=>"gale"===t.k);return s&&(i.wind=(i.wind||0)+s.w),"3d"===e.courtMode?t.aero3D(i):i}function moonFlight(i,s,n,a,o,r,l=0){const h="3d"===i.courtMode,c={...n,
+...a,space3D:h,netHit:!1,crossedNet:!1},d=[];let u=o,p=!1,f=!1;for(let n=0;n<6/e.DT;n++){if(r&&n%3==0&&d.push({x:c.x,y:c.y,z:c.z}),!p&&c.crossedNet&&c.x*s.dir>e.SHUTTLE_R){p=!0;const t=safeGravityPulse(i,c,o,l-n*e.DT);t&&(u={...o,
+gravityPulse:t})}const a=t.stepShuttle(c,e.DT,u);if("floor"===a){f=!0;break}if("net"===a)break}r&&d.push({x:c.x,y:c.y,z:c.z})
+;const y=s.dir*c.x,x=i.halfOf(1-s.idx),m=!h||Math.abs(c.z)<=t.COURT3D.halfWidth+e.LINE_TOL,g=f&&c.crossedNet&&y>=e.SHUTTLE_R&&y<=x+e.LINE_TOL&&m,k=c.netHit?"切线撞网":f?y<=0?"落回己方":g?"切线落在界内":"切线出界":"球还在空中";return{path:d,mark:{x:c.x,
+y:f?.04:c.y,z:c.z},good:g,label:k}}t.moonOrbitPoint=function(t,e=t.a){return{x:t.cx+t.r*Math.cos(e),y:t.cy+t.r*Math.sin(e),z:(t.cz||0)+(t.tilt||0)*Math.sin(e)}},t.moonTangent=function(e,i=e.shuttle.ctl,s){
+const n="3d"===e.courtMode?17:11.6,a=s??i.escape?.speed??n*(1+t.moonRules.maxBoost*E(i));let{vx:o,vy:r,vz:l}=moonOrbitMotion(i);Math.hypot(o,r,l)<1e-6&&({vx:o,vy:r,vz:l}=moonOrbitMotion({...i,start:null,w:i.w||1}))
+;const h=a/(Math.hypot(o,r,l)||1);return{vx:o*h,vy:r*h,vz:l*h}},t.moonForecast=function(e,i,s=!0){const n=e.shuttle.ctl;if("orbit"!==n?.k||n.o!==i.idx)return null
+;const a=t.moonTangent(e,n),o=moonFlightEnv(e),r="3d"===e.courtMode?t.COURT3D.flightPace:1,l=i.buff?.gravOn>0?Math.min(i.cnt?.gravLeft??g.active,((i.energy??100)+5)/g.drain)*r:0;return{...moonFlight(e,i,{x:e.shuttle.x,y:e.shuttle.y,
+z:e.shuttle.z||0},a,o,s,l),velocity:a}};const R={foot:1,star:1,drop:1,bow:1,sign:1},O={2:"双杀！",3:"三杀！",4:"四杀！",5:"五杀！"},P={smash:1,halfsmash:1,kill:1},j={drop:"D",clear:"C",smash:"F"};function gardenOf(t){const e=t.cnt.garden||={notes:[]}
+;return Array.isArray(e.notes)||(e.notes=[]),e}const rootDistance=(t,e,i)=>Math.hypot(e.x-i.x,"3d"===t.courtMode?(e.z||0)-(i.z||0):0),A=t.specimenPosition=function(t,e,s,n=gardenRecipe(e)){const a="3d"===t.courtMode;if(!n)return null
+;const o=t._skillAim3D?.y??(s?.manual?s.x*s.r:t.inputs?.[e.idx]?.move||0),r=a&&t._skillAim3D?.x||0,l=n.away?-e.side:e.side,h=t.halfOf(n.away?1-e.idx:e.idx);return{x:l*i(Math.abs(e.x)-2*o,.75,h-.4),y:0,z:i((e.z||0)+2.6*r,-2.4,2.4)}
+},gardenPlants=(t,e)=>(t.ents||[]).filter(t=>t.o===e.idx&&"specimen"===t.k&&t.t>0),gardenRecipe=e=>t.botanyRecipe(e.cnt?.garden?.notes);function plantAction(e,i,s){if(!s||2!==s.stage||"rally"!==e.phase||i.buff?.jawBind>0)return!1
+;const n=rootDistance(e,i,s),a=t.botanySpecies[s.recipe].radius;switch(s.recipe){case"glider":return i.buff.canopy>0||!(n>=a)&&(!i.onGround||!(i.land>0||i.buff.rollForm>0||Object.keys(i.buff).some(t=>i.buff[t]>0&&f[t]?.noJump)));case"gate":
+return i.onGround&&(n<a||rootDistance(e,i,{x:s.toX,z:s.toZ})<a);case"roller":return i.onGround&&(n<a||i.buff.rollForm>0);case"pitcher":return"botanyCup"===e.shuttle.ctl?.k&&e.shuttle.ctl.e===s.id;default:
+return["cannon","belt","bellows","graft"].includes(s.recipe)}}function placeSpecimen(t,e,i,s){const n=gardenPlants(t,e);n.length>=2&&t.dropEnt(n[0]);const{x:a,z:o}=A(t,e,s,i),r=Math.sign(a),l=t.halfOf(i.away?1-e.idx:e.idx)
+;return t.addEnt("specimen",e.idx,a,0,18,{sid:"luchao",recipe:i.species,..."graft"===i.species?{scion:e.cnt.garden.notes[0]}:{},z:o,stage:0,n:i.uses||0,followUp:!["burr","carpet"].includes(i.species),dir:e.dir,
+toX:r*(Math.abs(a)>l/2?1.2:l-1),toZ:-o,cd:0})}t.botanyTarget=(t,e)=>{const i=gardenPlants(t,e),s=t.shuttle?.ctl,n="botanyCup"===s?.k&&s.o===e.idx&&i.find(t=>t.id===s.e);if(n)return n;const a=i.find(t=>t.followUp);if(a)return a
+;const o=gardenRecipe(e)?.species;return i.find(t=>t.recipe===o)},t.botanyButtonRecipe=(e,i)=>t.botanySpecies[t.botanyTarget(e,i)?.recipe]||gardenRecipe(i),t.botanyPower=t=>{let e=1
+;if(!t.cnt?.borrow)for(const i of t.cnt?.garden?.notes||[])"C"===i&&(e+=.06);return t.buff.vineWrist>0&&(e*=.7),e};const{window:C,life:F,radius:L}=t.siphonVine;function gatesTooClose(e,i){const s=100*t.starGate.minSpacing
+;return(e.ents||[]).some(t=>{if("gate"!==t.k||t.t<=0)return!1;const n=Math.round(100*(i.x-t.x)),a=Math.round(100*(i.y-t.y)),o="3d"===e.courtMode?Math.round(100*(i.z-(t.z||0))):0;return n*n+a*a+o*o<s*s})}function placeGate(e,i,s){
+const n=e.entsOf("gate"),a=t.placementTarget(e,i,"xingmen",s);if(n.length>=2||gatesTooClose(e,a))return!1;const o=t.SKILLS.xingmen.dur;return n.length&&(n[0].t=o),e.addEnt("gate",i.idx,a.x,a.y,o,{sid:"xingmen",pair:n.length,z:a.z}),
+i.skillCd=.17,!0}function deployVine(e,i,s){const n=gardenOf(i),a=t.placementTarget(e,i,"xingyin",s);n.vines||(n.vines={order:n.notes.slice(),placed:0,spent:0,batch:e.eid+1});const o=n.vines,r=o.placed++,l=3-o.placed;o.window=l?C:0,
+e.addEnt("siphonVine",i.idx,a.x,a.y,F,{z:a.z,sid:"xingyin",note:o.order[r],index:r,batch:o.batch,castAt:e.time}),i.skillCd=.17}function triggerVine(e,i){
+if(i.cnt.vineCaught||i.cnt.nv?.platform||i.y<t.siphonVine.minHeight||i.x*i.side<=0)return;const s=e.players[1-i.idx],n=s.cnt.garden?.vines,a=e.ents.find(t=>"siphonVine"===t.k&&t.o===s.idx&&t.t>0&&rootDistance(e,i,t)<=L)
+;return a?(i.cnt.vineCaught=!0,"C"===a.note?(i.buff.vineWeight=2.6,i.vy>0&&(i.vy*=.55)):"D"===a.note?i.buff.vineWrist=2.3:e.spend(i,18),e.addEnt("vineSnare",s.idx,i.x,i.y+1.15,1.05,{z:i.z||0,sid:"xingyin",note:a.note,target:i.idx,fromX:a.x,
+fromY:a.y,fromZ:a.z}),e.proc(s,"xingyin",t.BOTANY_NOTES[a.note].effect,{target:i.idx,vineNote:a.note}),e.dropEnt(a),n&&n.batch===a.batch&&3===++n.spent&&delete s.cnt.garden.vines,!0):void 0}function gardenBurst(t,e,i,s){
+t.addEnt("gardenBloom",e.o,e.x,e.y||.08,.48,{sid:e.sid,recipe:i,z:e.z||0,size:s})}function popPitcher(e,s=!1){const n=e.shuttle;if("botanyCup"!==n.ctl?.k)return;const a=n.ctl,o=e.ents.find(t=>t.id===a.e&&"specimen"===t.k)
+;if(o&&(o.followUp=!1,o.spitAt=o.age,delete o.feedAt,0===o.n&&(gardenBurst(e,o,"pitcher",.46),e.dropEnt(o))),n.x=a.cx,n.z=a.cz,n.y=t.pitcherMotion.mouth,n.ctl=null,n.vx=n.vz=0,n.vy=s?6.6:5.8,s){
+const t=e.players[a.o],s=t.side*i(t.side*(t.x+.45*t.dir),.65,e.halfOf(t.idx))-n.x,o="3d"===e.courtMode?(t.z||0)-n.z:0,r=Math.min(1.25,3/Math.max(.01,Math.hypot(s,o)),s*t.side<0?(Math.abs(n.x)-.25)/(1.6*Math.abs(s)):Infinity);n.vx=s*r,
+n.vz=o*r}n.ver++,n.speed=Math.hypot(n.vx,n.vy,n.vz),e.rePred()}function liftWithGust(i,s,n){const a=i.shuttle,o=t.botanySpecies.bellows.radius
+;!s.lifted&&a.live&&!a.held&&!a.netHit&&!a.ctl&&a.selfToss!==n.idx&&a.crossedNet&&a.lastHitter===1-n.idx&&a.x*n.side>e.SHUTTLE_R&&a.vy<0&&a.y<2.65&&rootDistance(i,s,a)<o&&(s.lifted=!0,a.y=Math.max(.18,a.y),a.vy=6.25,a.vx*=.38,
+a.space3D&&(a.vz*=.38),a.speed=Math.hypot(a.vx,a.vy,a.vz||0),a.ver++,i.rePred(),gardenBurst(i,{...s,x:a.x,y:a.y,z:a.z||0},"bellows",.46));const r=s.flowers||=[]
+;for(const e of i.ents)"mouthFlower"!==e.k||e.rooted||e.y>2.65||rootDistance(i,s,e)>=o||r.includes(e.id)||(r.push(e.id),e.flying=!0,e.rootStart=null,e.vy=5.9-2.4*t.mouthFlowerGrowth(e),e.vx=2.5*n.dir,e.netHit=!1)}function holdJawBite(t){
+const e=t.cnt.jawAnchor;e&&(t.x=e.x,null!=t.z&&(t.z=e.z),t.y=t.vx=t.vy=t.vz=0,t.onGround=!0,t.swing=null)}function jawReach(t,i,s){if(s.rooted||s.t<=0||i.side*s.x<0||s.flying&&s.last===i.idx)return!1;const n=!s.flying||s.y<.58
+;return rootDistance(t,i,s)<(n?.98:1.16)&&(n?i.y<.42:Math.abs(s.y-i.y-e.SHOULDER)<1.02)}function swatJaw(s,n,a){const o=n.swing;if(!o||o.hit||o.serve||o.t<e.SW_W0||o.t>e.SW_W1||!jawReach(s,n,a)||n.buff.jawBind>0)return!1
+;if(s.reserveShuttleSwing(n))return!1
+;const r=o.btn,l=("wuhou"===n.passive?1.23:1)*(1-.28*t.mouthFlowerGrowth(a)),h="smash"===r?4.7:"clear"===r?3.8:2,c=s.physEnv(),d=!a.flying&&Math.abs(a.x)<1.9,u=d?Math.max(a.y,(c?.netH||e.NET_H)+.32):Math.max(.35,a.y);d&&(a.scoop={from:a.y,
+to:u,at:a.age});const p="clear"===r?52:"smash"===r?32:44,f="3d"===s.courtMode?i(a.z+2*(s.inputs[n.idx].strafe||0),-2.35,2.35):0;let y;if("3d"===s.courtMode)y=t.solveShot3D({...a,y:u},{x:n.dir*h,z:f},"lift",1,c,p);else{
+const[t,e]=s.launchFrom(a.x,u,n.dir,p,h,.2,c);y={vx:t,vy:e,vz:0}}return Object.assign(a,{x:a.x,y:u,vx:y.vx*l,vy:y.vy*l,vz:(y.vz||0)*l,flying:!0,netHit:!1,last:n.idx}),a.rootStart=null,a.swatAt=a.age,a.hits++,d&&(a.y=a.scoop.from),o.hit=!0,
+o.contact={x:a.x,y:a.y,z:a.z||0,t:o.t},o.style=r,s.proc(n,"qianhua","传花 "+a.hits),!0}function constrainFlight(e,s,n){const a=i(s.x,-e.halfOf(0)+n,e.halfOf(1)-n);if(a!==s.x&&(s.x=a,s.vx=0),"3d"===e.courtMode){
+const e=t.COURT3D.halfWidth-n,a=i(s.z,-e,e);a!==s.z&&(s.z=a,s.vz=0)}}function flyFlower(e,s,a,o){let r=a;if(s.scoop){const t=s.scoop;o&&(t.pause=(t.pause||0)+a);const e=s.age-t.at+(t.pause||0),l=i(e/.17,0,1);if(s.y=n(t.from,t.to,l*(2-l)),
+l<1)return null;r=Math.min(a,e-.17),delete s.scoop}const l=e.physEnv(),h=t.stepShuttle(s,r,o&&l?.g<0?{...l,g:Math.abs(l.g)}:l);return(o||"floor"===h)&&constrainFlight(e,s,.15),"floor"!==h?null:(Object.assign(s,{flying:!1,vx:0,vy:0,vz:0,
+y:.12}),a-r+s.stepTime)}function stepPeel(t,e){t.toX??=t.x,t.z0??=t.z||0,t.toZ??=t.z||0,t.fly=Math.max(0,t.fly-e);const i=1-t.fly/.7;t.x=n(t.x0,t.toX,i),t.z=n(t.z0,t.toZ,i),t.y=1.6*(1-i)+4*i*(1-i)*1.15}function settleBetweenPoints(s,n,a){
+switch(n.k){case"dirty":{if(n.y<=e.SHUTTLE_R&&0===n.vy)return;n.netHit=!0;const i="floor"===t.stepShuttle(n,a,s.env);constrainFlight(s,n,.12),i&&(n.vx=n.vy=n.vz=0);break}case"mouthFlower":n.flying&&flyFlower(s,n,a,!0);break;case"peel":
+n.fly>0&&stepPeel(n,a);break;case"packet":n.fallPause=Math.min(Math.max(0,n.fall-n.age),(n.fallPause||0)+a);break;case"clone":n.y=s.players[n.o].y;break;case"appoint":n.y=Math.max(0,n.y-7.5*a);break;case"mini":{
+if(!(n.y>0||n.climb||null!=n.hopAt))return;const e=t.miniGuard.hop;null==n.settleVy&&(n.settleVy=n.fall?-2*n.fall.y*i((n.age-n.fall.at)/.4,0,1)/.4:null==n.hopAt||n.climb?0:4*(n.hopHeight||0)*(1-2*i((n.age-n.hopAt)/e,0,1))/e),delete n.fall,
+delete n.hopAt,delete n.climb,n.x+=n.vx*a,n.z+=(n.vz||0)*a,constrainFlight(s,n,.3),n.x=s.players[n.o].side*i(n.x*s.players[n.o].side,.35,s.halfOf(n.o)-.3),n.y=Math.max(0,n.y+n.settleVy*a-8*a*a),n.settleVy-=16*a,n.y||(delete n.settleVy,
+n.vx=n.vz=0,n.nextHop=n.age+.55);break}}}function stepGarden(s,n,a,o){if("rally"!==s.phase)return;const r=s.players[1-n.o];if("siphonVine"===n.k){const t=a.cnt.garden?.vines
+;return void(n.t<=0&&t&&t.batch===n.batch&&3===++t.spent&&delete a.cnt.garden.vines)}if("gardenForm"===n.k)return n.x=a.x,n.z=a.z||0,n.y=a.y+2.1,void("glider"===n.recipe&&a.onGround&&(n.t=0,a.buff.canopy=0));if("vineSnare"===n.k){
+const t=s.players[n.target];return n.x=t.x,n.y=t.y+.95,void(n.z=t.z||0)}if("mouthFlower"===n.k)return void function stepMouthFlower(e,i,s,n){const a=t.mouthFlowerLife,o=t.mouthFlowerBite;if(!i.rooted){
+if(i.stage=i.age>=a.mature?2:i.age>=a.sprout?1:0,i.stage>0)for(const t of e.players)if(swatJaw(e,t,i))break;let t=i.age-n;if(i.flying){i.rootStart=null;const s=flyFlower(e,i,n,!1);if(null==s)return;t+=s}if(i.stage<2)return
+;null==i.rootStart&&(i.rootStart=Math.max(a.mature,t));const s=i.rootStart+a.rootDelay;if(i.age+1e-9<s)return;i.rooted=!0,i.rootAt=s,i.bites=[!1,!1],i.t=a.rootLife-Math.max(0,i.age-s),gardenBurst(e,i,"root",.8)}if(i.t<=1e-9)return i.t=0,
+void gardenBurst(e,i,"jaw",.62);i.strikes&&i.strikes.every(t=>!t||i.age-t.at>=o.bind+o.recoil)&&delete i.strikes;for(const t of e.players){const n=rootDistance(e,i,t);if((n>1.02||t.y>.72)&&(i.bites[t.idx]=!1),
+!(i.bites[t.idx]||t.y>=o.height||n>=o.radius)&&(i.bites[t.idx]=!0,i.biteCount++,(i.strikes||=[null,null])[t.idx]={at:i.age,x:t.x,z:t.z||0},t.cnt.jawAnchor={x:t.x,z:t.z||0},t.buff.jawBind=o.bind,t.buff.jawSlow=o.bind+o.slow,t.vx=t.vz=0,
+t.swing=null,t.shotQueue3D=null,t.bufferedShot=null,t.jumpBuffer=0,e.proc(s,"qianhua","大嘴花咬住了"+(t===s?"自己":"对手")),i.biteCount>=a.bites))return i.k="mouthFlowerFade",void(i.t=o.bind+o.recoil)}}(s,n,a,o)
+;if("gardenGust"===n.k)return void(n.t>0&&liftWithGust(s,n,a));if("gardenPod"===n.k){n.x+=n.vx*o,n.z+=n.vz*o;for(const t of s.ents)if("mouthFlower"===t.k&&!t.flying&&!t.rooted&&rootDistance(s,n,t)<.62)return gardenBurst(s,n,"cannon",.52),
+t.x=i(t.x+1.6*a.dir,.2-e.HALF,e.HALF-.2),t.rootStart=null,void(n.t=0);return void(r.y<.58&&rootDistance(s,n,r)<.56&&(gardenBurst(s,n,"cannon",.52),s.spend(r,12),r.buff.podStagger=.55,n.t=0))}
+if("gardenBurr"===n.k)return void(n.age>=.35&&r.onGround&&r.y<.4&&rootDistance(s,n,r)<.62&&(gardenBurst(s,n,"burr",.7),r.buff.burrSlow=1.6,n.t=0));if("specimen"!==n.k)return
+;if(!n.formOpen||a.buff["glider"===n.recipe?"canopy":"rollForm"]>0||(n.formOpen=!1,n.followUp=!1),n.stage=n.age>=t.botanyGrowth.mature?2:n.age>=t.botanyGrowth.sprout?1:0,n.stage<2)return;n.cd=Math.max(0,n.cd-o)
+;const l=t.botanySpecies[n.recipe].radius;if("carpet"===n.recipe){const t=r.onGround&&r.y<.3&&rootDistance(s,r,n)<l;t&&(r.buff.carpetSlow=.04,r.buff.carpetPollen=.45),n.fold=i((n.fold||0)+(t?5:-3)*o,0,1)}if("belt"===n.recipe){
+const t=Math.min(o,n.surge||0),a=4.8*t+3.1*(o-t);n.surge=Math.max(0,(n.surge||0)-o);const h=r.side,c=s.halfOf(r.idx);r.onGround&&r.y<.3&&r.x*h>0&&rootDistance(s,r,n)<l&&(r.x=h*i(h*(r.x+n.dir*a*.5),e.X_NEAR,Math.min(e.X_FAR,c+.6)))
+;for(const t of s.ents)"mouthFlower"===t.k&&!t.flying&&!t.rooted&&t.x*h>0&&rootDistance(s,t,n)<l&&(t.x=h*i(h*(t.x+n.dir*a),.35,c))}if("burr"===n.recipe&&0===n.cd&&r.onGround&&r.y<.3&&rootDistance(s,n,r)<l){
+const t="3d"===s.courtMode&&r.vz||0,e=Math.hypot(r.vx,t);e>.65&&(n.cueAt=n.age,n.cd=.95,s.addEnt("gardenBurr",a.idx,r.x-.7*r.vx/e,.08,3.2,{sid:"luchao",recipe:n.recipe,z:(r.z||0)-.7*t/e}))}}t.placementTarget=function(s,n,a,o){
+const r="3d"===s.courtMode,l=Math.max(Math.abs(o.x),Math.abs(o.y))||1,h=(r?o.y:o.x)*o.r/l,c=(r?o.x:o.y)*o.r/l,d="xingyin"===a,u=n.cnt?.garden?.vines?.placed||0,half=t=>s.sk?.half?.[t]||e.HALF;if(W[a]){
+const t=o.manual?(1-h)/2:null,e=null==t?n.x+n.dir*("tianan"===a?3.4:"jiaoyan"===a?1.15:0):n.side*(.45+t*(half(n.idx)-.85));return{x:r2(n.side*i(e*n.side,.45,half(n.idx)-.4)),y:0,z:r2(r?o.manual?2.4*c:n.z||0:0)}}if(d)return o.manual?{
+x:n.dir*(.42+.5*(h+1)*(half(1-n.idx)-.84)),y:3.5,z:r?2.5*c:0}:{x:n.dir*(1.7+1.55*u),y:3.5,z:r?1.15*(u-1):0}
+;const p=(s.ents||[]).find(t=>"gate"===t.k&&t.t>0),f=o.manual?n.dir*h*(half(h>=0?1-n.idx:n.idx)-.3):p?3.5*-Math.sign(p.x):n.x+.5*n.dir,y=Math.sign(f)||n.side,x=y*i(Math.abs(f),t.starGate.netClearance,half(y<0?0:1)-.3),m=o.manual&&!r?i(2+1.65*c,t.starGate.minHeight,3.65):1.85,g=r?o.manual?2.5*c:n.z||0:0
+;return{x:r2(x),y:r2(m),z:r2(g)}},t.pitcherMotion={hold:.65,entry:.22,mouth:.99,belly:.57},t.spinRacketFrame=function(t,e,i,s=e.age){
+const n=e.ph0+e.w*s,a=Math.cos(n),o=Math.sin(n),r=[t.x+t.dir*(.32+.1*a),t.y+1.28+.11*o,(t.z||0)+(i?t.dir*(.23+.08*o):0)],l=[t.dir*a,o*(i?.4:.7),i?t.dir*o*Math.sqrt(.84):0],h=e.swept&&s-e.sweepAt<.18?e.r+.2:e.r;return{angle:n,grip:r,axis:l,
+heads:[1,-1].map(t=>r.map((e,i)=>e+t*l[i]*h))}};const N=t.sketchRules,_=Math.cos(N.directionTolerance*Math.PI/180),G=t.sketchNames={advance:"向网",retreat:"后撤",left:"左移",right:"右移",stand:"站定",rise:"上升",fall:"下落",air:"腾空",clear:"高远",drop:"吊球",
+smash:"扣杀"},B=["clear","drop","smash"];function liveStroke(t){const i=t.swing;return i&&!i.serve&&!i.hit&&!i.contact&&i.t<=e.SW_W1&&B.includes(i.btn)?i.btn:null}function sketchDirection(t){const e=t.vx||0,i=t.vz||0,s=Math.hypot(e,i)
+;return s<.45?{x:0,z:0,label:t.onGround?"stand":t.vy>.18?"rise":t.vy<-.18?"fall":"air"}:{x:e/s,z:i/s,label:Math.abs(i)>Math.abs(e)?i*-t.dir>0?"right":"left":e*t.dir>0?"advance":"retreat"}}
+const D=t.sketchEnd=t=>Math.max(t.until,t.nuoxiangUntil||0,t.jiebiUntil||0,t.gaifengUntil||0),I=t.sketchRemaining=(t,e)=>Math.max(0,e.pausedLeft??D(e)-t.time),U=t.sketchPhoto=(t,e)=>{const i=e?.cnt?.sketch;return i&&I(t,i)>0?i:null}
+;function pauseSketch(t,e){const i=t.cnt.sketch;i&&(i.pausedLeft??=Math.max(0,i.until-e),delete i.nuoxiangUntil,delete i.jiebiUntil,delete i.gaifengUntil,delete i.rewrite)}function resumeSketch(t,e){const i=t.cnt.sketch
+;null!=i?.pausedLeft&&(i.until=e+i.pausedLeft,delete i.pausedLeft)}const X=t.sketchTarget=t=>t.x*t.dir>0?{x:t.x,z:t.z}:{x:-t.x,z:-t.z};function currentIdentity(e,i){
+return i.cnt?.borrow?.identity||e.charIds?.[i.idx]||t.skillOwner(i.passive)?.id||t.skillOwner(i.kit?.act?.[0])?.id||t.CHARS.find(s=>t.lookOf(s.id).name===e.looks?.[i.idx]?.name)?.id||null}function recentReturn(e,i){
+const s=i.cnt?.seenStroke,n=e.shuttle;return!s||s.until<=e.time||s.hit!==e.hitCount||n.lastHitter!==1-i.idx||!n.live||n.held||n.netHit||n.ctl||n.hide||n.veil>0||t.clubHintHidden?.(e,i.idx)?null:s}
+const sampledStroke=(t,e)=>liveStroke(t.players[1-e.idx])||recentReturn(t,e)?.btn||null;function captureReason(e,i){if(!e.skillsOn||"suxieben"!==i.passive||"rally"!==e.phase)return"回合中写生";if(i.buff?.jawBind>0)return"暂时无法写生"
+;if(i.cnt.drawReady>e.time)return"冷却 "+Math.ceil(i.cnt.drawReady-e.time)+"秒";const s=e.players[1-i.idx];return t.teacherConcealed?.(e,s)?"等待对手现身":sampledStroke(e,i)||!s.onGround||"stand"!==sketchDirection(s).label?null:"等对手移动或挥拍"}
+function sketchTrigger(t,e,i,s,n){if("jiebi"===i){const i=X(s);return Math.hypot(e.x-i.x,"3d"===t.courtMode?(e.z||0)-i.z:0)<=N.radius?null:"靠近己方影点"}const a=sketchDirection(n)
+;return s.mx||s.mz?a.x*s.mx+a.z*s.mz<_?"等移动同向":null:s.air?a.label===s.heading?null:"等相同腾空方向":"需移动写真"}function trackSketchWindows(e,i){const s=i.cnt.sketch,n=e.players[1-i.idx];if(!(s.until<=e.time))for(const a of i.kit?.act||[]){
+if("jiebi"===a){if(i.cnt.borrow||!n.kit?.act?.length||!currentIdentity(e,n))continue}else if("nuoxiang"!==a||t.teacherConcealed?.(e,n))continue;sketchTrigger(e,i,a,s,n)||(s[a+"Until"]=e.time+N.window)}}function photoReason(e,i,s){
+const n=U(e,i),a=e.players[1-i.idx];if("rally"!==e.phase)return"等回合开始";if(!n)return"先按写生";if("jiebi"===s){if(i.cnt.borrow)return"已在借笔";if(!a.kit?.act?.length||!currentIdentity(e,a))return"对手没有主动技能"
+}else if(t.teacherConcealed?.(e,a))return"等对手现身";if("gaifeng"===s){if(n.until<=e.time&&!(n.gaifengUntil>e.time))return"先按写生";if(!n.stroke)return"需挥拍写真";const t=rewriteStage(e,i,n)
+;return"armed"===t?"已预写·"+G[n.rewrite]:"spent"===t?"本拍已改锋":"flight"===t&&n.gaifengUntil===recentReturn(e,i).until||n.until>e.time?null:"先按写生"}return n[s+"Until"]>e.time?null:n.until<=e.time?"先按写生":sketchTrigger(e,i,s,n,a)}
+function sketchFlash(t,e,i,s,n,a){t.addEnt("sketchFlash",e.idx,s.x,s.y||.08,.9,{sid:i,z:s.z||0,dx:n.x-s.x,dz:(n.z||0)-(s.z||0),toY:n.y||.08,space3D:"3d"===t.courtMode,...a})}t.captureReason=captureReason,t.photoReason=photoReason
+;const q=new WeakMap;function finishBorrow(t,e){const i=e.cnt.borrow;if(!i)return;const s=q.get(e);s&&(e.kit=s,e.skill=s.act[0],q.delete(e)),delete e.cnt.borrow,delete e.cnt.skillBuffer,i.market&&(e.market=null),
+i.act.some(t=>["luchao","xingyin","qianhua"].includes(t))&&e.cnt.garden&&(e.cnt.garden.vines?e.cnt.garden.notes=[]:delete e.cnt.garden),sketchFlash(t,e,"jiebi",e,e,{restore:!0})}function rewriteKey(t,e){return{drop:["clear","smash"],
+clear:["drop","smash"],smash:["drop","clear"]}[t][e?1:0]}function rewriteStage(t,e,i){if(i.rewrite&&i.until>t.time)return"armed";const s=t.players[1-e.idx];if(liveStroke(s)===i.stroke&&!s.swing?.rewritten)return"windup"
+;const n=recentReturn(t,e);return n?.used||s.swing?.rewritten&&!s.swing.hit&&!s.swing.contact?"spent":n?.btn===i.stroke?"flight":"prepare"}function rewriteSwing(t,e,i,s,n){const a=s.btn;s.btn=n,s.fromStyle=s.style,s.style=t.swingStyle(i,n),
+s.feinted=!0,s.rewritten=!0,t.emit({type:"swing",p:i.idx,btn:n,style:s.style}),sketchFlash(t,e,"gaifeng",{x:i.x,y:i.y+1.35,z:i.z},i,{before:a,after:n}),t.proc(e,"gaifeng",G[a]+" → "+G[n])}function portraitDestination(s,n,a,o){
+const r=s.players[1-n.idx],l=U(s,n),h="3d"===s.courtMode,c=s.playerSide?.(r)??("visit"===r.cnt?.school?.visit?.phase?-r.side:r.side),d=s.sk?.half?.[c<0?0:1]??e.HALF,u=("nuoxiang"===a?N.shift:N.borrowShift)*o.r,p=o.manual?r.x+n.dir*(h?o.y:o.x)*u:"nuoxiang"===a&&l?c*Math.abs(l.x):r.x,f=o.manual?(r.z||0)+(h?o.x*u:0):"nuoxiang"===a&&l?l.z:r.z||0
+;return{x:c*i(c*p,e.X_NEAR,Math.min(e.X_FAR,d+.6)),y:!o.manual&&"nuoxiang"===a&&l?l.y:r.y,z:h?i(f,-t.COURT3D.moveLimit,t.COURT3D.moveLimit):0}}function stepPortraitShift(t,s,a){const o=s.cnt.portraitShift,r=t.playerSide(s)
+;if("rally"!==t.phase||r!==o.side||s.buff.jawBind>0)return void delete s.cnt.portraitShift;o.elapsed+=a;const l=i(o.elapsed/N.shiftTime,0,1),h=l*l*(3-2*l);s.x=r*i(r*n(o.x,o.toX,h),e.X_NEAR,Math.min(e.X_FAR,t.halfOf(r<0?0:1)+.6)),s.vx=0,
+"3d"===t.courtMode&&(s.z=n(o.z,o.toZ,h),s.vz=0),l>=1&&delete s.cnt.portraitShift}t.rewriteStage=rewriteStage;const W={tianan:"paperCart",jiaoyan:"paperPuppet",fanlun:"paperStage"
+},paperOn=(t,e,i)=>(t.ents||[]).find(t=>t.k===W[i]&&t.o===e.idx&&t.t>0),paperGap=(t,e,i)=>Math.hypot(e.x-i.x,"3d"===t.courtMode?(e.z||0)-(i.z||0):0),puppetRadius=t=>t.boosted?1.48:t.rider?1.3:1.08;function paperCommand(t,e){
+return"paperCart"===t.k?e?.manual||!t.rolling?"reroute":"brake":"paperStage"===t.k?"flip":t.rider?"off":"jump"}const Z={brake:"就地刹车",reroute:"改道巡台",flip:"翻起戏台",off:"翻身下车",jump:"跳起截高"};function paperReady(t,e){
+return!("rally"!==t.phase||!e||e.t<=0)&&("paperCart"===e.k?!e.air:"paperStage"===e.k?e.n>0&&(null==e.flipAt||e.age-e.flipAt>=.75):e.n>0&&!e.air&&!(e.rest>0))}function paperBurst(t,e,i){t.addEnt("paperBurst",e.o,e.x,e.y+.15,.42,{z:e.z||0,
+sid:e.sid,kind:i,dir:e.dir})}function liftPaperBall(t,e,s){const n=t.shuttle,a=e.side*i((e.x+.55*e.dir)*e.side,.65,t.halfOf(e.idx)-.25);n.vx=i(.92*(a-n.x),-3,3),n.vz="3d"===t.courtMode?i(.92*((e.z||0)-n.z),-2.5,2.5):0,n.vy=8,
+n.y=Math.max(.18,n.y),t.touchShuttle(e,"lift","纸机关垫球",s.sid,.75,!0),n.selfToss=e.idx,n.tossSkill=s.sid,t.rePred(),paperBurst(t,s,"lift")}function stepPaper(t,e,s,a){const o=paperOn(t,e,"tianan"),r=paperOn(t,e,"jiaoyan");if(o){
+if(o.rolling&&(!a||o.air)){const t=o.toX-o.x,e=o.toZ-o.z,i=Math.hypot(t,e),n=Math.min(i,(o.air?5:3.55)*s);i>0&&(o.x+=t*n/i,o.z+=e*n/i,o.travel+=n),i<=n&&(o.rolling=!1)}o.air&&(o.y+=o.vy*s,o.vy-=16*s,o.y<=0&&(o.y=o.vy=0,o.air=!1,
+a||(0===o.n?(o.t=0,paperBurst(t,o,"break")):paperBurst(t,o,"brake"))))}r&&(a||(r.rest=Math.max(0,(r.rest||0)-s)),r.rider&&(!o||o.t<=0)&&(r.rider=0,r.air=!0,r.vy=0),r.air&&(r.y+=r.vy*s,r.vy-=16*s,r.y<=0&&(r.y=0,r.air=!1,r.boosted=!1,
+r.landAt=r.age)),a?r.rider&&o&&(r.mountPause=Math.min(.21,(r.mountPause||0)+s),positionRider(r,o)):(r.detachFrom&&(!o||o.id!==r.detachFrom||paperGap(t,r,o)>1.15)&&delete r.detachFrom,
+o&&o.t>0&&!o.air&&!r.air&&!r.detachFrom&&!r.rider&&r.n>0&&paperGap(t,r,o)<1&&(r.rider=o.id,r.boardAt=r.age,r.mountPause=0,r.fromX=r.x,r.fromZ=r.z,o.loadAt=o.age),r.rider&&positionRider(r,o),function preparePuppet(t,e,s,a){const o=t.shuttle
+;let r=0;if(s.n>0&&o.live&&!o.held&&!o.netHit&&!o.ctl&&!o.hide&&!(o.veil>0)&&o.lastHitter===1-e.idx){
+const n=s.x+.32*e.dir-o.x,a=s.y+1.3-o.y,l="3d"===t.courtMode?s.z-o.z:0,h="3d"===t.courtMode?o.vz:0,c=Math.hypot(o.vx,o.vy,h)||1,d=(n*o.vx+a*o.vy+l*h)/c,u=n*n+a*a+l*l-d*d,p=puppetRadius(s);if(d>0&&u<=p*p){
+const e=Math.max(0,d-Math.sqrt(p*p-u))/c;r=i(1-e/(.25*t.shuttleScale()),0,1),r>0&&(s.aimX=o.x+o.vx*e,s.aimY=o.y+o.vy*e,s.aimZ=(o.z||0)+h*e)}}s.poise=n(s.poise||0,r,1-Math.exp(-32*a))}(t,e,r,s)))}function positionRider(t,e){
+const s=i((t.age-t.boardAt+(t.mountPause||0))/.21,0,1),a=s*s*(3-2*s);t.x=n(t.fromX,e.x,a),t.z=n(t.fromZ,e.z,a),t.y=e.y+.48*a+.28*Math.sin(Math.PI*a)}function paperContact(t,s,n,a,o,r){
+const l=t.shuttle,h=l.x-s.x,c=l.y-s.y,d=s.z||0,u="3d"===t.courtMode?(l.z||0)-d:0,p="3d"===t.courtMode?(n.z||0)-d:0,f=i(((a-s.x)*h+(o-s.y)*c+p*u)/(h*h+c*c+u*u||1),0,1),y=s.x+f*h,x=s.y+f*c
+;return!(y*t.players[n.o].side<=e.SHUTTLE_R||Math.hypot(y-a,x-o,f*u-p)>r||(l.x=y,l.y=x,"3d"===t.courtMode&&(l.z=d+f*u),0))}function courtReturnFlight(s,n,a,o,r){const l=s.shuttle,h=s.physEnv();let c
+;const d=(h?.netH||e.NET_H)+e.SHUTTLE_R+.24-l.y,u=l.x*n.side-e.SHUTTLE_R;if(d>0&&u<.9){const t=Math.max(9,2.4*Math.sqrt(2*e.G*d));c={vx:n.dir*i(.82*u*t/(d+.36),.015,4.2),vy:t,vz:0},a="net"}else if("3d"===s.courtMode){
+const e=s.players[1-n.idx].z>=0?-1.8:1.8;c=t.solveShot3D(l,{x:n.dir*o,z:e},a,1.05,h)}else{const[t,e]=s.launchFrom(l.x,l.y,n.dir,r,o,.1,h);c={vx:t,vy:e,vz:0}}return{...c,type:a}}function paperReturn(s,n,a,o,r,l){
+const h="jiaoyan"===a.sid?function puppetFlight(s,n,a,o,r){const l=s.shuttle,h="3d"===s.courtMode,c={...s.physEnv()},d=s.halfOf(1-n.idx);l.nf&&(delete c.paper,delete c.curve,delete c.spin),"dive"===l.rocket&&delete c.gFar
+;const u=c?.netH||e.NET_H,p=n.side*l.x-e.SHUTTLE_R,f=h?i(.55*(l.z||0)-.35*(s.players[1-n.idx].z||0),-1.9,1.9):0,y={x:l.x,y:l.y,z:l.z||0,space3D:h,netHit:!1,crossedNet:!1},accepts=i=>{const s=h?t.simulate3D({...y,...i
+},c,!1):t.simulate(l.x,l.y,i.vx,i.vy,5,!1,!1,c),a=n.dir*s.landX;return!s.netHit&&a>e.SHUTTLE_R&&a<=d-.04&&(!h||Math.abs(s.landZ)<=t.COURT3D.halfWidth-.04)&&s.apex<=Math.max(l.y+.55,u+2.75)};if(l.y>u+.12||p>1.3){
+const e=Math.min(o,"clear"===a?d-.95:d-.22),i="clear"===a?28:r,[u,p]=h?[0,0]:s.launchFrom(l.x,l.y,n.dir,i,e,.13,c),y=h?t.solveShot3D(l,{x:n.dir*e,z:f},a,1,c):{vx:u,vy:p,vz:0};if(accepts(y))return{...y,type:a}}
+const x=Math.max(.15,u+e.SHUTTLE_R+.16-l.y),m=h?i(.55*(f-y.z),-1.3,1.3):0;for(const t of[Math.max(4.4,1.46*Math.sqrt(2*e.G*x)),8.4,10.2]){const e=i(p*t/(x+.14),.08,9);for(const i of[.84,.62,1.02,.4]){const s={vx:n.dir*e*i,vy:t,vz:m}
+;if(accepts(s))return{...s,type:"net"}}}return null}(s,n,o,r,l):courtReturnFlight(s,n,o,r,l);return h?(Object.assign(s.shuttle,h),s.afterHit(n,h,.94,{skill:a.sid,device:!0,big:"smash"===h.type?1:0}),h):null}t.courtResourceLabel=(e,i)=>{
+if(e.cnt?.garden){const i=e.cnt.garden;return(i.vines?"锁谱 ":"花谱 ")+(t.botanyNotation(i.notes)||"—")+(i.vines?" · 已用 "+i.vines.spent+"/3":"")}return""};const dist=(t,e,i,s)=>Math.hypot(t-i,e-s);function bez(t,e){
+const i=(1-e)*(1-e),s=2*e*(1-e),n=e*e;return[i*t[0][0]+s*t[1][0]+n*t[2][0],i*t[0][1]+s*t[1][1]+n*t[2][1]]}function segDist(t,e,s,n,a,o){const r=s-t,l=n-e,h=r*r+l*l,c=h?i(((a-t)*r+(o-e)*l)/h,0,1):0;return Math.hypot(t+r*c-a,e+l*c-o)}
+Object.assign(Match.prototype,{initMarket:t=>t.market||(t.market={coins:500,tier:2,bet:null,delta:0,flash:0}),marketGearTier(e){return!this.skillsOn||!e?.market||e.cnt.borrow?.market||t.marketDebt(e.market)?-1:t.marketTier(e.market)},
+marketGearState:t=>t.cnt.gearEx||(t.cnt.gearEx={shield:0,shieldHits:0,jetCd:0}),jawInReach(t){return this.ents.some(e=>"mouthFlower"===e.k&&jawReach(this,t,e))},turnStep(t,s,n){if(this.marketGearTier(t)>=3){const e=this.marketGearState(t)
+;e.jetCd<=0&&(e.jetCd=1.8,t.buff.jetBurst=.45,this.addEnt("jetStep",t.idx,t.x,.08,.35,{dir:s}),this.proc(t,"jihui","喷射跑鞋 · 急转加速"))}else this.spend(t,e.STAM_TURN*i(t.peakV/e.MOVE,0,1.2)*n);this.emit({type:"turn",p:t.idx,v:t.peakV})},
+consumeMarketShield(t,i="控制"){if(this.marketGearTier(t)<4)return!1;const s=this.marketGearState(t);return s.shield>0&&(s.shield=0,s.shieldHits=0,t.stamina=Math.min(e.STAM_MAX,t.stamina+10),this.addEnt("suitShield",t.idx,t.x,t.y+1,.55),
+this.proc(t,"jihui","动力战衣 · 抵消"+i+" +10体"),!0)},marketGain(e,s,n){const a=this.initMarket(e),o=a.tier,r=t.marketDebt(a.coins),l=i(Math.round(a.coins+s),t.MARKET_MIN,9999),h=a.equipCoins??a.coins;if(a.delta=l-a.coins,a.coins=l,
+e.cnt.borrow?.market)return a.delta;const c=t.MARKET_TIERS[o].min;a.equipCoins=l<=0||r||t.marketTier(l)>o||l<c-60?l:h,a.tier=t.marketTier(a),a.flash=1,o>=5&&a.tier<5&&(e.buff.rocketReady=0,e.cnt.rocketCharge=0),
+6===a.tier&&o<6&&e.cnt.rocketCharge>=t.marketRocketCapacity(a)&&(e.cnt.rocketCharge=0,e.buff.rocketReady=1),a.tier>=4&&o<4&&(this.marketGearState(e).shield=1),a.tier<4&&e.cnt.gearEx&&(e.cnt.gearEx.shield=0,e.cnt.gearEx.shieldHits=0)
+;const d=t.marketDebt(l);return d!==r?(this.proc(e,"jihui",d?"负债入狱！":"还清债务 · 出狱"),this.addEnt(d?"jail":"coins",e.idx,e.x,e.y+1.4,d?1.2:.9)):d||a.tier===o||(this.proc(e,"jihui",(a.tier>o?"购入 · ":"变卖 · ")+t.MARKET_TIERS[a.tier].name),
+this.addEnt("coins",e.idx,e.x,e.y+1.4,.9)),n&&s&&this.proc(e,"jihui",n+" "+(s>0?"+":"")+Math.round(s)),a.delta},skillTarget(e,s,n){const a=this._skillAim3D?.y??(n.manual?n.x:n.scalar||0);if("haomao"===s)return{x:e.side*(a<-.3?3:.8),y:0}
+;if("yueqiu"===s)return{x:e.side*(a>.3?1.7:4.4),y:0};if("biaozhi"===s){const t=this.players[1-e.idx];return{x:t.side*i(t.side*t.x+(a>.3?1:-1),.7,this.halfOf(t.idx)-.3),y:0}}if("jibei"===s)return{
+x:n.manual?e.side*i(e.side*e.x-a*n.r*2.4,.8,this.halfOf(e.idx)-.7):e.x,y:0};if("fanshe"===s){const t=this.halfOf(e.idx),at=(s,n)=>({x:e.side*i(s,.6,t-.4),y:i(n,.7,4.2)});if(n.manual)return at(e.side*e.x-3.3*n.x*n.r,e.y+1.35+3.3*n.y*n.r)
+;const s=this.ents?.filter(t=>t.o===e.idx&&("board"===t.k||"geoNode"===t.k&&t.guard))||[],free=(t,e)=>!s.some(i=>dist(i.x,i.y,t,e)<.9),a=this.shuttle,o=this.pred;if(a&&o&&o.pts&&a.live&&a.lastHitter!==e.idx){
+const i=this.time-(o.t0??this.time);for(const s of o.pts)if(s.t>i+.5&&s.t<i+1.35&&e.side*s.x>.6&&e.side*s.x<t-.4&&s.y>.8&&s.y<3.6&&free(s.x,s.y))return{x:s.x,y:s.y}}let r=e.side*e.x-1.3,l=1.45
+;for(let t=0;t<3&&!free(at(r,l).x,at(r,l).y);t++)r-=.8,l+=1;return at(r,l)}if("shuangji"===s){
+const t=this.players[1-e.idx],s=this.halfOf(t.idx),o=1.4,r=this._skillAim3D?2.7*a:n.manual?2.7*a*n.r:0,l=t.side*i(t.side*t.x+r,o+.25,s-o-.2),h=null!=e.cnt.habit&&-e.side*l<3.35==!!e.cnt.habit,c=h?1.65:o;return{
+x:t.side*i(t.side*l,c+.2,s-c-.2),y:.025,half:c,width:1.05,known:h}}if("yueliang"===s&&!n.manual){const i=t.moonIntercept(this,e);if(i)return i}const o=n.manual?3.3*n.r:1.75;return{
+x:e.side*i(e.side*(e.x+e.dir*n.x*o),.95,this.halfOf(e.idx)-.35),y:i(e.y+1.35+n.y*o,.85,5.3)}},addEnt(t,e,i,s,n,a){const o=Object.assign({id:++this.eid,k:t,o:e,x:i,y:s||0,t:null==n?99:n,age:0},a||{});return this.ents.push(o),o},entOf(t,e){
+return this.ents.find(i=>i.k===t&&(null==e||i.o===e))},entsOf(t,e){return this.ents.filter(i=>i.k===t&&(null==e||i.o===e))},dropEnt(t){const e=this.ents.indexOf(t);e>=0&&this.ents.splice(e,1)},hasSkill(t,e){
+return!(!this.skillsOn||!t.kit||t.passive!==e&&!t.kit.act.includes(e))},hasPassive(t,e){return!(!this.skillsOn||!t.kit||t.passive!==e)},proc(t,e,i,s){this.emit(Object.assign({type:"skillProc",p:"number"==typeof t?t:t.idx,id:e,label:i
+},s||{}))},passiveCue(t){"3d"!==this.courtMode&&this.emit({type:"passiveCue",p:t.idx,id:t.passive})},iceAt(t){
+return!this.skillsOn&&!this.predictGround||"rally"!==this.phase||!t.onGround||t.y>.2?null:this.ents.find(e=>"pane"===e.k&&e.ground&&e.o!==t.idx&&e.t>0&&e.age>=(e.warm??.35)&&Math.abs(t.x-e.x)<=e.half&&("3d"!==this.courtMode||Math.abs((t.z||0)-(e.z||0))<=e.width))||null
+},replaceShot(e,s,n={}){const a=this.entOf("replace",1-e.idx),o=this.shuttle
+;if(!a||a.n<=0||a.age<(a.warm??.18)||"rally"!==this.phase||n.serve||n.device||n.ownSide||!o.live||o.held||o.ctl||o.netHit||o.lastHitter!==1-e.idx||!o.crossedNet||o.selfToss===e.idx)return!1
+;const r=this.players[a.o],l=this.halfOf(r.idx),h=a.mode?"drop":"lift",c=a.mode?i(1.65,1.1,l-.5):i(l-2.6,3.3,Math.min(4.3,l-.9)),d=s.type,u=t.SHOT_NAMES[d]||"回球",p=!!m[d];if("3d"===this.courtMode){
+const n=i(s.direction3D?.z??this.pred?.landZ??0,-2.2,2.2);Object.assign(s,t.solveShot3D(o,{x:e.dir*c,z:n},h,1,this.physEnv()))}else[s.vx,s.vy]=this.launchFrom(o.x,o.y,e.dir,a.mode?42:62,c,.24);s.type=h,s.reason=null,n.replaced=1,
+n.replacedBy=a.o,n.replacedAtk=p,n.skill="yati",n.newcomerSolved=!0,--a.n<=0&&this.dropEnt(a),p&&(e.slow=Math.max(e.slow||0,.25));const f=p?10:6;return this.addEnt("replaceHit",a.o,o.x,o.y+.65,.95,{from:u,to:a.mode?"网前机会球":"甜点高球",n:a.n,
+z:o.z||0}),this.proc(r,"yati",(p?"拦截强攻 · ":"Ctrl+H ")+u+" → "+(a.mode?"网前":"高球")+" +"+f+"能 · 余 "+a.n+" 次"),this.gainEnergy(r,f),!0},racketGap:(t,i,s)=>dist(i,s,t.x+.6*t.dir,t.y+e.SHOULDER),incomingTo(t){const e=this.shuttle
+;return e.live&&!e.held&&!e.netHit&&e.lastHitter!==t.idx},skReset(i){const s=this.sk;s.half=[e.HALF,e.HALF],s.shift=0,s.option=null,s.potato=null,s.beat=null,i?(this.ents=[],s.netUp=0):this.ents=this.ents.filter(t=>{
+if(newPersistent(t))return t.t>0;if(("paperStage"===t.k||"paperPuppet"===t.k)&&0===t.n)return!1;if("paperStage"===t.k&&(delete t.flipAt,t.used=!1),"paperCart"===t.k&&0===t.n)return!1;if("paperPuppet"===t.k&&(t.rest=0,t.poise=0,
+delete t.strike,delete t.strikeAt,delete t.offAt,delete t.landAt),y[t.k]){if("appoint"===t.k&&null!=t.home&&(t.x=t.home),"gate"===t.k&&(t.blocked=!1),"mini"===t.k){if(t.n<=0)return!1;settleBetweenPoints(this,t,0),t.turnAt=t.age,
+delete t.strike}return("vineNet"!==t.k||0!==t.n)&&("mouthFlower"===t.k&&t.rooted&&(delete t.strikes,t.bites=[!1,!1]),("specimen"!==t.k||"pitcher"!==t.recipe||0!==t.n)&&("specimen"!==t.k||!t.formOpen&&null==t.feedAt||(t.followUp=!1,
+t.formOpen=!1,delete t.feedAt),t.t>0))}return!!R[t.k]&&("foot"!==t.k||(t.n=(t.n||0)+1,t.n<2))});for(const e of this.players){for(const t in e.buff)!i&&k[t]||(e.buff[t]=0);const s=e.cnt,n={log:s.log||null,streak:s.streak||0,
+starCount:i?0:s.starCount||0,dirtySeed:s.dirtySeed};if(!i)for(const t of["sketch","drawReady","borrow"])s[t]&&(n[t]=s[t]);n.sketch&&pauseSketch(e,this.time);const a=e.passive&&!s.borrow?[]:e.kit?.act||[]
+;if(("wuhou"===e.passive||a.some(t=>["luchao","qianhua","xingyin"].includes(t)))&&(n.garden=i?{notes:[]}:gardenOf(e)),!i){e.buff.jiewang>0&&(n.slings=s.slings),e.buff.tangqiu>0&&(n.sugarBack=s.sugarBack),
+e.buff.gravOn>0&&(n.gravLeft=s.gravLeft),s.ribbon&&(e.buff.silkReady>0||s.ribbon.window>this.time||s.ribbon.stepUntil>this.time)&&(n.ribbon={...s.ribbon,dash:void 0}),s.cook&&(n.cook={last:s.cook.last,panAim:s.cook.panAim,
+filling:e.buff.bunReady>0?s.cook.filling:null}),e.buff.knock>0&&(n.kbV=s.kbV),e.buff.slip>0&&(n.slipV=s.slipV);for(const t of["rocketCharge","calibrate","compile","habit","zones"])null!=s[t]&&(n[t]=s[t]);s.gearEx&&(n.gearEx={...s.gearEx,
+jetCd:0})}e.cnt=n,e.market&&(i&&Object.assign(e.market,{coins:500,equipCoins:500,tier:2,delta:0,flash:0}),e.market.bet=null,!t.marketDebt(e.market)&&t.marketTier(e.market)>=4&&(this.marketGearState(e).shield=1))}},canUse(e,i=0){
+const s=e.kit&&e.kit.act[i],n=s&&SKD(s);return!(!this.skillsOn||!n||n.passive)&&!("over"===this.phase||"point"===this.phase||e.skillCd>0)&&e.energy>=t.skillEnergyCost(e,s)},castCheck(e,i){const s=this.shuttle,n=SKD(i);if(this.sk,
+this.players[1-e.idx],s.live&&s.lastHitter===e.idx&&!s.ctl&&!s.netHit&&(s.selfToss,e.idx),n.pre)return"serve"!==this.phase&&(!this.practice||"idle"!==this.phase)||this.serving?"发球前才能用":null;if(["ganggan","jiepan","qiquan"].includes(i)){
+const t=this.initMarket(e)
+;return"ganggan"===i?t.bet?"这一分已经押过了":"serve"===this.phase&&this.serving?"球已经发出去了":null:"rally"!==this.phase?"发球后才能用":"jiepan"===i?this.entOf("packet",e.idx)?"红包还没捡完":t.coins<60?"至少需要 60 金币":null:e.buff.gold>0?"金砖球已经备好":t.coins<50?"至少需要 50 金币":null
+}if("rally"!==this.phase&&!t.skillPlacementOpen(this,i))return"发球后才能用";switch(i){case"nuoxiang":case"gaifeng":case"jiebi":return photoReason(this,e,i);case"tianan":case"jiaoyan":case"fanlun":return paperOn(this,e,i)?"纸机关仍在场上":null
+;case"luchao":return gardenRecipe(e)?t.botanyTarget(this,e)?"等植株就绪后再按":null:"先亲手完成三次回球";case"qianhua":return this.entOf("mouthFlower",e.idx)?"大嘴花还在场上":null;case"xingyin":return e.cnt.garden?.vines?"藤蔓仍在守场":gardenRecipe(e)?null:"先亲手完成三次回球"
+;case"yuyue":return e.onGround?null:"落地才能用";case"diban":return e.buff.panReady>0?"锅台已备好":s.slam?.o===e.idx?"反弹后再按出锅":null;case"huiguo":return e.buff.wokReady>0?"回锅已备好":s.wok?.o===e.idx||"wok"===s.ctl?.k&&s.ctl.o===e.idx?"回锅尚未结束":null
+;case"baozi":return s.bun?"球已经包在肉包里":e.buff.bunReady>0?"肉包已备好":this.entOf("bunFly",e.idx)?"肉包还在飞":null;case"shensuo":case"xuanpai":case"youyou":
+return this.entOf("pole",e.idx)||this.entOf("spin",e.idx)||this.entOf("yoyo",e.idx)?"球拍还没收回":null;case"tafeng":return e.buff.jifeng>0?"踏风仍在持续":null;case"fanshe":case"zipao":case"pingyi":return this.geometryCheck(e,i);case"hongxian":
+return this.entOf("ribbon",e.idx)||s.ctl&&"tether"===s.ctl.k&&s.ctl.o===e.idx?"丝带还没收回":null;case"chaolai":return this.entOf("pool",e.idx)?"积水还在":null;case"tongyin":return this.entOf("surge",e.idx)?"涌浪仍在推进":null;case"huichao":
+return"3d"!==this.courtMode?s.ctl?"球正在被控制":!this.incomingTo(e)||!s.crossedNet||e.side*s.x<=.15?"等来球过网":(s.path||[]).length<=12?"飞行轨迹还不足":null:this.incomingTo(e)&&!s.ctl&&s.crossedNet&&e.side*s.x>.15&&(s.path||[]).length>12?null:"球不在己方半场"
+;case"xingmen":return this.entsOf("gate").length>=2?"两扇星门均已布置":null;case"zhongli":return e.buff.gravRest>0?"重力正在稳定":null;case"yueliang":return this.entOf("moon",e.idx)?"月亮已经在场":null;case"haomao":return this.entOf("mini",e.idx)?"猴子还在守场":null
+;case"fengkou":return this.entOf("wind",e.idx)?"风口还在场":null;case"jindou":return e.cnt.cloud?"已经在云上":this.entOf("cloudRest",e.idx)?"再按追第二球":null;case"fuzhi":return this.entOf("clone",e.idx)?"复制体还在场上":null;case"jieli":
+return s.ctl?"球正在被控制":t.relayPlan(this,e,{x:0,y:1,r:.62,manual:!1})?null:"球不在本体或复制体身边";case"zangshu":return this.entsOf("dirty",e.idx).length?"脏数据球还在场上":null;case"yueqiu":return this.entOf("appoint",e.idx)?"已经有预约":null;case"shuangji":
+return this.entOf("pane",e.idx)?"冻结窗格还在":null;case"tingyixia":return this.entOf("teacherPlan",e.idx)?"请君入瓮 · 仍有待用回球":null;case"yati":return this.entOf("replace",e.idx)?"替换规则已经生效":null;case"dangteng":return e.buff.vine>0?"已经在藤上":null
+;case"jiezou":return e.buff.teacherHide>0?"老谋深算仍在持续":e.onGround?null:"落地后留下幻象";case"tangqiu":return e.buff.tangqiu>0?"已经在等球":null}return null},useSkill(e,s=0,n){const o=e.kit&&e.kit.act[s],r=o&&SKD(o)
+;if(!this.skillsOn||!r||r.passive||e.buff.jawBind>0)return!1;if(e.buff.prismThorns>0&&["yuyue","jindou","jieli_jump","yimo"].includes(o)&&(!["yimo","jieli_jump"].includes(o)||!this.newcomerEnt(e,o)))return this.emit({type:"skillFail",
+p:e.idx,id:o,label:"荆棘缠身，暂时无法起跳"}),!1;let l=t.cleanSkillAim(n&&n.aim);if((W[o]||SKD(o)?.portraitSkill)&&"3d"!==this.courtMode&&null==n?.aim){const t=this.inputs[e.idx].move||0;l="jiaoyan"===o&&paperOn(this,e,o)&&t>.4?{x:0,y:t}:{x:t,y:0}}
+if("3d"!==this.courtMode&&["tangqiu","dianbu","jieli_jump","ouzhou","liubai"].includes(o)&&"number"==typeof l&&l&&(l={x:l,y:0}),t.DEPTH_SKILLS.has(o)){const t="tether"===this.shuttle.ctl?.k&&this.shuttle.ctl.o===e.idx
+;null!=n?.aim||"hongxian"===o&&!t||(l=i(this.inputs[e.idx].move||0,-1,1)),"number"==typeof l&&l&&(l={x:l,y:0})}if(r.moveAim){const t=i(this.inputs[e.idx].move||0,-1,1);l="number"==typeof l&&l?l:Math.abs(t)>.25?Math.sign(t):0}
+const h=t.skillVector(o,l),c="object"==typeof l?"3d"===this.courtMode&&"fengkou"===o?l.y:l.x:l;if("jingxiang"===o&&(h.mirageAim=n?.mirageAim||this.mirageAim(e,c)),
+"rally"!==this.phase&&"serve"!==this.phase&&(!this.practice||"idle"!==this.phase))return!1;if("xingmen"===o&&1===this.entsOf("gate").length&&gatesTooClose(this,t.placementTarget(this,e,o,h)))return this.emit({type:"skillFail",p:e.idx,id:o,
+label:"两扇星门至少相距"+t.starGate.minSpacing+"米"}),!1;if("rally"!==this.phase&&r.recast&&t.skillRecastReady(this,e,o)&&(!["xingyin","xingmen"].includes(o)||!t.skillPlacementOpen(this,o)))return!1
+;const d="3d"!==this.courtMode||"tangqiu"===o,u=d?Math.max(e.skillCd||0,t.skillStageWait?.(this,e,o)||0):e.skillCd;if(r.recast&&u>0&&u<=("tangqiu"===o?a.step.duration:d?.22:.1)&&t.skillRecastReady(this,e,o)){const i=this.inputs[e.idx]
+;return e.cnt.skillBuffer={id:o,slot:s,..."luchao"===o?{plant:t.botanyTarget(this,e)?.id}:{},aim:l,move:i.move||0,..."tangqiu"===o&&"3d"===this.courtMode?{strafe:i.strafe||0}:{},until:this.time+(d?.26:.12),..."jingxiang"===o?{mirageAim:{
+...h.mirageAim}}:{},...["diban","baozi"].includes(o)?{cookTarget:this.cookTarget(e,h)}:{}},!0}if(d&&u>0&&t.skillRecastReady(this,e,o))return!1;if(n?.cookTarget&&(h.cookTarget=n.cookTarget),r.recast&&e.skillCd<=0){
+const t=this.inputs[e.idx],i=t.move,s=t.strafe;let a;d&&Number.isFinite(n?.bufferMove)&&(t.move=n.bufferMove),"tangqiu"===o&&Number.isFinite(n?.bufferStrafe)&&(t.strafe=n.bufferStrafe);try{a=this.recast(e,o,c,h)}finally{t.move=i,t.strafe=s}
+if(a)return e.skillCd=Math.max(e.skillCd,.16),"shensuo"!==o&&this.emit({type:"skillMotion",p:e.idx,id:o,stage:W[o]?a:"recast"}),!0}if("luchao"===o&&t.botanyTarget(this,e))return!1;const p=t.skillEnergyCost(e,o)
+;if(!this.canUse(e,s))return e.energy<p&&this.time>=(e.cnt.energyHintAt??-1)&&(e.cnt.energyHintAt=this.time+.65,this.emit({type:"skillFail",p:e.idx,id:o,label:"能量不足 · "+Math.floor(e.energy)+"/"+p})),!1;const f=this.castCheck(e,o)
+;if(f&&r.portraitSkill)return!1;if(f)return e.skillCd=.3,this.emit({type:"skillFail",p:e.idx,id:o,label:f}),!1;if("gaifeng"===o&&"prepare"===rewriteStage(this,e,e.cnt.sketch)){const t=h.manual&&("3d"===this.courtMode?h.y:h.x)<-.25
+;return e.cnt.sketch.rewrite=rewriteKey(e.cnt.sketch.stroke,t),!0}return e.energy-=p,e.skillCd=.4,this.cast(e,o,c,h),this.emit({type:"skill",p:e.idx,id:o,name:r.name,slot:s}),!0},cast(s,n,a=0,o){
+const l=this.shuttle,h=this.players[1-s.idx],c=s.buff,d=(this.sk,o||t.skillVector(n,a)),u=a<-.3,p=a>.3;var f,y;if(SKD(n)?.portraitSkill)!function castPortrait(e,s,n,a){const o=U(e,s),r=e.players[1-s.idx]
+;if("nuoxiang"===n||"jiebi"===n&&a.manual){const t={x:r.x,y:r.y,z:r.z||0},i=portraitDestination(e,s,n,a);"nuoxiang"===n&&a.manual?r.cnt.portraitShift={side:e.playerSide(r),elapsed:0,x:r.x,z:r.z||0,toX:i.x,toZ:i.z
+}:(delete r.cnt.portraitShift,r.x=i.x,"3d"===e.courtMode&&(r.z=i.z)),a.manual||(r.y=o.y,r.onGround=!o.air,r.vy=o.air?o.vy:0),r.hist.length=0,r.replan=!0,sketchFlash(e,s,"nuoxiang",t,i,{action:o.stroke||o.heading,dragged:a.manual})}
+if(delete o[n+"Until"],"gaifeng"===n){const n=rewriteKey(o.stroke,a.manual&&("3d"===e.courtMode?a.y:a.x)<-.25);return void("flight"===rewriteStage(e,s,o)?function rewriteFlight(e,s,n,a,o){
+const r=e.shuttle,l=n.dir,h=e.physEnv(),c="smash"===o&&r.y<1.8?"drive":o,d={drop:12,clear:56,smash:-14,drive:4}[c],u="drop"===o?1.3:"clear"===o?e.halfOf(s.idx)-.55:.68*e.halfOf(s.idx),p=Math.max(r.x*l+.35,u);if("3d"===e.courtMode){
+const s=i(e.pred?.landZ??r.z,-t.COURT3D.halfWidth,t.COURT3D.halfWidth);Object.assign(r,t.solveShot3D(r,{x:l*p,z:s},c,1,h,d))}else if(l*r.x<0)[r.vx,r.vy]=e.launchFrom(r.x,r.y,l,d,p,.16,h);else{
+const e=t.solveSpeed(r.x,r.y,l,d,p-r.x*l,h),i=d*Math.PI/180;r.vx=l*e*Math.cos(i),r.vy=e*Math.sin(i)}"tumble"===r.shot&&.82===r.oppQ&&(r.oppQ=1),r.shot=c,r.speed=Math.hypot(r.vx,r.vy,r.vz||0),r.ver++,e.rePred(),s.replan=!0,a.used=!0,
+sketchFlash(e,s,"gaifeng",r,r,{before:a.btn,after:o}),e.proc(s,"gaifeng","补改 · "+G[a.btn]+" → "+G[o])}(e,s,r,recentReturn(e,s),n):rewriteSwing(e,s,r,r.swing,n))}if("jiebi"===n){const t=r.kit.act.slice(),i=currentIdentity(e,r)
+;q.set(s,s.kit),s.cnt.borrow={identity:i,act:t,until:e.time+N.borrow,market:!s.market&&t.some(t=>["ganggan","jiepan","qiquan"].includes(t))},s.kit={passive:s.passive,act:t},s.skill=t[0],s.skillCd=.14,s.cnt.borrow.market&&e.initMarket(s),
+t.some(t=>["luchao","xingyin","qianhua"].includes(t))&&(gardenOf(s).notes=(r.cnt.garden?.notes||[]).slice()),sketchFlash(e,s,n,s,s,{identity:i})}e.proc(s,n,"nuoxiang"===n?"换位":"借笔变身")}(this,s,n,d);else if(W[n])!function castPaper(e,i,s,n){
+const a=t.placementTarget(e,i,s,n),o={sid:s,z:a.z,dir:i.dir,n:2};"tianan"===s?e.addEnt("paperCart",i.idx,i.x,0,14,{...o,z:i.z||0,toX:a.x,toZ:a.z,rolling:!0,travel:0}):e.addEnt(W[s],i.idx,a.x,0,"jiaoyan"===s?16:14,o),i.skillCd=.2
+}(this,s,n,d);else if("luchao"!==n)if("qianhua"!==n)if("xingyin"!==n)switch(n){case"yuyue":{let t;if(Math.abs(a)>.2)t=a>0?s.dir:s.side;else{const e=this.pred&&l.live&&l.lastHitter!==s.idx?this.pred.landX:l.x;t=Math.sign(e-s.x)||s.dir}
+s.cnt.diveW=t,s.cnt.diving=1,s.cnt.diveHit=0,c.dive=r.diveTime,s.skillCd=.22,s.vy=.9,s.onGround=!1,this.addEnt("whirl",s.idx,s.x,0,.75,{w:t,big:1});const e=this.entOf("gale");e&&this.dropEnt(e),this.addEnt("gale",s.idx,s.x,0,5,{w:1.5*t})
+;break}case"tafeng":{const t=c.dive>0||c.prone>0;t&&(c.dive=c.prone=0,s.cnt.diving=0),c.jifeng=r.readyTime
+;const e=this.entOf("gale",s.idx),i=this.ents.find(t=>"wind"===t.k&&t.o===s.idx&&(c.tailwind>0||Math.hypot(t.x-s.x,(t.z||0)-(s.z||0))<2.35));this.addEnt("whirl",s.idx,s.x,s.y,.48,{z:s.z||0,w:s.dir}),i?(i.used=0,i.t=Math.min(10,i.t+2),
+this.gainEnergy(s,6),this.proc(s,n,t?"踏风翻身 · 乘风刷新 +6能":"踏风 · 风口刷新 +6能")):e?(e.t=Math.min(6,e.t+2),this.gainEnergy(s,5),this.proc(s,n,t?"踏风翻身 · 借顺风 +5能":"踏风 · 借顺风 +5能")):t&&this.proc(s,n,"踏风翻身！");break}case"fengkou":{
+const t=this.skillTarget(s,"fengkou",d);this.addEnt("wind",s.idx,t.x,t.y,r.fieldLife,{z:t.z||0,push:3.3*(u?s.side:s.dir),lift:d.manual?1.8*d.y:.65,used:0});break}case"chaolai":this.addEnt("pool",s.idx,s.side*this.halfOf(s.idx)/2,0,8,{
+hits:0,n:2}),this.addEnt("splash",s.idx,s.x,.2,.6),this.proc(s,n,"潮来 · 两次托球");break;case"tongyin":{const t=this.entOf("pool",s.idx);let e=0;t&&(e=1,t.t=Math.min(8,t.t+2.5)),this.addEnt("surge",s.idx,s.x,0,2.35,{dir:s.dir,speed:6.4,power:e,
+ballHit:0,oppHit:0,z:s.z||0}),c.tideSave=3.5,this.addEnt("splash",s.idx,s.x,.25,.55),this.proc(s,n,t?"涌浪引潮 · 积水延长":"涌浪推潮！");break}case"huichao":{const t=l.path.slice(),e=!!l.puddle&&!!this.entOf("pool",s.idx);l.ctl={k:"rewind",o:s.idx,
+path:t,i:t.length-1,f:0,t:6,tide:e?1:0},l.ver++,this.addEnt("rewind",s.idx,l.x,l.y,6,{pts:t.filter((t,e)=>e%6==0).map(t=>[t[0],t[1]]),tide:e?1:0}),e&&(this.addEnt("splash",s.idx,l.x,Math.max(.2,l.y),.6),this.proc(s,n,"潮涌倒流"));break}
+case"fanshe":case"zipao":case"pingyi":this.geometryCast(s,n,d);break;case"tangqiu":c.tangqiu=6,s.cnt.sugarBack=u;break;case"hongxian":{const t="3d"===this.courtMode,e=this._skillAim3D,i=t&&e?{x:3*e.y,y:.45,z:3*e.x}:!t&&d.manual?{x:d.x,
+y:d.y,z:0}:this.ribbonAuto(s),n=Math.hypot(i.x,i.y,i.z)||1,a=i.x/n,o=i.y/n,r=this.addEnt("ribbon",s.idx,s.x,s.y+1.45,1.4,{dx:a,dy:o,L:0,ph:0,got:0,...t?{z:s.z,oz:s.z,ray3D:{x:a*s.dir,y:o,z:i.z/n}}:{}});this.ribbonHead(s,r);break}
+case"diban":this.panContact(s)?this.startSlam(s,d):(c.panReady=8,this.cookState(s).panAim={...d},this.proc(s,n,"锅台备好 · 下一拍砸地")),s.skillCd=.16;break;case"huiguo":
+l.live&&!l.held&&!l.ctl&&!l.netHit&&l.lastHitter===s.idx&&l.selfToss!==s.idx&&this.racketGap(h,l.x,l.y)>=1.6?(l.wok={o:s.idx,used:0},l.ver++,this.proc(s,n,"回旋上身 · 再按收回")):(c.wokReady=8,this.proc(s,n,"回锅备好 · 下一拍挂回旋")),s.skillCd=.16;break
+;case"baozi":if(d.manual||this.incomingTo(s)&&this.racketGap(s,l.x,l.y)<3.6){const t=this.bunAuto(s),e=d.manual&&"3d"!==this.courtMode;this.addEnt("bunFly",s.idx,s.x+.35*s.dir,s.y+1.7,1.8,{vx:(e?d.x*(7+7*d.r):t.vx)*s.dir,
+vy:e?d.y*(7+7*d.r):t.vy,vz:t.vz||0,z:s.z||0}),s.swing={t:0,btn:"clear",kind:"side",dur:.28,hit:!0,prevE:99,judged:!0,style:"push",throw:1},this.proc(s,n,"大肉包 · 飞！")}else c.bunReady=8,this.proc(s,n,"肉包备好 · 下一拍包球");s.skillCd=.16;break
+;case"yueliang":{const e=this.skillTarget(s,n,d);this.addEnt("moon",s.idx,e.x,e.y,t.moonRules.life,{z:e.z||0,used:0,charged:c.gravOn>0});break}case"xingmen":placeGate(this,s,d);break;case"zhongli":{c.gravOn=99,s.cnt.gravLeft=g.active,
+s.skillCd=.5;const t=this.entOf("moon",s.idx);t&&(t.charged=1),l.grav?.o===s.idx&&(l.gravTried=!1),this.startGravityPulse()||this.proc(s,n,"重力反转 · 待命");break}case"shensuo":{c.shensuo=3;const t=this.addEnt("pole",s.idx,s.x,s.y+1.35,3,{L:.45,
+ph:0,a:Math.atan2(d.y,d.x),sw:0,used:0,boost:c.overclock>0||"shensuo"===s.cupSignature,ref:d.x<0?-1:1});this.poleHead(s,t);break}case"xuanpai":c.xuanpai=SKD("xuanpai").dur,this.addEnt("spin",s.idx,s.x,s.y+1.25,c.xuanpai,{ph0:Math.PI/2,
+w:(u?1:-1)*Math.PI*2/.6,r:c.overclock>0?1.95:1.7,boost:c.overclock>0,used:0,ref:u?-1:1});break;case"youyou":{c.youyou=4;const t=this.addEnt("yoyo",s.idx,s.x,s.y+1.5,4,{ax:s.x,ay:s.y+1.5,dx:s.dir*d.x,dy:d.y,d:.3,max:flywheelReach(d),ph:0,
+hang:0,used:0,boost:c.overclock>0});this.yoyoHead(s,t);break}case"jindou":{s.cnt.vine&&this.releaseVine(s),s.cnt.fling=null;const t=this.cloudTarget(s);s.cnt.cloud={tx:t.x,ty:t.y,t:1.4,hi:t.hi},s.onGround=!1,s.vy=0,s.replan=!0,
+this.addEnt("afterimg",s.idx,s.x,s.y,.5),this.proc(s,n,t.hi?"筋斗云 → 高点":"筋斗云");break}case"dangteng":{let t=Math.abs(a)>.3?p?s.dir:s.side:0;if(!t){const e=this.interceptX(s);t=null!=e&&Math.sign(e-s.x)||s.dir}
+const e=2.6,n=Math.max(4.9,s.y+4.5),o=(f=s.side*s.x,y=this.halfOf(s.idx)-1,s.side*i(f,1.4,y));s.cnt.vine={ax:o,ay:n,L:e,th:Math.asin(i((s.x-o)/e,-.9,.9)),w:2.4*t+s.vx/e,steer:t,startY:s.y,age:0},c.vine=2.4,s.onGround=!1,s.vy=0,
+s.cnt.fling=null,this.addEnt("vine",s.idx,o,n,2.4);break}case"haomao":{const e=this.entOf("mini",s.idx);e&&this.dropEnt(e);const i=this.skillTarget(s,n,d),a=this.addEnt("mini",s.idx,i.x,0,t.miniGuard.life,{z:i.z||0,sid:n,
+n:t.miniGuard.returns,warm:t.miniGuard.warm,seed:Math.floor(4294967296*this.random()),throwT:2.1,peels:1,vx:0,vz:0,turnAt:0});a.nextHop=.74+.85*this.entRand(a),a.airChoice=Math.floor(3*this.entRand(a));break}case"fuzhi":{
+const t=this.takeCompile(s),e=t?11:8;this.addEnt("clone",s.idx,s.x,s.y,e,{T:e,sw:null,hits:0,warm:.3,long:t?1:0}),this.addEnt("cloneFx",s.idx,s.x,s.y,.6),this.proc(s,n,t?"复制体 · 编译加长 "+e+" 秒":"复制体已部署");break}case"jieli":{
+const i=t.relayPlan(this,s,d);if(!i)break;l.vx=0,l.vy=0,this.touchShuttle(s,"lift",i.name,n,.7,!0),this.pred.hidden=!0,l.ctl={k:"relay",o:s.idx,P:i.P,f:0,T:i.T,t:i.T+.3,to:i.to,from:i.from,high:i.high?1:0,q:this.takeCompile(s)?.9:0},
+"clone"===i.from&&(l.cloneBy=s.idx),s.swing={t:.06,btn:"clear",kind:"under",dur:.3,hit:!0,prevE:99,judged:!0,style:"lift",toss:1,relay:1,contact:{t:e.SW_SWEET,x:l.x,y:l.y}},this.addEnt("relayArc",s.idx,i.tx,i.ty,i.T+.45,{
+pts:[0,.15,.3,.45,.6,.75,.9,1].map(t=>bez(i.P,t)),to:i.to,high:i.high?1:0,T:i.T}),this.proc(s,n,i.label);break}case"zangshu":{
+const a=this.halfOf(h.idx),o=h.side*h.x,r=this.dirtyRand(s),c=l.live&&!l.netHit&&l.lastHitter===s.idx&&this.pred?h.side*this.pred.landX:null,d=null!=c?c>3.3?1.5+.6*r():a-.7-.6*r():o<3.3?a-.7-.5*r():1.4+.6*r(),launch=(e,i,n,a)=>{
+const o=n>3.3,l=this.launchFrom(e,i,s.dir,o?30+12*r():14+10*r(),n,o?.35:.12),h=t.simulate(e,i,l[0],l[1],6,!1,!0,this.env).landX;this.addEnt("dirty",s.idx,e,i,16,{vx:l[0],vy:l[1],n:0,lx:h,kind:o?"clear":"drop",from:a,seed:Math.floor(1e9*r())
+})};s.swing||(s.swing={t:.05,btn:"clear",kind:"side",dur:.3,hit:!0,prevE:99,judged:!0,style:d>3.3?"clear":"drop",dirty:1}),launch(s.x+.6*s.dir,s.y+e.SHOULDER+.25,d,"body");const u=this.entOf("clone",s.idx)
+;u&&launch(u.x+.6*s.dir,(u.y||0)+e.SHOULDER+.25,i(d>3.3?2+.8*r():a-1.5-.8*r(),1.2,a-.4),"clone"),this.proc(s,n,u?"脏数据 ×2 已注入":"脏数据已注入",{tip:!0});break}case"yati":{const t=null!=s.cnt.habit?3:2;this.addEnt("replace",s.idx,h.x,h.y+2.6,12,{
+mode:u?1:0,n:t,maxN:t,warm:.18}),this.proc(s,n,(t>2?"习惯区匹配 · ":"")+"批量替换 ×"+t+" → "+(u?"网前机会球":"甜点高球"));break}case"yueqiu":{
+const t=this.skillTarget(s,n,d),e=t.x,i=Math.abs(e)<3.35,a=null!=s.cnt.habit&&!!s.cnt.habit===i,o=a?12:10,r=this.addEnt("appoint",s.idx,e,0,o,{z:t.z||0,zone:i?1:0,home:e,tx:e,ty:0,n:2,maxT:o,cd:0,habit:a?1:0,btn:i?"drop":"clear"})
+;this.appointArm(r,s),this.proc(s,n,(a?"习惯区预约 · ":"预约：")+(i?"前场":"后场")+" ×2");break}case"shuangji":{const t=this.skillTarget(s,n,d);this.addEnt("pane",s.idx,t.x,t.y,10,{z:t.z||0,ground:1,half:t.half,width:t.width,warm:.35}),
+this.proc(s,n,t.known?"习惯区结冰 · 范围扩大":"冻结对方地面 · 小心打滑");break}case"ganggan":{const t=this.initMarket(s),e="serve"===this.phase?3:2;t.bet={stake:100,odds:e},c.bet=30,this.marketGain(s,-100,"押注"),this.addEnt("chips",s.idx,s.x,s.y+2.2,1,{odds:e
+}),this.proc(s,n,"押这一分 · 赢回 ×"+e);break}case"jiepan":{this.marketGain(s,-60,"撒红包");const t=this.halfOf(h.idx),e=h.side*h.x,a=[e-1.1,e+1.1],o=this.pred&&l.live&&l.lastHitter===s.idx?h.side*this.pred.landX:e
+;a.push(Math.abs(o-e)<.6?e+(e<t/2?2:-2):o),a.map(e=>i(e,.6,t-.35)).sort((t,e)=>t-e).forEach((e,i,n)=>{i&&e-n[i-1]<.7&&(e=n[i]=Math.min(t-.35,n[i-1]+.7)),this.addEnt("packet",s.idx,h.side*e,0,5,{ph:1.7*i,fall:.45+.12*i})}),
+this.proc(s,n,"红包雨！");break}case"qiquan":this.marketGain(s,-50,"一掷千金"),c.gold=6,this.proc(s,n,"金砖球备好了");break;case"jiezou":this.teacherCast(s);break;case"biaozhi":{const t=this.skillTarget(s,n,d);this.addEnt("cone",s.idx,t.x,0,4.5,{z:t.z||0
+});break}case"tingyixia":this.addEnt("teacherPlan",s.idx,s.x,0,10,{z:s.z||0,n:2}),this.proc(s,n,"请君入瓮 · 两拍设局")}else deployVine(this,s,d);else this.addEnt("mouthFlower",s.idx,s.x+.3*s.dir,.12,t.mouthFlowerLife.rootLife,{z:s.z||0,sid:n,
+stage:0,hits:0,last:-1,vx:0,vy:0,vz:0,flying:!1,rootStart:null,rooted:!1,biteCount:0,space3D:"3d"===this.courtMode});else placeSpecimen(this,s,gardenRecipe(s),d)},recast(s,n,a,o){const r=this.shuttle,l=s.buff,h=r.ctl
+;if(W[n])return function recastPaper(e,i,s,n){if(!paperReady(e,s))return!1;const a=paperCommand(s,n);if("flip"===a)!function flipPaper(t,e,i){i.flipAt=i.age,i.used=!1,i.n--,i.n||(i.t=.48),paperBurst(t,i,"flip")
+;const s=paperOn(t,e,"tianan"),n=paperOn(t,e,"jiaoyan");s&&!s.air&&paperGap(t,s,i)<=1.5&&(s.air=!0,s.vy=8,s.rolling=!0,s.t=Math.max(s.t,1.6),s.y=.02),n&&!n.rider&&!n.air&&paperGap(t,n,i)<=1.5&&(n.air=!0,n.boosted=!0,n.vy=8.5,n.y=.02),
+e.onGround&&paperGap(t,e,i)<=1.5&&!(e.buff.prismThorns>0||e.buff.jawBind>0)&&(e.onGround=!1,e.vy=1.17*t.jumpVelocity(e),e.jumpBuffer=0,t.emit({type:"jump",p:e.idx}))}(e,i,s);else if("brake"===a)s.rolling=!1,
+paperBurst(e,s,"brake");else if("reroute"===a){const a=t.placementTarget(e,i,"tianan",n);s.toX=a.x,s.toZ=a.z,s.rolling=!0}else"off"===a?(s.rider=0,s.detachFrom=paperOn(e,i,"tianan")?.id,s.air=!0,s.vy=2.6,s.offAt=s.age,s.rest=.18):(s.air=!0,
+s.vy=6.4,s.y=.02,s.rest=.45);return a}(this,s,paperOn(this,s,n),o);if("rally"!==this.phase&&"luchao"===n)return!1;if("luchao"===n){const n=t.botanyTarget(this,s);return!!plantAction(this,s,n)&&!1!==function usePlant(s,n,a){switch(a.recipe){
+case"glider":case"roller":{const t="glider"===a.recipe,e=t?"canopy":"rollForm",i=t?2.3:1.6;if(t&&!(n.buff.canopy>0)&&n.onGround){if(s.handlePress(n,{btn:"jump"}),n.onGround)return!1;n.vy*=1.12}n.buff[e]=n.buff[e]>0?0:i,
+a.formOpen=n.buff[e]>0,a.followUp=a.formOpen,a.cueAt=a.age,gardenBurst(s,{...a,x:n.x,y:n.y+(t?1.8:.48),z:n.z||0},a.recipe,.62);const o=s.entOf("gardenForm",n.idx);o&&s.dropEnt(o),
+t&&n.buff.canopy>0&&s.addEnt("gardenForm",n.idx,n.x,n.y+2.1,i,{z:n.z||0,recipe:a.recipe,sid:"luchao"}),t||n.buff.rollForm||(n.vx=n.vz=0),!t&&n.buff.rollForm>0&&(n.swing=null,n.shotQueue3D=null,n.bufferedShot=null,n.jumpBuffer=0);break}
+case"gate":{const e=rootDistance(s,n,a)<t.botanySpecies.gate.radius;s.addEnt("gardenShift",n.idx,n.x,.25,.36,{sid:"luchao",recipe:a.recipe,z:n.z||0,toX:e?a.toX:a.x,toZ:e?a.toZ:a.z}),n.x=e?a.toX:a.x,"3d"===s.courtMode&&(n.z=e?a.toZ:a.z),
+n.vx=n.vz=0,n.replan=!0,n.buff.lotusReach=.8;break}case"belt":a.dir=-a.dir,a.followUp=!1,a.cueAt=a.age,a.surge=.8;break;case"cannon":{const t=s.players[1-n.idx],e=10;a.cueAt=a.age,s.addEnt("gardenPod",n.idx,a.x,.46,2,{sid:"luchao",
+recipe:a.recipe,z:a.z,vx:n.dir*e,vz:i(((t.z||0)-a.z)*e/Math.max(1,Math.abs(t.x-a.x)),-3,3)});break}case"bellows":{a.cueAt=a.age;const t=s.addEnt("gardenGust",n.idx,a.x,.2,.65,{z:a.z,recipe:a.recipe,sid:"luchao",flowers:[]})
+;liftWithGust(s,t,n);break}case"pitcher":popPitcher(s,!0);break;case"graft":{const i=t.BOTANY_RECIPES[(a.scion||n.cnt.garden.notes[0]).repeat(3)];s.gainEnergy(n,6);for(const i of gardenPlants(s,n))i!==a&&(i.stage=2,
+i.age=Math.max(t.botanyGrowth.mature,i.age),i.t=Math.min(18,i.t+4),n.stamina=Math.min(e.STAM_MAX,n.stamina+8),gardenBurst(s,i,"graft",.55));s.dropEnt(a);const o=placeSpecimen(s,n,i);return o.x=Math.abs(a.x)*(i.away?-n.side:n.side),o.z=a.z,
+o.stage=2,o.age=t.botanyGrowth.mature,o.grafted=!0,gardenBurst(s,o,"graft",1),void s.proc(n,"luchao","嫁接 · "+i.name+" +6能量")}}["gate","cannon","bellows"].includes(a.recipe)&&--a.n<=0&&s.dropEnt(a)}(this,s,n)}
+if("xingyin"===n&&s.cnt.garden?.vines?.placed<3&&("rally"===this.phase||t.skillPlacementOpen(this,n)))return deployVine(this,s,o),!0;if("xingmen"===n&&1===this.entsOf("gate").length&&this.entOf("gate",s.idx))return placeGate(this,s,o)
+;switch(n){case"hongxian":return h&&"tether"===h.k&&h.o===s.idx?(this.ribbonFling(s,o),!0):!!this.entOf("ribbon",s.idx);case"yueliang":return"orbit"===h?.k&&h.o===s.idx&&!h.escape&&(this.releaseOrbit(),!0);case"huichao":
+return!(!h||"rewind"!==h.k||h.o!==s.idx||(this.releaseRewind(),0));case"dangteng":return!!s.cnt.vine&&(this.releaseVine(s,o),!0);case"zhongli":return l.gravOn>0&&(this.endGravity(s),!0);case"diban":{if(s.buff.panReady>0)return!0
+;const t=r.slam;return!(!t||t.o!==s.idx||!r.live||r.netHit||r.lastHitter!==s.idx||(t.outlet=this.cookTarget(s,o),this.slamOutlet(s),0))}case"huiguo":{if(s.buff.wokReady>0||"wok"===r.ctl?.k&&r.ctl.o===s.idx)return!0;const t=r.wok
+;return!(!t||t.o!==s.idx||!t.used&&(!r.live||r.lastHitter!==s.idx||r.ctl||r.netHit?(r.wok=null,1):this.racketGap(this.players[1-s.idx],r.x,r.y)<1.6?(this.emit({type:"skillFail",p:s.idx,id:n,label:"来不及收了"}),0):(this.recallWok(s),0)))}
+case"baozi":{if(s.buff.bunReady>0)return!0;if(this.entOf("bunFly",s.idx))return!0;const t=r.bun;return!(!t||t.o!==s.idx||!r.live||(this.bunRelease(s,o),0))}case"shensuo":{const t=this.entOf("pole",s.idx)
+;return!!t&&(0===t.ph?(o?.manual&&(t.a=Math.atan2(o.y,o.x),this.poleHead(s,t)),this.poleSwing(s,t)):2===t.ph&&this.quickRecall(s,t),!0)}case"youyou":{const t=this.entOf("yoyo",s.idx)
+;return!!t&&(3===t.ph||(t.ph<2?this.yoyoBack(s,t):this.quickRecall(s,t)),!0)}case"xuanpai":{const t=this.entOf("spin",s.idx);return t?(this.spinSweep(s,t,o),!0):"spin"===s.cnt.recall?.kind&&s.buff.shoushi>0&&(this.quickRecall(s,null),!0)}
+case"shuangji":return!(!h||"freeze"!==h.k||h.o!==s.idx||(h.thaw||(h.thaw=1,h.t=Math.min(h.t,.16),this.proc(s,n,"即将解冻")),0))}return!1},touchShuttle(e,i,s,n,a,o,r=null){const l=this.shuttle;l.lastHitter=e.idx,l.netHit=!1,l.crossedNet=!1,
+l.shot=i,l.isServe=!1,this.cupEffects&&(l.cupDevice=!0),l.skillTag=n,l.monkey=0,l.cloneBy=null,l.relayQ=0,l.vinePace=r,l.rocket=null,l.gust=null,l.gold=null,l.speed=Math.hypot(l.vx,l.vy,l.vz||0),l.hitX=l.x,l.selfToss=-1,l.ver++,l.path=[],
+l.oppQ=1,l.wok=null,l.floorBy=null,l.rush=0,l.hitAt=this.time,l.slam=null,l.puddle=0,l.prism=null,l.cookShot=null,this.skillsOn&&this.gravKit(e)&&(l.grav={o:e.idx}),l.gravPulse=0,l.gravTried=!1,this.hitCount++,
+this.pred=t.simulate(l.x,l.y,l.vx,l.vy,6,!0,!1,this.physEnv()),this.pred.t0=this.time,this.pred.hidden=!1,this.emit({type:"hit",p:e.idx,shot:i,name:s,q:a||.6,label:s,speed:l.speed,x:l.x,y:l.y,vx:l.vx,vy:l.vy,reason:null,save:!1,lowSave:!1,
+serve:!1,weak:!1,skill:o?null:n,device:!0,...r?{displaySpeed:l.speed*this.shuttleScale()}:{}})},deviceReturn(t,e,i,s,n,a){const o=this.shuttle;n&&(o.x=n.x,o.y=n.y),o.y=Math.max(.25,o.y),o.ctl=null;const r=this.resolveShot(t,e,i,!1,{
+device:!0});o.vx=r.vx,o.vy=r.vy,o.live=!0,o.held=!1,o.netHit=!1,a&&(this.hitstop=Math.max(this.hitstop,.07)),this.afterHit(t,r,i,{skill:s,device:!0,big:a?1:0})},releaseTether(){const t=this.shuttle,e=t.ctl.o;t.ctl=null,t.vx=t.vz=0,t.vy=1.3,
+t.ver++;const i=this.entOf("ribbon",e);i&&(i.ph=2),this.rePred(!1)},ribbonHead(t,e){e.px=e.x,e.py=e.y;const i=t.x+.3*t.dir,s=t.y+1.45;e.ox=i,e.oy=s,e.x=i+e.dx*t.dir*e.L,e.y=Math.max(.15,s+e.dy*e.L),t.side*e.x<.12&&(e.x=.12*t.side,
+e.L=Math.min(e.L,Math.hypot(e.x-i,e.y-s)))},ribbonAuto(t){const e=a.ribbon,i="3d"===this.courtMode;return sampleIncoming(this,t,.65,(s,n)=>{if(t.side*s.x<.12)return null;const a=(s.x-t.x)*t.dir-.3,o=s.y-t.y-1.45,r=i?s.z-t.z:0
+;return Math.hypot(a,o,r)<=Math.min(e.length,n*e.speed)+e.radius?{x:a,y:o,z:r}:null})||{x:Math.cos(.6),y:Math.sin(.6),z:0}},ribbonFling(t,e){
+const s=this.shuttle,n=this.players[1-t.idx],o="3d"===this.courtMode?(this.inputs[t.idx].move||0)>.25:!!e?.manual&&e.x>.25,r=o?this.halfOf(n.idx)-.55:t.side*t.x<=a.forecourt?.75+.35*i(1.15-s.y,0,.9):1.2,l=o||s.y<1.55?"lift":"drop",h=this.ribbonFlight(t,{
+depth:r,z:"3d"===this.courtMode?i(this.shotTarget(t,l).z,-2.15,2.15):0,minAngle:o?52:-35});if(!h)return!1;t.cnt.ribbon&&(t.cnt.ribbon.catchUntil=0),s.ctl=null,Object.assign(s,h);const c=this.entOf("ribbon",t.idx);c&&(c.ph=2,
+c.t=Math.min(c.t,.35)),t.swing={t:.08,btn:o?"clear":"drop",kind:"side",dur:.3,hit:!0,prevE:99,judged:!0,style:o?"lift":"push",ribbon:1,contact:{t:.08,x:s.x,y:s.y,z:s.z||0}},this.hitstop=Math.max(this.hitstop,.035),this.afterHit(t,{type:l
+},.88,{skill:"hongxian",device:!0}),this.addEnt("atelier",t.idx,s.x,s.y,.55,{sid:"hongxian",burst:1,z:s.z||0}),this.proc(t,"hongxian",o?"回旋挑长":"回旋压短"),n.replan=!0},unfreeze(t){const e=this.shuttle,i=e.ctl;e.ctl=null,e.vx=i.vx,e.vy=i.vy,
+e.ver++,this.rePred();const s=this.ents.find(t=>"pane"===t.k&&t.id===i.e);s&&(s.t=Math.min(s.t,.3)),this.addEnt("iceShard",i.o,e.x,e.y,.6),this.proc(i.o,"shuangji",t||"解冻")},cookState:t=>t.cnt.cook||(t.cnt.cook={}),panContact(t){
+const e=this.shuttle;return e.live&&!e.held&&!e.netHit&&!e.ctl&&(this.incomingTo(t)&&e.crossedNet||e.selfToss===t.idx)&&t.side*e.x>.2&&e.y>.25&&this.racketGap(t,e.x,e.y)<2.4},cookTarget(t,e){if(e?.cookTarget)return{
+deep:!1!==e.cookTarget.deep,z:i(Number(e.cookTarget.z)||0,-2.2,2.2)};const s=this.shuttle,n="3d"===this.courtMode,a=this.inputs[t.idx]||{};return{deep:(n?a.move||0:e?.manual?e.x:0)>=-.25,z:n?i((s.z||0)+3.6*(a.strafe||0),-2.2,2.2):0}},
+startSlam(i,s,n=!1){const a=this.shuttle,o=a.wok?.o===i.idx?a.wok:null,r=a.bun?.o===i.idx&&a.bun.st||0,l=r>0||i.buff.bunSteam>0,h=s?.manual&&"3d"!==this.courtMode?s:this.slamAuto(i,a.x,a.y,l),c=Math.hypot(h.x,h.y)||1,d=l?19:16
+;a.vx=h.x/c*d*i.dir,a.vy=h.y/c*d,"3d"===this.courtMode&&(a.vz=0),l&&(a.bun=null,i.buff.bunSteam=0,this.proc(i,"baozi","爆馅锅台 · 蓄力入锅"),this.zheteng(i,"肉包入锅","baozi")),n||this.touchShuttle(i,"smash","地板开球","diban",.82),a.slam={o:i.idx,floor:1,
+n:0,steam:l?1:0,pressure:r},a.floorBy=i.idx,a.cookShot={o:i.idx,kind:"diban",heat:0,steam:l?1:0},o&&(a.wok=o);for(const t of this.entsOf("wall",i.idx))this.dropEnt(t)
+;for(const e of t.slamWalls(i,this.halfOf(i.idx)))this.addEnt("wall",i.idx,e.x,e.y,2.4,{...e,z:a.z||0});n||(i.swing={t:.068,btn:"smash",kind:"over",dur:.34,hit:!0,prevE:99,judged:!0,style:"smash",slam:1,contact:{t:e.SW_SWEET,x:a.x,y:a.y,
+z:a.z||0}}),this.hitstop=Math.max(this.hitstop,.04),a.speed=Math.hypot(a.vx,a.vy,a.vz||0),this.rePred(!1)},slamOutlet(e){const i=this.shuttle,s=i.slam;if(!s||!s.outlet||s.n<1||i.y<.85||i.netHit||i.lastHitter!==e.idx)return!1
+;const n=t.cookFlight(this,e,{...s.outlet,cap:Math.min(38,27+2*s.n+(s.steam?5:0))});if(!n)return!1;Object.assign(i,{vx:n.vx,vy:n.vy,..."3d"===this.courtMode?{vz:n.vz}:{},rush:0}),i.cookShot={o:e.idx,kind:"diban",heat:s.n,steam:s.steam},
+i.slam=null,i.ver++,i.speed=Math.hypot(i.vx,i.vy,i.vz||0);for(const t of this.entsOf("wall",e.idx))t.t=Math.min(t.t,.15);return this.addEnt("steam",e.idx,i.x,i.y,.7,{big:1,z:i.z||0}),this.rePred(),
+this.proc(e,"diban",(s.steam?"爆馅":"起锅")+(s.outlet.deep?" · 追身长球":" · 贴网短球")),!0},cookAfterHit(t,e,i){if(i.serve||i.device||i.ownSide)return;const s=this.shuttle,n=t.buff,a=this.cookState(t)
+;if(i.cookBoost&&(t.swing&&(t.swing.dur=Math.max(t.swing.t+.08,.78*t.swing.dur)),t.slow*=.75),n.bunReady>0){n.bunReady=0;const e=a.filling;delete a.filling,s.bun={o:t.idx,st:Math.max(8,e?.st||0),t:6},this.bunAbsorb(t,s.bun),
+i.skill=i.skill||"baozi",this.proc(t,"baozi",e?"回锅保馅 · 蓄力继续":"肉包上拍 · 再按爆馅")}if(n.panReady>0){n.panReady=0;const e=a.panAim;delete a.panAim,this.startSlam(t,e,!0),i.skill="diban"}n.wokReady>0&&(n.wokReady=0,s.wok={o:t.idx,used:0},s.ver++,
+this.proc(t,"huiguo","回旋挂上 · 再按收回"))},slamAuto(e,i,s,n){const a=this.players[1-e.idx],o=this.halfOf(a.idx),r=a.side*a.x,l=t.slamWalls(e,this.halfOf(e.idx));let h=null;for(let c=-88;c<=268;c+=4){const d=c*Math.PI/180,u={x:Math.cos(d),
+y:Math.sin(d)},p=n?19:16,f=t.slamPath(i,s,u.x*p*e.dir,u.y*p,{side:e.side,walls:l,boost:n?1.25:1.18,env:this.physEnv()}),y=a.side*f.landX;if(f.netHit||!f.crossed||y<.4||y>o-.15)continue;const x=Math.abs(y-r)+.35*f.n-(y>o-.4?.6:0)
+;(!h||x>h.score)&&(h={score:x,d:u})}return h?h.d:{x:Math.cos(-.7),y:Math.sin(-.7)}},bunAuto(t){const e=this.shuttle,i=this.pred,s=t.x+.35*t.dir,n=t.y+1.7;if(e.live&&!e.held&&i&&i.pts){const e=this.time-(i.t0??this.time)
+;for(const a of i.pts){if(a.t<e+.3)continue;const i=a.t-e,o=(a.x-s)*t.dir/i,r=(a.y-n)/i+3.5*i,l="3d"===this.courtMode?((a.z||0)-(t.z||0))/i:0;if(Math.hypot(o,r,l)<16)return{vx:o,vy:r,vz:l};if(i>1.2)break}}return{vx:7.5,vy:6}},bunFling(e,i){
+const s=this.shuttle,n=s.bun;if(!n||n.o!==e.idx||s.lastHitter!==e.idx||!s.live||s.held||s.ctl||s.netHit||s.selfToss===e.idx||(n.st||0)<3)return null;const a=this.cookTarget(e,i);return t.cookFlight(this,e,{...a,cap:Math.min(34,24+.4*n.st)})
+},bunRelease(t,e){const i=this.shuttle,s=i.bun,n=this.bunFling(t,e);return n?(i.vx=n.vx,i.vy=n.vy,"3d"===this.courtMode&&(i.vz=n.vz),i.bun=null,i.rush=0,i.ver++,i.speed=Math.hypot(i.vx,i.vy,i.vz||0),i.cookShot={o:t.idx,kind:"baozi",heat:1,
+steam:1},this.addEnt("crumbs",t.idx,i.x,i.y,.7,{z:i.z||0}),this.addEnt("steam",t.idx,i.x,i.y,.8,{big:1,z:i.z||0}),i.lever=Math.max(i.lever||0,1+Math.min(1.2,(s.st||0)/18)),this.hitstop=Math.max(this.hitstop,.04),this.rePred(),
+this.proc(t,"baozi",n.deep?"爆馅 · 加速追后场":"漏馅 · 急落网前"),this.zheteng(t,"拆包","baozi"),!0):(this.proc(t,"baozi",i.lastHitter!==t.idx?"先亲手回球，再拆包":"已到球尾 · 保留肉包"),!1)},poolBounce(t){const i=this.shuttle;if(i.netHit||i.puddle)return!1
+;for(const s of this.ents){if("pool"!==s.k||(s.n??2)<=0)continue;const n=this.players[s.o],a=n.side*t;if(!(i.lastHitter===n.idx||a<=.05||a>this.halfOf(n.idx)+e.LINE_TOL))return i.puddle=1,i.y=e.SHUTTLE_R+.02,i.vx*=.3,i.vy=4.2,i.ver++,
+s.hits=(s.hits||0)+1,s.n=(s.n??2)-1,this.addEnt("splash",n.idx,t,.2,.6),this.addEnt("ripplePool",n.idx,t,0,.8),this.rePred(!1),this.proc(n,"chaolai","积水托球 · 剩余 "+s.n),this.emit({type:"splash",p:n.idx,x:t}),!0}return!1},slamFloor(t){
+const i=this.shuttle,s=i.slam;if(!s||!s.floor||i.lastHitter!==s.o||i.crossedNet||i.netHit)return!1;const n=this.players[s.o];return!(n.side*t<=0||(s.floor=0,i.y=e.SHUTTLE_R+.02,i.vy=Math.abs(i.vy),this.slamBoost(n,t,.1,"地板"),
+this.addEnt("quake",n.idx,t,0,1.6,{v:10*n.dir,hit:0}),this.emit({type:"quake",p:n.idx,x:t}),0))},slamBoost(e,i,s,n){const a=this.shuttle,o=a.slam,r=o.steam?1.25:1.18,l=Math.hypot(a.vx,a.vy),h=Math.min(32,l*r);l>.1&&(a.vx*=h/l,a.vy*=h/l),
+o.n++,a.cookShot&&(a.cookShot.heat=o.n),a.ver++,a.rush=.5,this.hitstop=Math.max(this.hitstop,.04),this.addEnt("steam",e.idx,i,s,.8,{n:o.n}),this.pred=Object.assign(t.slamPath(a.x,a.y,a.vx,a.vy,{side:e.side,walls:this.wallsOf(e.idx),boost:r,
+floor:o.floor,env:this.physEnv()}),{t0:this.time,hidden:!1}),this.proc(e,"diban",n+"反弹 · 加速 ×"+o.n)},wallsOf(t){return this.entsOf("wall",t).filter(t=>!t.used)},boardBounce(t,e){
+const i=this.shuttle,s=i.lastHitter!==e.idx,n=i.prism&&i.prism.o===e.idx&&!s?i.prism:{o:e.idx,n:0,used:[]};n.n=Math.min(3,n.n+1),n.used.push(t.id),t.n--,t.cool=this.time+.35,t.hitT=this.time,i.x=t.x,i.y=t.y
+;const a=this.entsOf("board",e.idx).filter(e=>e!==t&&!n.used.includes(e.id)&&e.n>0&&e.age>=(e.warm??.45)&&!(e.slide>0)),o=a.find(e=>e.id>t.id)||a[0];if(o)this.aimAt(o.x,o.y,11);else{const s=this.boardExit(e,t);i.vx=s[0],i.vy=s[1],
+i.selfToss=-1,i.lever=0,i.oppQ=1,i.rush=0}return s&&this.afterHit(e,{type:"lift"},.7,{skill:"fanshe",device:!0}),i.prism=n,i.ver++,this.rePred(),this.addEnt("shards",t.o,t.x,t.y,.45,{n:n.n}),t.n<=0&&(t.t=Math.min(t.t,.25)),
+this.proc(e,"fanshe",o?"折射 → 下一块":"定点回球"),!0},boardExit(t,e){const i=e.target??4.2;for(const s of[32,44,56,68]){const n=this.launchFrom(e.x,e.y,t.dir,s,i,.28);if(Math.hypot(...n)<=18)return n}return this.launchFrom(e.x,e.y,t.dir,68,i,.28)},
+aimAt(e,i,s){const n=this.shuttle,a=this.physEnv(),o=dist(n.x,n.y,e,i)||1;let r=(e-n.x)/o*s,l=(i-n.y)/o*s;for(let s=0;s<4;s++){const s=t.simulate(n.x,n.y,r,l,1.5,!0,!1,a);let o=s.pts[0],h=99;for(const t of s.pts){const s=dist(t.x,t.y,e,i)
+;s<h&&(h=s,o=t)}if(h<.12)break;const c=Math.max(.08,o.t);r+=(e-o.x)/c,l+=(i-o.y)/c}n.vx=r,n.vy=l},releaseOrbit(e=!1){const i=this.shuttle,s=i.ctl,n=this.players[s.o],a=t.moonTangent(this,s),o=e||a.vy>2?"lift":a.vy<-2?"drop":"drive"
+;Object.assign(i,a,{ctl:null,oppQ:1,grav:null,nf:null,bun:null}),this.afterHit(n,{...a,type:o},e?.72:.86,{skill:"yueliang",device:!0}),e?i.grav=null:(i.selfToss=n.idx,i.tossSkill="yueliang");const r=this.entOf("moon",n.idx)
+;r&&this.dropEnt(r);const l=e?0:E(s);this.addEnt("moonFlash",n.idx,i.x,i.y,.52,{z:i.z||0,stage:"release",vx:i.vx,vy:i.vy,vz:i.vz||0,charge:l}),this.rePred(),this.proc(n,"yueliang",e?"自动切线解围":l>=.95?"满蓄力 · 切线出球":"切线出球")},releaseRewind(){
+const t=this.shuttle,e=t.ctl,s=this.players[e.o],n=e.path[i(e.i,0,e.path.length-1)]||[t.x,t.y,0,0];t.ctl=null,t.y=Math.max(.3,t.y),t.vx=.12*-n[2],t.vy=.6,this.touchShuttle(s,"drop","回潮","huichao",.6),t.crossedNet=s.side*t.x<0,
+"3d"===this.courtMode||t.crossedNet||(t.selfToss=s.idx,t.tossSkill="huichao",t.vy=1.8,t.speed=Math.hypot(t.vx,t.vy),this.rePred()),e.tide&&(t.oppQ=.8,t.tide=s.idx,this.addEnt("splash",s.idx,t.x,t.y,.6));const a=this.entOf("rewind",s.idx)
+;a&&(a.t=Math.min(a.t,.5)),this.proc(s,"huichao",e.tide?t.crossedNet?"浪涌球！":"浪涌…还没过网":t.crossedNet?"放！":"还没过网……")},releaseVine(t,e){const s=t.cnt;s.vine=null,t.buff.vine=0,e?.manual?(t.vx=t.dir*e.x*7,
+t.vy=i(6*e.y,-2,5.2)):(t.vx=i(t.vx,-7.5,7.5),t.vy=Math.max(2.1,Math.min(5.2,t.vy))),s.fling=t.vx,t.buff.vineStrike=1.6,t.onGround=!1,t.replan=!0;const n=this.entOf("vine",t.idx);n&&(n.t=Math.min(n.t,.35),n.cut=1),
+this.proc(t,"dangteng","飞！")},interceptX(t){const e=this.shuttle,i=this.pred;if(!this.incomingTo(t)||!i||!i.pts||e.ctl)return null;const s=this.time-(null==i.t0?this.time:i.t0);let n=null,a=null
+;for(const e of i.pts)if(!(t.side*e.x<.4||e.vy>=0||e.y>2.3||e.y<1)&&(a=e,e.t>=s+.12)){n=e;break}return n=n||a,n?n.x-.65*t.dir:i.landX-.6*t.dir},cloudTarget(t){
+const s=this.shuttle,n=this.pred,a=e.X_NEAR+.2,o=Math.min(e.X_FAR,this.halfOf(t.idx)+.3),fix=e=>t.side*i(t.side*e,a,o);if(this.incomingTo(t)&&n&&n.pts&&!s.ctl){const s=this.time-(null==n.t0?this.time:n.t0)
+;for(const a of n.pts)if(!(a.t<s+.2||a.t>s+1.3||t.side*a.x<.5)&&a.y>=2.55&&a.y<=4.2)return{x:fix(a.x-.3*t.dir),y:i(a.y-e.SHOULDER-.8,.25,2.3),hi:1};const a=this.interceptX(t);if(null!=a)return{x:fix(a),y:.35,hi:0}}return{x:fix(3*t.side),
+y:.8,hi:0}},habitFront(t){const e=this.players[1-t.idx],i=this.hasPassive(e,"qiandao")?this.entsOf("sign",e.idx).slice(-3):[],s=i.length?i.map(t=>t.cat):this.history[t.idx].slice(-3)
+;return s.length&&2*s.filter(t=>"drop"===t).length>s.length?1:0},gravKit:t=>!!(t.kit&&t.kit.act&&t.kit.act.includes("zhongli")),rePred(e){const i=this.shuttle
+;"botanyCup"!==i.ctl?.k&&"warp"!==i.ctl?.k&&null==i.ctl?.miniId?this.pred=Object.assign(t.simulate(i.x,i.y,i.vx,i.vy,6,!0,i.netHit,this.flightEnv(),i),{t0:this.time,hidden:null!=e?e:this.hintHidden()}):this.pred=null},releaseCradle(t,i){
+const s=this.shuttle;s.ctl=null,t.buff.cradle=0,s.x=t.x+.55*t.dir,s.y=t.y+e.SHOULDER+.3,t.side*s.x<1.3&&(s.x=1.3*t.side),t.swing={t:e.SW_SWEET,btn:i,kind:"side",dur:.3,hit:!0,prevE:99,judged:!0,serve:!1,
+style:"drop"===i?"net":"smash"===i?"drive":"lift"};const n=this.resolveShot(t,i,1,!1);s.vx=n.vx,s.vy=n.vy,s.live=!0,s.held=!1,s.netHit=!1,this.afterHit(t,n,1,{skill:"tingyixia"}),s.hide=!1,this.pred&&(this.pred.hidden=!1),
+this.proc(t,"tingyixia","——走！")},landOf(e){const i=this.shuttle;return-this.players[i.lastHitter].side*t.simulate(i.x,i.y,i.vx*e,i.vy,6,!1,!0,this.physEnv()).landX},solveVx(t){let e=.3,i=2.2;for(let s=0;s<14;s++){const s=(e+i)/2
+;this.landOf(s)<t?e=s:i=s}return(e+i)/2},addFake(e,i,s,n,a,o){const r=t.simulate(i,s,n,a,6,!1,!0,this.env).landX;return this.addEnt("fake",e.idx,i,s,5,{vx:n,vy:a,lx:r,kind:o||null})},launchFrom(i,s,n,a,o,r,l=this.env){const h=-n*i
+;let c=a,d=0;for(let a=0;a<12;a++){d=t.solveSpeed(i,s,n,c,o+h,l);const a=c*Math.PI/180;if(t.netClear(i,s,d*Math.cos(a)*n,d*Math.sin(a),l)>=(l?.netH||e.NET_H)+e.SHUTTLE_R+r||c>=76)break;c=Math.min(76,c+4)}const u=c*Math.PI/180
+;return[d*Math.cos(u)*n,d*Math.sin(u)]},recallWok(t){const e=this.shuttle;e.wok.used=1
+;const s=t.side*i(t.side*t.x-.4,1.4,this.halfOf(t.idx)-.6),n=Math.max(e.y,2.7)+1.5,a=[[e.x,e.y],[(e.x+s)/2,n],[s,2.7]],o=i(Math.hypot(e.x-s,"3d"===this.courtMode?(e.z||0)-(t.z||0):0)/8,.42,.85);e.ctl={k:"wok",o:t.idx,P:a,f:0,T:o,toZ:t.z||0,
+steam:e.bun?.o===t.idx,filling:e.bun?.o===t.idx?{...e.bun}:null,pan:e.cookShot?.o===t.idx&&"diban"===e.cookShot.kind};for(const e of this.entsOf("wall",t.idx))e.t=Math.min(e.t,.15);e.slam=null,e.ver++,
+this.addEnt("wokArc",t.idx,e.x,e.y,o+.2,{pts:[0,.2,.4,.6,.8,1].map(t=>bez(a,t)),z:e.z||0,toZ:t.z||0}),this.proc(t,"huiguo","收回来！")},releaseWok(){const t=this.shuttle,e=t.ctl,i=this.players[e.o]
+;(e.filling||t.bun?.o===i.idx)&&(this.cookState(i).filling={...e.filling||t.bun,t:6},i.buff.bunReady=8,i.buff.bunSteam=4,t.bun=null,this.proc(i,"baozi","回锅保馅 · 下一拍重新包球")),i.buff.wokFollow=4,e.pan&&(i.buff.cookFire=6),
+i.cooldown=Math.min(i.cooldown,.04),i.skillCd=Math.min(i.skillCd,.12),t.ctl=null,t.wok=null,t.vx=.35*i.side,t.vy=2.2,t.ver++,t.selfToss=i.idx,t.tossSkill="huiguo",t.crossedNet=!1,t.netHit=!1,this.hitCount++,this.rePred()},devHit(t){
+const e=this.shuttle;return e.live&&!e.ctl&&!e.held&&!e.netHit&&e.lastHitter!==t.idx&&t.side*e.x>.05},poleHead(t,e){e.px=e.x,e.py=e.y,e.x=t.side*i(t.side*(t.x+t.dir*(.25+e.L*Math.cos(e.a))),.18,this.halfOf(t.idx)+.45),
+e.y=Math.max(.25,t.y+1.35+e.L*Math.sin(e.a))},poleSwing(t,e){e.ph=1,e.sw=.18,e.strokeAt=this.time,this.emit({type:"skillMotion",p:t.idx,id:"shensuo",stage:"strike"}),this.poleTry(t,e)},poleTry(t,e){const i=this.shuttle
+;if(e.used||!this.devHit(t)||!i.crossedNet||!this.deviceContact(e,e.boost?.94:.8))return;0===e.ph&&(e.ph=1,e.strokeAt=this.time,this.emit({type:"skillMotion",p:t.idx,id:"shensuo",stage:"strike"})),e.used=1,e.sw=.13,e.impactAt=this.time,
+e.impact={x:i.x,y:i.y,z:i.z??0,t:this.time};const s=e.y>=1.9&&i.vy<1.5;this.mechanicalReturn(t,e,"shensuo",s),this.proc(t,"shensuo",s?"长拍暴扣！":"长拍够到了！")},yoyoHead(t,e){e.px=e.x,e.py=e.y;let s=(e.ax??t.x)+e.dx*e.d
+;s=t.side*i(t.side*s,.25,this.halfOf(t.idx)+.6),e.x=s,e.y=Math.max(.25,(e.ay??t.y+1.5)+(e.dy||0)*e.d)},yoyoBack(t,e){e.ph>=2||(e.ph=2,this.startRecall(t,e.dx*t.dir>=0?1:-1,e))},yoyoCatch(t,e){const i=this.shuttle;e.used=1,e.ph=3,e.x=i.x,
+e.y=i.y,e.px=i.x,e.py=i.y,"3d"===this.courtMode&&(e.z=i.z),t.cnt.recall=null,t.buff.shoushi=0,i.vx=0,i.vy=0,this.touchShuttle(t,"lift","飞轮锁球","youyou",.7),i.ctl={k:"yoyo",o:t.idx,e:e.id,t:1.2},i.ver++,this.pred=null,
+this.proc(t,"youyou","接住了 · 收回拍前"),this.hasPassive(t,"jixie")&&(t.buff.overclock=3)},yoyoRelease(t,e){const i=this.shuttle;"yoyo"===i.ctl?.k&&i.ctl.e===e.id&&(i.ctl=null,i.x=e.x,i.y=Math.max(1.65,e.y),i.vx=.7*t.dir,i.vy=3.8,
+i.selfToss=t.idx,i.tossSkill="youyou",i.crossedNet=!1,i.netHit=!1,i.held=!1,i.ver++,this.rePred(),this.startRecall(t,e.dx*t.dir>=0?1:-1,e),e.ph=2,e.released=1,this.proc(t,"youyou","到手 · 自己选下一拍"))},deviceContact(t,e){
+const s=this.shuttle,n=s.path?.[s.path.length-2],a=(n?n[0]:s.x)-(t.px??t.x),o=(n?n[1]:s.y)-(t.py??t.y),r=s.x-t.x-a,l=s.y-t.y-o,h=i(-(a*r+o*l)/(r*r+l*l||1),0,1);return Math.hypot(a+r*h,o+l*h)<=e},mechanicalReturn(t,e,i,s){
+const n=this.shuttle,a=this.players[1-t.idx],o=a.side*a.x<3.2?this.halfOf(a.idx)-.65:1.4,r=s?-15:n.y>1.6?18:50;[n.vx,n.vy]=this.launchFrom(n.x,n.y,t.dir,r,o,.15),n.ctl=null,this.hitstop=Math.max(this.hitstop,.045),this.afterHit(t,{
+type:s?"smash":"drive"},.92,{skill:i,device:!0,big:1}),this.hasPassive(t,"jixie")&&(t.buff.overclock=3)},quickRecall(t,e){const i=t.cnt.recall;i&&!i.done&&i.t>0&&(i.done=1,this.gainEnergy(t,6),this.proc(t,"jixie","回收 +6")),
+e&&(this.dropEnt(e),t.buff["pole"===e.k?"shensuo":"spin"===e.k?"xuanpai":"youyou"]=0),t.buff.shoushi=0,t.cnt.recall=null},spinSweep(t,e,i){if(e.used)return this.startRecall(t,e.ref,e),void this.quickRecall(t,e);e.swept||(e.swept=1,
+e.sweepAt=e.age,e.ph0=(i?.manual?Math.atan2(i.y,i.x):.35)-e.w*e.age,t.buff.xuanpai=e.t,this.proc(t,"xuanpai","定向扫回"))},takeCompile(t){return t.cnt.compile>0?(t.cnt.compile=0,this.proc(t,"rizhi","编译标记已使用"),1):0},netBorrower(){
+const t=this.players[this.shuttle.lastHitter];return t?.buff.jiewang>0?t:this.players.find(t=>t.buff.jiewang>0)},cloneSwing(t,e){const i=t.swing;if(i)for(const s of this.ents)"clone"===s.k&&s.o===t.idx&&(s.ref=i,s.sw={t:i.t,btn:i.btn,
+kind:i.kind,dur:i.dur,style:i.style,hit:!!e||s.warm>0,prevE:99,judged:!0,serve:!!i.serve,toss:i.toss?1:0,relay:i.relay?1:0,aim:i.aim||0,feinted:!!i.feinted})},cloneContact(t,e,i){for(const s of this.ents){
+if("clone"!==s.k||!s.sw||s.sw.hit||s.warm>0)continue;const n=this.players[s.o],a={x:n.x,z:n.z,vx:n.vx,swing:n.swing,slow:n.slow,flash:n.flash};s.ref&&s.ref===n.swing&&(s.sw.t=n.swing.t),s.y=n.y;const o=e&&Object.assign({},e,{
+players:e.players.map((t,e)=>e===n.idx?{x:s.x,y:t.y,z:s.z}:t)});n.x=s.x,"3d"===this.courtMode&&(n.z=s.z||0),n.vx=0,n.swing=s.sw,this.cloneHitting=s;let r=!1;try{r=!!this.checkContact(n,t,o,i)}finally{this.cloneHitting=null,
+Object.assign(n,a)}if(r)return s.hits++,this.addEnt("cloneFx",n.idx,s.x,s.y,.35,{hit:1}),this.proc(n,"fuzhi","复制体击球"),!0}return!1},cloneBounce(t){const i=this.shuttle,s=i.cloneBy;if(null==s||i.lastHitter!==s)return!1;const n=this.players[s]
+;return!(n.side*t<=.05||(i.cloneBy=null,i.x=t,i.y=e.SHUTTLE_R+.02,i.vx*=.25,i.vy=4.4,i.netHit=!1,i.crossedNet=!1,i.selfToss=n.idx,i.tossSkill="fuzhi",i.ver++,this.rePred(!1),this.addEnt("cloneHop",n.idx,t,0,.7),
+this.proc(n,"fuzhi","复制体托底 · 弹起一次"),0))},releaseRelay(){const e=this.shuttle,i=e.ctl,s=this.players[i.o],n=i.P;e.ctl=null,e.x=n[2][0],e.y=n[2][1],e.vx=2*(n[2][0]-n[1][0])/i.T*.22,e.vy=Math.min(.3,2*(n[2][1]-n[1][1])/i.T*.22),e.ver++,
+e.selfToss=s.idx,e.tossSkill="jieli",e.relayQ=i.q||0,e.crossedNet=!1,e.netHit=!1,this.pred=Object.assign(t.simulate(e.x,e.y,e.vx,e.vy,6,!0,!1,this.physEnv()),{t0:this.time,hidden:!1})},dirtyRand(t){const e=t.cnt
+;let i=(e.dirtySeed??2654435761*this.hitCount+97*t.idx+12345>>>0)>>>0;return()=>(i=Math.imul(i,1664525)+1013904223>>>0,e.dirtySeed=i,i/4294967296)},entRand:t=>(t.seed=Math.imul(t.seed>>>0,1664525)+1013904223>>>0,t.seed/4294967296),
+dirtyStep(i,s){i.px=i.x,i.py=i.y,i.netHit=!0;const n=t.stepShuttle(i,s,this.env);i.t=Math.max(i.t,.5);const a=this.players[1-i.o];a.side*i.x>e.SHUTTLE_R&&this.dirtyHit(a,i)||("floor"===n&&this.dirtyBounce(i),i.age>15&&this.dirtyGone(i))},
+dirtyGone(t){t.t=0,this.addEnt("dirtyPop",t.o,t.x,Math.max(.15,t.y),.7,null==t.z?void 0:{z:t.z})},dirtyHit(s,n){const a=s.swing;if(!a||a.hit||a.serve||a.t<e.SW_W0||a.t>e.SW_W1)return!1
+;const o=this.ringError(s,n),r=e.REACH*s.st.reach*this.mods(s).reach;if(o>=r||this.reserveShuttleSwing(s))return!1;a.hit=!0,a.judged=!0,a.contact={x:n.x,y:n.y,t:a.t}
+;const l=.6*i(1-o/r,0,1)+.35,h=this.players[n.o],c=this.halfOf(h.idx),rnd=()=>this.entRand(n),d="smash"===a.btn?n.y>2.2?"smash":"drive":"drop"===a.btn?"drop":"clear",u="drop"===d?1.3+.8*rnd():"clear"===d?c-.6-1.2*rnd():2.6+2.4*rnd(),p={
+smash:-12,drive:4,drop:16,clear:42}[d];return[n.vx,n.vy]=this.launchFrom(n.x,n.y,s.dir,p,u,"drop"===d?.1:.3),a.style=d,n.n++,n.hitBy=s.idx,n.kind=d,n.lx=t.simulate(n.x,n.y,n.vx,n.vy,6,!1,!0,this.env).landX,this.emit({type:"hit",p:s.idx,
+shot:d,name:t.SHOT_NAMES[d],q:l,label:l>=.85?"完美":l>=.6?"好球":"一般",speed:Math.hypot(n.vx,n.vy),x:n.x,y:n.y,vx:n.vx,vy:n.vy,reason:null,save:!1,lowSave:!1,serve:!1,weak:!1,skill:null,dirty:n.id}),this.proc(h,"zangshu","对手打中了脏数据 "+n.n+"/5",{
+tip:!0}),n.n>=5&&this.dirtyGone(n),!0},dirtyBounce(e){if(e.n++,e.n>=5)return void this.dirtyGone(e);const i=Math.sign(e.x)||1,s=-i,n=s<0?0:1,a=this.halfOf(n),rnd=()=>this.entRand(e),o=1.2+rnd()*(a-1.9),r=28+36*rnd()
+;if(e.x=i*Math.max(.5,Math.abs(e.x)),e.y=.12,e.kind=r>45?"clear":"drop",e.space3D){Object.assign(e,t.solveShot3D(e,{x:s*o,z:2.05*(2*rnd()-1)},e.kind,1,this.env,r));const i=t.simulate3D(e,this.env,!1);e.lx=i.landX,e.lz=i.landZ
+}else[e.vx,e.vy]=this.launchFrom(e.x,e.y,s,r,o,.3),e.lx=t.simulate(e.x,e.y,e.vx,e.vy,6,!1,!0,this.env).landX;const l=null==e.z?void 0:{z:e.z};this.addEnt("dirtyHop",e.o,e.x,0,.6,l),this.emit({type:"dirtyBounce",p:e.o,x:e.x,n:e.n,...l})},
+endGravity(t){t.buff.gravOn=0,t.buff.gravRest=1,t.skillCd=.5;const e=this.shuttle;if(e.grav?.o===t.idx&&e.gravPulse>0){e.gravPulse=0,this.rePred();const t=this.players[1-e.lastHitter];t&&(t.replan=!0)}this.proc(t,"zhongli","重力恢复 · 稳定 1 秒")
+},startRecall(t,e,i){this.hasPassive(t,"jixie")&&(i?.recallStarted||(i&&(i.recallStarted=1),t.cnt.recall={t:.45,ref:e,done:0,e:i?i.id:0,kind:i?.k||"spin"}))},zheteng(t,i,s="huiguo"){if(!this.hasPassive(t,"zheteng"))return
+;const n=this.cookState(t),a=n.seen||(n.seen={});if(a[s]===this.hitCount)return;a[s]=this.hitCount;const o=Math.min(6,24-(t.cnt.ztGain||0));o>0&&(t.cnt.ztGain=(t.cnt.ztGain||0)+o,this.gainEnergy(t,o),
+t.stamina=Math.min(e.STAM_MAX,t.stamina+8));const r=n.last&&n.last!==s&&t.buff.cookChain>0;n.last=s,t.buff.cookChain=8,r&&(t.buff.cookFire=6),this.proc(t,"zheteng",r?"连携旺火 · 下一拍强化":i+(o?" +6 能量 / +8 体力":" · 续火"))},
+skMove(e,s,n,a=this.mods(e)){if(e.buff.dive>0&&("point"===this.phase||"rally"===this.phase)&&!a.fix){const t=function diveSpeed(t,e){const s=i((r.diveTime-t+.5*e)/r.diveTime,0,1),ease=t=>t*t*(3-2*t)
+;return r.diveSpeed*(.18+.82*ease(Math.min(1,s/.19))*ease(Math.min(1,(1-s)/.36)))/.7745}(e.buff.dive,n);return e.drive=(e.cnt.diveAxis?.x??e.cnt.diveW??e.dir)*t,"3d"===this.courtMode&&(e.vz=(e.cnt.diveAxis?.z||0)*t),0}
+if(e.buff.prone>0&&"point"===this.phase)return 0;if("rally"!==this.phase)return s;const o=e.buff,l=e.cnt;return l.vine?0:null==l.fling||e.onGround?a.fix?(e.vx=0,0):o.prone>0?(e.vx*=.8,
+0):l.cloud?0:o.knock>0?(e.drive=(l.kbV||0)*i(o.knock/.32,.3,1),0):o.slip>0?(e.drive=(l.slipV||0)*i(o.slip/.5,.2,1),0):s:(l.fling=t.lerp(l.fling,s*e.dir*this.maxSpeed(e),Math.min(1,2.8*n)),e.drive=l.fling,0)},skLanded(t){t.cnt.airJ=0,
+t.cnt.fling=null,t.cnt.rocketAirJ=0,t.buff.jetHover=0,t.cnt.diving&&(t.y=0)},skPlayer(s,n){const a=s.buff,o=s.cnt;if(o.gearEx&&o.gearEx.jetCd>0&&(o.gearEx.jetCd=Math.max(0,o.gearEx.jetCd-n)),o.skillBuffer){
+const e=o.skillBuffer,i="3d"!==this.courtMode||"tangqiu"===e.id
+;this.time>e.until||null!=e.plant&&e.plant!==t.botanyTarget(this,s)?.id||i&&("rally"!==this.phase&&(!["xingyin","xingmen"].includes(e.id)||!t.skillPlacementOpen(this,e.id))||e.id!==s.kit?.act[e.slot]||!t.skillRecastReady(this,s,e.id))?o.skillBuffer=null:!(s.skillCd<=0)||i&&t.skillStageWait?.(this,s,e.id)>0||(o.skillBuffer=null,
+t.skillRecastReady(this,s,s.kit?.act[e.slot])&&this.useSkill(s,e.slot,{aim:e.aim,bufferMove:e.move,bufferStrafe:e.strafe,...e.mirageAim?{mirageAim:e.mirageAim}:{},...e.cookTarget?{cookTarget:e.cookTarget}:{}}))}for(s.hist.push({t:this.time,
+x:s.x});s.hist.length&&s.hist[0].t<this.time-1.1;)s.hist.shift();if(s.still=s.onGround&&Math.abs(s.vx)<.15?s.still+n:0,!o.diving||a.dive>0||(o.diving=0,a.prone=o.diveHit?.2:.68,s.vx*=.3,o.diveHit||"rally"!==this.phase||this.emit({
+type:"whiff",p:s.idx,label:"扑空"})),"rally"!==this.phase)return;const r=this.iceAt(s),l=Math.hypot(s.vx,s.vz||0);this.skillsOn&&r&&l>1.2&&this.time>=(o.iceCue||0)&&(o.iceCue=this.time+.22,this.addEnt("iceSkid",s.idx,s.x,.035,.4,{z:s.z||0,
+vx:s.vx,vz:s.vz||0}),this.emit({type:"iceSkid",p:s.idx,x:s.x,z:s.z||0}));for(const e of this.ents){if("cone"!==e.k||e.o===s.idx||s.y>.35||t.spatialNear&&!t.spatialNear(this,s,e,.42))continue;const i=null!=o.px?o.px:s.x
+;if(!(Math.abs(i-s.x)>.6)&&((i-e.x)*(s.x-e.x)<0||Math.abs(s.x-e.x)<.22)){const t=Math.sign(i-e.x)||Math.sign(s.x-e.x)||s.dir;s.x=e.x+.23*t,s.vx=0,s.drive=null,(!e.bump||this.time-e.bump>.8)&&(e.bump=this.time,
+this.proc(s,"biaozhi","被标志桶挡住"))}}if(o.px=s.x,this.skillsOn&&s.kit){if("rally"===this.phase&&this.ents.some(t=>"wind"===t.k&&t.o===s.idx&&Math.hypot(t.x-s.x,(t.z||0)-(s.z||0))<1.15&&Math.abs(t.y-(s.y+.8))<1.8)&&(a.tailwind=.85),
+"rally"===this.phase||this.phase,a.dive>0&&!o.diveHit&&this.diveCatch(s),o.recall){const t=o.recall;t.t-=n;const e=this.ents.find(e=>e.id===t.e&&e.o===s.idx),r=e?2===e.ph:"spin"===t.kind&&a.shoushi>0
+;t.t>0&&r&&!t.done&&i(this.inputs[s.idx].move,-1,1)*t.ref<-.3&&(t.done=1,this.gainEnergy(s,6),this.proc(s,"jixie","回收 +6"),e&&(this.dropEnt(e),a["pole"===e.k?"shensuo":"youyou"]=0),a.shoushi=0),(t.t<=0||!r)&&(o.recall=null)}
+if(o.vine)if(a.vine>0){const a=o.vine,r=a.steer;a.age+=n;let l=-e.G/a.L*Math.sin(a.th);Math.abs(r)>.3&&Math.sign(r)===Math.sign(a.w)&&(l+=1.8*Math.sign(a.w)),a.w+=l*n,a.th=i(a.th+a.w*n,-1.3,1.3);let h=a.ax+a.L*Math.sin(a.th)
+;const c=e.X_NEAR+.1,d=Math.min(e.X_FAR,this.halfOf(s.idx)+.4);(s.side*h<c||s.side*h>d)&&(h=s.side*i(s.side*h,c,d),a.th=Math.asin(i((h-a.ax)/a.L,-1,1)),a.w*=-.3),s.x=h,
+s.y=t.lerp(a.startY,Math.max(.3,a.ay-a.L*Math.cos(a.th)-1.9),i(a.age/.16,0,1)),s.vx=a.L*a.w*Math.cos(a.th),s.vy=a.L*a.w*Math.sin(a.th),s.onGround=!1}else this.releaseVine(s);if(o.cloud){const t=o.cloud;t.t-=n
+;const e=t.tx-s.x,i=t.ty-s.y,a=Math.hypot(e,i),r=Math.min(a,11*n),l=a>1e-6?s.x+e/a*r:s.x,h=a>1e-6?s.y+i/a*r:s.y;s.vx=(l-s.x)/n,s.vy=0,s.x=l,s.y=Math.max(.05,h),s.onGround=!1,"3d"===this.courtMode&&(s.z+=(t.tz-(s.z||0))*Math.min(1,10*n),
+s.vz=0),(t.t<=0||"rally"!==this.phase)&&(o.cloud=null,s.vy=-.5)}if(a.gravOn>0&&(a.gravOn=99,"rally"===this.phase&&(s.energy=Math.max(0,s.energy-g.drain*n),o.gravLeft=Math.max(0,(o.gravLeft??g.active)-n)),
+(s.energy<=0||o.gravLeft<=0)&&this.endGravity(s)),a.tripped>0&&s.onGround&&a.tripped<.2&&(a.tripped=0),"rally"===this.phase&&s.onGround)for(const e of this.ents)if(!(e.o===s.idx||Math.abs(e.x-s.x)>.3)){
+if("peel"===e.k&&(!t.spatialNear||t.spatialNear(this,s,e,.45))&&!(e.fly>0)&&Math.abs(s.vx)>1.4&&!(a.slip>0)){this.dropEnt(e),this.consumeMarketShield(s,"滑倒")||(a.slip=.5,o.slipV=1.35*s.vx,s.swing=null,this.proc(s,"haomao","踩到香蕉皮！"),
+this.emit({type:"slip",p:s.idx}));break}if("packet"===e.k&&(!t.spatialNear||t.spatialNear(this,s,e,.5))&&s.onGround&&e.age+(e.fallPause||0)>=e.fall&&!(a.packetSafe>0)){this.dropEnt(e),a.packetSafe=1,s.market&&this.marketGain(s,20,"捡到红包"),
+this.consumeMarketShield(s,"弯腰")||(a.grab=.4,s.vx*=.2,s.swing=s.swing&&s.swing.hit?s.swing:null,this.proc(s,"jiepan","弯腰捡红包"),this.emit({type:"grab",p:s.idx,x:e.x}));break}}
+for(const t of this.ents)if(t.o===s.idx&&s.onGround&&!("foot"===t.k?Math.hypot(t.x-s.x,(t.z||0)-(s.z||0))>.8:Math.abs(t.x-s.x)>.45)){if("drop"===t.k){this.dropEnt(t),s.stamina=Math.min(e.STAM_MAX,s.stamina+12),this.proc(s,"dishui","+12 体力")
+;break}if("foot"===t.k&&t.n>=1){this.dropEnt(t),this.gainEnergy(s,18),this.proc(s,"yihan","拾回脚印 +18能量");break}"coin"!==t.k||t.got||(t.got=1,this.proc(s,"jihui","捡到机会"))}this.mirageMove(s,n),o.pvx=s.vx}},diveCatch(t){
+const s=this.shuttle,n=t.cnt.diveAxis||{x:t.cnt.diveW,z:0};if("rally"!==this.phase||!this.incomingTo(t)||s.ctl||!s.crossedNet||s.y>1.48||s.x*t.side<e.SHUTTLE_R)return
+;const a=s.x-t.x,o=(s.z||0)-(t.z||0),l=a*n.x+o*n.z,h=o*n.x-a*n.z,c=r.diveTime-(t.buff.dive||0);if(!(t.buff.dive>0)||c<.055)return;const d=i((c-.055)/.1,0,1);if(l<-.2||l>.6+1.4*d||Math.abs(h)>.9)return;t.cnt.diveHit=1,
+t.skillCd=Math.min(t.skillCd,.05);const u=courtReturnFlight(this,t,"clear",this.halfOf(1-t.idx)-.75,48);Object.assign(s,u),this.afterHit(t,u,.88,{skill:"yuyue",device:!0,big:1}),s.plunge=t.idx,this.addEnt("gust",t.idx,s.x,s.y,.38,{z:s.z||0,
+push:t.dir})},skSwingBlocked(t,e,i){if(t.buff.rollForm>0&&!(t.buff.jawBind>0)){t.buff.rollForm=0,t.vx=t.vz=0;const e=gardenPlants(this,t).find(t=>"roller"===t.recipe&&t.formOpen);e&&(e.formOpen=e.followUp=!1,gardenBurst(this,{...e,x:t.x,
+y:t.y+.48,z:t.z||0},"roller",.62)),(i=this.mods(t)).noSwing||(t.buff.rollReach=.35)}const s=this.shuttle.ctl;return s&&"tether"===s.k&&s.o===t.idx?(this.releaseTether(),!1):s&&"cradle"===s.k&&s.o===t.idx?(this.releaseCradle(t,e),
+!0):!!i.noSwing},skWhiff(i,s,n){if(!this.hasPassive(i,"rizhi"))return;const a=this.shuttle,o=n>e.ARM+.25?"高度不够":s?"早了":"球已过身";i.cnt.log={cat:t.SHOT_CAT[a.shot]||a.shot,label:o},this.proc(i,"rizhi","记录："+o)},skStep(s){
+const n=this.shuttle,a=this.sk,o="rally"===this.phase;if(o||t.skillPlacementOpen(this,"xingyin"))for(const t of this.players){const e=t.cnt.garden,i=e?.vines;i?.placed<3&&(i.window=Math.max(0,i.window-s))<1e-8&&delete e.vines}
+if((o||"point"===this.phase||"serve"===this.phase)&&this.ents.some(t=>"paperCart"===t.k||"paperPuppet"===t.k))for(const t of this.players)stepPaper(this,t,s,!o);a.netUp>0&&o&&(a.netUp-=s)
+;for(const t of this.players)t.market&&t.market.flash>0&&(t.market.flash=Math.max(0,t.market.flash-s));null!=n.plunge&&n.live&&!n.ctl&&(n.lastHitter!==n.plunge||n.netHit?n.plunge=null:n.crossedNet&&(n.vx*=.4,n.space3D&&(n.vz*=.4),
+n.vy=Math.min(n.vy,0)-4,n.plunge=null,n.ver++,this.rePred(),this.addEnt("gust",n.lastHitter,n.x,n.y,.5,{push:0}),this.proc(n.lastHitter,"yuyue","急坠！"))),!n.live||n.ctl||n.held||((n.path=n.path||[]).push([n.x,n.y,n.vx,n.vy]),
+n.path.length>480&&n.path.shift());for(const t of this.players);for(const t of this.players)t.cnt.cook&&(t.buff.bunReady>0||delete t.cnt.cook.filling,t.buff.panReady>0||delete t.cnt.cook.panAim);if(n.live||(n.bun=null,n.wok=null,
+n.floorBy=null,n.cookShot=null),n.slam?.outlet&&n.live&&!n.ctl&&this.slamOutlet(this.players[n.slam.o]),n.cookShot&&n.lastHitter!==n.cookShot.o&&(n.cookShot=null),n.rush>0&&(n.rush-=s),
+null!=n.floorBy&&n.crossedNet&&!n.netHit&&(this.zheteng(this.players[n.floorBy],"地板球过网","diban"),n.floorBy=null),n.bun&&n.live&&o&&"wok"!==n.ctl?.k&&(n.bun.t-=s,n.bun.t<=0)){const t=n.bun.o;n.bun=null,n.ver++,
+this.addEnt("crumbs",t,n.x,n.y,.7),this.proc(t,"baozi","肉包凉了")}if(n.slam&&(n.crossedNet||!n.live||n.lastHitter!==n.slam.o)){for(const t of this.entsOf("wall",n.slam.o))t.t=Math.min(t.t,.25);n.slam=null}
+if(null!=n.bowBy&&n.live&&n.crossedNet&&!n.netHit){const t=this.players[n.bowBy];t&&n.lastHitter===t.idx&&n.x*t.dir>0&&this.ribbonEarn(t,n.z||0),n.bowBy=null}for(let a=this.ents.length-1;a>=0;a--){const r=this.ents[a];if(!r)continue
+;if(persistent(r)&&!o){"point"!==this.phase&&"serve"!==this.phase||settleBetweenPoints(this,r,s);continue}r.age+=s,("mouthFlower"!==r.k||r.rooted)&&(r.t-=s);const l=this.players[r.o];switch(r.k){case"specimen":case"mouthFlower":
+case"siphonVine":case"vineSnare":case"gardenForm":case"gardenPod":case"gardenBurr":case"gardenGust":stepGarden(this,r,l,s);break;case"board":if(r.slide>0){r.slide=Math.max(0,r.slide-s);const t=i(1-r.slide/r.warm,0,1),e=t*t*(3-2*t)
+;r.x=1===t?r.toX:r.fromX+(r.toX-r.fromX)*e,r.y=1===t?r.toY:r.fromY+(r.toY-r.fromY)*e,"3d"===this.courtMode&&(r.z=1===t?r.toZ:r.fromZ+(r.toZ-r.fromZ)*e)}break;case"ribbon":this.ribbonStep(r,l,s);break;case"bunFly":this.bunFlyStep(r,l,s)
+;break;case"geometryPrep":case"guide":r.x=l.x,r.y=l.y+e.SHOULDER,"3d"===this.courtMode&&(r.z=l.z);break;case"replace":{const t=this.players[1-r.o];r.x=t.x,r.y=t.y+2.6;break}case"shadow":r.x+=r.v*s*.7,r.z=(r.z||0)+(r.vz||0)*s*.7;break
+;case"appoint":this.appointStep(r,l,s);break;case"surge":this.surgeStep(r,l,s);break;case"whirl":r.big&&l.buff.dive>0&&(r.toX=l.x,r.toZ=l.z||0);break;case"peel":r.fly>0&&stepPeel(r,s);break;case"clone":r.y=l.y,r.warm>0&&(r.warm-=s),
+l.swing&&r.ref!==l.swing&&this.cloneSwing(l,!0),l.swing||(r.ref=null),r.sw&&(r.ref&&r.ref===l.swing?r.sw.t=l.swing.t:r.sw.t+=s,r.sw.t>=r.sw.dur&&(r.sw=null)),r.t<=0&&this.addEnt("cloneFx",r.o,r.x,r.y,.5,{out:1});break;case"dirty":
+this.dirtyStep(r,s);break;case"quake":{r.x+=r.v*s;const i=this.players[1-r.o];!r.hit&&i.onGround&&Math.abs(i.x-r.x)<.5&&(!t.spatialNear||t.spatialNear(this,i,r,1.1))&&(r.hit=1,this.consumeMarketShield(i,"震麻")||(i.buff.stun=.5,
+this.proc(i,"diban","震麻了！"))),Math.abs(r.x)>e.HALF+.5&&(r.t=0);break}case"pole":if(0===r.ph)r.L=Math.min(poleReach(r.boost),r.L+9.5*s),this.poleHead(l,r),this.poleTry(l,r),
+0===r.ph&&r.age>1.1&&this.poleSwing(l,r);else if(1===r.ph)r.a-=2*s*(r.ref||1),this.poleHead(l,r),this.poleTry(l,r),r.sw-=s,r.sw<=0&&(r.ph=2,this.startRecall(l,r.ref||1,r));else if(r.L-=(r.fast?30:6)*s,this.poleHead(l,r),r.L<=.3){r.t=0,
+l.buff.shensuo=0;break}r.t=Math.max(r.t,.1),l.buff.shensuo=Math.max(l.buff.shensuo,.1);break;case"spin":{r.x=l.x,r.y=l.y+1.28,r.z=l.z||0;const e=!r.hit||r.age-r.hit.age>=SKD("xuanpai").impactTime
+;if(o&&r.t>0&&e&&this.devHit(l)&&n.crossedNet){const e="3d"===this.courtMode,s=t.spinRacketFrame(l,r,e);for(const[t,a]of s.heads.entries()){
+const o=a.map((t,e)=>t-s.grip[e]),h=n.x-s.grip[0],c=n.y-s.grip[1],d=e?n.z-s.grip[2]:0,u=(h*o[0]+c*o[1]+d*o[2])/(o[0]**2+o[1]**2+o[2]**2),p=i(u,.48,1);if(u<.12||Math.hypot(h-p*o[0],c-p*o[1],d-p*o[2])>1)continue
+;const f=r.w*Math.cos(s.angle+t*Math.PI)>0;r.used++,r.hit={k:t,age:r.age,x:n.x,y:n.y,z:n.z||0},this.addEnt("spinImpact",l.idx,n.x,n.y,.36,{z:n.z||0}),this.deviceReturn(l,f?"clear":n.y>1.4?"smash":"drop",.9,"xuanpai",null,!0),
+this.hasPassive(l,"jixie")&&(l.buff.overclock=3),this.proc(l,"xuanpai",f?"挑！":"压！");break}}r.t<=0&&(l.buff.xuanpai=0,l.buff.shoushi=.4,this.startRecall(l,r.ref,null));break}case"yoyo":if(3===r.ph){r.px=r.x,r.py=r.y;break}
+if(0===r.ph)r.d+=15*s,r.d>=(r.max||4.2)&&(r.d=r.max||4.2,r.ph=1),this.yoyoHead(l,r);else if(1===r.ph)r.px=r.x,r.py=r.y,r.hang+=s,r.hang>(r.boost?1.5:1.1)&&this.yoyoBack(l,r);else{r.px=r.x,r.py=r.y
+;const t=l.x+.35*l.dir-r.x,e=l.y+1.5-r.y,i="3d"===this.courtMode?(l.z||0)-(r.z||0):0,n=Math.hypot(t,e,i),a=Math.min(1,16*s/(n||1));if(r.x+=t*a,r.y+=e*a,"3d"===this.courtMode&&(r.z=(r.z||0)+i*a),n<.3){r.t=0,l.buff.youyou=0;break}}
+if(!r.used&&this.devHit(l)&&n.crossedNet&&this.deviceContact(r,r.boost?.86:.72)){this.yoyoCatch(l,r);break}r.t=Math.max(r.t,.1),l.buff.youyou=Math.max(l.buff.youyou,.1);break;case"fake":{const e={x:r.x,y:r.y,vx:r.vx,vy:r.vy,netHit:!0
+},i=r.mirage?t.stepMirage(r,s,this.env,this.shuttleScale()):t.stepShuttle(e,s,this.env);r.mirage||(r.x=e.x,r.y=e.y,r.vx=e.vx,r.vy=e.vy),("floor"===i||r.vy<0&&r.y<(r.mirage?.65:1))&&(r.t=0,this.addEnt("splash",r.o,r.x,Math.max(.2,r.y),.6))
+;break}case"ripple":n.live&&(r.x=n.x,r.y=n.y),r.t<=0&&n.live&&n.lastHitter===r.o&&this.wobble(r.o,l.cnt.wobAim);break;case"mini":this.miniStep(r,l,s,o)}r.t<=0&&this.dropEnt(r)}},ribbonStep(t,e,i){
+const s=this.shuttle,{forecourt:n,ribbon:o}=a;if(0===t.ph){if(t.L=Math.min(o.length,t.L+o.speed*i),this.ribbonHead(e,t),s.live&&!s.ctl&&!s.held&&!s.netHit&&s.lastHitter!==e.idx&&s.crossedNet&&e.side*s.x>.05&&"rally"===this.phase){
+const i=e.side*e.x<=n&&e.side*s.x<=n,a=i?o.netRadius:o.radius;if(this.ribbonContact?this.ribbonContact(t,a):segDist(t.ox,t.oy,t.x,t.y,s.x,s.y)<a){t.ph=1,t.got=1,t.t=Math.max(t.t,2.2),
+i&&((e.cnt.ribbon||(e.cnt.ribbon={})).catchUntil=this.time+o.follow);const n=i?o.netHold:o.hold;return e.skillCd=Math.min(e.skillCd,.06),s.ctl={k:"tether",o:e.idx,t:n,T:n},s.vx=s.vy=s.vz=0,s.ver++,this.hitstop=Math.max(this.hitstop,.04),
+void this.proc(e,"hongxian","牵住了 · 前推挑深／后推压浅")}}t.L>=o.length&&(t.ph=2)}else if(1===t.ph){t.ox=e.x+.3*e.dir,t.oy=e.y+1.45,t.x=s.x,t.y=s.y;const i=Math.hypot(t.x-t.ox,t.y-t.oy)||1;t.dx=(t.x-t.ox)*e.dir/i,t.dy=(t.y-t.oy)/i,t.L=i,
+s.ctl&&"tether"===s.ctl.k&&s.ctl.o===e.idx||(t.ph=2),t.t=Math.max(t.t,.4)}else t.L=Math.max(0,Math.min(t.L,Math.hypot(t.x-(e.x+.3*e.dir),t.y-e.y-1.45))-18*i),this.ribbonHead(e,t),t.L<=.05&&(t.t=0)},bunFlyStep(e,i,s){
+const n=this.shuttle,a=e.x,o=e.y;if(e.vy-=7*s,e.x+=e.vx*s,e.y+=e.vy*s,"3d"===this.courtMode&&(e.z=(e.z||0)+(e.vz||0)*s),n.live&&!n.held&&!n.ctl&&!n.bun&&segDist(a,o,e.x,e.y,n.x,n.y)<.5&&(!t.spatialNear||t.spatialNear(this,e,n,.6))){
+const t=Math.hypot(n.vx,n.vy,n.vz||0),s=.45;return n.vx*=s,n.vy=n.vy*s+.6,"3d"===this.courtMode&&(n.vz*=s),n.bun={o:e.o,st:Math.max(8,Math.min(30,t*(1-s)*.6)),t:6},n.ver++,e.t=0,this.addEnt("crumbs",e.o,n.x,n.y,.5),this.rePred(),
+void this.proc(i,"baozi","包住了！回球后选长短爆馅")}e.y<=.1&&(e.t=0,this.addEnt("crumbs",e.o,e.x,.15,.6))},surgeStep(s,n,a){const o=this.shuttle,r=this.players[1-s.o],l=s.x;if(s.x+=s.dir*s.speed*a,Math.abs(s.x)>e.HALF+.45)return void(s.t=0)
+;for(const t of this.entsOf("drop",n.idx))Math.abs(t.x-s.x)<.75&&(this.dropEnt(t),s.power=Math.min(3,(s.power||0)+1),n.stamina=Math.min(e.STAM_MAX,n.stamina+10),this.gainEnergy(n,3),this.addEnt("splash",n.idx,t.x,.2,.45),
+this.proc(n,"tongyin","吸纳水滴 · 潮势 "+s.power+" (+10体 +3能)"));if(!s.ballHit&&o.live&&!o.ctl&&!o.held&&!o.netHit&&o.y<2.25&&((l-o.x)*(s.x-o.x)<=0||Math.abs(o.x-s.x)<.68)&&(!t.spatialNear||t.spatialNear(this,s,o,1))){s.ballHit=1
+;const t=s.power||0;if(o.lastHitter!==n.idx&&n.side*o.x>.05)o.vx*=.28,o.vy=4.6+.25*t,o.puddle=1,o.ver++,n.stamina=Math.min(e.STAM_MAX,n.stamina+10),this.addEnt("splash",n.idx,o.x,Math.max(.2,o.y),.6),this.rePred(!1),
+this.proc(n,"tongyin","涌浪托球 · +10体");else if(o.lastHitter===n.idx){const e=1.08+.03*t;o.vx*=e,o.vy<1.5&&(o.vy-=.45+.15*t),o.tide=n.idx,o.oppQ=Math.min(null==o.oppQ?1:o.oppQ,.86-.03*t),o.ver++,
+this.addEnt("splash",n.idx,o.x,Math.max(.2,o.y),.55),this.rePred(!1),this.proc(n,"tongyin","顺浪加压 · 水压球")}}
+if(!(r.onGround&&r.y<.42&&r.side*s.x>.1&&r.x>=Math.min(l,s.x)-.75&&r.x<=Math.max(l,s.x)+.75)||t.spatialNear&&!t.spatialNear(this,s,r,.95)||s.oppHit<0)return;if(!s.oppHit){if(this.consumeMarketShield(r,"湿身"))return void(s.oppHit=-1)
+;s.oppHit=1,s.pushLeft=.7,s.speed=7.2+.45*s.power,r.buff.soaked=Math.max(r.buff.soaked||0,2.2+.4*s.power),this.addEnt("splash",n.idx,r.x,.25,.45,{z:r.z||0}),this.proc(r,"tongyin","浪头推退 · 起跳脱身")}const h=Math.min(a,s.pushLeft||0);if(h>0){
+const t=this.playerSide(r);r.x=t*i(t*(r.x+s.dir*s.speed*h),e.X_NEAR,Math.min(e.X_FAR,this.halfOf(r.idx)+.6)),s.pushLeft-=h}},appointArm(t,s){const n=this.shuttle
+;if(!t||t.go||(t.n??1)<=0||(t.cd||0)>0||!this.incomingTo(s)||n.ctl||n.held||n.netHit)return t&&(t.armed=0,t.ty=0),!1;const a=this.halfOf(s.idx),o=this.pred;let r=!1,l=null;if(o&&!o.netHit&&Number.isFinite(o.landX)&&(l=s.side*o.landX,
+r=t.zone?l>.05&&l<3.45:l>=3.25&&l<=a+.45),!r&&s.side*n.x>.12&&n.vx*s.side>-.6){const e=s.side*n.x;r=t.zone?e>.08&&e<3.45:e>=3.25&&e<=a+.45}if(!r)return t.armed=0,t.ty=0,!1;const h=o?Math.max(0,this.time-(o.t0??this.time)):0;let c=null,d=1e9
+;if(o&&o.pts)for(const t of o.pts){if(t.t<h-.04)continue;const e=s.side*t.x;if(e<.18||e>a+.15)continue;if(t.y<.22||t.y>3)continue;const i=Math.abs(t.y-1.65)+(t.vy>0&&t.y>2.2?.6:0);i<d&&(d=i,c=t)}
+const u=c||(o&&Number.isFinite(o.landX)&&s.side*o.landX>.1?{x:o.landX,y:1}:{x:n.x,y:n.y});return t.armed=1,t.tx=s.side*i(s.side*(u.x-.5*s.dir),e.X_NEAR,a-.1),t.ty=i((u.y||1.5)-1.55,0,1.25),!0},appointStep(s,n,a){
+const o=this.shuttle,r=this.players[1-s.o];s.cd=Math.max(0,(s.cd||0)-a);const l=s.prevSX??o.x,h=s.prevSY??o.y;if(s.prevSX=o.x,s.prevSY=o.y,s.go||(s.n??1)<=0)return void(s.armed=0);if(this.appointArm(s,n),
+!s.armed)return s.x+=i(s.home-s.x,-5.5*a,5.5*a),void(s.y=Math.max(0,(s.y||0)-6*a));const c=s.habit||null!=n.cnt.habit&&!!n.cnt.habit==!!s.zone,d=c?13.5:10.5;s.x+=i(s.tx-s.x,-d*a,d*a),s.y=(s.y||0)+i((s.ty||0)-(s.y||0),-7.5*a,7.5*a)
+;const u=s.x+.55*n.dir,p=(s.y||0)+e.SHOULDER+.2,f=n.side*o.x>.08,y=Math.min(dist(o.x,o.y,u,p),segDist(l,h,o.x,o.y,u,p)),x=Math.abs(o.x-u)<=.95&&o.y>=.12&&o.y<=(s.y||0)+2.65;if(f&&(y<1.05||x)&&(!t.spatialNear||t.spatialNear(this,s,o,1))){
+let t;t=o.y>=2.15?"smash":s.zone?r.side*r.x>3.2?"drop":"clear":r.side*r.x<3?"clear":"drop";const e=c?.95:.88;this.addEnt("appointGo",s.o,s.x,s.y||0,.35),this.deviceReturn(n,t,e,"yueqiu",{x:s.x,y:(s.y||0)+1.5},!0),this.gainEnergy(n,5),
+s.n=(s.n??1)-1,s.cd=.45,s.armed=0,s.n<=0?(s.t=Math.min(s.t,.35),s.go=1,this.proc(n,"yueqiu","预约履约完成 · +5能量")):this.proc(n,"yueqiu","预约代击 +5能量 · 余 "+s.n+" 次")}},miniStep(e,s,a,o){if(!o||e.t<=0)return
+;if(null!=e.settleVy)return void settleBetweenPoints(this,e,a);const r=t.miniGuard,l=this.shuttle;if(e.warm=Math.max(0,e.warm-a),e.strike&&e.age-e.strike.at>=r.follow&&delete e.strike,e.climb){if(l.ctl?.miniId===e.id)return;e.fall={
+at:e.age,y:e.y},delete e.climb}if(e.fall){const t=i((e.age-e.fall.at)/.4,0,1);if(e.y=e.fall.y*(1-t*t),t<1)return;delete e.fall,e.nextHop=e.age+.55}if(e.warm>0||e.n<=0)return;const h=this.halfOf(s.idx),c="3d"===this.courtMode
+;if(e.age>=e.turnAt){let t=.65+this.entRand(e)*Math.max(.1,h-1.15);Math.abs(t-e.x*s.side)<.95&&(t=i(t+(t<h/2?1.35:-1.35),.55,h-.35)),e.targetX=s.side*t,e.targetZ=c?2.25*(2*this.entRand(e)-1):0,e.turnAt=e.age+1+1.35*this.entRand(e)}
+const d=l.live&&!l.held&&!l.ctl&&!l.netHit&&l.lastHitter===1-s.idx&&l.x*s.side>0&&Math.hypot(l.x-e.x,c?(l.z||0)-e.z:0)<2.5&&l.y<3.45,u=d?l.x+.09*l.vx:e.targetX,p=d?(l.z||0)+.09*(l.vz||0):e.targetZ,f=u-e.x,y=c?p-e.z:0,x=Math.hypot(f,y),m=Math.min(4,(d?3.9:2.55)/(x||1)),g=1-Math.exp(8*-a)
+;e.vx=n(e.vx,f*m,g),e.vz=n(e.vz,y*m,g),e.x=s.side*i(e.x*s.side+s.side*e.vx*a,.35,h-.28),c&&(e.z=i(e.z+e.vz*a,-2.4,2.4)),e.ready=d,e.age>=e.nextHop&&(e.hopAt=e.age,e.hopHeight=.55+.42*this.entRand(e),
+e.nextHop=e.age+r.hop+.48+1.25*this.entRand(e));const k=null==e.hopAt?1:i((e.age-e.hopAt)/r.hop,0,1);if(e.y=4*k*(1-k)*(e.hopHeight||0),e.throwT-=a,e.throwT<=0&&e.peels>0&&this.entsOf("peel",s.idx).length<2){e.peels--
+;const t=this.players[1-s.idx],n=t.side*i(t.side*t.x+2.4*(this.entRand(e)-.5),.9,this.halfOf(t.idx)-.4);this.addEnt("peel",s.idx,e.x,1.6,4,{fly:.7,x0:e.x,toX:n,z:e.z||0,z0:e.z||0,toZ:t.z||0}),this.proc(s,"haomao","香蕉皮！")}},
+miniContact(s,a,o){const r=this.shuttle,l=t.miniGuard;if("rally"!==this.phase||!r.live||r.held||r.ctl||r.netHit||r.lastHitter!==1-a.idx||!r.crossedNet||r.x*a.side<=e.SHUTTLE_R||s.n<=0||s.warm>0||s.climb||s.t<=0)return!1
+;const h=o.z??r.z??0,c="3d"===this.courtMode,d=(r.x-o.x)/l.reach,u=(r.y-o.y)/l.vertical,p=c?((r.z||0)-h)/l.lane:0,f=(o.x-s.x)/l.reach,y=(o.y-s.y-1.02)/l.vertical,x=c?(h-s.z)/l.lane:0,m=i(-(f*d+y*u+x*p)/(d*d+u*u+p*p||1),0,1)
+;if(Math.hypot(f+d*m,y+u*m,x+p*m)>1)return!1;const g=n(o.x,r.x,m),k=n(o.y,r.y,m);return!(g*a.side<=e.SHUTTLE_R||k<=e.SHUTTLE_R||(Object.assign(r,{x:g,y:k,z:c?n(h,r.z,m):0}),this.miniReturn(s,a,!1),0))},miniReturn(s,n,a){
+const o=this.shuttle,r=t.miniGuard,l=s.y>.1;let h=a?"smash":l?["lift","drive","drop"][s.airChoice]:"clear";l&&!a&&(s.airChoice=(s.airChoice+1)%3);const[c,d,u]={clear:[5.1,47,"毫毛高远"],lift:[5.7,54,"跃挑后场"],drive:[3.9,10,"腾空平抽"],
+drop:[1.45,29,"空中轻吊"],smash:[5.3,-16,"缘藤扣杀"]}[h],p=i(c,.85,this.halfOf(1-n.idx)-.42),f=i(.33*(o.z||0)+(l?2.05:.65)*(2*this.entRand(s)-1),-2.18,2.18);let y;if("3d"===this.courtMode)y=t.solveShot3D(o,{x:n.dir*p,z:f
+},h,1,this.physEnv(),a?void 0:d);else{const[t,e]=this.launchFrom(o.x,o.y,n.dir,d,p,.12,this.physEnv());y={vx:t,vy:e,vz:0}}const x=this.physEnv()?.netH||e.NET_H;if(Math.abs(o.x)<.72&&o.y<x+.1){
+const s=Math.abs(o.x)-e.SHUTTLE_R,a=x+e.SHUTTLE_R+.18-o.y,r=Math.max(8,2*Math.sqrt(2*e.G*a)),l={vx:n.dir*i(.93*s*r/(a+.35),.04,3.65),vy:r,vz:0},c=this.physEnv(),d="3d"===this.courtMode?t.simulate3D({...o,...l,netHit:!1
+},c,!1):t.simulate(o.x,o.y,l.vx,r,5,!1,!1,c);!d.netHit&&d.landX*n.dir>0&&d.landX*n.dir<this.halfOf(1-n.idx)&&(y=l,h="net")}const m=a?3:l?2:1;s.strike={at:s.age,x:o.x,y:o.y,z:o.z||0,style:m},s.n--,s.n||(s.t=Math.min(s.t,r.follow),
+l&&!s.fall&&(s.fall={at:s.age,y:s.y})),s.ready=!1,Object.assign(o,y,{ctl:null}),this.afterHit(n,{...y,type:h},a?.93:.76,{skill:"haomao",device:!0,big:a?1:0}),o.monkey=m,this.proc(n,"haomao",("net"===h?"贴网轻挑":u)+" · 余"+s.n+"次")},
+skShuttle(s,n){const a=this.shuttle;if("xingmen"!==a.tossSkill&&"yueliang"!==a.tossSkill||!a.crossedNet||(a.selfToss=-1,a.tossSkill=null),!s||!this.ents.length&&!this.players.some(t=>t.buff.tangqiu>0||t.buff.jiewang>0))return!1
+;const o=s.x,l=s.y;if("rally"===this.phase&&a.live&&!a.held&&!a.netHit&&!a.ctl&&a.crossedNet&&a.selfToss<0){const i=this.players[1-a.lastHitter];if(i&&a.x*i.side>e.SHUTTLE_R){if(function paperIncoming(t,i){const s=t.shuttle
+;return"rally"===t.phase&&s.live&&!s.held&&!s.netHit&&!s.ctl&&s.crossedNet&&s.lastHitter===1-i.idx&&!(s.selfToss>=0)&&s.x*i.side>e.SHUTTLE_R}(this,i)&&function paperIntercept(t,e,i){
+const s=paperOn(t,e,"jiaoyan"),n=t.shuttle,a=t.halfOf(1-e.idx)-.55;if(s&&s.n>0){const o=puppetRadius(s),r=n.x,l=n.y,h=n.z;if((s.missVersion!==n.ver||t.time>=s.retryAt)&&paperContact(t,i,s,s.x+.32*e.dir,s.y+1.3,o)){
+const i=n.y>=1.95,o=s.rider&&!i&&Math.abs(t.players[1-e.idx].x)>3.4,c=i?"smash":o?"drop":"clear",d=i?s.boosted?-23:-14:o?30:48,u={x:n.x,y:n.y,z:n.z||0},p=paperReturn(t,e,s,c,o?1.35:a,d);if(p){s.n--,s.strikeAt=s.age,s.n||(s.t=.46)
+;const i=Math.hypot(p.vx,p.vy,p.vz||0)||1;return s.strike={...u,type:p.type,dx:p.vx/i,dy:p.vy/i,dz:(p.vz||0)/i},t.addEnt("paperBurst",s.o,u.x,u.y,.34,{z:u.z,sid:"jiaoyan",kind:"contact",dir:e.dir,strike:s.strike}),
+t.proc(e,"jiaoyan",(s.boosted?"登台截高":s.rider?"随车截击":"自动截击")+" · 余"+s.n+"拍"),!0}n.x=r,n.y=l,"3d"===t.courtMode&&(n.z=h),s.missVersion=n.ver,s.retryAt=t.time+.1}}const o=paperOn(t,e,"tianan"),r=paperOn(t,e,"fanlun")
+;if(o?.air&&o.n>0&&paperContact(t,i,o,o.x+.27*e.dir,o.y+.55,1.12)){o.n--,paperBurst(t,{...o,x:n.x,y:n.y,z:n.z},"aerial");const i=n.y>=1.95;return paperReturn(t,e,o,i?"smash":"drive",a,i?-18:16),t.proc(e,"tianan","飞车反击"),!0}
+return r&&null!=r.flipAt&&!r.used&&r.age-r.flipAt<.4&&paperContact(t,i,r,r.x,.55,1)?(r.used=!0,liftPaperBall(t,e,r),!0):!!(o&&o.n>0&&paperContact(t,i,o,o.x+.27*e.dir,o.y+.52,.86))&&(o.n--,liftPaperBall(t,e,o),!0)}(this,i,s))return!0
+;const n=this.ents.find(e=>"gardenGust"===e.k&&e.o===i.idx&&!e.lifted&&e.t>0&&a.vy<0&&rootDistance(this,e,a)<t.botanySpecies.bellows.radius);if(n&&(liftWithGust(this,n,i),n.lifted))return!0
+;const o=this.ents.find(e=>"specimen"===e.k&&"pitcher"===e.recipe&&e.o===i.idx&&2===e.stage&&e.n>0&&e.cd<=0&&a.vy<0&&a.y<1.45&&rootDistance(this,e,a)<t.botanySpecies.pitcher.radius&&a.cupFlight!==this.hitCount);if(o){
+const s=t.pitcherMotion.hold;return a.cupFlight=this.hitCount,a.ctl={k:"botanyCup",o:i.idx,e:o.id,t:s,fromX:a.x,fromY:a.y,fromZ:a.z||0,cx:o.x,cz:o.z||0},o.n--,o.feedAt=o.age,o.cd=1.2,o.t=Math.max(o.t,s+2*e.DT),a.speed=0,a.vx=a.vy=a.vz=0,
+a.ver++,this.pred=null,!0}}}for(const t of this.players){const i=t.buff;if(i.tangqiu>0&&!a.netHit&&Math.abs(a.x)<.35&&a.y>e.NET_H-.05&&a.y<e.NET_H+.6){i.tangqiu=0
+;const s=this.players[a.lastHitter]?this.players[a.lastHitter].side:-t.side,n=t.cnt.sugarBack?t.side:-s;return a.ctl={k:"stick",o:t.idx,t:1,side:n},a.x=0,a.y=e.NET_H+.1,a.vx=0,a.vy=0,a.ver++,this.proc(t,"tangqiu","粘住了！"),!0}
+if(i.jiewang>0&&this.netBorrower()===t&&!a.netHit&&!a.ctl&&o<0!=a.x<0&&a.y<e.NET_H+.55){const s=a.lastHitter===t.idx,n=Math.sign(a.x)||1;return s?(a.vx=n*Math.max(5.5,Math.abs(a.vx)),a.vy=Math.min(a.vy,0)-3.4,
+this.proc(t,"jiewang","弹网下压！")):(a.vx=1.5*n,a.vy=6.4,this.proc(t,"jiewang","网把球弹高了")),a.ver++,this.rePred(),this.addEnt("netTwang",t.idx,0,e.NET_H,.5),(t.cnt.slings=(t.cnt.slings||1)-1)<=0&&(i.jiewang=0),!1}}for(const n of this.ents){
+const h=this.players[n.o];if("gate"===n.k||"mini"===n.k||"moon"===n.k||"wind"===n.k||!t.spatialNear||t.spatialNear(this,n,a,.72))switch(n.k){case"board":
+if(a.netHit||n.n<=0||n.slide>0||n.age<(n.warm??.45)||n.cool>this.time||segDist(o,l,a.x,a.y,n.x,n.y)>(n.radius??.45))break;if(a.lastHitter===n.o&&a.selfToss!==n.o&&a.prism?.o!==n.o)break;if(a.lastHitter!==n.o&&!a.crossedNet)break
+;if(a.lastHitter===n.o&&a.prism&&a.prism.o===n.o&&a.prism.used.includes(n.id))break;return this.boardBounce(n,h);case"wind":{if(n.used>=r.charges||n.lastFlight===this.hitCount||a.netHit||a.held||a.ctl)break
+;const t=a.x-o,e=a.y-l,h=s.z||0,c=(a.z||0)-h,d=i(((n.x-o)*t+(n.y-l)*e+((n.z||0)-h)*c)/(t*t+e*e+c*c||1),0,1);if(Math.hypot(n.x-o-t*d,n.y-l-e*d,(n.z||0)-h-c*d)<r.radius)return a.vx+=n.push,a.vy+=n.lift||0,a.ver++,n.used++,
+n.lastFlight=this.hitCount,this.addEnt("gust",n.o,a.x,a.y,.45,{push:n.push,z:a.z||0}),this.proc(n.o,"fengkou","变向 · 余"+(r.charges-n.used)+"次"),this.rePred(),!1;break}case"moon":{if(n.used||n.t<=0||!t.moonCanCatch(this,n.o))break
+;const r="3d"===this.courtMode,c=r&&n.z||0,d=r&&s.z||0,u=a.x-o,p=a.y-l,f=r?(a.z||0)-d:0,y=h.side*o<e.SHUTTLE_R?(h.side*e.SHUTTLE_R-o)/u:0,x=e.SHUTTLE_R+1e-6,m=a.y<=x?l>x?(x-l)/p:0:1;if(y>m||a.y<=x&&l<=x)break
+;const g=i(((n.x-o)*u+(n.y-l)*p+(c-d)*f)/(u*u+p*p+f*f||1),y,m),k=o+u*g,b=l+p*g,M=d+f*g,z=t.moonRules,w=t.moonCaptureRadius(this,h,n);if(Math.hypot(k-n.x,b-n.y,M-c)>w)break
+;const S=z.orbitRadius,E=h.side*Math.max(S+.14,h.side*n.x),R=Math.max(t.moonNetHeight(this)+.14,n.y),O=r?i(c,-2.4,2.4):0,P=r?.15*(Math.abs(O)>.18?-Math.sign(O):h.side):0,j=Math.atan2(b-R,k-E),A=(k-E)*a.vy-(b-R)*a.vx;return n.used=1,
+n.t=z.hold+.12,a.ctl={k:"orbit",o:n.o,cx:E,cy:R,cz:O,r:S,a:j,tilt:P,w:(A>=0?1:-1)*z.initialSpeed,t:z.hold,spun:0,start:{x:k,y:b,z:M}},Object.assign(a,{x:k,y:b,z:M,vx:0,vy:0,vz:0,speed:0,ver:(a.ver||0)+1}),this.pred=null,
+h.skillCd=Math.min(h.skillCd,.08),this.gainEnergy(h,z.refund),this.addEnt("moonFlash",n.o,n.x,n.y,.48,{z:c,stage:"catch"}),this.proc(n.o,"yueliang","锁球 · 等切线 +"+z.refund+"能量"),!0}case"gate":{
+if("rally"!==this.phase||!a.live||a.held||a.netHit||a.ctl||n.t<=0)break;const e=s.z||0,r=a.x-o,h=a.y-l,c=(a.z||0)-e,gap=(t,e,i)=>Math.hypot(t-n.x,e-n.y,"3d"===this.courtMode?i-n.z:0);if(n.blocked){
+gap(a.x,a.y,a.z||0)>t.starGate.rearmRadius&&(n.blocked=!1);break}const d=i(((n.x-o)*r+(n.y-l)*h+((n.z||0)-e)*c)/(r*r+h*h+c*c||1),0,1);if(gap(o+d*r,l+d*h,e+d*c)>t.starGate.radius)break;const u=this.ents.find(t=>"gate"===t.k&&t!==n&&t.t>0)||n
+;return a.ctl={k:"warp",o:n.o,t:t.starGate.transitTime,x:u.x,y:u.y,z:u.z||0,ax:n.x,ay:n.y,az:n.z||0,fromX:a.x,fromY:a.y,fromZ:a.z||0,vx:a.vx,vy:a.vy,vz:a.vz||0},n.blocked=u.blocked=!0,n.pulse=n.age,u.pulse=u.age,a.vx=a.vy=a.vz=a.speed=0,
+a.ver++,this.pred=null,this.proc(n.o,"xingmen",u===n?"星门吞吐":"双门相通"),!0}case"wall":{const t=a.slam;if(!t||t.o!==n.o||n.used||a.lastHitter!==n.o||a.crossedNet)break;let e=!1
+;if(n.v&&(o-n.x)*(a.x-n.x)<=0&&o!==a.x&&a.y<n.y1?(a.x=n.x-.03*Math.sign(a.x-o),a.vx=-a.vx,e=!0):!n.v&&(l-n.y)*(a.y-n.y)<=0&&l!==a.y&&(a.x-n.x0)*(a.x-n.x1)<=0&&(a.y=n.y-.03*Math.sign(a.y-l),a.vy=-a.vy,e=!0),!e)break;return n.used=1,
+n.t=Math.min(n.t,.3),n.hitT=this.time,this.slamBoost(h,a.x,a.y,n.v?"后墙":"顶墙"),!1}case"mini":if(this.miniContact(n,h,s))return!0}}return!1},skNet(t){const i=this.shuttle,s=Math.sign(t?t.vx:0)||1,n=this.netBorrower();if(n){
+const t=i.lastHitter===n.idx;return i.netHit=!1,i.crossedNet=!1,i.x=.08*-s,i.y=e.NET_H+.12,i.ver++,t?(i.vx=4.6*s,i.vy=2.6):(i.vx=1.8*s,i.vy=6.8),(n.cnt.slings=(n.cnt.slings||1)-1)<=0&&(n.buff.jiewang=0),
+this.addEnt("netTwang",n.idx,0,e.NET_H,.5),this.proc(n,"jiewang",t?"借网过去！":"弹起来了！"),!0}const a=this.entsOf("bow",i.lastHitter);return!!(a.length&&!i.crossedNet&&(t?.y??i.y)>e.NET_H-.4)&&(this.dropEnt(a[0]),i.netHit=!1,i.crossedNet=!1,
+i.x=.07*-s,i.y=e.NET_H+.1,i.vx=.45*s,i.vy=3.4,i.ver++,this.proc(a[0].o,"hudie","蝴蝶结托了一下"),!0)},skControl(s){if("botanyCup"===this.shuttle.ctl?.k){const e=this.shuttle,n=e.ctl;return n.t=Math.max(0,n.t-s),
+void(0===n.t?popPitcher(this):function drawIntoPitcher(e,s){const n=t.pitcherMotion,a=n.hold-s.t,o=i(a/n.entry,0,1),r=o*o*(3-2*o);e.x=s.fromX+(s.cx-s.fromX)*r,e.z=s.fromZ+(s.cz-s.fromZ)*r;const l=i(o/.6,0,1),h=i((o-.6)/.4,0,1)
+;e.y=s.fromY+(n.mouth-s.fromY)*l*(2-l)-h*h*(n.mouth-n.belly)}(e,n))}const a=this.shuttle,o=a.ctl;switch(o.t-=s,o.k){case"yoyo":{const t=this.players[o.o],e=this.ents.find(t=>t.id===o.e&&"yoyo"===t.k);if(!e){a.ctl=null,a.selfToss=t.idx,
+a.tossSkill="youyou",a.vy=3.8,a.ver++,this.rePred();break}const n=t.side*i(t.side*(t.x+.55*t.dir),.4,this.halfOf(t.idx)-.25),r=t.y+1.95,l=n-e.x,h=r-e.y,c="3d"===this.courtMode?(t.z||0)-(e.z||0):0,d=Math.hypot(l,h,c),u=Math.min(1,9*s/(d||1))
+;e.x+=l*u,e.y+=h*u,"3d"===this.courtMode&&(e.z=(e.z||0)+c*u,a.z=e.z),a.x=e.x,a.y=e.y,a.vx=0,a.vy=0,a.speed=0,e.t=Math.max(e.t,.2),t.buff.youyou=Math.max(t.buff.youyou,.2),(d<.2||o.t<=0)&&this.yoyoRelease(t,e);break}case"stick":a.x=0,
+a.y=e.NET_H+.1,a.vx=0,a.vy=0,o.t<=0&&this.slideOff();break;case"orbit":{const e=this.entOf("moon",o.o),i=Math.sign(o.w)||1,n=t.moonRules,r=(o.spun||0)/(2*Math.PI);o.w=i*Math.min(n.maxSpeed,n.initialSpeed+r*n.speedPerTurn)
+;const l=o.a+o.w*s,h=o.escape&&(o.escape.a-l)*i<=0;if(o.spun=(o.spun||0)+Math.abs((h?o.escape.a:l)-o.a),o.a=h?o.escape.a:l,Object.assign(a,moonOrbitMotion(o)),a.speed=Math.hypot(a.vx,a.vy,a.vz),h){this.releaseOrbit(!0);break}
+o.t<=0&&!o.escape&&(o.escape=function moonEscape(e,i,s){const n=moonFlightEnv(e),a=e.halfOf(1-i.idx),o=Math.sign(s.w)||1,r="3d"===e.courtMode;let l;for(let h=0;h<72;h++){const c=s.a+o*h*Math.PI/36,d={...s,a:c,start:null
+},u=t.moonOrbitPoint(d),p=t.moonTangent(e,d,1),f=p.vx*i.dir;if(f<.32||p.vy<.28)continue;const y=Math.hypot(p.vx,p.vz),x=180*Math.atan2(p.vy,y)/Math.PI,m={...n,wind:(n.wind||0)*p.vx/y+(n.windZ||0)*p.vz/y
+},g=(Math.max(.7,a-1)-u.x*i.dir)*y/f,k=t.solveSpeed(0,u.y,1,x,g,m),b=moonFlight(e,i,u,{vx:p.vx*k,vy:p.vy*k,vz:p.vz*k},n,!1);if(!b.good)continue;const M=b.mark.x*i.dir
+;if(M>.66*a&&M<a-.32&&(!r||Math.abs(b.mark.z)<t.COURT3D.halfWidth-.13))return{a:c,speed:k};l??={a:c,speed:k}}const h=((Math.atan2(-o*i.dir,o)-s.a)*o%(2*Math.PI)+2*Math.PI)%(2*Math.PI);return l||{a:s.a+o*h}}(this,this.players[o.o],o),
+e&&(e.t=Math.max(e.t,Math.abs((o.escape.a-o.a)/o.w)+.15)),o.escape.a===o.a&&this.releaseOrbit(!0));break}case"tether":{
+const t=this.players[o.o],n=t.x+.7*t.dir,r=i(t.y+e.SHOULDER+.45,1,2.8),l=n-a.x,h=r-a.y,c=Math.hypot(l,h),d=Math.min(c,11*s);let u=c>1e-6?a.x+l/c*d:a.x,p=c>1e-6?a.y+h/c*d:a.y;c<.12&&(u=n+.05*Math.cos(7*this.time),
+p=r+.05*Math.sin(9*this.time)),u=t.side*Math.max(.3,t.side*u),a.vx=(u-a.x)/s,a.vy=(p-a.y)/s,a.x=u,a.y=p,o.t<=0&&!1===this.ribbonFling(t,null)&&this.releaseTether();break}case"cradle":{const t=this.players[o.o];a.x=t.x+.55*t.dir,
+a.y=t.y+e.SHOULDER+.3+.03*Math.sin(12*this.time),a.vx=0,a.vy=0,t.side*a.x<1.3&&(a.x=1.3*t.side),o.t<=0&&this.releaseCradle(t,"clear");break}case"warp":{const e=i((t.starGate.transitTime-o.t)/t.starGate.absorbTime,0,1)
+;if(a.x=n(o.fromX,o.ax,e),a.y=n(o.fromY,o.ay,e),a.z=n(o.fromZ,o.az,e),o.t<=0){const{vx:e,vy:s,vz:n}=function gateExitFlight(e,s){const n=t.starGate.exitSpeed,a="3d"===e.courtMode,o=e.physEnv(),r={x:s.x,y:s.y,z:s.z,vx:s.vx*n,vy:s.vy*n,
+vz:(s.vz||0)*n},l=starFlight(e,r,o);if(starLandingInside(e,l))return r
+;const h=l.netHit?Math.sign(r.vx)||Math.sign(r.x):Math.sign(l.landX)||Math.sign(r.x),c=e.halfOf(h<0?0:1),d=h*i(Math.abs(l.landX),.85,c-.32),u=a?t.COURT3D.halfWidth-.28:0,p=i(l.landZ||0,-u,u);for(const t of[.78,.55]){const i={...r,vx:r.vx*t,
+vz:r.vz*t},s=starFlight(e,i,o);if(Math.sign(s.landX)===h&&starLandingInside(e,s,.12))return i}const candidate=(e,i,s)=>{if(a)return{...r,...t.solveShot3D(r,{x:e,z:i},"lift",1,o,s)}
+;const n=Math.sign(e-r.x)||-Math.sign(r.x),l=t.solveSpeed(r.x,r.y,n,s,Math.abs(e-r.x),o),h=s*Math.PI/180;return{...r,vx:n*l*Math.cos(h),vy:l*Math.sin(h)}};for(const t of[20,42,63]){const i=candidate(d,p,t),s=starFlight(e,i,o)
+;if(Math.sign(s.landX)===h&&starLandingInside(e,s,.08))return i}const f=candidate(Math.sign(r.x)*Math.min(2.6,e.halfOf(r.x<0?0:1)-.45),0,40);return starLandingInside(e,starFlight(e,f,o))?f:r}(this,o);Object.assign(a,{ctl:null,x:o.x,y:o.y,
+z:o.z,vx:e,vy:s,vz:n,speed:Math.hypot(e,s,n),selfToss:-1,tossSkill:null,gravPulse:0});const r=o.x<0?0:1;a.crossedNet=r!==a.lastHitter,r===a.lastHitter&&(a.selfToss=r,a.tossSkill="xingmen"),this.players[r].replan=!0
+;for(const e of this.ents)"gate"===e.k&&(e.blocked=Math.hypot(o.x-e.x,o.y-e.y,o.z-(e.z||0))<=t.starGate.rearmRadius);a.ver++,this.rePred(),this.addEnt("gateFlash",o.o,a.x,a.y,.42,{z:o.z,vx:e,vy:s,vz:n})}break}case"freeze":a.vx=0,a.vy=0,
+a.speed=0,o.t<=0&&this.unfreeze();break;case"relay":{o.f+=s;const t=Math.min(1,o.f/o.T),[e,i]=bez(o.P,t),[n,r]=bez(o.P,Math.min(1,t+.02));a.vx=(n-e)/(.02*o.T),a.vy=(r-i)/(.02*o.T),a.x=e,a.y=i,a.speed=Math.hypot(a.vx,a.vy),
+t>=1&&this.releaseRelay();break}case"wok":{o.f+=s;const t=Math.min(1,o.f/o.T),[e,i]=bez(o.P,t),[n,r]=bez(o.P,Math.min(1,t+.02));a.vx=(n-e)/(.02*o.T),a.vy=(r-i)/(.02*o.T),a.x=e,a.y=i,t>=1&&this.releaseWok();break}case"rewind":{
+o.f+=(o.tide?2.4:1.6)*s/e.DT;const t=o.path.length-1-Math.floor(o.f);if(t<=0){const t=o.path[0];t&&(a.x=t[0],a.y=t[1]),o.i=0,this.releaseRewind();break}const i=o.path[t];o.i=t,a.x=i[0],a.y=i[1],a.vx=1.6*-i[2],a.vy=1.6*-i[3],
+a.speed=Math.hypot(a.vx,a.vy);break}}},slideOff(){const i=this.shuttle,s=i.ctl,n=this.players[i.lastHitter];i.ctl=null,i.x=.12*s.side,i.y=e.NET_H+.05,i.vx=.6*s.side,i.vy=.3,i.ver++,i.crossedNet=!n||s.side!==n.side,
+this.pred=Object.assign(t.simulate(i.x,i.y,i.vx,i.vy,6,!0,!0,this.env),{t0:this.time})},skLand(t){return this.skillsOn&&"rally"===this.phase&&(this.slamFloor(t)||this.poolBounce(t)||this.cloneBounce(t))},skAfterHit(s,n,a,o){
+const r=this.shuttle,l=this.players[1-s.idx],h=(this.sk,r.gust),c=r.bun,d=r.gold;if("fanshe"!==o.skill&&(r.prism=null),r.bowBy=null,r.lever=o.lever||0,r.hitAt=this.time,r.gust=null,r.plunge=null,r.monkey=0,r.wok=null,r.floorBy=null,
+r.rush=0,r.puddle=0,r.slam=null,r.tide=null,r.cookShot=null,r.replacedBy=o.replaced?o.replacedBy:null,!this.skillsOn||o.serve)return r.bun=null,void(r.gold=null);(o.wokReturn||"huiguo"===o.skill)&&this.zheteng(s,"回锅再打","huiguo");{
+const t=this.entOf("moon",s.idx);t&&t.used&&!o.device&&this.dropEnt(t)}c&&this.bunAbsorb(s,c),!h||h.o===s.idx||h.rocket&&o.device||this.consumeMarketShield(s,"击退")||(s.buff.knock=.36,s.cnt.kbV=5.6*s.side,
+this.proc(s,h.rocket?"jihui":"tafeng",h.rocket?"被火箭重击震退":"被疾风击退")),o.gust&&(r.gust=o.rocketShot?{o:s.idx,rocket:1}:{o:s.idx,pace:o.windPace},r.oppQ=Math.min(null==r.oppQ?1:r.oppQ,o.rocketShot?.85:.88));const u=this.entOf("appoint",l.idx)
+;if(u&&!o.ownSide&&this.appointArm(u,l),o.lever>1&&(r.oppQ=Math.min(null==r.oppQ?1:r.oppQ,1-.12*(o.lever-1))),this.hasPassive(s,"dishui")&&!o.device&&!1!==o.manualReturn){const t=this.entsOf("drop",s.idx);t.length>=3&&this.dropEnt(t[0]),
+this.addEnt("drop",s.idx,s.side*i(s.side*s.x+.6,e.X_NEAR,this.halfOf(s.idx)-.1),0,99)}if(this.hasPassive(s,"yekong")&&!o.device&&!o.ownSide&&!1!==o.manualReturn&&!["zipao","meida","huiguo"].includes(o.skill)){
+const t=this.entsOf("star",s.idx);if(t.length>=2&&this.dropEnt(t[0]),this.addEnt("star",s.idx,r.x,r.y,99),s.cnt.starCount=(s.cnt.starCount||0)+1,s.cnt.starCount>=2){s.cnt.starCount=0;const t=Math.min(6,18-(s.cnt.starGain||0))
+;t>0&&(s.cnt.starGain=(s.cnt.starGain||0)+t,this.gainEnergy(s,t),this.proc(s,"yekong","双星回响 +"+t))}}const p=!o.device&&!o.ownSide&&!1!==o.manualReturn&&!["zipao","meida"].includes(o.skill);if(p&&this.practicePassive(s,n,a,o),
+this.hasPassive(s,"yihan")&&!s.cnt.savedBonus&&("yuyue"===o.skill||p&&(o.save||o.lowSave))&&(s.cnt.savedBonus=1,this.gainEnergy(s,8),s.stamina=Math.min(e.STAM_MAX,s.stamina+6),this.proc(s,"yihan","追到了！+8能量 +6体力")),
+this.hasPassive(s,"hudie")&&o.ribbonNet&&{net:1,tumble:1,block:1,drop:1,slice:1}[n.type]&&(r.bowBy=s.idx),
+!s.market||s.cnt.borrow?.market||o.device||o.ownSide||!1===o.manualReturn||["zipao","meida"].includes(o.skill)||this.marketGain(s,15+(a>=.85?15:0)),d&&d.o!==s.idx&&!h?.rocket&&(this.consumeMarketShield(s,"金砖震退")||(s.buff.knock=.28,
+s.cnt.kbV=4*s.side,this.proc(s,"qiquan","被金砖震退"))),r.gold=o.gold?{o:s.idx}:null,this.hasPassive(l,"qiandao")&&!1!==o.manualReturn){const e=this.entsOf("sign",l.idx);e.length>=3&&this.dropEnt(e[0]),this.addEnt("sign",l.idx,r.hitX,0,99,{
+cat:t.SHOT_CAT[n.type]||n.type}),this.passiveCue(l),this.entsOf("sign",l.idx).forEach((t,e,i)=>{t.n=i.length-e});const i=this.entsOf("sign",l.idx),a=i.filter(t=>s.side*t.x<3.35).length
+;l.cnt.habit=i.length>=2&&a>=2?1:i.length>=2&&i.length-a>=2?0:null}this.hasPassive(l,"rizhi")&&!1!==o.manualReturn&&l.cnt.log&&l.cnt.log.cat===(t.SHOT_CAT[n.type]||n.type)&&(l.cnt.fixCat=l.cnt.log.cat,
+this.proc(l,"rizhi","日志：上次"+l.cnt.log.label,{tip:!0}),l.cnt.log=null),("zheteng"===s.passive||s.buff.panReady>0||s.buff.wokReady>0||s.buff.bunReady>0)&&this.cookAfterHit(s,n,o)},practicePassive(e,i,s,n){const a=e.cnt,o=(this.shuttle,
+t.SHOT_CAT[n.incomingType]||n.incomingType);if(this.hasPassive(e,"rizhi")&&s>=.7&&o&&!a.compile&&(a.compileEarn||0)<2){const t=a.fixCat===o;a.debugCats=Array.from(new Set([...a.debugCats||[],o])),(t||a.debugCats.length>=2)&&(a.compile=1,
+a.compileEarn=(a.compileEarn||0)+1,a.debugCats=[],a.fixCat=null,this.proc(e,"rizhi","调试完成 · 获得编译标记"))}const r=this.marketGearTier(e);if(r>=4){const t=this.marketGearState(e);t.shield||(t.shieldHits=(t.shieldHits||0)+1,
+t.shieldHits>=4&&(t.shieldHits=0,t.shield=1,this.proc(e,"jihui","动力战衣 · 护盾就绪")))}if(r>=5&&!(e.buff.rocketReady>0)&&(!n.rocketShot||"jet"===n.rocketShot)){const i=t.marketRocketCapacity(e.market)
+;a.rocketCharge=(a.rocketCharge||0)+(s>=.85?2:1),a.rocketCharge>=i&&(a.rocketCharge=0,e.buff.rocketReady=1,this.proc(e,"jihui","火箭球拍 · 点火就绪",{tip:!0}))}},bunAbsorb(e,s){
+const n=this.shuttle,a=Math.hypot(n.vx,n.vy,n.vz||0),o=this.physEnv(),r="3d"===this.courtMode,l=r?t.simulate3D(n,o,!1):t.simulate(n.x,n.y,n.vx,n.vy,6,!1,!0,o),h=this.players[1-e.idx],c=i(h.side*l.landX,1.2,this.halfOf(h.idx)-.5),d=r?t.solveShot3D(n,{
+x:e.dir*c,z:i(l.landZ,-2.2,2.2)},"clear",.9,o):(()=>{const[t,i]=this.launchFrom(n.x,n.y,e.dir,52,c,.35);return{vx:t,vy:i}})();Math.hypot(d.vx,d.vy,d.vz||0)<a&&Object.assign(n,d);const u=.8*Math.max(0,a-Math.hypot(n.vx,n.vy,n.vz||0))
+;s.st=Math.min(30,(s.st||0)+u),n.bun=s,n.ver++,this.rePred(),u>1&&this.proc(s.o,"baozi","肉包吸收 +"+Math.round(3.6*u)+" km/h")},skPointEnd(t,e,i,s){const n=this.players[i],a=this.players[e],o=this.shuttle.gold
+;for(const t of this.players)if(t.market){const i=t.market,s=t.idx===e;t.cnt.borrow?.market||this.marketGain(t,s?100:-120,s?"赢球奖金":"丢分罚款");const n=(s&&i.bet?i.bet.stake*i.bet.odds:0)+(s&&o?.o===t.idx?200:0)
+;n&&this.marketGain(t,Math.min(350,n),"押注／金砖结算（封顶350）"),i.bet&&!s&&this.proc(t,"ganggan","押注落空"),i.bet=null}this.shuttle.gold=null,this.shuttle.bun=null,this.shuttle.slam=null,this.shuttle.grav=null,this.shuttle.tide=null,
+this.shuttle.ctl=null;for(const t of this.players)t.cnt.vine&&this.releaseVine(t);if("winner"===s&&this.hasPassive(n,"yihan")&&n.side*t>0&&Math.hypot(n.x-t,(n.z||0)-(this.shuttle.z||0))<=3){const e=this.entOf("foot",n.idx)
+;e&&this.dropEnt(e),this.addEnt("foot",n.idx,t,0,99,{n:0,z:this.shuttle.z||0}),this.proc(n,"yihan","差一点……")}if(this.hasPassive(n,"liansha")&&((n.cnt.streak||0)>=2&&(this.gainEnergy(a,10),this.proc(a,"liansha","终结！+10 赏金")),n.cnt.streak=0),
+this.hasPassive(a,"liansha")){const t=a.cnt.streak=(a.cnt.streak||0)+1;if(t>=2){const e=[0,0,3,5,8][Math.min(4,t)];this.gainEnergy(a,e),this.proc(a,"liansha",(O[t]||"超神！")+" +"+e)}}},skPts:(t,e,i)=>1,skHitQ(t,e,s){if(!this.skillsOn)return e
+;const n=t.cnt,a=t.buff,o=this.shuttle;return n.cloud&&(e+=.2,s.cloud=1),s.serve||s.device||s.ownSide||o.replacedBy===t.idx&&o.lastHitter!==t.idx&&(e=Math.max(e,.92),s.replacedCounter=1),
+s.serve||s.device||s.ownSide||(s.wokReturn=o.selfToss===t.idx&&"huiguo"===o.tossSkill,(a.cookFire>0||a.wokFollow>0||s.wokReturn)&&(e=Math.max(e,.92)),a.bunSteam>0&&(e=Math.max(e,.95))),i(e,0,1)},skShot(s,n,a){if(!this.skillsOn)return
+;const o=s.buff,r=s.cnt;if(!a.serve&&!a.device&&!a.ownSide&&(o.cookFire>0||o.wokFollow>0||o.bunSteam>0)){if(a.cookBoost=1,c.has(n.type)){const e=this.shuttle,r="3d"===this.courtMode,l=r?t.simulate3D({...e,...n,netHit:!1
+},this.physEnv(),!1):t.simulate(e.x,e.y,n.vx,n.vy,6,!1,!1,this.physEnv()),h=t.cookFlight(this,s,{depth:i(s.dir*l.landX,1.3,this.halfOf(1-s.idx)-.5),z:l.landZ||0,cap:o.wokFollow>0?38:34});h&&(n.vx=h.vx,n.vy=h.vy,r&&(n.vz=h.vz),
+a.newcomerSolved=!0,n.reason=null)}o.cookFire=0,o.wokFollow=0,o.bunSteam=0,this.proc(s,"zheteng","旺火出拍 · 快速收招")}if(!a.replacedCounter||a.serve||a.device||a.ownSide||((P[n.type]||"drive"===n.type||"push"===n.type)&&(n.vx*=1.12,n.vy*=1.12),
+s.stamina=Math.min(e.STAM_MAX,s.stamina+12),a.big=1,this.proc(s,"yati","按表反击 · +12体力")),o.vineStrike>0){const t="dangteng";(P[n.type]||"drive"===n.type)&&(n.vx*=1.12,n.vy*=1.12),a.skill=t,a.big=1,o.bunSteam=0,o.vineStrike=0}
+if(s.market&&!a.serve&&!a.device&&!a.ownSide&&!this.cloneHitting&&this.shuttle.selfToss!==s.idx){const t=this.marketGearTier(s),e=t>=5&&o.rocketReady>0,i=t>=6&&o.jetHover>0&&P[n.type],r=P[n.type]||"drive"===n.type||"push"===n.type
+;(i||e&&(r||b[n.type]))&&(a.rocketShot=i?e?"overdrive":"jet":r?"thrust":"dive",a.big=1,e&&(o.rocketReady=0,r&&(a.gust=1)),this.proc(s,"jihui",i?"空中喷射重杀":r?"火箭推进重击":"火箭吊球 · 过网急坠",{tip:!0}))}o.gold>0&&(o.gold=0,a.gold=1,a.lever=1.8,
+a.skill="qiquan",a.big=1,this.proc(s,"qiquan","金砖球！")),r.cloud&&(r.cloud.t=Math.min(r.cloud.t,.15))}}),t.mechanicalPlacement=function(t,e,i,s){const n="shensuo"===i,a=t.entOf(n?"pole":"yoyo",e.idx);if(a&&(!n||0!==a.ph))return null
+;const o=n?{L:a?.L??poleReach(e.buff.overclock>0||"shensuo"===e.cupSignature),a:s.manual||!a?Math.atan2(s.y,s.x):a.a}:{d:flywheelReach(s),dx:e.dir*s.x,dy:s.y};return n?t.poleHead(e,o):t.yoyoHead(e,o),{mark:{x:o.x,y:o.y,z:0},
+line:[[e.x,e.y+(n?1.35:1.5),0],[o.x,o.y,0]]}};const r2=t=>Math.round(100*t)/100,packVal=t=>"number"==typeof t?r2(t):Array.isArray(t)?t.map(packVal):t,V={ver:1,path:1,bump:1,ref:1};t.skPack=function(t){if(!t.skillsOn)return 0
+;const e=t.sk,i=t.shuttle;return{e:t.ents.map(t=>{const e={};for(const i in t)V[i]||(e[i]="geometryPrep"===t.k&&"aim"===i?{...t.aim}:"geoRoute"===t.k&&"route"===i?t.route.map(t=>({...t})):packVal(t[i]));return e}),
+r:[e.half.map(r2),r2(e.netUp||0),e.option?[e.option.o,e.option.n||0]:0,e.potato?[e.potato.o,r2(e.potato.t)]:0,0],c:i.ctl?{k:i.ctl.k,o:i.ctl.o,t:r2(i.ctl.t||0),r:r2(i.ctl.r||0),side:i.ctl.side||0,e:i.ctl.e,thaw:i.ctl.thaw||0,to:i.ctl.to||0,
+high:i.ctl.high||0,..."warp"===i.ctl.k?{x:i.ctl.x,y:i.ctl.y,z:i.ctl.z,ax:i.ctl.ax,ay:i.ctl.ay,az:i.ctl.az}:{},..."orbit"===i.ctl.k?{...i.ctl}:"tether"===i.ctl.k&&i.ctl.T?{T:i.ctl.T}:{}}:0,nf:i.nf?{...i.nf}:null,silk:i.silkShot?{
+...i.silkShot}:null,cook:i.cookShot?{...i.cookShot}:null,pan:i.slam?{...i.slam,outlet:i.slam.outlet?{...i.slam.outlet}:null}:null,toss:[i.selfToss??-1,i.tossSkill||null],l:r2(i.lever||0),g:i.gust?i.gust.o+1:0,rk:i.rocket||null,
+wp:i.gust?.pace,mk:i.monkey||0,gd:i.gold?i.gold.o+1:0,rp:null!=i.replacedBy?i.replacedBy+1:0,b:i.bun?[i.bun.o,r2(i.bun.st||0),r2(i.bun.t||0)]:0,sl:i.slam?i.slam.o+1:0,gv:i.grav?i.grav.o+1:0,gp:r2(i.gravPulse||0),td:null!=i.tide?i.tide+1:0,
+w:i.wok?[i.wok.o,i.wok.used?1:0]:0,p:t.players.map(t=>{const e={};for(const i in t.buff)t.buff[i]>0&&(e[i]=r2(t.buff[i]));const i=t.cnt||{}
+;return[e,t.passive||0,i.bun||0,r2(i.charge||0),i.diveW||t.dir,i.streak||0,i.guess?i.guess.front?2:1:0,0,i.combo||0,i.cloud?1:0,t.market?{...t.market,bet:t.market.bet?{...t.market.bet}:null}:null,i.recall?{...i.recall}:null,{...i.diveAxis?{
+diveAxis:{...i.diveAxis}}:{},...i.diveHit&&e.prone?{diveHit:1}:{},...i.savedBonus?{savedBonus:1}:{},...i.seenStroke?{seenStroke:{...i.seenStroke}}:{},...i.sketch?{sketch:{...i.sketch}}:{},...i.drawReady?{drawReady:i.drawReady}:{},
+...i.borrow?{borrow:{...i.borrow,act:[...i.borrow.act]}}:{},...i.notes?{notes:JSON.parse(JSON.stringify(i.notes))}:{},...i.garden?{garden:{notes:i.garden.notes.slice(),...i.garden.vines?{vines:{...i.garden.vines,
+order:i.garden.vines.order.slice()}}:{}}}:{},...i.gravLeft?{gravLeft:r2(i.gravLeft)}:{},cook:i.cook?JSON.parse(JSON.stringify(i.cook)):null,ribbon:i.ribbon?JSON.parse(JSON.stringify(i.ribbon)):null,
+club:i.club?JSON.parse(JSON.stringify(i.club)):null,nv:i.nv?JSON.parse(JSON.stringify(i.nv)):null,gearEx:i.gearEx?{...i.gearEx}:null,calibrate:i.calibrate||0,calRally:i.calRally||0,calEarn:i.calEarn||0,compile:i.compile||0,habit:i.habit,
+kbV:i.kbV||0,slipV:i.slipV||0,rocketCharge:i.rocketCharge||0},r2(t.skillCd||0),t.kit?.act?.slice()||[]]})}},t.skUnpack=function(e,i,s,n){const a=s??i;if(!a){e.ents=[],e.sk=null,e.shuttle.rocket=null,Object.assign(e.shuttle,{ctl:null,
+nf:null,silkShot:null,cookShot:null,gold:null,gust:null,monkey:0,bun:null,slam:0,grav:null,gravPulse:0,tide:null,wok:null,lever:0,selfToss:-1,tossSkill:null});for(const t of e.players)Object.assign(t,{buff:{},passive:null,kit:null,cnt:{},
+market:null,skillCd:0});return}const o={};if(i&&i!==a)for(const t of i.e)o[t.id]=t;e.ents=a.e.map(e=>{const i="geometryPrep"===e.k?{...e,aim:{...e.aim}}:"geoRoute"===e.k?{...e,route:(e.route||[]).map(t=>({...t}))}:e,s=o[i.id]
+;return s?Object.assign({},i,{x:s.x+(i.x-s.x)*n,y:s.y+(i.y-s.y)*n,...Number.isFinite(i.z)&&Number.isFinite(s.z)?{z:s.z+(i.z-s.z)*n}:{},..."spin"===i.k&&s.ph0===i.ph0?{age:t.lerp(s.age,i.age,n)}:{}}):i});const r=a.r;e.sk={half:r[0],
+netUp:r[1],option:r[2]?{o:r[2][0],n:r[2][1]||0}:null,potato:r[3]?{o:r[3][0],t:r[3][1]}:null,beat:null},e.shuttle.silkShot=a.silk?{...a.silk}:null,e.shuttle.cookShot=a.cook?{...a.cook}:null,e.shuttle.nf=a.nf?{...a.nf}:null,
+e.shuttle.gold=a.gd?{o:a.gd-1}:null,e.shuttle.replacedBy=a.rp?a.rp-1:null,e.shuttle.ctl=a.c||null,e.shuttle.selfToss=a.toss?.[0]??-1,e.shuttle.tossSkill=a.toss?.[1]||null,e.shuttle.lever=a.l||0,e.shuttle.rocket=a.rk||null,
+e.shuttle.gust=a.g?{o:a.g-1,...a.rk?{rocket:1}:{pace:a.wp}}:null,e.shuttle.monkey=a.mk||0,e.shuttle.bun=a.b?{o:a.b[0],st:a.b[1],t:a.b[2]}:null,e.shuttle.slam=a.pan?{...a.pan,outlet:a.pan.outlet?{...a.pan.outlet}:null}:a.sl?{o:a.sl-1}:null,
+e.shuttle.grav=a.gv?{o:a.gv-1}:null,e.shuttle.tide=a.td?a.td-1:null,e.shuttle.gravPulse=a.gp||0,e.shuttle.wok=a.w?{o:a.w[0],used:a.w[1]}:null,a.p.forEach((t,i)=>{const s=e.players[i];s.buff=t[0],s.passive=t[1]||null,s.kit=s.passive?{
+passive:s.passive,act:(t[14]||e.kits?.[i]||[]).slice()}:null,s.cnt={bun:t[2],charge:t[3],diveW:t[4],streak:t[5]||0,guess:t[6]?{front:2===t[6]?1:0}:null,combo:t[8]||0,cloud:t[9]?{}:null,recall:t[11]?{...t[11]}:null},
+Object.assign(s.cnt,t[12]||{});for(const e of["cook","ribbon","notes","garden"])t[12]?.[e]&&(s.cnt[e]=JSON.parse(JSON.stringify(t[12][e])));s.skillCd=t[13]||0,s.market=t[10]?{...t[10]}:null})},t.tossVel=function(t){
+const e=!(!t||!t.manual),s=e?4.5+4.8*t.r:6.6,n=i(e?Math.atan2(t.y,t.x):Math.atan2(6.6,.45),.3,Math.PI-.3);return{vx:Math.cos(n)*s,vy:Math.sin(n)*s,sp:s,a:n}},t.cookFlight=function(s,n,a={}){
+const o=s.shuttle,r="3d"===s.courtMode,l=s.halfOf?s.halfOf(1-n.idx):s.sk?.half?.[1-n.idx]||e.HALF;if(!o||o.netHit||o.y<=e.SHUTTLE_R||n.dir*o.x>l-.65)return null
+;const h=!1!==a.deep,c=i(Math.max(a.depth??(h?l-.65:1.15),n.dir*o.x+.55),.8,l-.35),d=r?i(a.z??o.z??0,-2.2,2.2):0,u=n.dir*c-o.x,p=r?d-(o.z||0):0,f=Math.hypot(u,p),y=s.physEnv?s.physEnv():s.env,x=a.cap||(r?48:30);let m=null
+;for(let e=-42;e<=74;e+=4){const i=t.solveSpeed(0,o.y,1,e,f,y);if(!Number.isFinite(i)||i>x||i<=0)continue;const s=e*Math.PI/180,a=Math.cos(s)*i*u/f,g=Math.sin(s)*i,k=Math.cos(s)*i*p/f,b=r?t.simulate3D({...o,vx:a,vy:g,vz:k,netHit:!1
+},y,!1):t.simulate(o.x,o.y,a,g,6,!1,!1,y);b.netHit||b.t<.36||n.dir*b.landX<.55||n.dir*b.landX>l-.15||Math.abs(b.landX-n.dir*c)>.2||r&&Math.abs(b.landZ-d)>.15||(!m||b.t<m.t)&&(m={vx:a,vy:g,vz:k,t:b.t,land:b.landX,z:d,deep:h})}return m},
+t.slamWalls=function(t,s){const n=t.side*i(t.side*t.x+1.7,1.6,(s||e.HALF)+1),a=i(t.y+e.SHOULDER+2.1,3.3,4.6);return[{v:1,x:n,y:0,y1:4.8},{v:0,x:(n+.35*t.side)/2,y:a,x0:.35*t.side,x1:n}]},t.slamPath=function(i,s,n,a,o){const r={x:i,y:s,vx:n,
+vy:a,netHit:!1,crossedNet:!1},l=(o.walls||[]).map(t=>Object.assign({},t)),h=o.boost||1.18,boost=()=>{const t=Math.hypot(r.vx,r.vy),e=Math.min(32,t*h);t>.1&&(r.vx*=e/t,r.vy*=e/t)};let c=null==o.floor?1:o.floor,d=0,u=0;const p=[{t:0,x:i,y:s,
+vx:n,vy:a}],f=[];for(let i=0;i<300&&u<4;i++){const s=r.x,n=r.y,a=t.stepShuttle(r,e.DT,o.env);if(u+=e.DT,!r.crossedNet&&!r.netHit)for(const t of l)if(!t.used){if(t.v&&(s-t.x)*(r.x-t.x)<=0&&s!==r.x&&r.y<t.y1)r.x=t.x-.03*Math.sign(r.x-s),
+r.vx=-r.vx;else{if(!(!t.v&&(n-t.y)*(r.y-t.y)<=0&&n!==r.y&&(r.x-t.x0)*(r.x-t.x1)<=0))continue;r.y=t.y-.03*Math.sign(r.y-n),r.vy=-r.vy}t.used=1,boost(),d++,f.push({x:r.x,y:r.y,w:t.v?"back":"top"})}if("floor"===a){
+if(!(c&&o.side*r.x>0)||r.crossedNet||r.netHit){p.push({t:u,x:r.x,y:r.y,vx:r.vx,vy:r.vy});break}c=0,r.y=e.SHUTTLE_R+.02,r.vy=Math.abs(r.vy),boost(),d++,f.push({x:r.x,y:0,w:"floor"})}i%2==0&&p.push({t:u,x:r.x,y:r.y,vx:r.vx,vy:r.vy})}return{
+landX:r.x,pts:p,netHit:r.netHit,crossed:r.crossedNet,n:d,t:u,hits:f}},t.ribbonVel=function(t,s,n,a,o){if(n&&n.manual){const t=i(Math.atan2(n.y,n.x),-.7,1.25),e=9+13*n.r;return{vx:Math.cos(t)*e*s.dir,vy:Math.sin(t)*e,sp:e,a:t}}
+const r=t.players[1-s.idx],l=t.sk&&t.sk.half?t.sk.half[r.idx]:e.HALF,h=r.side*r.x,[c,d]=Match.prototype.launchFrom.call({env:t.env},a,o,s.dir,h<3.2?14:22,h<3.2?l-.6:1.5,.15);return{vx:c,vy:d,sp:Math.hypot(c,d),a:Math.atan2(d,c*s.dir)}},
+t.relayPlan=function(t,s,n){const a=t.shuttle;if(!a||!a.live||a.held||a.netHit||a.ctl)return null;const o=a.selfToss===s.idx,r=a.lastHitter!==s.idx&&a.crossedNet;if(!o&&!r||s.side*a.x<.2||a.y<.3)return null
+;const l=t.sk&&t.sk.half?t.sk.half[s.idx]:e.HALF,h=(t.ents||[]).find(t=>"clone"===t.k&&t.o===s.idx),gap=(i,n)=>Math.hypot(a.x-(i+.6*s.dir),a.y-(s.y+e.SHOULDER),"3d"===t.courtMode?(a.z||0)-(n||0):0),c=gap(s.x,s.z),d=h?gap(h.x,h.z):Infinity
+;if(Math.min(c,d)>1.9)return null;const u=d<c?"clone":"body",p=h?"clone"===u?"body":"clone":"self",f=!(!n||!n.manual),y=f?i(n.r,0,1):.62,own=t=>s.side*i(t,1,l-.35);let x,m,g,k,b,M,z;if("self"===p){const t=f?n.x*y*.9:0,e=f?i(n.y,.15,1):.6
+;x=own(s.side*(s.x+s.dir*(.55+t))),m=2.1+1.5*y*e,g=.36+.22*(m-2.1),k=Math.max(a.y,m)+.35,b=m>2.8,M="自垫",z="自垫 · 高 "+m.toFixed(1)+" 米 · "+g.toFixed(2)+" 秒"}else{const t="body"===p?s.x:h.x;x=own(s.side*(t+.55*s.dir)),b=!f||n.y>=.55,
+b?(m=3+.8*y,g=.85+.3*y,k=Math.max(a.y,m)+.75):(m=2.05,g=.62-.3*y,k=Math.max(a.y,m)+.15+.35*(1-y)),M=b?"高传":"快传",z=M+" → "+("body"===p?"本体":"复制体")+(b?" · 高 "+m.toFixed(1)+" 米":" · "+g.toFixed(2)+" 秒")}return{from:u,to:p,tx:x,ty:m,T:g,
+P:[[a.x,a.y],[(a.x+x)/2,k],[x,m]],high:b,name:M,label:z}},t.skillPreview=function(s,n,o,r){
+const l=s.shuttle||{},h=s.physEnv?s.physEnv():s.env,H=t=>s.sk&&s.sk.half?s.sk.half[t]:e.HALF,c=s.players[1-n.idx],deg=t=>Math.round(180*t/Math.PI)+"°",landOk=t=>!t.netHit&&c.side*t.landX>0&&c.side*t.landX<=H(c.idx)+e.LINE_TOL,d=l.live&&!l.held&&Math.hypot(l.x-n.x-.6*n.dir,l.y-n.y-e.SHOULDER)<2.4,u=d?l.x:n.x+.6*n.dir,p=d?l.y:n.y+e.SHOULDER+.2
+;switch(o){case"xingmen":case"xingyin":{const e=t.placementTarget(s,n,o,r),i="xingmen"===o&&gatesTooClose(s,e);return{mark:e,label:i?"两门至少相距"+t.starGate.minSpacing+"米":"xingmen"===o?"星门位置":"吸取藤位置",good:!i}}case"nuoxiang":case"jiebi":{
+const t=portraitDestination(s,n,o,r),e=photoReason(s,n,o);return{mark:t,line:[[c.x,c.y+.1,c.z||0],[t.x,t.y+.1,t.z]],label:e||(r.manual?"移动 "+Math.hypot(t.x-c.x,t.z-(c.z||0)).toFixed(1)+" 米":"jiebi"===o?"借用双招":"回到画中位置"),good:!e}}
+case"gaifeng":{const t=s.players[1-n.idx],e=U(s,n),i=photoReason(s,n,o),a=!i&&rewriteStage(s,n,e),h="flight"===a?l:t,c=!i&&rewriteKey(e.stroke,r.manual&&("3d"===s.courtMode?r.y:r.x)<-.25);return{mark:{x:h.x,y:h.y+(h===l?.2:1.55),z:h.z||0},
+label:i||("prepare"===a?"预写":"flight"===a?"补改":"改为")+G[c],good:!i}}case"tianan":case"jiaoyan":case"fanlun":{const e=paperOn(s,n,o),i=e&&paperCommand(e,r),a=!e||"reroute"===i,l=a?t.placementTarget(s,n,o,r):{x:e.x,y:e.y,z:e.z||0},h=e?Z[i]:{
+tianan:"纸车巡线终点",jiaoyan:"武生落位",fanlun:"戏台落位"}[o];return{mark:l,line:a&&"tianan"===o?[[e?.x??n.x,.08,e?.z??n.z??0],[l.x,.08,l.z]]:void 0,label:h,good:!e||paperReady(s,e)}}case"fengkou":{const e=Match.prototype.skillTarget.call({halfOf:H
+},n,o,r);return{rect:{x:e.x,y:e.y,h:t.lingfengWind.radius},line:[[e.x,e.y],[e.x+n.dir*(r.x<-.25?-.7:.7),e.y+.4*r.y]],label:"风道助跑 · 两拍变向",good:!0}}case"xuanpai":return{line:[[n.x,n.y+1.25],[n.x+n.dir*r.x*1.5,n.y+1.25+1.5*r.y]],
+label:"二段定向扫回",good:!0};case"diban":{if(l.slam?.o===n.idx){const e={deep:!r.manual||r.x>=-.25,z:l.z||0},i=t.cookFlight(s,n,{...e,cap:Math.min(38,27+2*(l.slam.n||0)+(l.slam.steam?5:0))});if(!i||l.y<.85)return{label:"已预选 · 等反弹升高后出锅",good:!0}
+;const a=t.simulate(l.x,l.y,i.vx,i.vy,6,!0,!1,h);return{pts:a.pts,land:a.landX,good:!0,label:e.deep?"起锅 · 追身长球":"起锅 · 贴网短球"}}if(!d)return{mark:{x:n.x,y:n.y+1.4},label:"准备8秒 · 下一次手动回球砸地",good:!0};if(!r.manual)return{label:"自动选反弹线路"}
+;const e=Math.hypot(r.x,r.y)||1,i=t.slamPath(u,p,r.x/e*16*n.dir,r.y/e*16,{side:n.side,walls:t.slamWalls(n,H(n.idx)),env:h}),a=i.crossed&&landOk(i);return{pts:i.pts,land:i.landX,hits:i.hits,walls:t.slamWalls(n,H(n.idx)),good:a,
+label:(a?"能过网 · ":"会丢分 · ")+"反弹 "+i.n+" 次"}}case"hongxian":{const e=l.ctl;if(e&&"tether"===e.k&&e.o===n.idx){const e=t.ribbonVel(s,n,r,l.x,l.y),i=t.simulate(l.x,l.y,e.vx,e.vy,4,!0,!1,h),a=landOk(i);return{pts:i.pts,land:i.landX,good:a,
+label:(r.manual?"甩出 "+deg(e.a)+" · "+Math.round(3.6*e.sp)+" km/h":"自动甩向空当")+(a?"":" · 会丢分")}}const i=r.manual?r:Match.prototype.ribbonAuto.call(s,n),o=Math.hypot(i.x,i.y)||1,c=n.x+.3*n.dir,d=n.y+1.45;let u=c+i.x/o*a.ribbon.length*n.dir
+;const p=Math.max(.15,d+i.y/o*a.ribbon.length);return n.side*u<.12&&(u=.12*n.side),{line:[[c,d],[u,p]],label:r.manual?"丝带 "+deg(Math.atan2(i.y,i.x)):"丝带自动瞄球",good:!0}}case"baozi":{if(l.bun?.o===n.idx){
+const e=l.lastHitter===n.idx&&!l.ctl&&!l.netHit&&(l.bun.st||0)>=3?t.cookFlight(s,n,{deep:!r.manual||r.x>=-.25,z:l.z||0,cap:Math.min(34,24+.4*l.bun.st)}):null;if(!e)return{label:l.lastHitter!==n.idx?"先亲手回球，再拆包":"已到球尾 · 保留肉包",good:!1}
+;const i=t.simulate(l.x,l.y,e.vx,e.vy,6,!0,!1,h);return{pts:i.pts,land:i.landX,good:!0,label:e.deep?"爆馅 · 加速追后场":"漏馅 · 急落网前"}}const e=r.manual?r.x*(7+7*r.r):7.5,i=r.manual?r.y*(7+7*r.r):6,a=[];let o=n.x+.35*n.dir,c=n.y+1.7,d=i
+;for(let t=0;t<1.8&&c>.1;t+=.05)a.push({x:o,y:c}),o+=e*n.dir*.05,d-=7*.05,c+=.05*d;return{pts:a,label:r.manual?"掷出肉包 "+deg(Math.atan2(r.y,r.x)):"自动掷向球",good:!0,bun:1}}case"youyou":{
+const t=r.manual?1.6+3.2*r.r:4.2,e=n.side*i(n.side*(n.x+n.dir*r.x*t),.25,H(n.idx)+.4),s=Math.max(.25,n.y+1.5+r.y*t);return{line:[[n.x,n.y+1.5],[e,s]],mark:{x:e,y:s},label:"接住来球 → 收回拍前 → 自己回击",good:!0}}case"jieli":{const e=t.relayPlan(s,n,r)
+;if(!e)return{label:"球不在本体或复制体身边",good:!1};const i=[];for(let t=0;t<=16;t++){const[s,n]=bez(e.P,t/16);i.push({x:s,y:n})}return{pts:i,mark:{x:e.tx,y:e.ty},label:e.label+(e.high&&"self"!==e.to?" · 起跳扣杀":""),good:!0}}case"tingyixia":return{
+rect:{x:n.x,y:.05,h:.2},label:"请君入瓮 · 手动轻巧回球 ×2",good:!0};case"shuangji":{const t=Match.prototype.skillTarget.call({halfOf:H,players:s.players},n,o,r);return{line:[[t.x-1.4,.04],[t.x+1.4,.04]],mark:t,label:"对方地面结冰 · 急停转向打滑 · 10秒",good:!0}}}
+return null},t.matchViewForSeat=function(t,e){const i=1-e,s=t.k?.p?.[i];if(!s?.[12]||!s[12].notes&&!s[12].sketch&&!s[12].seenStroke)return t;const n={...t.k,p:t.k.p.slice()},a=s.slice();a[12]={...a[12]},delete a[12].notes,
+delete a[12].sketch,delete a[12].seenStroke,n.p[i]=a,n.phase2d&&(n.phase2d=n.phase2d.slice(),n.phase2d[i]=[0,...n.phase2d[i].slice(1)]);const o={...t,k:n};if(t.pp){o.pp=t.pp.slice();const e=o.pp[i],s={...e.cnt};delete s.notes,
+delete s.sketch,delete s.seenStroke,o.pp[i]={...e,cnt:s}}return o},t.Match=Match,t.skillRecastReady=function(e,i,s){const n=e.shuttle?.ctl,a=n?.o===i.idx,o=e.ents||[];if("luchao"===s)return plantAction(e,i,t.botanyTarget(e,i))
+;if("xingmen"===s)return("rally"===e.phase||t.skillPlacementOpen(e,s))&&1===(e.ents||[]).filter(t=>"gate"===t.k&&t.t>0).length&&(e.ents||[]).some(t=>"gate"===t.k&&t.o===i.idx&&t.t>0)
+;if("xingyin"===s)return("rally"===e.phase||t.skillPlacementOpen(e,s))&&i.cnt.garden?.vines?.placed<3;if(W[s])return paperReady(e,paperOn(e,i,s));if("yueliang"===s)return a&&"orbit"===n.k&&!n.escape
+;if("hongxian"===s)return a&&"tether"===n.k;if("huichao"===s)return a&&"rewind"===n.k;if("dangteng"===s)return i.buff?.vine>0;if("zhongli"===s)return i.buff?.gravOn>0;if("shuangji"===s)return!1
+;if("diban"===s)return e.shuttle?.slam?.o===i.idx;if("baozi"===s)return e.shuttle?.bun?.o===i.idx;if("huiguo"===s)return e.shuttle?.wok?.o===i.idx;if("xuanpai"===s&&"spin"===i.cnt?.recall?.kind&&i.buff?.shoushi>0)return!0;const r={
+shensuo:"pole",xuanpai:"spin",youyou:"yoyo",shuizhong:"ripple"}[s];return!!r&&o.some(t=>t.k===r&&t.o===i.idx)}
+;const Y=new Set(["jibei","yimo","weichui","dianbu","bianpai","jieli_jump","tongqin","gongwei","jiaban","sanbu","yipai","jingmo"]),ns=t=>t.cnt.nv||(t.cnt.nv={}),ent=(t,e,i)=>e&&t?.ents?.find(t=>"newskill"===t.k&&t.o===e.idx&&t.sid===i&&t.t>0),add=(t,e,i,s,n={})=>t.addEnt("newskill",e.idx,e.x,e.y,s,{
+sid:i,T:s,...n}),mode=t=>t?.manual?t.y>.35?1:-1:0,spinUp=t=>{ns(t).spin=Math.min(3,(ns(t).spin||0)+1)},J={}
+;for(const t of["castCheck","cast","recast","mods","updatePlayer","handlePress","beginSwing","doHit","skShot","skAfterHit","skStep","skReset","touchShuttle","physEnv","shuttleScale","realT","skHitQ","skPointEnd","useSkill"])J[t]=Match.prototype[t]
+;function onFossil(e,i,s){return!!s&&Math.abs(i.x-s.x)<=1.15&&(!t.spatialNear||t.spatialNear(e,i,s,.9))}t.atWingSmashHeight=(t,i)=>Math.abs(i-t-e.SHOULDER)<=e.ARM;const Q=["splitBurst"];function moveVector(t,e,i){
+const s=t._skillAim3D,n=t.inputs[e.idx];let a,o=0;s?(a=s.y*e.dir,o=s.x):i?.manual?a=i.x*e.dir:Math.hypot(n.move||0,n.strafe||0)>.15?(a=n.move*e.dir,
+o=n.strafe||0):t.shuttle.live&&t.shuttle.lastHitter!==e.idx&&t.pred?(a=t.pred.landX-.55*e.dir-e.x,o=(t.pred.landZ??e.z??0)-(e.z||0)):a=e.side*e.x<1.5?-e.dir:e.dir;const r=Math.hypot(a,o)||1;return{x:a/r,z:o/r}}function slide(t,s,n,a){
+const o=moveVector(t,s,a),r=!s.onGround,l=r?2.15:2.65;!function startMove(t,s,n,a,o,r,l=0){for(const e of Q){const i=ent(t,s,e);i&&t.dropEnt(i)}s.dash3D=null,add(t,s,n,r,{from:s.x,to:s.side*i(s.side*a,e.X_NEAR,t.halfOf(s.idx)+.2),
+fromZ:s.z||0,toZ:i(o||0,-2.55,2.55),y0:s.y,air:!s.onGround,v0:s.vx||0,vz0:s.vz||0,endV:(t.inputs[s.idx].move||0)*s.dir*t.maxSpeed(s),endZ:(t.inputs[s.idx].strafe||0)*t.maxSpeed(s),hop:l})
+}(t,s,"splitBurst",s.x+o.x*l,(s.z||0)+o.z*l,r?.23:.28);const h=ns(s);h.slideUntil=t.time+2,h.slideDir=o.x,h.slideZ=o.z,h.spinTurn=Math.sign(o.z)||h.spinTurn||1,h.flowUntil=t.time+.62,h.flowKind="step",h.stepBank={t:Math.max(n.t,1),
+refunded:!!n.refunded},s.swing?.hit&&(s.swing=null,s.cooldown=0),s.slow=0,r&&(s.vy=Math.max(s.vy,-.75)),spinUp(s),n.n--,n.cool=t.time+.18,n.n<=0&&t.dropEnt(n)}function travel(t,e,i,s,n,a=0){const o=e*e,r=o*e;return{
+p:(2*r-3*o+1)*i+(r-2*o+e)*t.T*n+(-2*r+3*o)*s+(r-o)*t.T*a,v:((6*o-6*e)*i+(3*o-4*e+1)*t.T*n+(-6*o+6*e)*s+(3*o-2*e)*t.T*a)/t.T}}function pathOf(e,i,s,n=!1){const a=e.shuttle;return"3d"===e.courtMode?t.simulate3D({...a,...i,netHit:n
+},s,!1):t.simulate(a.x,a.y,i.vx,i.vy,6,!1,n,s)}function arcAt(e,s,n,a,o,r=52){const l=e.shuttle,h=a*Math.PI/180,c=n.x-l.x,d=(n.z||0)-(l.z||0),u="3d"===e.courtMode;let p=t.solveSpeed(l.x,l.y,s.dir,a,Math.abs(c),o),f=Math.atan2(d,Math.abs(c))
+;if(!Number.isFinite(p)||p>r)return null;const at=(t,e)=>({vx:s.dir*t*Math.cos(h)*Math.cos(e),vy:t*Math.sin(h),...u?{vz:t*Math.cos(h)*Math.sin(e)}:{}});if(u)for(let t=0;t<6;t++){const t=pathOf(e,at(p,f),o,!0),s=n.x-t.landX,a=n.z-t.landZ
+;if(Math.hypot(s,a)<.025)break;const l=.12,h=.012,c=pathOf(e,at(p+l,f),o,!0),d=pathOf(e,at(p,f+h),o,!0),u=(c.landX-t.landX)/l,y=(d.landX-t.landX)/h,x=(c.landZ-t.landZ)/l,m=(d.landZ-t.landZ)/h,g=u*m-y*x;if(Math.abs(g)<1e-6)break
+;p=i(p+i((s*m-a*y)/g,-8,8),1,r),f=i(f+i((a*u-s*x)/g,-.35,.35),-1.12,1.12)}const y=at(p,f),x=pathOf(e,y,o)
+;return!x.netHit&&s.dir*x.landX>.4&&s.dir*x.landX<e.halfOf(1-s.idx)-.12&&(!u||Math.abs(x.landZ)<2.45)&&Math.hypot(x.landX-n.x,u?x.landZ-n.z:0)<.3?y:null}const K=t.OFFICE_FLIGHT=Object.freeze({pressure:1,return:2,dart:4,glide:8})
+;function pressureAt(t,e,s){if(!t.hasPassive(e,"gongxiu")||!filmReturn(t,e,s))return null;const n=Math.hypot(t.shuttle.vx,t.shuttle.vy,t.shuttle.vz||0);return{speed:n,power:i((n-5)/22,0,1)}}
+const{lens:$,replay:tt,cut:et}=t.FILM_EDIT=Object.freeze({lens:1,replay:2,cut:4}),it=.14,st=.12,lensRate=t=>"3d"===t.courtMode?.54:.62,editFamily=t=>b[t]?"short":m[t]&&"flatclear"!==t&&"push"!==t?"attack":"deep",nt={clear:48,flatclear:32,
+lift:56,push:24,drop:20,slice:16,net:31,tumble:34,block:36,smash:-22,halfsmash:-12,drive:9,kill:-21};function freeEditBall(t){const e=t.shuttle;return t.skillsOn&&"rally"===t.phase&&e.live&&!e.held&&!e.ctl&&!e.bun&&!e.netHit}
+function activeLens(t,e){return freeEditBall(t)?t.ents.find(i=>"sanbu"===i.sid&&i.active&&i.hit===t.hitCount&&i.until>t.time&&i.t>0&&(!e||i.o===e.idx)):null}function clearLens(t,e){e.active=!1,delete e.until,e.n||t.dropEnt(e)}
+function legalEditPath(t,i,s){const n=i*s.landX;return!s.netHit&&n>.2&&n<=t.halfOf(i<0?0:1)+e.LINE_TOL&&("3d"!==t.courtMode||Math.abs(s.landZ)<=2.59+e.LINE_TOL)}function takeLens(t,e,i){const s=t.shuttle
+;if(!freeEditBall(t)||!i.n||i.active||i.hit===t.hitCount||"3d"!==t.courtMode&&ns(e).lensHit===t.hitCount||s.lastHitter===e.idx||s.lastHitter<0||s.selfToss===e.idx||s.x*e.side<-1.35||!s.crossedNet&&s.vx*e.side<=0)return
+;const n=!t.pred||"3d"===t.courtMode&&null==t.pred.landZ?pathOf(t,s,t.physEnv()):t.pred;legalEditPath(t,e.side,n)&&(i.active=!0,i.hit=t.hitCount,i.n--,i.until=t.time+Math.min(i.t,"3d"===t.courtMode?1.45:1.25),
+"3d"!==t.courtMode&&(ns(e).lensHit=t.hitCount),e.replan=!0,t.proc(e,"sanbu","慢镜取景"))}function editMode(t,e){const i=t._skillAim3D?.y??(e?.manual?Math.abs(e.x)>.27?e.x:e.y:0);return Math.abs(i)>.27?Math.sign(i):0}function filmReturn(t,e,i){
+const s=t.shuttle;return s.live&&!s.held&&!s.ctl&&!s.bun&&!s.netHit&&s.crossedNet&&s.lastHitter>=0&&s.lastHitter!==e.idx&&s.selfToss!==e.idx&&!i.serve&&!i.device&&!i.ownSide&&!t.cloneHitting}const cutAge=(t,e)=>e-t.cutAt-it
+;function cutRate(t,e){return t?.fast>1?1+(t.fast-1)*i(cutAge(t,e)/st,0,1):1}function cutIntegral(t,e){const i=Math.max(0,cutAge(t,e));return(t.fast-1)*(i<st?i*i/.24:i-.06)}t.editCutRate=cutRate,Object.assign(Match.prototype,{
+newcomerEnt(t,e){return ent(this,t,e)},useSkill(e,i=0,s){return!(this.skillsOn&&t.skillPrepared(this,e,e.kit?.act[i])&&!t.skillRecastReady(this,e,e.kit?.act[i]))&&J.useSkill.call(this,e,i,s)},castCheck(e,i){
+return Y.has(i)?"rally"===this.phase||t.skillPlacementOpen(this,i)?ent(this,e,i)?"技能已经准备好":"yimo"===i&&e.buff.wingRest>0?"收翼恢复中":"jieli_jump"===i&&!e.onGround&&e.cnt.nv?.airTurn?"这一跳已转体，落地后再起势":["dianbu","jieli_jump"].includes(i)&&(e.buff.prone>0||e.buff.slip>0||this.mods(e).fix||this.mods(e).noSwing)?"恢复站姿后再连招":["yimo","jieli_jump"].includes(i)&&this.mods(e).noJump?"当前不能起跳":["yimo","jieli_jump"].includes(i)&&this.shuttle.ctl?.o===e.idx?"先打出手里的球":null:"发球后才能用":J.castCheck.call(this,e,i)
+},cast(e,s,n=0,a){if(!Y.has(s))return J.cast.call(this,e,s,n,a);a=a||t.skillVector(s,n);const o=add(this,e,s,"dianbu"===s?6:"yimo"===s?3.2:"jibei"===s?12:"jieli_jump"===s?3.5:8,{mode:mode(a)})
+;if("jibei"===s&&Object.assign(o,this.skillTarget(e,s,a),{height:0,raised:!0}),"weichui"===s&&(o.n=2,o.t=o.T=8),"yimo"===s){const t=ent(this,e,"jibei"),s=onFossil(this,e,t)&&t.raised&&ns(e).platform===t.id&&e.onGround&&t.height>0;o.n=s?3:2,
+o.boost=s,o.targetY=i(e.y+.5,.55,2.1),s&&(o.t=o.T=4.2),e.buff.wingRest=o.t+1.6,e.onGround=!1,e.land=0,e.vy=4.8,e.y=Math.max(.04,e.y),e.replan=!0,ns(e).platform=0,this.addEnt("newskill",e.idx,e.x,e.y,.6,{sid:"wingBurst",boost:s})}
+if("dianbu"===s&&(o.n=2,slide(this,e,o,a)),"bianpai"===s&&(o.mode=editMode(this,a),o.n=2,o.t=o.T=10,o.turn=Math.sign(this._skillAim3D?.x)||ns(e).spinTurn||1),"jieli_jump"===s){const t=!e.onGround;if(e.land=0,t?(e.vy=Math.max(e.vy,3.6),
+this.spend(e,5)):J.handlePress.call(this,e,{btn:"jump"}),!e.onGround){e.vy*=t?1:1.28,spinUp(e),o.hang=0,o.dived=!1,ns(e).airTurn=!0;const i=ent(this,e,"splitBurst");(i||ns(e).slideUntil>this.time)&&(e.vx=6.5*(ns(e).slideDir||e.dir),
+e.vz=6.5*(ns(e).slideZ||0),o.driftX=e.vx,o.driftZ=e.vz,ns(e).slideUntil=0,i&&this.dropEnt(i))}}["tongqin","gongwei","jiaban"].includes(s)&&(o.n=2,o.t=o.T=12),"sanbu"===s&&(o.n=2,o.t=o.T=9,takeLens(this,e,o)),"yipai"===s&&(o.n=2,
+o.mode=editMode(this,a)),"jingmo"===s&&(o.n=2),["dianbu","bianpai","tongqin","gongwei","jieli_jump","jiaban","sanbu","yipai","jingmo"].includes(s)&&(e.skillCd=Math.min(e.skillCd,.12)),this.proc(e,s,t.SKILLS[s].name+" · 就绪")},
+recast(e,i,s,n){if(!Y.has(i))return J.recast.call(this,e,i,s,n);const a=ent(this,e,i);if(!a)return!1;if("rally"!==this.phase)return!0;if(n=n||t.skillVector(i,s),"yimo"===i)return this.dropEnt(a),e.buff.wingRest=1.6,e.vy=-2,!0
+;if("jibei"===i)return a.raised=!a.raised,this.proc(e,i,a.raised?"高台升起":"降台接低球"),!0;if("yipai"===i)return a.mode=editMode(this,n)||(a.mode<0?1:-1),this.proc(e,i,a.mode<0?"复映 · 切近":"复映 · 切深"),!0
+;if("bianpai"===i)return a.mode=editMode(this,n)||(a.mode>0?-1:1),a.turn=Math.sign(this._skillAim3D?.x)||a.turn,this.proc(e,i,a.mode>0?"燕尾 · 漂长":"燕尾 · 急坠"),!0
+;if("dianbu"===i)return!(this.mods(e).fix||this.mods(e).noSwing||e.buff.slip>0||ent(this,e,"splitBurst")||this.time<a.cool||(slide(this,e,a,n),0));if("jieli_jump"===i){
+if(e.onGround||a.dived||a.age<.16||this.mods(e).fix||this.mods(e).noSwing)return!1;const t=moveVector(this,e,n);a.dived=!0,a.hang=1,a.driftX=7.8*t.x,a.driftZ=7.8*t.z,e.vy=-4.2;const s=ent(this,e,"splitBurst");return s&&this.dropEnt(s),
+ns(e).flowUntil=this.time+.5,ns(e).flowKind="dive",spinUp(e),this.proc(e,i,"折翼俯冲 · 手动抢拍"),!0}return!1},mods(t){const e=J.mods.call(this,t);if(!this.skillsOn||"rally"!==this.phase)return e;if(!this.ents?.length)return e
+;ent(this,t,"yimo")&&(e.noJump=1,e.move*=1.3,e.accel*=1.65,e.reach*=1.2,e.timing*=1.15),ent(this,t,"weichui")&&(e.reach*=1.18,e.timing*=1.12);const i=ent(this,t,"jibei");return onFossil(this,t,i)&&ns(t).platform===i.id&&(e.reach*=1.12,
+e.timing*=1.18),ent(this,t,"jieli_jump")&&(e.reach*=1.28,e.timing*=1.16),this.hasPassive(t,"lvyue")&&activeLens(this,t)&&(e.move*=1.16,e.accel*=1.26,e.reach*=1.19),
+this.hasPassive(t,"gongxiu")&&ent(this,t,"tongqin")&&(e.reach*="3d"===this.courtMode?1.25:1.18,e.timing*="3d"===this.courtMode?1.3:1.2),Q.some(e=>ent(this,t,e))&&(e.reach*=1.12,e.timing*=1.12),e},updatePlayer(t,e){const i={x:t.x,y:t.y,
+z:t.z||0};J.updatePlayer.call(this,t,e),"3d"!==this.courtMode&&this.newcomerMove(t,e,i)},newcomerMove(s,n,a){if(!this.skillsOn||"rally"!==this.phase)return;const o=a.x,r=a.y,l=ns(s),h=Q.map(t=>ent(this,s,t)).find(Boolean)
+;if(l.fossilRecoil>0&&(l.fossilRecoil=Math.max(0,l.fossilRecoil-n)),h){const t=i((h.age+n)/h.T,0,1),e=travel(h,t,h.from,h.to,h.v0,h.endV),a=travel(h,t,h.fromZ,h.toZ,h.vz0,h.endZ);if(s.x=e.p,s.vx=e.v,"3d"===this.courtMode&&(s.z=a.p,
+s.vz=a.v),!h.air){const e=travel(h,t,h.y0,0,0);s.y=Math.max(0,e.p+h.hop*Math.sin(Math.PI*t)**2),s.vy=s.y>0?e.v+h.hop*Math.PI*Math.sin(2*Math.PI*t)/h.T:0,s.onGround=s.y<.025,s.land=0}l.movePose={kind:h.sid,w:Math.sin(Math.PI*t),
+dir:Math.sign(h.to-h.from)*s.dir},t>=1&&(h.air||(s.y=0,s.vy=0,s.onGround=!0),this.dropEnt(h))}else l.movePose&&(l.movePose.w*=Math.exp(-22*n),l.movePose.w<.01&&delete l.movePose)
+;s.x=this.playerSide(s)*i(this.playerSide(s)*s.x,e.X_NEAR,Math.min(e.X_FAR,this.halfOf(s.idx)+.6));const c=ent(this,s,"yimo"),d=ent(this,s,"jibei"),u=ns(s),p=function fossilHeight(t){return t?i(t.height??0,0,1.25):0}(d),f=onFossil(this,s,d)
+;if(c){const a=this.shuttle,l=a.live&&!a.held&&!a.netHit&&a.lastHitter!==s.idx&&s.side*a.x>-.5,h="smash"===s.swing?.btn&&!s.swing.hit&&s.swing.t<=e.SW_W1,d=l&&h&&t.atWingSmashHeight(r,a.y);if(l&&!d){
+const t=this.time-(this.pred?.t0??this.time),n=this.pred?.pts?.find(e=>e.t>=t+.18&&s.side*e.x>.15);c.targetY=i((n?.y??a.y)-e.SHOULDER-.25,.12,2.1)}const p=d?0:i((c.targetY??1)-r,-3.8*n,3.5*n);s.y=i(r+p,.04,2.1),s.vy=p/n,s.onGround=!1,
+s.land=0;const f="3d"===this.courtMode?1:this.mods(s).sideMove,y=i(this.inputs[s.idx].move||0,-1,1)*f*s.dir*this.maxSpeed(s);s.vx=t.lerp(s.vx,y,1-Math.exp(-16*n)),s.x=s.side*i(s.side*(o+s.vx*n),e.X_NEAR,this.halfOf(s.idx)+.3),u.platform=0
+}else f&&(s.onGround||u.platform===d.id||s.vy<=0&&r>=p&&s.y<=p)?(s.y=p,s.vy=0,s.onGround=!0,s.land=0,u.platform=d.id):u.platform&&(u.platform=0,s.onGround=!1,s.vy=Math.min(0,s.vy));const y=ent(this,s,"jieli_jump");if(y){
+if(l.turnPose=Math.sin(Math.PI*i(y.age/1.15,0,1)),l.turnAngle=2*Math.PI*i(y.age/.78,0,1),s.onGround&&y.age>.2)this.dropEnt(y),delete l.turnPose,delete l.turnAngle;else if(s.vy<0&&y.hang<.42&&(s.vy=Math.max(s.vy,-.65),y.hang+=n),
+null!=y.driftX&&!h){const e=1-Math.exp(-3*n);y.driftX=t.lerp(y.driftX,(this.inputs[s.idx].move||0)*("3d"===this.courtMode?1:this.mods(s).sideMove)*s.dir*this.maxSpeed(s),e),s.x=o+y.driftX*n,s.vx=y.driftX,
+"3d"===this.courtMode&&(y.driftZ=t.lerp(y.driftZ,(this.inputs[s.idx].strafe||0)*this.mods(s).sideMove*this.maxSpeed(s),e),s.z=i(a.z+y.driftZ*n,-2.65,2.65),s.vz=y.driftZ)}}else delete l.turnPose,delete l.turnAngle
+;s.onGround&&!y&&(l.airTurn=!1),s.x=this.playerSide(s)*i(this.playerSide(s)*s.x,e.X_NEAR,Math.min(e.X_FAR,this.halfOf(s.idx)+.6));const x=Math.hypot(s.x-o,"3d"===this.courtMode?s.z-a.z:0)
+;this.hasPassive(s,"dingzhou")&&l.travelUntil>this.time&&(l.travel=(l.travel||0)+x,l.travel>=1.15&&(spinUp(s),l.travelUntil=0,(l.recoveries||0)<3&&(l.recoveries=(l.recoveries||0)+1,s.stamina=Math.min(e.STAM_MAX,s.stamina+4))))
+;for(const t of this.ents)"newskill"===t.k&&t.o===s.idx&&"jibei"!==t.sid&&(t.x=s.x,t.y=s.y)},handlePress(t,e){const i=t.onGround,s=ns(t).platform;if("jump"===e.btn&&i){const e=Q.map(e=>ent(this,t,e)).find(Boolean);e&&this.dropEnt(e)}
+J.handlePress.call(this,t,e),this.skillsOn&&"jump"===e.btn&&i&&!t.onGround&&s&&(t.vy*=1.2,ns(t).platform=0,ns(t).fossilAir=this.time+3,add(this,t,"fossilFx",.5))},beginSwing(t,...e){return J.beginSwing.call(this,t,...e)},skHitQ(t,e,i){
+if(e=J.skHitQ.call(this,t,e,i),!this.skillsOn)return e;this.hasPassive(t,"dingzhou")&&(i.miaoQuality=e),ent(this,t,"yimo")&&(e=Math.max(e,.82));const s=ent(this,t,"jibei");if(onFossil(this,t,s)&&ns(t).platform===s.id&&(e=Math.max(e,.88)),
+ent(this,t,"weichui")&&(e=Math.max(e,.86)),this.hasPassive(t,"lvyue")&&activeLens(this,t)&&filmReturn(this,t,i))return Math.max(e,.83);const n=pressureAt(this,t,i)
+;return n?Math.max(e,ent(this,t,"tongqin")?"3d"===this.courtMode?.95:.9:.72+.14*n.power):e},doHit(t,...e){return this.shuttle.nf=null,J.doHit.call(this,t,...e)},skShot(e,s,n){if(J.skShot.call(this,e,s,n),
+!this.skillsOn||n.serve||n.device||n.ownSide)return;const a=ns(e),o=!this.cloneHitting&&ent(this,e,"weichui"),r=ent(this,e,"bianpai"),l={...s};let h=0,c=null;const d=ent(this,e,"yimo");if(o){
+const a=i(o.age/.6,.25,1),r=this.shuttle.y>2.6,l=o.mode||(["clear","lift"].includes(s.type)?1:-1);h=function shape(e,s,n,a,o=0,r=0,l=null){const h=e.shuttle,c={...J.physEnv.call(e)};delete c.spin;const d=l?{vx:l.vx*s.dir,vy:l.vy
+}:n,u=t.simulate(h.x,h.y,d.vx,d.vy,6,!1,!1,c),p=i(-s.side*u.landX+r,1.1,e.halfOf(1-s.idx)-.45),f=i(180*Math.atan2(d.vy,Math.abs(d.vx))/Math.PI+a,-18,72),y=-s.side*p,x=Math.abs(y-h.x),m={...c,spin:o}
+;for(const i of[f,Math.max(18,f),Math.max(36,f)]){const a=t.solveSpeed(h.x,h.y,s.dir,i,x,m);if(!Number.isFinite(a)||a>32)continue;const r=i*Math.PI/180,l=s.dir*a*Math.cos(r),c=a*Math.sin(r),d=t.simulate(h.x,h.y,l,c,6,!1,!1,m)
+;if(!d.netHit&&-s.side*d.landX>.5&&Math.abs(d.landX)<e.halfOf(1-s.idx)-.1)return n.vx=l,n.vy=c,n.reason=null,o}return 0}(this,e,s,l*(r?14:10)*a,0,l>0?.25:-.15),n.skill="weichui",n.big=1,--o.n<=0&&this.dropEnt(o),add(this,e,"tailFx",.65,{
+charge:a,dx:1,dy:.6*l})}const u=ent(this,e,"jibei"),p=u?.raised&&a.platform===u.id&&onFossil(this,e,u);if((d||o||p)&&function boboDive(e,s,n,a,o){const r=e.shuttle;if(r.y<2.6||!["smash","halfsmash","kill","drive"].includes(n.type))return!1
+;const l=o||n,h=e.physEnv(),c="3d"===e.courtMode,d=pathOf(e,l,h),u=a?.26:.4;if(d.t<=u)return!1
+;const p=e.halfOf(1-s.idx),f=i(-s.side*d.landX,1.25,p-.45),y=c?i(d.landZ,-2.25,2.25):0,x=s.dir*f-r.x,m=c?y-(r.z||0):0,g=Math.hypot(x,m),k=Math.hypot(l.vx,l.vy,l.vz||0),b=a?i(1.3*k,c?46:36,c?64:46):i(1.05*k,c?38:28,c?50:34)
+;let M=-130,z=28,w=null;for(;M<=z;){const i=Math.floor((M+z)/2),n=i/2,a=t.solveSpeed(0,r.y,1,n,g,h);if(!Number.isFinite(a)||a>b){M=i+1;continue}const o=n*Math.PI/180,l=Math.cos(o)*a,f={vx:l*x/g,vy:Math.sin(o)*a,vz:l*m/g},y=pathOf(e,f,h)
+;y.netHit||y.t<u||-s.side*y.landX<.6?M=i+1:(z=i-1,Math.abs(y.landX)<=p-.15&&(!c||Math.abs(y.landZ)<=2.4)&&y.t<(w?.t??d.t)&&(w={...f,t:y.t}))}return!!w&&(n.vx=w.vx,n.vy=w.vy,c&&(n.vz=w.vz),n.reason=null,!0)
+}(this,e,s,!!o,l)?(n.skill=o?"weichui":d?"yimo":"jibei",n.big=1,n.boboDive=!0,add(this,e,"diveFx",.65,{tail:!!o})):o&&this.shuttle.y>=2.6&&["smash","halfsmash","kill","drive"].includes(l.type)&&(Object.assign(s,l),h=0),r||(a.spin||0)>0){
+const t=a.spin||0,o=r?.mode||0,l=ent(this,e,"jieli_jump"),d=a.flowUntil>this.time||l&&!e.onGround&&Math.abs(e.vy)<1.2,u=this.shuttle.lastHitter===1-e.idx&&this.shuttle.selfToss!==e.idx&&!this.cloneHitting,p=this.hasPassive(e,"dingzhou")&&u&&(n.miaoQuality||0)>=.82&&t>=2&&(d||t>=3)
+;c=function rotateShot(t,e,s,n,a,o=0,r=!1){const l={...J.physEnv.call(t)
+},h=pathOf(t,s,l),c=180*Math.atan2(s.vy,Math.hypot(s.vx,s.vz||0))/Math.PI,d=a||(["clear","flatclear","lift"].includes(s.type)?1:-1),u=i(n/2,0,1),p=i(e.dir*h.landX+(d>0?.85+.35*u:-.85-.45*u),.85,t.halfOf(1-e.idx)-.4),f={x:e.dir*p,
+z:i(h.landZ||0,-2.1,2.1)};for(const n of[1,.72]){const a={dir:e.dir,lift:d*(.9+.48*u)*(r?1.18:1)*n,side:("3d"===t.courtMode?(o||Math.sign(s.vz)||1)*(.38+.18*u)*(r?1.25:1)*e.dir:0)*n},h={...l,curve:a};if(r){let i=null
+;for(const s of[-22,-10,0,10,20,32,44,56]){const n=arcAt(t,e,f,s,h,48);if(!n)continue;const a=pathOf(t,n,h);a.t>=.32&&(!i||a.t<i.t)&&(i={v:n,t:a.t})}if(i)return Object.assign(s,i.v,{reason:null}),a}
+for(const n of[d>0?-14:-10,d>0?-3:2,d>0?8:14]){const o=arcAt(t,e,f,i(c+n-(r?7:0),-32,72),h,Math.min(r?48:40,Math.max(18,Math.hypot(s.vx,s.vy,s.vz||0)*(r?1.45:1.18))));if(o)return Object.assign(s,o,{reason:null}),a}}return null
+}(this,e,s,r?t:.65*t,o,r?.turn||a.spinTurn,p),c&&(n.newcomerSolved=!0,h=c.lift*e.dir,n.skill=r?"bianpai":"dingzhou",n.big=p,n.miaoFlow=p,n.miaoSpin=t,a.spin=0,r&&--r.n<=0&&this.dropEnt(r),add(this,e,"curveFx",.65,{mode:Math.sign(c.lift),
+power:t,flow:p}))}if(function officeShot(e,s,n,a){const o=e.shuttle,r=pressureAt(e,s,a);if(!r)return;a.pressureReturn=!0,a.pressurePower=r.power
+;const l=ent(e,s,"tongqin"),h=ent(e,s,"gongwei"),c=ent(e,s,"jiaban"),d=J.physEnv.call(e),u="3d"===e.courtMode?t.aero3D(d):d,p=function dispatchShot(e,s,n,a,o,r,l,h,c){
+const d=e.shuttle,u=!!b[n.type],p=!!m[n.type]&&"flatclear"!==n.type,f=u?"short":p?"attack":"deep";let y=legalEditPath(e,s.dir,a)?s.dir*a.landX:n.direction3D?.x??(u?1.4:p?3.7:5.6);u&&l&&(y-=.4+.22*r.power),c&&(y+=u||p?-.35:.45),
+y=i(y,u?c?.85:.62:p?1.12:2.7,e.halfOf(1-s.idx)-.38);const x={x:s.dir*y,z:i(n.direction3D?.z??a.landZ??d.z??0,-2.4,2.4)},g=h||c?{dir:s.dir,dart:!!h,glide:!!c,foldAt:Math.max(.28,y*(u?.34:p?.43:.62))}:null,k=g?{...o,paper:g
+}:o,M=180*Math.atan2(n.vy,Math.hypot(n.vx,n.vz||0))/Math.PI;let z,w=44;if(p){const i=Math.hypot(n.vx,n.vy,n.vz||0);w=Math.min("3d"===e.courtMode?72:49,i*(1.08+.18*r.power+(l?.24:0)+(h?.14:0))+(l?.16*Math.max(0,r.speed-i):0)),
+z=[1,.87].map(e=>t.solveAngle(d.x,d.y,s.dir,w*e,Math.abs(x.x-d.x),-68,38,k)),z.push(M,M+12,M+25,30,45)}else{const t=i(M-(u?l?7:0:(h?23:6)+(l?5:0)+(c?5:0)),u?-22:h&&"3d"===e.courtMode?2:12,68);z=[t,t+8,t+17,t+29,65]}for(const t of z){
+const a=arcAt(e,s,x,i(t,-68,74),k,1.06*w);if(a)return Object.assign(n,a,{reason:null}),{paper:g,family:f}}return null}(e,s,n,pathOf(e,n,u),u,r,l,h,c);if(!p)return;const f=K.pressure|(l?K.return:0)|(h?K.dart:0)|(c?K.glide:0);a.office=f,
+a.officePaper=p.paper,a.newcomerSolved=!0,a.skill=c?"jiaban":h?"gongwei":l?"tongqin":"gongxiu",a.big=!!(f&~K.pressure);for(const t of[l,h,c])t&&--t.n<=0&&e.dropEnt(t);l&&add(e,s,"returnSeal",.55,{power:r.power,combo:!(!h&&!c)}),
+(h||c)&&e.addEnt("officeFold",s.idx,o.x,o.y,.48,{z:o.z||0,dir:s.dir,dart:!!h,glide:!!c,power:r.power})}(this,e,s,n),function playEdit(e,s,n,a){if(!e.hasPassive(s,"lvyue")||!filmReturn(e,s,a))return;a.filmReturn=!0
+;const o=activeLens(e,s),r=ent(e,s,"yipai"),l=ent(e,s,"jingmo");let h=o?$:0;const c=J.physEnv.call(e),d="3d"===e.courtMode?t.aero3D(c):c;let u;if(r){const l=pathOf(e,n,d);legalEditPath(e,s.dir,l)&&(a.filmSeed={
+angle:180*Math.atan2(n.vy,Math.hypot(n.vx,n.vz||0))/Math.PI,speed:Math.hypot(n.vx,n.vy,n.vz||0)}),function replayShot(e,s,n,a,o,r,l){
+const h=e.shuttle,c=editFamily(n.type),d=180*Math.atan2(n.vy,Math.hypot(n.vx,n.vz||0))/Math.PI,u=nt[n.type]??35,p=ns(s).film?.[c],f=p?i(.5*(p.angle-u),-10,10):0,y=legalEditPath(e,s.dir,l)?s.dir*l.landX:n.direction3D?.x??("short"===c?1.6:"attack"===c?3.8:5.6),x=i(n.direction3D?.z??l.landZ??h.z??0,-2.42,2.42),m=a.mode||("short"===c?-1:1),g=m*(("short"===c?.94:1.22)+(o?.32:0)),k="short"===c?.65:"attack"===c?1.08:2.65,b=Math.max(k,e.halfOf(1-s.idx)-.28)
+;for(const a of[1,.54]){const l={x:s.dir*i(y+g*a,k,b),z:x};if("attack"===c){const a=Math.hypot(n.vx,n.vy,n.vz||0),c=p?i(.15*(p.speed-a),-1.2,2.2):0,d=Math.hypot(l.x-h.x,x-(h.z||0)),u=i(a*(o?1.22:1.13)+c,a,Math.max(a,48))
+;for(const i of[1,.89]){const a=arcAt(e,s,l,t.solveAngle(0,h.y,1,u*i,d,-66,25,r),r,1.07*u);if(a)return Object.assign(n,a),!0}}else{const t=i(d+f+("deep"===c?-7:m>0?-5:0),-16,68);for(const a of[t,t+9,t+19,u+17]){
+const t=arcAt(e,s,l,i(a,-18,74),r,43);if(t)return Object.assign(n,t),!0}}}return!1}(e,s,n,r,!!o,d,l)?(a.newcomerSolved=!0,h|=tt,--r.n<=0&&e.dropEnt(r)):u=l}if(l&&(u??=pathOf(e,n,d),legalEditPath(e,s.dir,u))){h|=et
+;const i="3d"===e.courtMode?t.COURT3D.flightPace:1,s="attack"===editFamily(n.type),r=u.t/i<.45;a.editSpeed=(s?r?1.36:1.52:1.72)+(o?.13:h&tt?.1:0),--l.n<=0&&e.dropEnt(l)}a.edit=h,h&&(a.skill=h&tt?"yipai":h&et?"jingmo":"sanbu",
+a.big=!!(h&h-1))}(this,e,s,n),(o||d||p)&&!this.cloneHitting){a.fossilRecoil=.24;const t=this.shuttle;this.addEnt("fossilImpact",e.idx,t.x,t.y,.32,{z:t.z||0,dx:s.vx,dy:s.vy,dz:s.vz||0,tail:!!o})}
+(h||c||o||n.boboDive||n.edit||n.office)&&(n.nFlight={spin:h,curve:c,fast:n.editSpeed||1,owner:e.idx,dive:n.boboDive?o?2:1:0,...n.miaoFlow?{swallow:!0}:{},...n.edit?{edit:n.edit,cutAt:this.time}:{},...n.office?{office:n.office,
+power:n.pressurePower,paper:n.officePaper}:{}})},skAfterHit(t,i,s,n){for(const t of this.ents.slice())"sanbu"===t.sid&&t.active&&clearLens(this,t);if(this.shuttle.nf=null,J.skAfterHit.call(this,t,i,s,n),!this.skillsOn||n.serve)return
+;if(n.nFlight&&(this.shuttle.nf={...n.nFlight},this.rePred()),n.device||n.ownSide||["zipao","meida","huiguo"].includes(n.skill))return;if(n.pressureReturn){const i=ns(t);i.pressure=n.pressurePower,i.dispatchAt=this.time,
+i.dispatchBits=n.office||K.pressure,t.swing&&(t.swing.dur=Math.max(t.swing.t+.085,.7*t.swing.dur)),t.slow*=.78,(i.pressureRest||0)<6&&(i.pressureRest=(i.pressureRest||0)+1,t.stamina=Math.min(e.STAM_MAX,t.stamina+2))}
+const a=ns(t),o=ent(this,t,"yimo");if(o&&!this.cloneHitting&&!1!==n.manualReturn&&(o.n--,add(this,t,"wingBurst",.45,{boost:o.boost}),o.n<=0?(this.dropEnt(o),t.buff.wingRest=1.6,t.vy=-1,
+this.proc(t,"yimo","猎航结束")):this.proc(t,"yimo","猎航余 "+o.n+" 拍")),n.miaoFlow){t.swing&&(t.swing.dur=t.swing.t+Math.max(.055,.45*(t.swing.dur-t.swing.t))),t.slow=0,a.flowFx=.7,a.flowUntil=0,
+(a.flowRewards||0)<3&&(a.flowRewards=(a.flowRewards||0)+1,this.gainEnergy(t,6),t.stamina=Math.min(e.STAM_MAX,t.stamina+6));const i=ent(this,t,"dianbu"),s=a.stepBank;if(s&&!s.refunded){const e=i||add(this,t,"dianbu",Math.min(6,s.t),{n:0,
+mode:0});e.n=Math.min(2,e.n+1),e.refunded=!0,e.cool=this.time+.12,s.refunded=!0}this.proc(t,"dingzhou","流转！ · 追击快收")}if(this.hasPassive(t,"shihua")&&!1!==n.manualReturn&&(a.fossilCount||0)<2){
+const i=this.shuttle.y<1.3?0:this.shuttle.y<2.8?1:2;a.samples=(a.samples||0)|1<<i,7===a.samples&&(a.samples=0,a.fossilCount=(a.fossilCount||0)+1,this.gainEnergy(t,8),t.stamina=Math.min(e.STAM_MAX,t.stamina+10),
+this.proc(t,"shihua","三层采样 +8 能量 / +10 体力"))}this.hasPassive(t,"dingzhou")&&(a.travelUntil=this.time+8,a.travel=0),function archiveEdit(t,i,s,n){if(!n.filmReturn)return
+;const a=t.shuttle,o="3d"===t.courtMode&&null==t.pred?.landZ?pathOf(t,s,t.physEnv()):t.pred;if(!o||!legalEditPath(t,i.dir,o))return;const r=ns(i),l=editFamily(s.type),h=r.frames||0,c=r.filmRefunds||0
+;if(n.edit&tt)n.filmSeed&&((r.film??={})[l]=n.filmSeed);else{const t=Math.hypot(a.vx,a.vy,a.vz||0),e=180*Math.atan2(a.vy,Math.hypot(a.vx,a.vz||0))/Math.PI;(r.film??={})[l]={angle:e,speed:t}}
+n.edit&&r.frames>0&&(r.filmRefunds||0)<3&&(r.frames--,r.filmRefunds=(r.filmRefunds||0)+1,t.gainEnergy(i,5),i.stamina=Math.min(e.STAM_MAX,i.stamina+4),r.filmFlash=t.time+.38),r.lastFilm!==l&&(r.frames=Math.min(2,(r.frames||0)+1)),
+r.lastFilm=l,(r.frames||0)===h&&(r.filmRefunds||0)===c||t.passiveCue(i)}(this,t,i,n)},touchShuttle(...t){return this.shuttle.nf=null,J.touchShuttle.call(this,...t)},physEnv(){const t=J.physEnv.call(this),e=this.shuttle.nf
+;return this.skillsOn&&e?{...t,...e.curve?{curve:e.curve}:e.spin?{spin:e.spin}:{},...e.paper?{paper:e.paper}:{}}:t},shuttleScale(t=0){const e=J.shuttleScale.call(this);if(!freeEditBall(this))return e
+;if(activeLens(this))return e*lensRate(this);const i=this.shuttle.nf;return e*(i?.fast>1&&t>0?1+(cutIntegral(i,this.time)-cutIntegral(i,this.time-t))/t:cutRate(i,this.time))},editRealT(t,e=1){return function filmRealT(t,e,i){
+if(!freeEditBall(t))return null;const s=t.shuttle,n=s.nf?.fast>1?s.nf:null,a=activeLens(t);if(!a&&!n)return null;if(!(e>0))return 0
+;const o=Math.max(0,a?a.until-t.time:0),r=Math.max(0,s.rush||0),l=s.lastHitter!==t.slowFor?Math.max(0,t.slowT):0,h=[o,r,l];n&&h.push(n.cutAt+it-t.time,n.cutAt+it+st-t.time);let c=0
+;for(const s of h.filter(t=>t>0).sort((t,e)=>t-e).concat(Infinity)){if(s===c)continue;const a=i*(c<r?1.3:c<l?.45:1),h=a*(c<o?lensRate(t):cutRate(n,t.time+c)),d=s-c;if(!Number.isFinite(d))return c+e/h
+;const u=c<o?0:(a*cutRate(n,t.time+s)-h)/d,p=d*(h+u*d/2);if(e<=p)return c+2*e/(h+Math.sqrt(Math.max(0,h*h+2*u*e)));e-=p,c=s}return c}(this,t,e)},realT(e){return this.editRealT(e,t.returnPace(this.shuttle))??J.realT.call(this,e)},skStep(t){
+if("rally"!==this.phase)for(const e of this.ents)if(newPersistent(e)&&(Number.isFinite(e.cool)&&(e.cool+=t),"jibei"!==e.sid)){const t=this.players[e.o];e.x=t.x,e.y=t.y,null!=t.z&&(e.z=t.z)}
+if(this.skillsOn&&"rally"===this.phase)for(const e of this.ents)if("newskill"===e.k&&"jibei"===e.sid){const s=e.raised?1.25:0;e.height=(e.height||0)+i(s-(e.height||0),-6*t,4.2*t)}if(J.skStep.call(this,t),
+!this.skillsOn||"rally"!==this.phase)return;for(const e of this.players){const i=e.cnt.nv;i&&(i.flowFx>0&&(i.flowFx=Math.max(0,i.flowFx-t)),i.stepBank&&(i.stepBank.t-=t,i.stepBank.t<=0&&delete i.stepBank))}const e=this.shuttle
+;for(const t of this.ents.slice())"sanbu"===t.sid&&(t.active&&(!freeEditBall(this)||t.hit!==this.hitCount||t.until<=this.time)?(clearLens(this,t),this.players[t.o].replan=!0):t.active||takeLens(this,this.players[t.o],t))
+;e.nf&&(!e.live||e.netHit||e.ctl)&&(e.nf=null)},skPointEnd(...t){J.skPointEnd.call(this,...t);for(const t of this.ents.slice())"sanbu"===t.sid&&t.active&&clearLens(this,t);this.ents=this.ents.filter(t=>"newskill"!==t.k||newPersistent(t))
+;for(const t of this.players)t.cnt.nv&&(delete t.cnt.nv.movePose,delete t.cnt.nv.turnPose,delete t.cnt.nv.turnAngle);this.shuttle.nf=null},skReset(t){if(!t)for(const t of this.ents.slice())"sanbu"===t.sid&&t.active&&clearLens(this,t)
+;const e=this.players.map(t=>{const e=t.cnt.nv||{},i={};return e.spin&&(i.spin=e.spin,i.spinTurn=e.spinTurn),e.film&&(i.film=e.film),e.frames&&(i.frames=e.frames),e.lastFilm&&(i.lastFilm=e.lastFilm),i});J.skReset.call(this,t),
+this.shuttle.nf=null,t||this.players.forEach((t,i)=>{Object.keys(e[i]).length&&(t.cnt.nv=e[i])})}});const ot=t.skillRecastReady
+;t.skillRecastReady=(e,i,s)=>"jieli_jump"===s?!!ent(e,i,s)&&!ent(e,i,s).dived&&!i.onGround:Y.has(s)?!!t.SKILLS[s]?.recast&&!!ent(e,i,s):ot(e,i,s),t.skillPrepared=(t,e,i)=>({diban:"panReady",huiguo:"wokReady",baozi:"bunReady"}[i]?e.buff?.[{
+diban:"panReady",huiguo:"wokReady",baozi:"bunReady"}[i]]>0:["tongqin","gongwei","jiaban","sanbu","jingmo"].includes(i)&&!!ent(t,e,i)),t.skillRecastWait=(t,e,i)=>Math.max(0,(ent(t,e,i)?.cool||0)-t.time),t.skillRecastText=(e,i,s)=>{if(W[s]){
+const t=paperOn(e,i,s);return t?Z[paperCommand(t)]:null}if("luchao"===s){const s=t.botanyTarget(e,i);return s&&{pitcher:"吐球",gate:"换位",cannon:"发射",bellows:"鼓风",belt:"反转",graft:"嫁接",glider:i.buff?.canopy>0?"收翼":i.onGround?"借叶起跳":"展翼",
+roller:i.buff?.rollForm>0?"刹停":"卷起"}[s.recipe]||null}if("xingmen"===s)return"布置第二门";if("xingyin"===s)return"再放一藤";if(["diban","huiguo","baozi"].includes(s)){const t=i.buff||{},n=e.shuttle||{};if(t[{diban:"panReady",huiguo:"wokReady",
+baozi:"bunReady"}[s]]>0)return"下一拍";if("diban"===s&&n.slam?.o===i.idx)return n.slam.outlet?"出锅就绪":n.slam.n?"出锅 ×"+n.slam.n:"预选出锅";if("huiguo"===s&&n.wok?.o===i.idx)return n.wok.used?"回锅中":"收回补拍"
+;if("baozi"===s&&n.bun?.o===i.idx)return n.lastHitter===i.idx?"爆馅长短":"先回球"}const n=ent(e,i,s);if(!n)return null;const a=t.skillRecastWait(e,i,s)
+;return a>.05?a.toFixed(1)+"s":["tongqin","gongwei","jiaban","jingmo"].includes(s)?"余 "+n.n+" 拍":"sanbu"===s?n.active?"取景中":"余 "+n.n+" 球":"yipai"===s?(n.mode<0?"近剪":n.mode>0?"深剪":"自动")+" "+n.n:"dianbu"===s?"滑步 "+n.n:"bianpai"===s?(n.mode>0?"漂长":n.mode<0?"急坠":"双旋")+" "+n.n:"jieli_jump"===s?n.dived?"俯冲中":"再按俯冲":null
+};const rt=t.skillPreview;t.skillPreview=(s,n,a,o)=>{if("jibei"===a){const t=n.side*i(n.side*n.x-o.x*o.r*2.4,.8,(s.halfOf?s.halfOf(n.idx):e.HALF)-.7);return{mark:{x:t,y:0},line:[[t-1,0],[t+1,0]],good:!0,
+label:"jibei"===a?"高点阵地 · 再按升降":"通勤滑行 · 再按换向"}}if(["tongqin","gongwei","jiaban"].includes(a))return{mark:{x:n.x,y:n.y+1.4},good:!0,label:t.SKILLS[a].name+" · 两拍 · 普通击球触发"};if("bianpai"===a)return{
+line:[[n.x,n.y+1.4],[n.x+2*n.dir,n.y+1.7],[n.x+3*n.dir,n.y+(editMode(s,o)>0?2.1:.5)]],good:!0,label:editMode(s,o)>0?"燕尾漂长 · 两拍 · 再按切换":"燕尾急坠 · 两拍 · 再按切换"};if("yipai"===a){const t=editMode(s,o);return{mark:{x:n.dir*(t<0?1.2:t>0?5.9:3.5),y:0
+},good:!0,label:t<0?"复映 · 切近":t>0?"复映 · 切深":"复映 · 按球路构图"}}if("weichui"===a){const t=mode(o),e=t>0?.8:.15;return{line:[[n.x,n.y+1.4],[n.x+1.8*n.dir,n.y+1.4+1.8*e]],good:!0,label:(t>0?"预选高弧":"预选压低")+" · 8 秒内普通击球自动触发"}}return"dianbu"===a?{
+line:[[n.x,n.y+.1],[n.x+(o.x<0?-1:1)*n.dir*2.65,n.y+.1]],good:!0,label:"空地双滑 · 精准流转可返还一段"}:rt(s,n,a,o)}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,i=t.C,{clamp:s,lerp:n}=t,a=["feibai","liubai","luokuan","ouzhou","gongdan","kongjie","lingxin","kuorong","rongzai"],o=new Set(a),r=new Set(a),l={}
+;for(const t of["castCheck","cast","recast","mods","skHitQ","skShot","skAfterHit","skStep","skReset","skShuttle","afterHit","updatePlayer","scorePoint","touchShuttle"])l[t]=e[t];const state=t=>t.cnt.club||(t.cnt.club={ready:{}
+}),ready=(t,e)=>{const i=t?.cnt?.club?.ready?.[e];return i?.t>0?i:null
+},short=t=>["drop","slice","net","tumble","block"].includes(t),manual=(t,e,i)=>t.skillsOn&&!i?.serve&&!i?.device&&!i?.ownSide&&t.shuttle.live&&!t.shuttle.held&&!t.shuttle.ctl&&!t.shuttle.netHit&&(t.shuttle.lastHitter===1-e.idx&&t.shuttle.crossedNet||t.shuttle.selfToss===e.idx&&"gongdan"===t.shuttle.tossSkill)&&e.side*t.shuttle.x>0,opponentReturn=(t,e)=>"rally"===t.phase&&!t.cloneHitting&&t.shuttle.selfToss!==e.idx,path=(e,i)=>"3d"===e.courtMode?t.simulate3D({
+...e.shuttle,...i,netHit:!1},e.physEnv(),!1):t.simulate(e.shuttle.x,e.shuttle.y,i.vx,i.vy,6,!1,!1,e.physEnv()),consume=(t,e)=>{const i=ready(t,e);i&&i.n>0&&--i.n<=0&&delete state(t).ready[e]},effect=(t,e,i,s)=>{state(e).fx={id:i,t:.65},
+t.proc(e,i,s)},h=t.INK_SURGE=Object.freeze({perfect:2,radius:1.8,blind:1.6,burst:.8}),c=t.zhuzhuRules,d=t.yunhengRules;function recoverLoad(t,e,i){if(!t.hasPassive(e,"guance"))return;const s=state(e)
+;(s.cache||0)>=d.cache.max||(s.cache=(s.cache||0)+1,t.gainEnergy(e,d.cache.energy),effect(t,e,"guance",i+" · 缓存 +1 / 能量 +"+d.cache.energy))}function grantInk(t){const e=state(t);e.inkReady&&(e.inkReserve=(e.inkReserve||0)+1),e.inkReady=!0}
+t.clubInkCharges=t=>t.cnt?.club?.inkReady?1+(t.cnt.club.inkReserve||0):0;const u=t.SUN_STYLE=Object.freeze({step:1,air:2,rhythm:4}),clockWindow=t=>t?.hot?2:1.4;function riskShot(e,n,a,o){
+const r=e.shuttle,l="3d"===e.courtMode,h=e.halfOf(1-n.idx),c=path(e,a);let d=l?s(Number.isFinite(c.landZ)?c.landZ:r.z||0,-2.4,2.4):0,u="line"===o?h-.025:Math.min(1.25,h-.5);if(l&&"line"===o){const i=t.courtDirection(e.inputs[n.idx])
+;Math.abs(i.strafe)>.25&&(d=2.565*Math.sign(i.strafe),u=s(Number.isFinite(c.landX)?c.landX*n.dir:4,1.3,h-.2))}const p=n.dir*u-r.x,f=l?d-r.z:0,y=Math.hypot(p,f),x={...e.physEnv()},m={...x,wind:0};delete m.curve,delete m.paper
+;const candidate=s=>{const a=t.solveSpeed(l?0:r.x,r.y,l?1:n.dir,s,l?y:Math.abs(n.x)+u+(r.x-n.x)*-n.dir,l?m:x),o=s*Math.PI/180;if(!Number.isFinite(a)||a>(l?64:44)||a<.3)return null;const h={vx:Math.cos(o)*a*(l?p/y:n.dir),vy:Math.sin(o)*a,
+...l?{vz:Math.cos(o)*a*f/y}:{}},c=path(e,h)
+;return!((t,e,s)=>s&&!s.netHit&&Number.isFinite(s.landX)&&s.landX*e.dir>.18&&s.landX*e.dir<=t.halfOf(1-e.idx)+i.LINE_TOL&&("3d"!==t.courtMode||Number.isFinite(s.landZ)&&Math.abs(s.landZ)<=2.59+i.LINE_TOL))(e,n,c)||Math.abs(c.landX-n.dir*u)>.045||l&&Math.abs(c.landZ-d)>.045?null:{
+...h,r:c}};if("line"===o){for(const t of["smash"===a.type?-14:short(a.type)?24:46,16,32,48,60,70]){const e=candidate(t);if(e)return{vx:e.vx,vy:e.vy,...l?{vz:e.vz}:{},target:{x:n.dir*u,z:d},mode:o,net:e.r.netY}}return null}
+const g=(x.netH||i.NET_H)+i.SHUTTLE_R+.045;let k=null,b=-38,M=74;for(let t=0;t<15;t++){const t=(b+M)/2,e=candidate(t);e&&Number.isFinite(e.r.netY)&&e.r.netY>=g?(k=e,M=t):b=t}return k&&k.r.netY<g+.14?{vx:k.vx,vy:k.vy,...l?{vz:k.vz}:{},
+target:{x:n.dir*u,z:d},mode:o,net:k.r.netY}:null}function direction(e,i,n=!1,a){const o=e.inputs[i.idx],r="3d"===e.courtMode?t.courtDirection(o):{move:s(a?.manual?a.x:o.move||0,-1,1),strafe:0};let l=r.move*i.dir,h=r.strafe,c=Math.hypot(l,h)
+;return c<.1&&(l=(n?-1:1)*i.dir,h=0,c=1),{x:l/c,z:h/c}}function dash(t,e,i,s,n=!1,a){const o=direction(t,e,n,a),r=state(e),l="liubai"===i?c.slide:.27;r.dash={x:o.x,z:o.z,t:l,T:l,d:s,id:i},e.replan=!0}function T(t){return t.T||.27}
+t.sunClockWindow=clockWindow,t.clubRiskShot=riskShot,t.clubInkBlind=function(t,e){return t.skillsOn&&"rally"===t.phase&&(null==e?t.players:t.players.filter(t=>t.idx===e)).map(t=>t.cnt?.club?.inkBlind).find(t=>t?.t>0)||null},
+t.clubVisibility=function(e,s){const n=e.shuttle,a={hidden:!1,ghost:!1,reason:null};if(t.clubInkBlind(e,s))return{...a,hidden:!0,reason:"墨涌致盲"};if(e.skillsOn&&"rally"===e.phase)if(null!=s){const t=e.players[s]?.buff?.prismGlare
+;if(t>0)return{...a,hidden:!0,reason:"耀眼",glare:t}}else{const[t,i]=e.players,s=t.buff?.prismGlare||0,o=i.buff?.prismGlare||0;if(s>0||o>0){const e=s>0&&o>0?0:s>0?t.side:i.side;if(a.glare=Math.max(s,o),a.glareSide=e,!e||n.x*e>=0)return{...a,
+hidden:!0,reason:"耀眼"}}}if(!e.skillsOn||!n.live||n.held||n.netHit||n.ctl||"rally"!==e.phase)return a;const o=n.lastHitter;if(0!==o&&1!==o)return a
+;const r=1-o,l=null==s?r:s,h=n.clubShot,c=h?e.time-h.at:99,d=e.players[r],u=Math.hypot(n.x-d.x,(n.z||0)-(d.z||0),n.y-d.y-i.SHOULDER)<1.1,p=h?.owner===o&&h.hide&&c>=h.delay&&c<h.delay+h.hide&&!u&&n.y>.65,f=ready(e.players[o],"kuorong"),y=f&&!u&&n.x*d.side>.08&&n.y>f.height
+;return(p||y)&&(a.reason=p?"藏羽":"天空迷雾",a.hidden=l!==o,a.ghost=l===o),a},t.clubHintHidden=(e,i)=>t.clubVisibility(e,i).hidden||!!e.shuttle.hide||e.shuttle.veil>0,
+t.clubInkReady=(t,e)=>!(!t.skillsOn||"rally"!==t.phase||"moyun"!==e.kit?.passive||!e.cnt?.club?.inkReady||t.shuttle.selfToss===e.idx),e.clubReady=function(t,e){return ready(t,e)},e.clubTiming=function(e){const a=this.shuttle,o=state(e)
+;if(!this.skillsOn||!this.hasPassive(e,"moyun")||"rally"!==this.phase||!a.live||a.held||a.netHit||a.ctl||a.lastHitter===e.idx||t.clubHintHidden(this,e.idx)||e.swing?.hit||e.cooldown>0)return void delete o.timing
+;if(o.timing&&o.timing.ver===a.ver&&this.time<(o.timingSample||0))return;o.timingSample=this.time+.04;const r=this.pred,l=r?.pts;if(!l?.length)return void delete o.timing
+;const h=this.time-(r.t0??this.time),c=this.reachFor(e),d=Math.hypot(e.vx,e.vz||0);let u=null,p=null;const f="3d"===this.courtMode?.095:.065;for(const t of l){const a=this.realT(Math.max(0,t.t-h))
+;if(t.t<h||a<.025||a>.55||t.x*e.side<=i.SHUTTLE_R||t.y<=.25)continue;const o={...e,x:e.x+e.vx*Math.min(a,.14),z:(e.z||0)+(e.vz||0)*Math.min(a,.14),y:e.onGround?e.y:Math.max(0,e.y+e.vy*a-.5*i.G*a*a)
+},r=this.ringError(o,t),l=r+.06*Math.abs(a-i.SW_SWEET);if(r<f){const e=p&&p.e>f?s((p.e-f)/(p.e-r),0,1):1;u={value:l,e:f,t:p?n(p.t,a,e):a,x:p?n(p.x,t.x,e):t.x,y:p?n(p.y,t.y,e):t.y,z:p?n(p.z,t.z||0,e):t.z||0};break}
+r<.45*c&&(!u||l<u.value)&&(u={value:l,e:r,t:a,x:t.x,y:t.y,z:t.z||0}),p={e:r,t:a,x:t.x,y:t.y,z:t.z||0}}if(!u)return void delete o.timing;const y=this.time+u.t-i.SW_SWEET;o.timing={ver:a.ver,pressAt:y,hitAt:this.time+u.t,x:u.x,y:u.y,z:u.z,
+stable:d<1.5&&u.e<.28*c}},e.clubStyle=function(t,e,s){if(!this.hasPassive(t,"qiuyou"))return
+;const n=state(t),a=this.shuttle,o=short(s.type)?"short":"long",r=n.styleLast,l=n.styleBits||0,h=r?Math.hypot(t.x-r.x,(t.z||0)-r.z):0,c=[e.clubHoop||!t.onGround&&a.y>=2.4?u.air:0,e.clubBuzzer||r&&o!==r.cat?u.rhythm:0,h>=1.3||this.time-(n.stepAt??-99)<1.5?u.step:0].find(t=>t&&!(l&t))
+;n.hot||(n.possessions=(n.possessions||0)+1,n.styleBits=l|(c||0),n.styleBits&n.styleBits-1||n.possessions>=3?(n.hot=!0,n.styleBits=0,n.possessions=0,this.gainEnergy(t,6),t.stamina=Math.min(i.STAM_MAX,t.stamina+6),
+effect(this,t,"qiuyou","热手就绪 · +6 能量 / 体力")):c&&effect(this,t,"qiuyou",c===u.air?"空接 · 集另一种花式":c===u.rhythm?"节奏 · 集另一种花式":"突破 · 集另一种花式")),n.styleLast={cat:o,x:t.x,z:t.z||0},delete n.stepAt},e.castCheck=function(e,i){
+return o.has(i)?"rally"===this.phase||t.skillPlacementOpen(this,i)?ready(e,i)||"liubai"===i&&e.cnt.club?.silhouette?.t>0?"技能已就绪 · 按提示衔接":["liubai","ouzhou"].includes(i)&&(!e.onGround||e.buff.prone>0||this.mods(e).fix)?"落地站稳后使用":"rongzai"===i&&(e.buff.prone>0||this.mods(e).fix)?"先恢复站姿再反压":null:"发球后才能用":l.castCheck.call(this,e,i)
+},e.cast=function(e,n,...a){if(!o.has(n))return l.cast.call(this,e,n,...a);const r=t.SKILLS[n],h=state(e),u=h.ready[n]={t:r.dur,n:r.charges||0};if(e.skillCd=.18,e.replan=!0,h.fx={id:n,t:.65},this.hasPassive(e,"moyun")&&grantInk(e),
+this.hasPassive(e,"qiuyou")&&h.hot&&["ouzhou","gongdan","kongjie"].includes(n)&&(u.hot=!0,h.hot=!1,effect(this,e,"qiuyou","热手强化 · "+r.short)),"luokuan"===n&&(u.mode=(a[0]||0)<-.25?"net":"line"),"liubai"===n&&(h.silhouette={x:e.x,y:e.y,
+z:e.z||0,t:c.recall},e.skillCd=.09,dash(this,e,n,1.15,!0,a[1])),"ouzhou"===n&&(u.second=!0,u.steps=u.hot?2:1,u.first=direction(this,e,!1,a[1]),dash(this,e,n,1.65,!1,a[1]),h.drive={t:2.4},e.cooldown=Math.min(e.cooldown,.05)),"gongdan"===n){
+const i=!t.clubVisibility(this,e.idx).hidden&&this.pred?.pts?.find((t,i,s)=>i>0&&t.y<s[i-1].y&&t.y>1.1&&t.y<2.4&&t.x*e.side>.55&&t.t-(this.time-(this.pred.t0||0))>.16);u.x=e.side*s(i?e.side*i.x:Math.abs(e.x)-.65,.65,this.halfOf(e.idx)-.3),
+u.z=s(i?.z??e.z??0,-2.5,2.5),u.y=s(i?.y??1.5,1.2,2),u.warm=.12,u.n=u.hot?2:1,u.radius=u.hot?1.25:1.1,u.hot&&(u.t=9)}if("kongjie"===n&&u.hot&&(u.t=6),"kuorong"===n&&(u.height=d.fog.height,u.lowered=!1,u.at=this.time),"rongzai"===n){
+delete h.overload,delete h.inkBlind,e.cooldown=0,e.slow=0;for(const t of["prismGlare","prismFrost","soaked"])delete e.buff[t];e.swing&&(e.swing.hit||e.swing.t>=("3d"===this.courtMode?i.SW_W1:e.swing.dur))&&(e.swing=null),h.counterFx={t:.55,
+T:.55}}},e.recast=function(t,e,...i){if(!o.has(e))return l.recast.call(this,t,e,...i);const s=ready(t,e),n=state(t);if("rally"!==this.phase)return!1;if("liubai"===e){const i=n.silhouette
+;return i?.t>0&&!this.mods(t).fix&&!(t.buff.prone>0)&&(Object.assign(t,{x:i.x,y:i.y,z:i.z,vx:0,vy:0,vz:0,onGround:i.y<=0,replan:!0}),delete n.dash,delete n.silhouette,n.recallAt=this.time,this.hasPassive(t,"moyun")&&grantInk(t),
+effect(this,t,e,"回眸 · 闪回残影"),!0)}if(!s)return!1;if("luokuan"===e){const n=i[0]||0;return s.mode=n>.25?"line":n<-.25||"line"===s.mode?"net":"line",effect(this,t,e,"line"===s.mode?"落款 · 压线":"落款 · 贴网"),!0}
+return"kuorong"!==e||s.lowered?!("ouzhou"!==e||!s.second||!t.onGround||n.dash||(s.steps=Math.max(0,(s.steps??1)-1),s.second=s.steps>0,s.t=s.second?1.8:.45,dash(this,t,e,s.hot&&!s.second?1.4:1.9,!1,i[1]),n.drive={t:2.4},
+t.cooldown=Math.min(t.cooldown,.05),effect(this,t,e,s.hot&&!s.second?"热手 · 第三步":"换手切入 · 突破回球"),0)):(s.lowered=!0,s.height=d.fog.lowered,n.cache>0?n.cache--:s.t=Math.max(Math.min(.2,s.t),s.t-d.fog.shortfall),
+effect(this,t,e,"雾幕下沉 · "+s.height+" 米"),!0)},e.mods=function(t){const e=l.mods.call(this,t);if(!this.skillsOn||"rally"!==this.phase)return e;const i=t.cnt.club?.overload;return i?.n>0&&i.t>0&&(e.swing*=1.28),
+ready(t,"rongzai")&&(e.reach*=1.16,e.reachFast*=1.13,e.timing*=1.26),t.cnt.club?.drive?.t>0&&(e.reach*=1.14,e.timing*=1.2),t.cnt.club?.rebound?.t>0&&(e.jump*=1.16,e.reach*=1.16,e.timing*=1.25),e},e.skHitQ=function(t,e,i){
+if(e=l.skHitQ.call(this,t,e,i),manual(this,t,i)){const i=state(t),n=ready(t,"kongjie");opponentReturn(this,t)&&(i.overload?.n>0&&i.overload.t>0&&(e=s(e-.16,0,1)),ready(t,"rongzai")&&(e=Math.max(e,.9))),i.drive?.t>0&&(e=Math.max(e,.86)),
+this.shuttle.selfToss===t.idx&&"gongdan"===this.shuttle.tossSkill&&(e=Math.max(e,.94)),n&&(e=Math.max(e,n.t<=clockWindow(n)?.96:.88))}return i.clubQ=e,e},e.skShot=function(t,e,i){
+const s=manual(this,t,i),n=this.shuttle,a=n.clubShot,o=s&&opponentReturn(this,t);if(l.skShot.call(this,t,e,i),!s)return;i.clubReturn=!0,i.clubUsed=[],i.clubIncoming=a?.owner===1-t.idx?{...a}:null,i.clubOpponentReturn=o
+;const r=state(t),h=ready(t,"luokuan"),u=ready(t,"kongjie"),p=i.clubQ??t.swing?.q??.7,f=u&&u.t<=clockWindow(u);if(i.clubBuzzer=!!f,i.clubDrive=r.drive?.t>0,i.clubFinish=!!u,i.clubOpponentReturn&&ready(t,"rongzai")){
+i.clubUsed.push("rongzai");const t=Math.min(r.cache||0,d.counter.cacheLimit);i.clubCounter={cache:t,rush:Math.min(.92,.42+.022*Math.max(0,(i.incomingSpeed||0)-10)+.12*t)}}if(i.clubInkEligible=this.hasPassive(t,"moyun")&&n.selfToss!==t.idx,
+i.clubInk=i.clubInkEligible&&!!r.inkReady,h||f){const s=h?.mode||(short(e.type)?"net":"line"),n=p>=.55?riskShot(this,t,e,s):null;n&&(Object.assign(e,{vx:n.vx,vy:n.vy,..."3d"===this.courtMode?{vz:n.vz}:{},reason:null}),i.clubRisk=n,
+i.newcomerSolved=!0),h&&this.spend(t,p>=.85?0:8*this.costMul(t,!0)),h&&(i.clubUsed.push("luokuan"),i.cinnabar=!0),f&&i.clubUsed.push("kongjie"),n||effect(this,t,h?"luokuan":"kongjie","险球失准 · 保留原球路")}
+ready(t,"feibai")&&(i.clubUsed.push("feibai"),i.clubHide=c.conceal),ready(t,"liubai")&&(i.clubUsed.push("liubai"),i.clubDecoy=.6),i.clubOpponentReturn&&ready(t,"lingxin")&&(i.clubUsed.push("lingxin"),i.clubLoad=!0),
+i.clubHoop="gongdan"===n.tossSkill&&n.selfToss===t.idx,u&&!i.clubUsed.includes("kongjie")&&i.clubUsed.push("kongjie"),i.clubUsed.length&&(i.skill=i.clubUsed.at(-1))},e.touchShuttle=function(t,...e){const i=this.clubInkContact(t)
+;this.shuttle.clubShot=null;const s=l.touchShuttle.call(this,t,...e);return i&&this.clubInkBurst(t,i),s},e.afterHit=function(t,e,i,s){const n=this.shuttle.clubShot;s.clubIncoming||n?.owner!==1-t.idx||(s.clubIncoming={...n})
+;const a=this.clubInkContact(t,s);this.shuttle.clubShot=null,l.afterHit.call(this,t,e,i,s),a&&this.clubInkBurst(t,a)},e.skAfterHit=function(e,n,a,o){if(l.skAfterHit.call(this,e,n,a,o),!this.skillsOn||!o.clubReturn)return
+;const r=state(e),c=this.shuttle;o.clubOpponentReturn&&r.overload?.n>0&&r.overload.t>0&&(this.spend(e,(short(n.type)?2:4)*this.costMul(e,!0)),--r.overload.n<=0&&(delete r.overload,effect(this,e,"lingxin","负载清空")))
+;const u=o.clubOpponentReturn&&o.clubIncoming?.load;u&&(o.clubCounter?(o.clubCounter.rush=Math.min(.92,o.clubCounter.rush+.12),this.gainEnergy(e,d.counter.absorbEnergy)):(this.spend(e,14*this.costMul(e,!0)),r.overload={n:2,t:10,
+owner:o.clubIncoming.owner},effect(this,e,"lingxin","过载 · 接下来两拍迟缓")),recoverLoad(this,this.players[o.clubIncoming.owner],"过载回收"));for(const t of o.clubUsed||[])consume(e,t)
+;if((o.clubHide||o.clubLoad||o.clubRisk||o.clubInk||o.clubCounter)&&(c.clubShot={owner:e.idx,at:this.time,delay:.16,hide:o.clubHide||0,load:!!o.clubLoad,ink:!!o.clubInk,counter:!!o.clubCounter,risk:o.clubRisk?{mode:o.clubRisk.mode,
+...o.clubRisk.target}:null}),o.cinnabar&&o.clubRisk&&this.addEnt("cinnabarMark",e.idx,o.clubRisk.target.x,.06,1.15,{z:o.clubRisk.target.z,mode:o.clubRisk.mode}),
+(o.clubDrive||o.clubHoop||o.clubFinish)&&(c.rush=Math.max(c.rush||0,o.clubBuzzer?.6:o.clubHoop?.42:o.clubFinish?.3:.24),o.clubDrive&&(delete r.drive,e.stamina=Math.min(i.STAM_MAX,e.stamina+4)),o.clubHoop&&(delete r.rebound,
+e.stamina=Math.min(i.STAM_MAX,e.stamina+5)),e.swing&&(e.swing.dur=Math.max(e.swing.t+.08,.78*e.swing.dur)),
+effect(this,e,o.clubFinish?"kongjie":o.clubHoop?"gongdan":"ouzhou",o.clubBuzzer?"压哨绝杀！":o.clubHoop?"篮板补扣 · 二次进攻":o.clubFinish?"强投命中 · 加速回球":"突破出手 · 快速收拍")),o.clubCounter&&(r.cache=(r.cache||0)-o.clubCounter.cache,delete r.overload,
+delete r.inkBlind,c.rush=Math.max(c.rush||0,o.clubCounter.rush),e.stamina=Math.min(i.STAM_MAX,e.stamina+d.counter.stamina+o.clubCounter.cache*d.counter.perCache),e.swing&&(e.swing.dur-=.32*Math.max(0,e.swing.dur-e.swing.t)),r.counterFx={
+t:.55,T:.55}),o.clubDecoy){const i=short(n.type)?this.halfOf(1-e.idx)-.7:1.3,a=short(n.type)?48:22,l="3d"===this.courtMode?t.solveShot3D(c,{x:e.dir*i,z:s(-(this.pred?.landZ??e.z??0),-2.2,2.2)
+},short(n.type)?"clear":"drop",1,this.physEnv()):(()=>{const[t,s]=this.launchFrom(c.x,c.y,e.dir,a,i,.12);return{vx:t,vy:s}})();r.decoy={x:c.x,y:c.y,z:c.z||0,...l,space3D:"3d"===this.courtMode,live:!0,t:o.clubDecoy,life:o.clubDecoy,age:0,
+o:e.idx},this.players[1-e.idx].fooled=!0,effect(this,e,"liubai","回眸 · 虚实双线")}o.clubUsed.length&&(r.fx={id:o.clubUsed.at(-1),t:.65}),o.clubInkEligible&&(o.clubInk&&(r.inkReserve>0?r.inkReserve--:r.inkReady=!1,
+effect(this,e,"moyun","墨涌 · 此球附墨")),a>=.85&&(r.inkCount=Math.min(h.perfect,(r.inkCount||0)+1),r.inkCount===h.perfect&&(r.inkCount=0,grantInk(e),effect(this,e,"moyun","墨涌蓄满 · 下一拍附墨")))),
+o.clubOpponentReturn&&(o.incomingSpeed>=d.cache.speed||c.y>=d.cache.high||c.y<=d.cache.low)&&recoverLoad(this,e,"接球回收"),o.clubCounter&&effect(this,e,"rongzai",u?"吸收过载 · 快回一拍 / 能量 +"+d.counter.absorbEnergy:"熔断反压 · 快回一拍"),
+this.clubStyle(e,o,n),delete r.timing},e.updatePlayer=function(t,e){l.updatePlayer.call(this,t,e);const n=t.cnt.club?.dash;if(!this.skillsOn||"rally"!==this.phase||!n)return
+;if(n.t<=0||!t.onGround||this.mods(t).fix||t.buff.prone>0)return void delete t.cnt.club.dash;const a=n.t/T(n),o=s((n.t-e)/T(n),0,1),ease=t=>t*t*(3-2*t),r=(ease(a)-ease(o))*n.d;t.x=t.side*s(t.side*(t.x+n.x*r),i.X_NEAR,this.halfOf(t.idx)+.3),
+"3d"===this.courtMode&&(t.z=s((t.z||0)+n.z*r,-3.05,3.05)),n.t-=e,n.t<=0&&"ouzhou"===n.id&&(t.cnt.club.stepAt=this.time,delete t.cnt.club.dash)},e.clubSlideContact=function(t,e,a){const o=this.shuttle
+;if(!this.skillsOn||!t||!o.live||o.held||o.ctl||o.netHit||!o.crossedNet)return!1;const r=this.players[1-o.lastHitter],l=r?.cnt.club?.dash;if("liubai"!==l?.id||l.hit||o.selfToss===r.idx||this.mods(r).noSwing)return!1
+;const h=t.players[r.idx],c=this.reachFor(r),d={x:r.x,y:r.y,z:r.z,dir:r.dir,cnt:r.cnt},u=s(a/e,0,1),p=Math.hypot(o.x-t.x,o.y-t.y,(o.z||0)-(t.z||0))+Math.hypot(r.x-h.x,(r.z||0)-(h.z||0)),f=s(Math.ceil(p/.035),2,96);for(let e=0;e<=f;e++){
+const s=e/f,a=s*u,p={x:n(t.x,o.x,s),y:n(t.y,o.y,s),z:n(t.z||0,o.z||0,s)};if(p.y<=i.SHUTTLE_R||!this.contactAllowed(r,p))continue;const y={...d,x:n(h.x,r.x,a),y:n(h.y,r.y,a),z:n(h.z||0,r.z||0,a)},x=this.ringError(y,p);if(x>=c)continue
+;l.hit=!0,o.x=p.x,o.y=p.y,r.x=y.x,r.y=y.y,o.space3D&&(o.z=p.z,r.z=y.z);const m=r.shotQueue3D;if(!r.swing||r.swing.hit||r.swing.serve){const t=m?.btn||r.bufferedShot||(Math.abs(p.x)<2.1&&p.y>=1.7?"drop":"clear");r.swing=null,r.cooldown=0,
+this.beginSwing(r,t,0,!!m?.paid3D,r.bufferedAim,m?.strokeAim||r.bufferedStrokeAim)}const g=r.swing;return r.shotQueue3D=r.bufferedShot=null,r.bufferT=0,g.strike3D=null,g.clubSlide=!0,g.t=i.SW_SWEET-.04,this.doHit(r,g,x,c),r.x=d.x,r.y=d.y,
+o.space3D&&(r.z=d.z),!0}return!1},e.clubInkContact=function(t,e={}){const i=this.shuttle,s=i.clubShot
+;return!this.skillsOn||"rally"!==this.phase||!s?.ink||s.owner!==1-t.idx||s.owner!==i.lastHitter||!i.live||i.held||i.netHit||e.serve||e.ownSide||i.selfToss===t.idx||i.x*t.side<=0?null:(s.ink=!1,{owner:s.owner,x:i.x,y:i.y,
+z:"3d"===this.courtMode&&i.z||0})},e.clubInkBurst=function(t,{owner:e,x:i,y:s,z:n}){const a=this.players[e];state(a).inkBurst={x:i,y:s,z:n,t:h.burst,T:h.burst,r:h.radius}
+;const o=Math.hypot(t.x-i,t.y+1-s,"3d"===this.courtMode?(t.z||0)-n:0)<=h.radius;o&&(state(t).inkBlind={t:h.blind,T:h.blind,owner:e}),this.proc(a,"moyun",o?"墨涌 · 溅墨致盲":"墨涌 · 溅墨",{inkBurst:!0,x:i,y:s,z:n})},e.skShuttle=function(t,e){
+const i=l.skShuttle.call(this,t,e);if(i||!this.skillsOn)return i;const a=this.shuttle;if(!a.live||a.held||a.netHit||a.ctl||!a.crossedNet)return!1;for(const e of this.players){const i=ready(e,"gongdan")
+;if(!i||i.warm>0||a.lastHitter===e.idx||a.x*e.side<=.1||a.vy>=0)continue;const o={x:t?.x??a.x,y:t?.y??a.y,z:t?.z??this._previous3D?.z??a.z??0},r={x:a.x,y:a.y,z:a.z||0
+},l=[r.x-o.x,r.y-o.y,r.z-o.z],h=l.reduce((t,e)=>t+e*e,0)||1,c=s(((i.x-o.x)*l[0]+(i.y-o.y)*l[1]+(i.z-o.z)*l[2])/h,0,1),d=n(o.x,r.x,c),u=n(o.y,r.y,c),p=n(o.z,r.z,c);if(Math.hypot(d-i.x,.7*(u-i.y),p-i.z)>(i.radius||1.1))continue
+;const f=this.clubInkContact(e);return Object.assign(a,{x:d,y:Math.max(.85,u),z:p,vx:s(1.6*(e.x+.35*e.dir-d),-3.2,3.2),vy:7.2,vz:s(1.6*((e.z||0)-p),-3,3),netHit:!1,crossedNet:!1,ctl:null,lastHitter:e.idx,isServe:!1,selfToss:e.idx,
+tossSkill:"gongdan",clubShot:null}),state(e).rebound={t:2.4},e.cooldown=0,e.slow=0,e.swing?.hit&&(e.swing=null),a.ver++,this.hitCount++,--i.n<=0?delete state(e).ready.gongdan:i.warm=.45,this.rePred(),this.emit({type:"hit",p:e.idx,
+shot:"lift",name:"篮板空接",q:.8,x:a.x,y:a.y,z:a.z,vx:a.vx,vy:a.vy,vz:a.vz,skill:"gongdan",device:!0}),effect(this,e,"gongdan","篮板托起 · 自己起跳扣下"),f&&this.clubInkBurst(e,f),!0}return!1},e.skStep=function(e){if(l.skStep.call(this,e),
+this.skillsOn&&"rally"===this.phase)for(const i of this.players){const s=i.cnt.club;if(s){for(const[t,n]of Object.entries(s.ready))n.t=Math.max(0,n.t-e),n.warm>0&&(n.warm-=e),n.t||("kongjie"===t&&effect(this,i,t,"压哨结束"),delete s.ready[t])
+;for(const t of["fx","overload","silhouette","inkBlind","inkBurst","counterFx","drive","rebound"])s[t]&&(s[t].t-=e)<=0&&delete s[t];if(s.decoy){const i=s.decoy;i.t-=e,i.age+=e;const n=t.stepShuttle(i,e*this.shuttleScale(),this.physEnv())
+;("floor"===n||"net"===n||i.t<=0)&&delete s.decoy}this.clubTiming(i)}}},e.skReset=function(t){const e=this.players.map(t=>Object.fromEntries(Object.entries(t.cnt.club?.ready||{}).filter(([t])=>r.has(t)))),i=this.players.map(t=>({
+inkCount:t.cnt.club?.inkCount||0,inkReady:!!t.cnt.club?.inkReady,inkReserve:t.cnt.club?.inkReserve||0
+})),s=this.players.map(t=>!!t.cnt.club?.hot),n=this.players.map(t=>Object.fromEntries(["overload","inkBlind","cache","styleBits","possessions","drive"].filter(e=>null!=t.cnt.club?.[e]).map(e=>[e,t.cnt.club[e]])));l.skReset.call(this,t),
+this.shuttle.clubShot=null,this.players.forEach((a,o)=>{a.cnt.club={ready:t?{}:e[o],...t?{}:{...i[o],hot:s[o],...n[o]}}})},e.scorePoint=function(...t){const e=l.scorePoint.apply(this,t);this.shuttle.clubShot=null
+;for(const t of this.players){const e=t.cnt.club;if(e){for(const t of["dash","silhouette","recallAt","decoy","inkBurst","styleLast","stepAt","timing","counterFx","rebound"])delete e[t]
+;for(const t of Object.keys(e.ready))r.has(t)||delete e.ready[t]}}return e};const p=t.skillPrepared,f=t.skillRecastReady,y=t.skillRecastText;t.skillPrepared=(t,e,i)=>"fanshe"!==i&&(o.has(i)?!!ready(e,i):p(t,e,i)),
+t.skillRecastReady=(t,e,i)=>{if(!o.has(i))return f(t,e,i);if("rally"!==t.phase)return!1;if("liubai"===i)return e.cnt.club?.silhouette?.t>0;const s=ready(e,i);return!!s&&("luokuan"===i||"kuorong"===i&&!s.lowered||"ouzhou"===i&&s.second)},
+t.skillRecastText=(t,e,i)=>{const s=e.cnt.club?.silhouette;if("liubai"===i&&s?.t>0)return"闪回 · "+s.t.toFixed(1)+"秒";const n=ready(e,i)
+;return n?"luokuan"===i?"line"===n.mode?"压线 · 再按贴网":"贴网 · 再按压线":"kuorong"===i?n.height+"m · "+Math.ceil(n.t)+"s":"rongzai"===i?"手动接球反压":"lingxin"===i?"过载余"+n.n+"拍":"ouzhou"===i?n.second?"再按换手"+(n.steps>1?" ×"+n.steps:""):"换手完成":"kongjie"===i?n.t<=clockWindow(n)?"压哨！":n.t.toFixed(1)+"s":"gongdan"===i?"篮板余 "+n.n+" 次":"feibai"===i?"藏羽余"+n.n+"拍":"下一拍":y(t,e,i)
+};const x=t.skPack,m=t.skUnpack;t.skPack=function(t){const e=x(t);return e&&(e.cf=t.shuttle.clubShot?{...t.shuttle.clubShot}:null),e},t.skUnpack=function(t,...e){m(t,...e);const i=e[1]??e[0];t.shuttle.clubShot=i?.cf?{...i.cf}:null}}(),
+function(){"use strict";const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,{clamp:i,lerp:s}=t,n=t.C,{forecourt:a,step:o,domain:r,bow:l}=t.ranranRules,h={}
+;for(const t of["castCheck","cast","recast","mods","updatePlayer","skHitQ","skShot","afterHit","skAfterHit","skShuttle","skStep","skReset","scorePoint","yoyoCatch","yoyoRelease","skControl"])h[t]=e[t]
+;const state=t=>t.cnt.ribbon||(t.cnt.ribbon={}),fx=(t,e,i,s=e.x,n=e.y+.3,a={})=>t.addEnt("atelier",e.idx,s,n,.65,{sid:i,z:e.z||0,...a
+}),c=new Set(["net","tumble","block","drop","slice","drive","push","kill","halfsmash"]),front=t=>t.side*t.x<=a,incoming=(t,e,i)=>t.skillsOn&&"rally"===t.phase&&(t=>!t.serve&&!t.device&&!t.ownSide)(i)&&!t.cloneHitting&&t.shuttle.live&&!t.shuttle.held&&!t.shuttle.netHit&&!t.shuttle.ctl&&t.shuttle.lastHitter===1-e.idx&&t.shuttle.crossedNet&&t.shuttle.selfToss!==e.idx&&e.side*t.shuttle.x>0,netContact=(t,e)=>front(e)&&e.side*t.shuttle.x>0&&e.side*t.shuttle.x<=a&&t.shuttle.y<=3.35
+;function direction(t,e,i){const s=t.inputs?.[e.idx]||{},n="3d"===t.courtMode;let a=n?(s.move||0)*e.dir:(i?.manual?i.x:s.move||0)*e.dir,o=n&&s.strafe||0;if(Math.hypot(a,o)<.15){
+const i=t.shuttle,s=(t.incomingTo?t.incomingTo(e):i.live&&i.lastHitter!==e.idx)&&!i.ctl;a=s?i.x-e.x-.6*e.dir:e.dir,o=n&&s?(i.z||0)-(e.z||0):0}const r=Math.hypot(a,o)||1;return{x:a/r,z:o/r}}
+e.ribbonFlight=function(e,{depth:s,z:a=0,minAngle:o=-35,curve:r}){const l=this.shuttle,h="3d"===this.courtMode,c={...this.physEnv()};if(l.nf&&(delete c.curve,delete c.paper,delete c.spin),r&&(c.curve=r),
+(c.g??1)<=0||l.y<=n.SHUTTLE_R+.05)return null;const d=e.dir*i(s,.55,this.halfOf(1-e.idx)-.3),u=i(a,-2.4,2.4),p=d-l.x,f=h?u-(l.z||0):0,y=Math.hypot(p,f);if(p*e.dir<=.05)return null;const x={...c,wind:0,windZ:0
+},m=(c.netH||n.NET_H)+n.SHUTTLE_R+.1,path=(e,i=!1)=>h?t.simulate3D({...l,...e,netHit:i},c,!1):t.simulate(l.x,l.y,e.vx,e.vy,6,!1,i,c),g=h?120:32,fit=t=>{if(h&&(c.wind||c.windZ||c.gFar||r))for(let e=0;e<8;e++){
+const e=path(t,!0),s=d-e.landX,n=u-e.landZ;if(Math.hypot(s,n)<.012)break;const a=path({...t,vx:t.vx+.1},!0),o=path({...t,vz:t.vz+.1},!0),r=(a.landX-e.landX)/.1,l=(o.landX-e.landX)/.1,h=(a.landZ-e.landZ)/.1,c=(o.landZ-e.landZ)/.1,p=r*c-l*h
+;if(Math.abs(p)<1e-7)break;t.vx+=i((s*c-n*l)/p,-6,6),t.vz+=i((n*r-s*h)/p,-6,6)}if(h&&Math.hypot(t.vx,t.vy,t.vz)>g)return null;const s=path(t)
+;return s.netHit||s.t>=5.5||Math.hypot(s.landX-d,h?s.landZ-u:0)>.04||l.x*e.side>0&&(!Number.isFinite(s.netY)||s.netY<m)?null:t};if(r){for(const t of[8,12,16,20,24,28,32]){const e=fit({vx:p,vy:t,vz:f});if(e)return e}return null}
+const candidate=i=>{const s=i*Math.PI/180,n=Math.atan2(f,Math.abs(p)),a=t.solveSpeed(h?0:l.x,l.y,h?1:e.dir,i,h?y:Math.abs(p),h?x:c);return!Number.isFinite(a)||a>g?null:fit({vx:e.dir*a*Math.cos(s)*Math.cos(n),vy:a*Math.sin(s),...h?{
+vz:a*Math.cos(s)*Math.sin(n)}:{}})};let k=o,b=candidate(k);if(b)return b;for(const t of[45,65,74,78,80,82,84,86,88]){if(t<=k)continue;if(b=candidate(t),!b){k=t;continue}let e=t;for(let t=0;t<9;t++){const t=(k+e)/2,i=candidate(t);i?(b=i,
+e=t):k=t}return b}if(h&&o>0&&l.y<m){const t=y*Math.max(.01,Math.abs(l.x)-n.SHUTTLE_R)/Math.abs(p),e=180*Math.atan2(m-l.y,t)/Math.PI;for(let t=Math.max(o,e-3);t<=Math.min(87,e+5);t+=.2){const e=candidate(t);if(e)return e}}return null},
+e.skShot=function(t,e,s){if(h.skShot.call(this,t,e,s),!(incoming(this,t,s)&&netContact(this,t)&&this.hasPassive(t,"hudie")&&["net","tumble","block","drop","slice"].includes(e.type)))return
+;const a=t.cnt.ribbon,o=a?.stepUntil>this.time||a?.catchUntil>this.time,r=this.shuttle,l="3d"===this.courtMode,c=l?this.shotTarget(t,e.type):null,d=c?.move??t.swing?.aim?.y??this.inputs[t.idx].move??0,u={
+depth:i((o?.7:.95)+.3*i(d,-1,1)+.35*i(1.15-r.y,0,.9),.55,1.55),z:c?.z||0};let p=this.ribbonFlight(t,u);if(!p&&l&&r.y<n.NET_H&&r.x*t.side<1){const e={dir:t.dir,side:0,lift:-2.4};u.depth=Math.min(u.depth,.95),p=this.ribbonFlight(t,{...u,
+curve:e}),p&&(s.nFlight={...s.nFlight,owner:t.idx,curve:e})}p&&(Object.assign(e,p),s.newcomerSolved=!0,e.direction3D&&(e.direction3D={...e.direction3D,x:u.depth,z:u.z}))},e.mods=function(e){const i=h.mods.call(this,e)
+;if(!this.skillsOn||"rally"!==this.phase||!front(e))return i;this.hasPassive(e,"hudie")&&netContact(this,e)&&(i.reach*=1.16,i.timing*=1.2);const s=e.cnt.ribbon?.field
+;return e.buff.silkReady>0&&s&&s.warm<=0&&t.ribbonInPosition(e,s,"3d"===this.courtMode)&&(i.move*=1.16,i.accel*=1.25),i},e.ribbonEarn=function(t,e){const i=this.entsOf("bow",t.idx),s=state(t);i.length>=3&&this.dropEnt(i[0]),
+this.addEnt("bow",t.idx,0,n.NET_H,99,{z:"3d"===this.courtMode?e:.65*(i.length%3-1)}),(s.rewards||0)<4&&(s.rewards=(s.rewards||0)+1,this.gainEnergy(t,l.energy),t.stamina=Math.min(100,t.stamina+l.stamina),
+this.proc(t,"hudie",`织结控网 · +${l.energy}能量 +${l.stamina}体力`))},e.afterHit=function(t,e,i,s){return s.ribbonReturn=incoming(this,t,s),s.ribbonNet=s.ribbonReturn&&netContact(this,t),h.afterHit.call(this,t,e,i,s)},
+e.ribbonDash=function(t,e,s=!1){const a=state(t),r=direction(this,t,e),l=s?o.secondLength:o.length;a.dash={t:o.duration,T:o.duration,x:t.x,z:t.z||0,to:t.side*i(t.side*(t.x+r.x*l),n.X_NEAR,this.halfOf(t.idx)+.15),
+toZ:i((t.z||0)+r.z*l,-2.85,2.85),dx:r.x,dz:r.z},a.stepUntil=this.time+o.window,a.window=this.time+o.window,a.second=s,t.skillCd=.14,t.land=0,t.cooldown=Math.min(t.cooldown,.035),fx(this,t,"tangqiu",t.x,.12,{to:a.dash.to,toZ:a.dash.toZ,
+second:s}),this.proc(t,"tangqiu",s?"折返穿花 · 稳住网前":`穿花抢网 · ${o.window}秒内免费折返`)},e.castCheck=function(e,i){
+return"rally"===this.phase||t.skillPlacementOpen(this,i)?"tangqiu"===i?e.onGround?e.cnt.ribbon?.dash?"正在穿花":this.mods(e).fix||e.buff.prone>0?"站稳后才能穿花":null:"落地后才能穿花":"jiewang"===i?e.buff.silkReady>0?"蝶域正在展开":null:h.castCheck.call(this,e,i):h.castCheck.call(this,e,i)
+},e.cast=function(e,s,a,o){if(o=o||t.skillVector(s,a),"tangqiu"!==s){if("jiewang"===s){const t=((t,e)=>(this.ents||[]).find(t=>"bow"===t.k&&t.o===e.idx&&t.t>0))(0,e),o=state(e);return t&&this.dropEnt(t),e.skillCd=.14,
+e.buff.silkReady=r.duration,o.deep=(a||0)>.25,o.shots=t?3:2,o.field={z:i(e.z||0,-2.2,2.2),width:t?r.reinforcedWidth:r.width,guards:t?2:1,warm:r.warmup,seen:-1},fx(this,e,s,.55*e.side,n.NET_H,{z:o.field.z,deep:o.deep}),
+void this.proc(e,s,t?"蝶域织网 · 三拍两截":"蝶域织网 · 两拍一截")}if(h.cast.call(this,e,s,a,o),"hongxian"===s&&fx(this,e,s,e.x,e.y+1.2),"youyou"===s){const t=this.entOf("yoyo",e.idx);t&&(t.clockwork=1,t.spin=0),fx(this,e,s,e.x,e.y+1.45)}
+}else this.ribbonDash(e,o)},e.recast=function(t,e,i,s){if("tangqiu"===e){const e=state(t);return e.window>this.time&&!e.second&&(e.dash||!t.onGround||this.ribbonDash(t,s,!0),!0)}if("jiewang"===e&&t.buff.silkReady>0){const s=state(t)
+;return s.deep=Math.abs(i||0)>.25?i>0:!s.deep,this.proc(t,e,s.deep?"蝶域 · 挑后场":"蝶域 · 压网前"),!0}if("youyou"===e){const e=this.entOf("yoyo",t.idx);if(3===e?.ph&&e.clockwork)return this.yoyoSling(t,e,s),!0}return h.recast.call(this,t,e,i,s)},
+e.ribbonMove=function(t,e){const i=t.cnt.ribbon,n=i?.dash;if(!n||!this.skillsOn||"rally"!==this.phase)return;if(this.mods(t).fix||t.buff.prone>0)return void delete i.dash;n.t=Math.max(0,n.t-e);const a=1-n.t/n.T,o=a*a*(3-2*a),r=6*a*(1-a)/n.T
+;t.x=s(n.x,n.to,o),t.vx=(n.to-n.x)*r,"3d"===this.courtMode&&(t.z=s(n.z,n.toZ,o),t.vz=(n.toZ-n.z)*r),t.y=.13*Math.sin(Math.PI*a)**2,t.vy=.13*Math.PI*Math.sin(2*Math.PI*a)/n.T,t.onGround=a>=1,t.land=0,n.t||(t.y=0,t.vy=0,t.onGround=!0,
+delete i.dash)},e.updatePlayer=function(t,e){h.updatePlayer.call(this,t,e),"3d"!==this.courtMode&&this.ribbonMove(t,e)},e.skHitQ=function(t,e,i){if(e=h.skHitQ.call(this,t,e,i),!incoming(this,t,i))return e
+;const s=t.cnt.ribbon,n=netContact(this,t);return this.hasPassive(t,"hudie")&&n&&(e=Math.max(e,.86)),s?.stepUntil>this.time&&(e=Math.max(e,n?.92:.84)),s?.catchUntil>this.time&&n&&(e=Math.max(e,.96)),e},e.skAfterHit=function(t,e,s,n){
+h.skAfterHit.call(this,t,e,s,n);const a=this.shuttle;if(a.silkShot=null,!this.skillsOn||!n.ribbonReturn)return;const o=t.cnt.ribbon||(this.hasPassive(t,"hudie")?state(t):null);o&&(o.stepUntil>this.time&&(o.stepUntil=0,
+fx(this,t,"tangqiu",a.x,a.y,{z:a.z||0})),n.ribbonNet&&this.hasPassive(t,"hudie")&&(t.slow=Math.min(t.slow,.08),t.cooldown=Math.min(t.cooldown,.08),t.swing&&(t.swing.dur=t.swing.t+.7*Math.max(0,t.swing.dur-t.swing.t))),o.catchUntil=0,
+t.buff.silkReady>0&&o.shots>0&&n.ribbonNet&&c.has(e.type)&&(a.silkShot={o:t.idx,deep:!!o.deep,z:"3d"===this.courtMode?i(this.shotTarget(t,"drop").z,-2.1,2.1):0},fx(this,t,"jiewang",a.x,a.y,{z:a.z||0,deep:o.deep}),
+this.proc(t,"jiewang",o.deep?"织网出拍 · 过网挑长":"织网出拍 · 过网压短")))},e.ribbonIntercept=function(e){const n=this.shuttle,a=this.players[1-n.lastHitter],o=a?.cnt.ribbon,l=o?.field
+;if(!e||!l||!(a.buff.silkReady>0)||l.guards<=0||l.warm>0||l.seen===this.hitCount||!n.live||n.held||n.ctl||n.netHit||!n.crossedNet||n.selfToss>=0||n.vx*a.side<=0)return!1;const h="3d"===this.courtMode;if(!t.ribbonInPosition(a,l,h))return!1
+;const c=function ribbonContact(t,e,i,s,n){let a=0,o=1;function clip(t,e,i,s){if(t===e)return t>=i&&t<=s;const n=(i-t)/(e-t),r=(s-t)/(e-t);return a=Math.max(a,Math.min(n,r)),o=Math.min(o,Math.max(n,r)),a<=o}
+return!clip(i*t.x,i*e.x,r.near,r.far)||!clip(t.y,e.y,r.bottom,r.height)||n&&!clip(t.z,e.z,s.z-s.width,s.z+s.width)?null:o}(e,n,a.side,l,h);if(null===c)return!1;n.x=s(e.x,n.x,c),n.y=s(e.y,n.y,c),h&&(n.z=s(e.z,n.z,c))
+;const d=Math.max(.65,2.15-n.x*a.side),u=Math.max(.95,2.55-n.y),p=i(180*Math.atan2(4*u,d)/Math.PI,50,87),f=t.solveSpeed(n.x,n.y,a.side,p,d,this.physEnv()),y=p*Math.PI/180;return n.vx=a.side*f*Math.cos(y),n.vy=f*Math.sin(y),h&&(n.vz=0),
+l.guards--,l.seen=this.hitCount,o.catchUntil=Math.max(o.catchUntil||0,this.time+r.follow),n.ver++,n.speed=f,this.rePred(),a.replan=!0,fx(this,a,"jiewang",n.x,n.y,{z:n.z||0,lift:!0}),this.proc(a,"jiewang","蝶域截流 · 下一拍接球强化"),!0},
+e.skShuttle=function(t,e){const i=this.shuttle,s=i.silkShot,a=h.skShuttle.call(this,t,e);if(a||!this.skillsOn||"rally"!==this.phase)return a;if(this.ribbonIntercept(t))return!0;if(!s||!i.live||i.ctl||i.netHit||s.o!==i.lastHitter)return a
+;const o=this.players[s.o],r=state(o);if(t&&t.x*o.side>=0&&i.x*o.side<0){if(i.silkShot=null,i.y>n.NET_H+1.8||!(o.buff.silkReady>0)||!(r.shots>0))return a;const t=this.ribbonFlight(o,{depth:s.deep?this.halfOf(1-o.idx)-.55:.65,z:s.z,
+minAngle:s.deep?62:-35});if(!t)return a;Object.assign(i,t),r.shots--,i.ver++,i.speed=Math.hypot(i.vx,i.vy,i.vz||0),this.rePred(),fx(this,o,"jiewang",i.x,i.y,{z:i.z||0,burst:1,deep:s.deep}),
+this.proc(o,"jiewang",s.deep?"蝶域 · 越顶压后场":"蝶域 · 贴网急坠")}return a},e.yoyoCatch=function(t,e){h.yoyoCatch.call(this,t,e),e.clockwork&&(t.skillCd=Math.min(t.skillCd,.06),e.catchAt=this.time,e.charge=0,this.shuttle.ctl.t=1.35,
+fx(this,t,"youyou",e.x,e.y,{z:e.z||0,burst:1}),this.proc(t,"youyou","棘轮锁球 · 再按张弦弹射"))},e.yoyoSling=function(e,s,n){const a=this.shuttle;if("yoyo"!==a.ctl?.k||a.ctl.e!==s.id)return
+;const o=this.time-s.catchAt,r=o>=.12&&o<=.42,l="3d"===this.courtMode?(this.inputs[e.idx]?.move||0)>.25:n?.manual?n.x>.25:(this.inputs[e.idx]?.move||0)>.25,h=l?this.halfOf(1-e.idx)-.65:1.25,c=l?r?"flatclear":"lift":a.y>1.8?r?"drive":"drop":"lift"
+;a.ctl=null,a.x=s.x,a.y=s.y,"3d"===this.courtMode&&(a.z=s.z??a.z),"3d"===this.courtMode?Object.assign(a,t.solveShot3D(a,{x:e.dir*h,z:i(this.shotTarget(e,c).z,-2.2,2.2)
+},c,r?1.12:1,this.physEnv())):[a.vx,a.vy]=this.launchFrom(a.x,a.y,e.dir,l?r?38:56:a.y>1.8?r?2:15:48,h,.15),this.afterHit(e,{type:c},r?.94:.8,{skill:"youyou",device:!0,big:r?1:0}),s.ph=2,s.released=1,this.startRecall(e,s.dx*e.dir>=0?1:-1,s),
+this.hasPassive(e,"jixie")&&(e.buff.overclock=3),fx(this,e,"youyou",a.x,a.y,{z:a.z||0,burst:1,perfect:r}),this.emit({type:"skillMotion",p:e.idx,id:"youyou",stage:"clutch"}),this.proc(e,"youyou",r?"咔嗒！精准合齿":"飞轮弹射")},
+e.yoyoRelease=function(t,e){"3d"===this.courtMode&&null!=e.z&&(this.shuttle.z=e.z),h.yoyoRelease.call(this,t,e)},e.skControl=function(t){const e=this.shuttle.ctl,s="yoyo"===e?.k?this.ents.find(t=>t.id===e.e):null
+;if(s?.clockwork&&3===s.ph&&(s.charge=i((this.time-s.catchAt)/.42,0,1),this.time-s.catchAt<.46))return e.t-=t,this.shuttle.x=s.x,this.shuttle.y=s.y,void("3d"===this.courtMode&&(this.shuttle.z=s.z||0));h.skControl.call(this,t)},
+e.skStep=function(t){h.skStep.call(this,t);for(const e of this.players){const i=e.cnt.ribbon;if(i)if("rally"===this.phase)e.buff.silkReady>0&&i.field?i.field.warm=Math.max(0,i.field.warm-t):(delete i.field,
+i.shots=0);else for(const e of["window","stepUntil","catchUntil"])i[e]>this.time-t&&(i[e]+=t)}if("rally"===this.phase){
+this.shuttle.silkShot&&(!this.shuttle.live||this.shuttle.netHit||this.shuttle.ctl||this.shuttle.lastHitter!==this.shuttle.silkShot.o)&&(this.shuttle.silkShot=null)
+;for(const e of this.ents)"yoyo"===e.k&&e.clockwork&&(e.spin=(e.spin||0)+t*(3===e.ph?24:14))}},e.skReset=function(...t){h.skReset.apply(this,t),this.shuttle.silkShot=null;for(const t of this.players)t.cnt.ribbon&&(delete t.cnt.ribbon.dash,
+t.cnt.ribbon.rewards=0,t.cnt.ribbon.catchUntil=0,t.cnt.ribbon.field&&(t.cnt.ribbon.field.seen=-1))},e.scorePoint=function(...t){const e=h.scorePoint.apply(this,t);this.shuttle.silkShot=null
+;for(const t of this.players)t.cnt.ribbon&&(delete t.cnt.ribbon.dash,t.cnt.ribbon.catchUntil=0);return e};const d=t.skillRecastReady,u=t.skillRecastText,p=t.skillPrepared,f=t.skillPreview
+;t.skillRecastReady=(t,e,i)=>"tangqiu"===i?!(!(e.cnt.ribbon?.window>t.time)||e.cnt.ribbon.second):"jiewang"===i?e.buff.silkReady>0:d(t,e,i),t.skillPrepared=(t,e,i)=>"jiewang"===i?e.buff.silkReady>0:p(t,e,i),
+t.skillRecastText=(e,i,s)=>"tangqiu"===s&&t.skillRecastReady(e,i,s)?"免费折返":"jiewang"===s&&i.buff.silkReady>0?(i.cnt.ribbon?.deep?"挑深":"压浅")+" · "+(i.cnt.ribbon?.shots||0)+"拍":"youyou"===s&&3===(e.ents||[]).find(t=>"yoyo"===t.k&&t.o===i.idx)?.ph?"张弦弹射":u(e,i,s),
+t.skillPreview=function(e,s,a,l){if("tangqiu"===a){const r=direction(e,s,l),h=t.skillRecastReady(e,s,a)?o.secondLength:o.length,c=s.side*i(s.side*(s.x+r.x*h),n.X_NEAR,e.halfOf(s.idx)+.15);return{line:[[s.x,.1],[c,.1]],mark:{x:c,y:.1},
+label:`穿花抢网 · ${o.window}秒内免费折返`,good:!0}}if("jiewang"===a)return{mark:{x:.55*s.side,y:n.NET_H},label:`${r.duration}秒蝶域 · 网前两拍一截 · 有结强化`,good:!0};if("hongxian"===a&&"tether"===e.shuttle.ctl?.k&&e.shuttle.ctl.o===s.idx){
+const t=l.manual&&l.x>.25,n=t?e.halfOf(1-s.idx)-.55:front(s)?.75+.35*i(1.15-e.shuttle.y,0,.9):1.2;return{mark:{x:s.dir*n,y:0},label:t?"回旋挑长":"回旋压短",good:!0}}return f(e,s,a,l)}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,i=t.C,{clamp:s}=t,n=new Set(["clear","lift","flatclear","push","drop","slice","net","tumble","block"]),a=new Set(["clear","lift","flatclear","push"]),state=t=>t.cnt.teacher||(t.cnt.teacher={
+layers:0,last:null,show:0}),manual=(t,e,i)=>"rally"===t.phase&&!i.device&&!i.serve&&!i.ownSide&&!t.cloneHitting&&t.shuttle.selfToss!==e.idx&&t.shuttle.lastHitter===1-e.idx&&t.shuttle.crossedNet,o={}
+;for(const t of["updatePlayer","handlePress","skHitQ","skShot","afterHit","touchShuttle","skStep","skShuttle","cloneContact","skReset"])o[t]=e[t]
+;t.teacherConcealed=(t,e)=>!!(e&&e.onGround&&"rally"===t.phase&&e.buff?.teacherHide>0&&(e.cnt?.teacher?.show||0)<=0),t.teacherAlpha=(e,i,s)=>t.teacherConcealed(e,i)?null==s||s===i.idx?.27:0:1,t.teacherApparent=(e,i,s)=>{
+if(!t.teacherConcealed(e,i)||s===i.idx)return i;const n=e.ents?.find(t=>"teacherEcho"===t.k&&t.o===i.idx&&t.t>0);return{...i,...n||{x:3.3*i.side,y:0,z:0,vx:0,vz:0},idx:i.idx,onGround:!0,swing:n?.sw||null,buff:{},cnt:{},stamina:70}},
+t.teacherHudPlayer=(e,i,s)=>{if(!t.teacherConcealed(e,i)||null==s||s===i.idx)return i;const n=e.ents?.find(t=>"teacherEcho"===t.k&&t.o===i.idx&&t.t>0);return n?{...i,energy:n.energy??i.energy,stamina:n.stamina??i.stamina,
+buff:n.displayBuff||{},cnt:{}}:i},e.teacherCast=function(e){const i=state(e),s={...e.buff};delete s.teacherHide,i.show=0,e.buff.teacherHide=6,e.bufferedShot=null,e.bufferT=0,this.addEnt("teacherEcho",e.idx,e.x,0,6,{z:e.z||0,vx:0,vz:0,
+runPhase:e.runPhase||0,tx:e.x,tz:e.z||0,react:.28,cool:0,think:0,hits:0,seen:-1,stamina:e.stamina,energy:Math.min(100,e.energy+t.SKILLS.jiezou.cost),displayBuff:s,sw:e.swing?JSON.parse(JSON.stringify(e.swing)):null}),
+this.proc(e,"jiezou","幻象已留 · 本体隐身",{tip:!0})},e.teacherReveal=function(t){t.buff.teacherHide>0&&(state(t).show=.8)},e.handlePress=function(t,e){const i=t.onGround;o.handlePress.call(this,t,e),
+"jump"===e.btn&&i&&!t.onGround&&this.teacherReveal(t)},e.updatePlayer=function(t,e){o.updatePlayer.call(this,t,e),"rally"===this.phase&&t.cnt.teacher?.show>0&&(t.cnt.teacher.show=Math.max(0,t.cnt.teacher.show-e))},e.skHitQ=function(t,e,i){
+e=o.skHitQ.call(this,t,e,i);const s=this.shuttle
+;return this.hasPassive(t,"kandong")&&state(t).layers>=2&&"smash"!==t.swing?.btn&&manual(this,t,i)&&s.live&&!s.held&&!s.ctl&&s.lastHitter===1-t.idx&&s.crossedNet&&s.selfToss!==t.idx&&(i.teacherReady=!0,e=Math.max(e,.94)),e},
+e.teacherSolve=function(e,n,a,o,r){const l=this.shuttle,h=this.physEnv();if(a=s(a,.85,this.halfOf(1-e.idx)-.5),"3d"===this.courtMode)Object.assign(n,t.solveShot3D(l,{x:e.dir*a,z:s(o||0,-2.15,2.15)},r,.88,h)),n.direction3D={x:a,
+z:s(o||0,-2.15,2.15)};else{let s="lift"===r?56:l.y>2.2?10:42,o=0;for(let n=0;n<13;n++){o=t.solveSpeed(l.x,l.y,e.dir,s,a-e.dir*l.x,h);const n=s*Math.PI/180,r=t.netClear(l.x,l.y,Math.cos(n)*o*e.dir,Math.sin(n)*o,h)
+;if(e.dir*l.x>i.SHUTTLE_R||r>=i.NET_CLEAR+.18||s>=76)break;s=Math.min(76,s+4)}const c=s*Math.PI/180;n.vx=Math.cos(c)*o*e.dir,n.vy=Math.sin(c)*o}return n.type=r,n.reason=null,n},e.skShot=function(t,e,a){if(o.skShot.call(this,t,e,a),
+!manual(this,t,a)||!n.has(e.type)||"smash"===t.swing?.btn)return;const r=state(t);a.teacherReady&&this.hasPassive(t,"kandong")&&(r.layers=0,a.skill=a.skill||"kandong",a.teacherPrecision=!0,this.gainEnergy(t,6),
+t.stamina=Math.min(i.STAM_MAX,t.stamina+5),this.proc(t,"kandong","长短有章 · 精准落子 +6能量"));const l=this.entOf("teacherPlan",t.idx);l?.n>0&&(this.teacherSolve(t,e,3.35,"3d"===this.courtMode?s(e.direction3D?.z??0,-1.3,1.3):0,"lift"),
+a.skill="tingyixia",a.teacherTrap=!0,a.newcomerSolved=!0,--l.n<=0&&this.dropEnt(l),this.proc(t,"tingyixia","舒缓过网 · 待对手落位"))},e.afterHit=function(t,e,i,s={}){const r=this.shuttle;r.teacherTrap=null,r.teacherMark=null,r.teacherTarget=null
+;const l=manual(this,t,s);s.device||this.cloneHitting||this.teacherReveal(t),l&&this.hasPassive(t,"kandong")&&n.has(e.type)&&"smash"!==t.swing?.btn&&(r.teacherMark={o:t.idx,cat:a.has(e.type)?"long":"short"}),o.afterHit.call(this,t,e,i,s),
+s.teacherTrap&&(r.teacherTrap={o:t.idx})},e.touchShuttle=function(...t){this.shuttle.teacherTrap=null,this.shuttle.teacherMark=null,this.shuttle.teacherTarget=null;const e=o.touchShuttle.apply(this,t)
+;return"3d"===this.courtMode&&(this.shuttle.speed=Math.hypot(this.shuttle.vx,this.shuttle.vy,this.shuttle.vz||0),this.rePred()),e},e.teacherCommit=function(){const t=this.shuttle,e=t.teacherMark;if(!e)return
+;if(!t.live||t.netHit||t.ctl||t.lastHitter!==e.o)return void(t.teacherMark=null);if(!t.crossedNet)return;t.teacherMark=null;const i=this.players[e.o],s=state(i)
+;this.hasPassive(i,"kandong")&&(s.last&&s.last!==e.cat&&(s.layers=Math.min(2,(s.layers||0)+1),this.proc(i,"kandong",2===s.layers?"布局已成 · 下一拍精准":"长短调动 · 布局 "+s.layers+"/2")),s.last=e.cat)},e.skShuttle=function(t,e){
+const n=o.skShuttle.call(this,t,e),a=this.shuttle,r=a.teacherTrap;if(r)if(!a.live||a.netHit||a.ctl||a.lastHitter!==r.o)a.teacherTrap=null;else if(a.crossedNet&&(a.teacherTrap=null,!n&&a.y>i.NET_CLEAR+.03&&Math.abs(a.x)<.85)){
+const t=this.players[r.o],e=this.players[1-r.o],i=s(e.side*(e.x+.24*e.vx),.6,this.halfOf(e.idx)-.4)<3.35,n=i?this.halfOf(e.idx)-.65:1.05,o=(e.z||0)+.24*(e.vz||0),l="3d"===this.courtMode?o>=0?-2.05:2.05:0,h={}
+;this.teacherSolve(t,h,n,l,i?"lift":"drop"),Object.assign(a,{vx:h.vx,vy:h.vy,..."3d"===this.courtMode?{vz:h.vz}:{},shot:h.type}),a.speed=Math.hypot(a.vx,a.vy,a.vz||0),a.ver++,a.teacherTarget={o:t.idx,x:t.dir*n,z:l,deep:i},
+a.teacherMark&&(a.teacherMark.cat=i?"long":"short"),this.addEnt("teacherTurn",t.idx,a.x,a.y,.65,{z:a.z||0,tx:t.dir*n,tz:l,deep:i}),this.proc(t,"tingyixia",i?"请君入瓮 · 压前挑后":"请君入瓮 · 守后放前"),this.rePred()}return this.teacherCommit(),n},
+e.teacherEchoStep=function(t,e,i){if(!(e.buff.teacherHide>0))return void this.dropEnt(t);t.cool=Math.max(0,t.cool-i),t.react=Math.max(0,t.react-i),t.think-=i,t.sw&&(t.sw.t+=i,t.sw.t>=t.sw.dur&&(t.sw=null))
+;const n=this.shuttle,a=this.incomingTo(e)&&!n.ctl&&n.selfToss!==e.idx;if(t.seen!==this.hitCount&&(t.seen=this.hitCount,t.react=.24,t.think=0),t.think<=0&&t.react<=0)if(t.think=.24,a){
+const i=this.pred,a=this.time-(i?.t0??this.time),o=(i?.pts||[]).find(i=>{const s=this.realT(Math.max(0,i.t-a))
+;return s>.08&&e.side*i.x>.45&&i.y>.55&&i.y<2.35&&Math.hypot(i.x-.45*e.dir-t.x,"3d"===this.courtMode?(i.z||0)-(t.z||0):0)/3.2+.13<s});t.tx=e.side*s(e.side*((o?.x??i?.landX??n.x)-.45*e.dir),.55,this.halfOf(e.idx)-.2),
+t.tz="3d"===this.courtMode?s(o?.z??i?.landZ??n.z??0,-2.3,2.3):0}else t.tx=3.25*e.side,t.tz=0;const o=t.tx-t.x,r=(t.tz||0)-(t.z||0),l=Math.hypot(o,r)||1,h=t.react>0||t.cool>.33?0:Math.min(3.2,5*l),c=10*i;t.vx+=s(o/l*h-t.vx,-c,c),
+t.vz+=s(r/l*h-t.vz,-c,c),t.x=e.side*s(e.side*(t.x+t.vx*i),.55,this.halfOf(e.idx)-.2),t.z=s((t.z||0)+t.vz*i,-2.3,2.3),t.runPhase+=Math.hypot(t.vx,t.vz)*i*2.6},e.teacherEchoContact=function(e,n){const a=this.shuttle
+;if(!a.live||a.netHit||a.held||a.ctl||"rally"!==this.phase)return!1;for(const e of this.ents){const o=this.players[e.o]
+;if("teacherEcho"!==e.k||!(o.buff.teacherHide>0)||e.t<=0||e.age<.28||e.react>0||e.cool>0||!this.incomingTo(o)||!a.crossedNet||a.selfToss===o.idx||o.side*a.x<.16)continue;const r=n||a,l="3d"===this.courtMode,h={x:e.x+.43*o.dir,y:1.43,
+z:e.z||0},c=a.x-r.x,d=a.y-r.y,u=l?(a.z||0)-(r.z??a.z??0):0,p=c*c+d*d+u*u,f=p?s(((h.x-r.x)*c+(h.y-r.y)*d+(l?(h.z-(r.z??a.z??0))*u:0))/p,0,1):1,y=r.x+c*f,x=r.y+d*f,m=l?(r.z??a.z??0)+u*f:0,g=a.speed>15?.43:.73
+;if(x<.45||x>2.45||o.side*y<i.SHUTTLE_R||Math.hypot(y-h.x,x-h.y,l?m-h.z:0)>g)continue;const k=this.players[1-o.idx],b=Math.abs(k.x)<3.2,M=b?"lift":"drop";a.x=y,a.y=x,l&&(a.z=m);const z={}
+;return this.teacherSolve(o,z,b?this.halfOf(k.idx)-1.1:1.65,l?s(.55*-(k.z||0),-1.4,1.4):0,M),Object.assign(a,{vx:z.vx,vy:z.vy,...l?{vz:z.vz}:{}}),e.sw={btn:b?"clear":"drop",style:M,kind:x>1.65?"over":x<1.1?"under":"side",t:.11,dur:.46,
+hit:!0,contact:{x:y,y:x,z:m,t:.11},q:.58},e.hits++,e.cool=.56,e.think=.12,this.touchShuttle(o,M,t.SHOT_NAMES[M],null,.58,!0),!0}return!1},e.cloneContact=function(t,e,i){return o.cloneContact.call(this,t,e,i)||this.teacherEchoContact(t,e)},
+e.skStep=function(t){if(o.skStep.call(this,t),"rally"!==this.phase)return;for(const e of[...this.ents])"teacherEcho"===e.k&&this.teacherEchoStep(e,this.players[e.o],t);this.teacherCommit();const e=this.shuttle
+;(!e.live||e.netHit||e.ctl)&&(e.teacherTrap=null,e.teacherMark=null,e.teacherTarget=null)},e.skReset=function(t){const e=this.players.map(t=>t.cnt.teacher?{...t.cnt.teacher}:null);o.skReset.call(this,t),this.shuttle.teacherTrap=null,
+this.shuttle.teacherMark=null,this.shuttle.teacherTarget=null,t||this.players.forEach((t,i)=>{e[i]&&(t.cnt.teacher=e[i])})};const r=t.skillPrepared,l=t.skillRecastText
+;t.skillPrepared=(t,e,i)=>"jiezou"===i?e.buff.teacherHide>0:"tingyixia"===i?!!t.ents?.some(t=>"teacherPlan"===t.k&&t.o===e.idx&&t.n>0):r(t,e,i),
+t.skillRecastText=(e,i,s)=>"jiezou"===s&&i.buff.teacherHide>0?"虚实 "+Math.ceil(i.buff.teacherHide)+"s":"tingyixia"===s&&t.skillPrepared(e,i,s)?"设局余 "+e.ents.find(t=>"teacherPlan"===t.k&&t.o===i.idx).n+" 拍":l(e,i,s)
+;const h=t.skPack,c=t.skUnpack;t.skPack=function(t){const e=h(t);return e?(e.teacher=t.players.map(t=>t.cnt.teacher?{...t.cnt.teacher}:null),e.teacherFlight={trap:t.shuttle.teacherTrap?{...t.shuttle.teacherTrap}:null,
+target:t.shuttle.teacherTarget?{...t.shuttle.teacherTarget}:null},e):e},t.skUnpack=function(t,e,i,s){c(t,e,i,s);const n=i??e;t.players.forEach((t,e)=>{n?.teacher?.[e]?t.cnt.teacher={...n.teacher[e]}:t.cnt&&delete t.cnt.teacher}),
+t.shuttle.teacherTrap=n?.teacherFlight?.trap?{...n.teacherFlight.trap}:null,t.shuttle.teacherTarget=n?.teacherFlight?.target?{...n.teacherFlight.target}:null}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,i=t.C,{clamp:s,lerp:n}=t,a=new Set(["dixia","chuanmen","huanzuo"]),state=t=>t.cnt.school||(t.cnt.school={ready:0,
+excited:0,last:null,rewards:0,quick:0}),manual=(t,e,i)=>t.skillsOn&&"rally"===t.phase&&!i.serve&&!i.device&&!i.ownSide&&!t.cloneHitting&&t.shuttle.lastHitter!==e.idx&&t.shuttle.selfToss!==e.idx,o={}
+;for(const t of["castCheck","cast","recast","playerSide","contactAllowed","ringError","skHitQ","skShot","afterHit","updatePlayer","newcomerMove","skControl","rePred","skStep","skReset","scorePoint","mods"])o[t]=e[t]
+;e.schoolSuccess=function(t,e){if(!this.hasPassive(t,"kejian"))return;const s=state(t);s.excited>0&&s.last===e||(s.excited>0&&s.last&&s.rewards<3&&(s.rewards++,this.gainEnergy(t,6),t.stamina=Math.min(i.STAM_MAX,t.stamina+8),s.quick=8,
+this.proc(t,"kejian","课间连招 · +6能量 +8体力")),s.last=e,s.excited=10)},e.schoolSeatTarget=function(t,e={}){const n=this.players[1-t.idx],a=this._skillAim3D,o=a||e.manual,r=a?a.y:e.x;let l
+;return l=o&&Math.abs(r)>.2?r>0?5.25:1.35:this.shuttle?.live&&this.pred&&Number.isFinite(this.pred.landX)&&n.side*this.pred.landX>.2?n.side*this.pred.landX<3.2?5.25:1.35:Math.abs(n.x)<3.2?5.25:1.35,{
+x:n.side*s(l,.8,(this.halfOf?.(n.idx)||this.sk?.half?.[n.idx]||i.HALF)-.4),z:s((n.z||0)+(a?2.8*a.x:0),-2.25,2.25)}},e.castCheck=function(t,e){if(!a.has(e))return o.castCheck.call(this,t,e);const i=t.cnt.school||{},s=this.shuttle
+;if("rally"!==this.phase)return"发球后才能用";if("dixia"===e)return i.ready>0?"网底球已备好":"schoolRoll"===s.ctl?.k&&s.ctl.o===t.idx?"球还在滑行":null
+;if("chuanmen"===e)return i.visit?"正在串门，或按技能返回":i.seatMove||!t.onGround||t.buff.prone>0||t.buff.slip>0||this.mods(t).fix?"落地站稳后再串门":t.x*t.side>.15&&t.x*t.side<=3?null:"走到距网3米内再钻网";const n=this.players[1-t.idx]
+;return i.seat||n.cnt.school?.seatMove?"座位还在调整":n.cnt.school?.visit?"等对方串门回去再安排座位":null},e.cast=function(t,e,i,s){if(!a.has(e))return o.cast.call(this,t,e,i,s);const n=state(t);if("dixia"===e&&(n.ready=8,this.proc(t,e,"网底球待命 · 手动接低中球")),
+"chuanmen"===e&&(n.visit={phase:"enter",t:.2,T:.2,from:t.x,to:1.15*t.dir,z:t.z||0,hitAt:this.hitCount},t.vx=0,t.vz=0,t.drive=null,t.replan=!0,this.proc(t,e,"我要串门啦 · 等对手触球")),"huanzuo"===e){
+const i=this.players[1-t.idx],a=this.schoolSeatTarget(t,s);n.seat={t:.6,T:.6,x:i.x,z:i.z||0,to:a.x,toZ:a.z,half:.95,width:.95},this.proc(t,e,"换座位 · 走出或起跳可躲")}},e.schoolReturn=function(t,e=!1){const i=state(t),s=i.visit
+;s&&(e?(t.x=1.1*t.side,t.z=s.z,t.vx=0,t.vz=0,t.y=0,t.vy=0,t.onGround=!0,delete i.visit):"return"!==s.phase&&(Object.assign(s,{phase:"return",from:t.x,to:1.1*t.side,t:.18,T:.18,fromZ:t.z||0}),t.replan=!0))},e.recast=function(t,e,...i){
+const s=t.cnt.school,n=this.shuttle.ctl;return"dixia"===e&&"schoolRoll"===n?.k&&n.o===t.idx?(n.pop||(n.pop=!0,this.schoolPlanPop(n)),!0):"chuanmen"===e&&s?.visit?(this.schoolReturn(t),!0):o.recast.call(this,t,e,...i)},e.mods=function(t){
+const e=o.mods.call(this,t),i=t.cnt.school,s=i?.visit;return this.skillsOn&&i&&(i.excited>0&&this.hasPassive(t,"kejian")&&(e.move*=1.08,e.accel*=1.12),i.quick>0&&(e.reach*=1.1),s&&("visit"!==s.phase?(e.noSwing=1,e.noJump=1):(e.move*=1.15,
+e.accel*=1.2,e.jump*=1.12,e.reach*=1.14))),e},e.playerSide=function(t){const e=t.cnt.school?.visit;return e&&"visit"===e.phase?-t.side:o.playerSide.call(this,t)},e.schoolCanSteal=function(t,e){const s=this.shuttle,n=t.cnt.school?.visit
+;return!!(this.skillsOn&&"visit"===n?.phase&&!n.done&&this.hitCount>n.hitAt&&s.lastHitter===1-t.idx&&!s.netHit&&!s.ctl&&e.x*t.dir>i.SHUTTLE_R)},e.contactAllowed=function(t,e,i){
+return t.cnt.school?.visit?this.schoolCanSteal(t,e):o.contactAllowed.call(this,t,e,i)},e.ringError=function(t,e){
+return"visit"===t.cnt?.school?.visit?.phase?Math.abs(Math.hypot(e.x-t.x,e.y-t.y-i.SHOULDER,(e.z||0)-(t.z||0))-i.ARM):o.ringError.call(this,t,e)},e.skHitQ=function(t,e,i){e=o.skHitQ.call(this,t,e,i);const n=t.cnt.school
+;return n&&manual(this,t,i)&&(n.quick>0&&(e=Math.max(e,.88)),this.schoolCanSteal(t,this.shuttle)&&(e=Math.max(e,.92))),s(e,0,1)},e.skShot=function(e,i,n){if(o.skShot.call(this,e,i,n),
+!manual(this,e,n)||!this.schoolCanSteal(e,this.shuttle))return
+;const a=this.shuttle,r=this.players[1-e.idx],l=this.inputs[e.idx],h=e.swing?.btn||"clear",c="drop"===h||l.move<-.25,d=("smash"===h||a.y>=1.75)&&!c,u=c?.95:d?s(r.side*r.x+(r.side*r.x<3.2?2.1:-1.6),1.6,5.2):5.4,p={x:e.dir*u,
+z:s((a.z||0)+3*(l.strafe||0),-2.2,2.2)},f=Math.sign(p.x-a.x)||e.dir;if(i.type=c?"drop":d?"kill":"push","3d"===this.courtMode)Object.assign(i,t.solveShot3D(a,p,i.type,1,this.physEnv()));else{
+const e=c?34:d?a.y>=1.7?-12:14:22,s=t.solveSpeed(a.x,a.y,f,e,Math.max(.25,Math.abs(p.x-a.x)),this.physEnv()),n=e*Math.PI/180;i.vx=f*Math.cos(n)*s*(d?1.12:1.05),i.vy=Math.sin(n)*s*(d?1.08:1)}n.schoolSteal=!0,n.skill="chuanmen",n.big=d?1:0,
+n.newcomerSolved=!0},e.afterHit=function(t,e,s,n={}){const a=t.cnt.school,r=this.shuttle,l=manual(this,t,n),h=l&&a?.ready>0&&!a.visit&&r.y<=2.25&&t.side*r.x>i.SHUTTLE_R,c=l&&a?.quick>0;if(o.afterHit.call(this,t,e,s,n),c&&(a.quick=0,
+t.swing&&(t.swing.dur=t.swing.t+.62*Math.max(0,t.swing.dur-t.swing.t))),n.schoolSteal&&(r.crossedNet=!0,a.visit.done=!0,this.gainEnergy(t,5),t.stamina=Math.min(i.STAM_MAX,t.stamina+10),this.schoolSuccess(t,"chuanmen"),
+this.proc(t,"chuanmen","抢答成功 · +5能 +10体 回家！")),h){a.ready=0,Object.assign(r,{netHit:!1,crossedNet:!1,skillTag:"dixia",isServe:!1,bun:null,slam:null,nf:null,clubShot:null,silkShot:null,cookShot:null,teacherTrap:null,grav:null,wok:null,
+gust:null,gold:null,monkey:!1,hide:!1,veil:0});const e="dixia"===t.cupSignature?11.25:9;r.ctl={k:"schoolRoll",o:t.idx,t:2.4,age:0,startX:r.x,startY:r.y,z:r.z||0,dir:t.dir,pop:!1,popMode:0,popX:3.8*t.dir,speed:e},r.vx=t.dir*e,r.vy=0,r.vz=0,
+r.speed=e,this.rePred()}},e.schoolPlanPop=function(t){const e=this.players[t.o],i=s(this.inputs[e.idx]?.move||0,-1,1),n=Math.max(.95,t.dir*this.shuttle.x+.52);t.popMode=i<-.25?-1:i>.25?1:0,t.popX=t.dir*Math.min(n,this.halfOf(1-e.idx)-.65),
+this.rePred()},e.schoolPopVel=function(t){return t.popMode<0?{vx:.35*t.dir,vy:4.5}:t.popMode>0?{vx:4.2*t.dir,vy:5.4}:{vx:1.15*t.dir,vy:5.2}},e.schoolPop=function(t){const e=this.shuttle,i=this.players[t.o],s=this.schoolPopVel(t)
+;Object.assign(e,{ctl:null,y:.14,vx:s.vx,vy:s.vy,vz:0,speed:Math.hypot(s.vx,s.vy),oppQ:.88,netHit:!1,crossedNet:!0,schoolBounce:{o:t.o,t:.75,x:e.x,z:e.z||0},ver:(e.ver||0)+1}),this.rePred(!1),
+this.proc(i,"dixia",t.popMode<0?"贴网短弹！":t.popMode>0?"疾窜深弹！":"微旋弹起！")},e.schoolPrediction=function(){const e=this.shuttle,i=e.ctl;if("schoolRoll"!==i?.k)return
+;const s=this.schoolPopVel(i),n=Math.max(0,.14-i.age)+Math.max(0,(i.popX-e.x)*i.dir/i.speed),a={...e,x:i.popX,y:.14,vx:s.vx,vy:s.vy,vz:0,ctl:null,netHit:!1,crossedNet:!0
+},o="3d"===this.courtMode?t.simulate3D(a,this.physEnv()):t.simulate(a.x,a.y,a.vx,a.vy,6,!0,!1,this.physEnv());this.pred={...o,t:n+o.t,pts:o.pts.map(t=>({...t,t:t.t+n,..."3d"===this.courtMode?{z:i.z,vz:0}:{}})),t0:this.time,hidden:!1,
+schoolRoll:!0}},e.rePred=function(...t){return"schoolRoll"===this.shuttle.ctl?.k?this.schoolPrediction():o.rePred.apply(this,t)},e.skControl=function(t){const e=this.shuttle,a=e.ctl;if("schoolRoll"!==a?.k)return o.skControl.call(this,t)
+;a.age+=t,a.t-=t;const r=e.x;e.x+=a.dir*a.speed*Math.min(t,Math.max(0,a.age-.14)),e.y=n(a.startY,.14,s(a.age/.14,0,1)),e.z=a.z,e.vx=a.dir*a.speed,e.vy=0,e.vz=0,!a.crossed&&e.x*a.dir>i.SHUTTLE_R&&(a.crossed=!0,e.crossedNet=!0,
+this.schoolSuccess(this.players[a.o],"dixia")),e.x*a.dir>=a.popX*a.dir||a.t<=0?(e.x=a.popX,this.schoolPop(a)):r*a.dir<.1&&e.x*a.dir>=.1&&this.rePred()},e.schoolMove=function(t,e){const i=t.cnt.school
+;if(!i||"rally"!==this.phase||!this.skillsOn)return;const a=i.visit;if(a)if("visit"===a.phase)t.x=t.dir*s(t.x*t.dir,.35,4.4),a.t-=e,(a.done||a.t<=0)&&this.schoolReturn(t);else{a.t-=e;const o=s(1-a.t/a.T,0,1),r=o*o*(3-2*o)
+;t.x=n(a.from,a.to,r),t.vx=0,t.vz=0,t.y=0,t.vy=0,t.onGround=!0,"return"===a.phase&&(t.z=n(a.fromZ,a.z,r)),a.t<=0&&("enter"===a.phase?(a.phase="visit",a.t=2.05,a.T=2.05):delete i.visit)}const o=i.seatMove;if(o){o.t-=e
+;const a=s(1-o.t/.25,0,1),r=a*a*(3-2*a);t.x=n(o.from,o.to,r),t.z=n(o.fromZ,o.toZ,r),t.vx=0,t.vz=0,o.t<=0&&delete i.seatMove}},e.newcomerMove=function(t,e,i){o.newcomerMove.call(this,t,e,i),this.schoolMove(t,e)},e.skStep=function(t){
+if(o.skStep.call(this,t),this.skillsOn&&"rally"===this.phase){for(const e of this.players){const i=e.cnt.school;if(!i)continue;for(const e of["ready","excited","quick"])i[e]=Math.max(0,(i[e]||0)-t);i.visit?.done&&this.schoolReturn(e)
+;const s=i.seat;if(s&&(s.t-=t,s.t<=0)){const t=this.players[1-e.idx];if(t.onGround&&t.y<=.05&&!t.cnt.school?.visit&&Math.abs(t.x-s.x)<=s.half&&("3d"!==this.courtMode||Math.abs((t.z||0)-s.z)<=s.width)){
+if(Math.hypot(s.to-t.x,s.toZ-(t.z||0))<.2){delete i.seat;continue}state(t).seatMove={t:.25,from:t.x,fromZ:t.z||0,to:s.to,toZ:s.toZ},t.buff.seatDaze=.55,t.replan=!0,this.schoolSuccess(e,"huanzuo"),this.proc(e,"huanzuo","换座位成功 · 立足未稳")
+}else this.gainEnergy(e,6),this.proc(e,"huanzuo","躲开了换座位 · 记名返还 +6能");delete i.seat}}this.shuttle.schoolBounce&&(this.shuttle.schoolBounce.t-=t,this.shuttle.schoolBounce.t<=0&&delete this.shuttle.schoolBounce)}},e.skReset=function(t){
+const e=this.players.map(t=>t.cnt.school?{ready:t.cnt.school.ready,excited:t.cnt.school.excited,last:t.cnt.school.last,quick:t.cnt.school.quick}:null);o.skReset.call(this,t),delete this.shuttle.schoolBounce,this.players.forEach((i,s)=>{
+("kejian"===i.passive||e[s])&&(i.cnt.school={ready:0,excited:0,last:null,quick:0,...t?{}:e[s],rewards:0})})},e.scorePoint=function(...t){const e=o.scorePoint.apply(this,t);delete this.shuttle.schoolBounce
+;for(const t of this.players)t.cnt.school&&(this.schoolReturn(t,!0),delete t.cnt.school.seat,delete t.cnt.school.seatMove);return e};const r=t.skillPrepared,l=t.skillRecastReady,h=t.skillRecastText,c=t.skillPreview
+;t.skillPrepared=(t,e,i)=>"dixia"===i?e.cnt?.school?.ready>0:"chuanmen"===i?!!e.cnt?.school?.visit:"huanzuo"===i?!!e.cnt?.school?.seat:r(t,e,i),
+t.skillRecastReady=(t,e,i)=>"dixia"===i?"schoolRoll"===t.shuttle.ctl?.k&&t.shuttle.ctl.o===e.idx&&!t.shuttle.ctl.pop:"chuanmen"===i?!!e.cnt?.school?.visit&&"return"!==e.cnt.school.visit.phase:l(t,e,i),
+t.skillRecastText=(t,e,i)=>"dixia"===i?"schoolRoll"===t.shuttle.ctl?.k&&t.shuttle.ctl.o===e.idx?t.shuttle.ctl.pop?"即将弹起":"再按弹起":e.cnt?.school?.ready>0?"低球待命":null:"chuanmen"===i&&e.cnt?.school?.visit?"visit"===e.cnt.school.visit.phase?"返回 "+e.cnt.school.visit.t.toFixed(1)+"s":"钻网中":"huanzuo"===i&&e.cnt?.school?.seat?"换座 "+e.cnt.school.seat.t.toFixed(1)+"s":h(t,e,i),
+t.skillPreview=function(t,i,s,n){if("huanzuo"===s){const s=t.players[1-i.idx],a=e.schoolSeatTarget.call(t,i,n);return{line:[[s.x,.05],[a.x,.05]],mark:{x:a.x,y:.05},label:"旧座位 → 新座位 · 跳起可躲",good:!i.cnt?.school?.seat}}return c(t,i,s,n)}
+;const d=t.skPack,u=t.skUnpack;t.skPack=function(t){const e=d(t);return e&&(e.school=t.players.map(t=>t.cnt.school?JSON.parse(JSON.stringify(t.cnt.school)):null),e.schoolRoll="schoolRoll"===t.shuttle.ctl?.k?{...t.shuttle.ctl}:null,
+e.schoolBounce=t.shuttle.schoolBounce?{...t.shuttle.schoolBounce}:null),e},t.skUnpack=function(t,e,i,s){u(t,e,i,s);const n=i??e;t.players.forEach((t,e)=>{
+n?.school?.[e]?t.cnt.school=JSON.parse(JSON.stringify(n.school[e])):t.cnt&&delete t.cnt.school}),n?.schoolRoll&&(t.shuttle.ctl={...n.schoolRoll}),t.shuttle.schoolBounce=n?.schoolBounce?{...n.schoolBounce}:null}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,i=t.C,{clamp:s}=t,n=new Set(["jingxiang","meida","shuizhong"]),state=t=>t.cnt.mirage||(t.cnt.mirage={ready:{},focus:0
+}),ready=(t,e)=>t.cnt?.mirage?.ready?.[e],a={};for(const t of["castCheck","cast","recast","mods","skHitQ","skShot","afterHit","touchShuttle","skShuttle","skStep","skReset","scorePoint"])a[t]=e[t]
+;const manual=(t,e,i)=>t.skillsOn&&"rally"===t.phase&&!i.serve&&!i.device&&!i.ownSide&&t.shuttle.live&&!t.shuttle.held&&!t.shuttle.ctl&&!t.shuttle.netHit&&t.shuttle.x*e.side>0&&(t.shuttle.lastHitter===1-e.idx&&t.shuttle.crossedNet||t.shuttle.selfToss===e.idx&&"meida"===t.shuttle.tossSkill),following=(t,e)=>e.cnt.mirage?.follow>0&&t.shuttle.live&&!t.shuttle.held&&!t.shuttle.netHit&&!t.shuttle.ctl&&t.shuttle.lastHitter===e.idx&&t.shuttle.selfToss===e.idx&&"meida"===t.shuttle.tossSkill,outgoing=(t,e)=>t.shuttle.live&&!t.shuttle.held&&!t.shuttle.netHit&&!t.shuttle.ctl&&t.shuttle.lastHitter===e.idx&&t.shuttle.selfToss!==e.idx&&t.shuttle.y>.75,consume=(t,e)=>{
+const i=ready(t,e);i&&--i.n<=0&&delete state(t).ready[e]};t.MIRAGE_MOTION=Object.freeze({onset:.18,lead:.6,brake:.12,hold:.14,recover:.2,slow:.22,fast:1.55}),t.miragePace=function(e,i=e.age||0){if(!e.mirage)return 1
+;const n=t.MIRAGE_MOTION,a=i-(e.feintAt??n.onset),ease=t=>(t=s(t,0,1))*t*(3-2*t);return a<=0?1:a<n.brake?1+(n.slow-1)*ease(a/n.brake):a<n.brake+n.hold?n.slow:n.slow+(n.fast-n.slow)*ease((a-n.brake-n.hold)/n.recover)},
+t.mirageMotionReadable=e=>!!("fake"===e?.k&&e.mirage&&(e.age||0)>=(e.feintAt??t.MIRAGE_MOTION.onset)+t.MIRAGE_MOTION.brake),t.stepMirage=function(e,i,s,n=1){const a=t.miragePace(e,Math.max(0,(e.age||0)-.5*i)),o={x:e.x,y:e.y,z:e.z||0,
+vx:e.vx,vy:e.vy,vz:e.vz||0,space3D:!!e.space3D,netHit:!0},r=t.stepShuttle(o,i*a*n,s);return Object.assign(e,{x:o.x,y:o.y,z:o.z||0,vx:o.vx,vy:o.vy,vz:o.vz||0,pace:a}),r},
+t.mirageAimLabel=t=>t&&(t.depth||t.lane)?(t.depth>0?"深场":t.depth<0?"浅场":"原深度")+(t.lane<0?"·左":t.lane>0?"·右":""):"随击球",e.mirageAim=function(e,i=0){const s="3d"===this.courtMode?t.courtDirection(this.inputs[e.idx]):{move:i,strafe:0};return{
+depth:Math.abs(s.move)>.25?Math.sign(s.move):0,lane:Math.abs(s.strafe)>.25?Math.sign(s.strafe):0}},e.mirageAimShot=function(e,i,n){if(!n||!n.depth&&!n.lane)return!0
+;const a=this.shuttle,o="3d"===this.courtMode,r=this.physEnv(),l=o?t.simulate3D({...a,...i,netHit:!1
+},r,!1):t.simulate(a.x,a.y,i.vx,i.vy,6,!1,!1,r),h=n.depth<0?1.35:n.depth>0?this.halfOf(1-e.idx)-.55:s(Math.abs(l.landX),1.35,this.halfOf(1-e.idx)-.55),c=n.lane?2.05*n.lane:s(l.landZ??a.z??0,-2.3,2.3),d=n.depth<0?"drop":n.depth>0?"clear":i.type||i.shot||"clear",u=this.mirageVelocity(e,h,c,d)
+;return!(!u||Math.abs(u.lx-e.dir*h)>.18||o&&Math.abs(u.lz-c)>.18||(Object.assign(i,{vx:u.vx,vy:u.vy,...o?{vz:u.vz}:{},type:d,reason:null,...o?{direction3D:{x:h,z:c}}:{}}),0))},e.mirageMotion=function(){const e=this.shuttle
+;if(!this.skillsOn||"rally"!==this.phase)return;const s=this.ents.filter(e=>"fake"===e.k&&e.mirage&&(e.age||0)<(e.feintAt??t.MIRAGE_MOTION.onset));if(!s.length)return
+;const n=this.players[1-e.lastHitter],a=this.time-(this.pred?.t0??this.time),o=n&&this.pred?.pts?.find(t=>t.t>=a&&t.x*n.side>.2&&t.y>.45&&t.y<=3.2)
+;if(n&&(Math.hypot(e.x-n.x,e.y-n.y-i.SHOULDER,(e.z||0)-(n.z||0))<2.8||o&&this.realT(o.t-a)<=t.MIRAGE_MOTION.lead))for(const e of s)e.feintAt=Math.min(e.feintAt??t.MIRAGE_MOTION.onset,e.age||0)},e.mirageClear=function(){
+for(const t of this.entsOf("fake"))t.mirage&&this.dropEnt(t)},e.mirageMove=function(t,e){if(!this.skillsOn||"rally"!==this.phase||!this.hasPassive(t,"canying"))return
+;const i=state(t),s=t.vx||0,n="3d"===this.courtMode&&t.vz||0,a=Math.hypot(s,n),o=i.heading,r={x:t.x,z:"3d"===this.courtMode&&t.z||0},l=i.runPoint,h=l?Math.hypot(r.x-l.x,r.z-l.z):0;if(i.runPoint=r,i.turnCd=Math.max(0,(i.turnCd||0)-e),
+!t.onGround||t.buff.prone>0||t.buff.stun>0||t.buff.knock>0||h>.65)return void delete i.heading;const c=o&&(a<.9||s*o.x+n*o.z<-.1);if(c&&(delete i.heading,
+i.turnCd<=0&&i.focus<2&&(o.distance||0)>=.8))return this.addEnt("shadow",t.idx,t.x,t.y,.8,{v:o.x,vz:o.z,z:t.z||0,mirage:!0}),i.focus++,i.turnCd=1.8,i.flow=.6,void this.proc(t,"canying","折影 "+i.focus+"/2 · 下拍稳准");a>2.6&&(!o||c)?i.heading={
+x:s,z:n,distance:0}:o&&!c&&(i.heading={x:o.x,z:o.z,distance:Math.min(2,(o.distance||0)+h)})},e.mirageVelocity=function(e,i,n=0,a="clear",o=this.shuttle){
+const r="3d"===this.courtMode,l=e.dir*s(i,.85,this.halfOf(1-e.idx)-.35),h=this.physEnv();let c=[];if(r)c=[t.solveShot3D(o,{x:l,z:s(n,-2.3,2.3)},a,1,h)];else for(const i of"drop"===a?[18,30,46,62]:[42,56,68]){
+const s=Math.sign(l-o.x)||e.dir,n=t.solveSpeed(o.x,o.y,s,i,Math.abs(l-o.x),h),a=i*Math.PI/180;Number.isFinite(n)&&n<44&&c.push({vx:Math.cos(a)*n*s,vy:Math.sin(a)*n,vz:0})}for(const i of c){const s=r?t.simulate3D({...o,...i,netHit:!1
+},h,!1):t.simulate(o.x,o.y,i.vx,i.vy,6,!1,!1,h);if(!s.netHit&&Number.isFinite(s.landX)&&s.landX*e.dir>.45&&s.landX*e.dir<this.halfOf(1-e.idx)-.1&&(!r||Number.isFinite(s.landZ)&&Math.abs(s.landZ)<2.45))return{...i,lx:s.landX,lz:s.landZ||0}}
+return null},e.mirageFake=function(e,i,s,n="clear",a=this.shuttle){const o=this.mirageVelocity(e,i,s,n,a);if(!o)return null;const r=this.addEnt("fake",e.idx,a.x,a.y,4,{...o,z:a.z||0,kind:n,mirage:!0,feintAt:t.MIRAGE_MOTION.onset,
+space3D:"3d"===this.courtMode});return this.mirageMotion(),r},e.mirageSplit=function(t,e=2){for(const e of this.entsOf("fake",t.idx))e.mirage&&this.dropEnt(e)
+;const i=this.shuttle,n=this.halfOf(1-t.idx),a=s(Math.max(1.3,i.x*t.dir+.6),1.3,n-.6),o=Math.abs(this.pred?.landX||n-.6),r=this.pred?.landZ||0,l="3d"===this.courtMode,h=[{depth:o,lane:r
+}],c=[a,(a+n-.55)/2,n-.55].flatMap(t=>(l?[-2.05,0,2.05]:[0]).map(e=>({depth:t,lane:e})));for(let i=0;i<e;i++){
+c.sort((t,e)=>Math.min(...h.map(t=>Math.hypot(e.depth-t.depth,e.lane-t.lane)))-Math.min(...h.map(e=>Math.hypot(t.depth-e.depth,t.lane-e.lane))));const e=c.shift();h.push(e),this.mirageFake(t,e.depth,e.lane,e.depth<3?"drop":"clear")}
+const d=this.players[1-t.idx];d.fooled=!0,d.cnt.fakeT=this.time,d.replan=!0,this.proc(t,"jingxiang",e>1?"镜花水月 · 一真两假":"折影回击 · 虚实双线")},e.mirageMoon=function(t){this.shuttle.mirageMoon={o:t.idx},consume(t,"shuizhong"),
+this.proc(t,"shuizhong","水月已附 · 过网再按变线")},e.castCheck=function(t,e){return n.has(e)?"rally"!==this.phase?"发球后才能用":ready(t,e)||"shuizhong"===e&&this.shuttle.mirageMoon?.o===t.idx?"技能已准备 · 按提示衔接":null:a.castCheck.call(this,t,e)},
+e.cast=function(e,i,s=0,...o){if(!n.has(i))return a.cast.call(this,e,i,s,...o);const r=state(e),l=t.SKILLS[i];if(r.ready[i]={t:l.dur,n:"jingxiang"===i?2:1,..."meida"===i?{warm:.18}:{}},e.skillCd=.18,"jingxiang"===i&&(r.ready[i].aim={
+...o[0]?.mirageAim||this.mirageAim(e,s)}),this.proc(e,i,"jingxiang"===i?"镜像就绪 · 两拍分化":"meida"===i?"假拍准备 · 0.18秒后接引":"水月就绪 · 下一拍附水纹"),"jingxiang"===i&&outgoing(this,e)){const t=this.shuttle,s=this.players[1-e.idx]
+;if(!t.crossedNet&&this.racketGap(s,t.x,t.y)>2.8){const s={vx:t.vx,vy:t.vy,vz:t.vz||0,type:t.shot};this.mirageAimShot(e,s,r.ready[i].aim)?(Object.assign(t,{vx:s.vx,vy:s.vy,vz:s.vz||0,shot:s.type}),t.speed=Math.hypot(t.vx,t.vy,t.vz),t.ver++,
+this.rePred()):this.proc(e,i,"无安全选线 · 保留原球路")}else(r.ready[i].aim.depth||r.ready[i].aim.lane)&&this.proc(e,i,"球已近对手 · 选线用于下一拍");this.mirageSplit(e),consume(e,i)}"shuizhong"===i&&outgoing(this,e)&&this.mirageMoon(e),
+"meida"===i&&this.mirageCatch()},e.recast=function(t,e,i,...s){return"jingxiang"===e&&ready(t,e)&&"rally"===this.phase?(ready(t,e).aim={...s[0]?.mirageAim||this.mirageAim(t,i)},this.proc(t,e,"镜像瞄准已调整 · 下一拍生效"),
+!0):"shuizhong"!==e?a.recast.call(this,t,e,i,...s):"rally"===this.phase&&(this.shuttle.mirageMoon?.o===t.idx?(this.wobble(t.idx,i),!0):!!ready(t,e)&&(this.proc(t,e,"先手动回球 · 过网后变线"),!0))},e.wobble=function(e,i=0){
+const n=this.shuttle,a=this.players[e],o=this.players[1-e];if(!this.skillsOn||"rally"!==this.phase||n.mirageMoon?.o!==e||!outgoing(this,a))return!1;if(!n.crossedNet)return this.proc(a,"shuizhong","过网后再按变线"),!1
+;if(this.racketGap(o,n.x,n.y)<1.6||n.y<.8||this.pred&&this.realT(this.pred.t-(this.time-this.pred.t0))<.25)return this.proc(a,"shuizhong","来球已近 · 保持原线"),!1;const r="3d"===this.courtMode,l=r?t.courtDirection(this.inputs[e]):{move:i||0,
+strafe:0
+},h=l.move<-.25||!(l.move>.25)&&Math.abs(o.x)>3.4,c=this.halfOf(o.idx),d=h?s(Math.max(1.25,n.x*a.dir+.65),1.25,c-.45):c-.45,u=r?Math.abs(l.strafe)>.2?2.1*Math.sign(l.strafe):2.1*-Math.sign(o.z||1):0,p=this.mirageVelocity(a,d,u,h?"drop":"clear")
+;if(!p)return this.proc(a,"shuizhong","无安全变线 · 保留原线"),!1;const f={...n},y={x:this.pred?.landX??n.x,z:this.pred?.landZ??n.z??0};return this.mirageClear(),this.addEnt("fake",e,n.x,n.y,2,{vx:n.vx,vy:n.vy,vz:n.vz||0,z:n.z||0,lx:y.x,lz:y.z,
+kind:n.shot,mirage:!0,feintAt:t.MIRAGE_MOTION.onset,space3D:r}),Object.assign(n,{vx:p.vx,vy:p.vy,vz:p.vz||0,mirageMoon:null,shot:h?"drop":"clear"}),n.ver++,n.speed=Math.hypot(n.vx,n.vy,n.vz),this.rePred(),o.fooled=!0,o.replan=!0,
+o.cnt.fakeT=this.time,this.mirageMotion(),this.addEnt("splash",e,f.x,f.y,.5,{z:f.z||0}),this.proc(a,"shuizhong",h?"水月折返 · 压短":"水月换线 · 送深"),!0},e.mods=function(t){const e=a.mods.call(this,t);if(this.skillsOn&&"rally"===this.phase){
+const i=t.cnt.mirage;i?.flow>0&&(e.accel*=1.15,e.move*=1.08),following(this,t)&&(e.reach*=1.08,e.timing*=1.1)}return e},e.skHitQ=function(t,e,i){if(e=a.skHitQ.call(this,t,e,i),!manual(this,t,i))return e;const s=t.cnt.mirage;if(!s)return e
+;const n=this.shuttle.selfToss===t.idx&&"meida"===this.shuttle.tossSkill;return i.mirageFocus=n?0:s.focus||0,i.mirageFocus&&(e=Math.max(e,2===i.mirageFocus?.9:.84)),ready(t,"jingxiang")&&(e=Math.max(e,.9)),
+n&&(following(this,t)&&(e=Math.max(e,.88)),i.mirageFollow=!0),e},e.skShot=function(t,e,i){const s=manual(this,t,i);if(a.skShot.call(this,t,e,i),!s||!t.cnt.mirage)return;i.mirageReturn=!0;const n=ready(t,"jingxiang")
+;n&&(n.aim?.depth||n.aim?.lane)&&(this.mirageAimShot(t,e,n.aim)?i.newcomerSolved=!0:this.proc(t,"jingxiang","无安全选线 · 保留原球路"))},e.afterHit=function(t,e,s,n={}){if(this.mirageClear(),this.shuttle.mirageMoon=null,a.afterHit.call(this,t,e,s,n),
+!this.skillsOn||!n.mirageReturn||!t.cnt.mirage)return;const o=state(t),r=(this.shuttle,n.mirageFocus||0);if(r){o.focus=0;const e=2===r?3:2;this.gainEnergy(t,e),t.stamina=Math.min(i.STAM_MAX,t.stamina+e),this.proc(t,"canying","折影兑现 · 稳准回球")}
+n.mirageFollow&&(o.follow=0,this.proc(t,"meida","假拍成真 · 亲手回击")),ready(t,"jingxiang")?(this.mirageSplit(t),consume(t,"jingxiang")):2===r&&this.mirageSplit(t,1),ready(t,"shuizhong")&&this.mirageMoon(t)},e.touchShuttle=function(...t){
+return this.mirageClear(),this.shuttle.mirageMoon=null,a.touchShuttle.apply(this,t)},e.mirageCatch=function(){const t=this.shuttle;if(!this.skillsOn||"rally"!==this.phase||!t.live||t.held||t.netHit||t.ctl||!t.crossedNet)return!1
+;for(const e of this.players){const n=ready(e,"meida");if(!n||n.t<=0||n.warm>0||t.lastHitter===e.idx||t.x*e.side<.2||t.y<.45||this.racketGap(e,t.x,t.y)>1.3||e.buff.prone>0||e.buff.stun>0||this.mods(e).fix)continue
+;const a=this.players[1-e.idx],o={...t},r=Math.abs(a.x)<3.4;return consume(e,"meida"),Object.assign(t,{vx:s(1.8*(e.x+.45*e.dir-t.x),-2.2,2.2),vy:6.4,vz:s(1.8*((e.z||0)-(t.z||0)),-2,2),ctl:null}),
+this.touchShuttle(e,"lift","假拍接引","meida",.8,!0),t.selfToss=e.idx,t.tossSkill="meida",t.crossedNet=!1,t.speed=Math.hypot(t.vx,t.vy,t.vz||0),
+e.swing&&(e.cooldown=Math.max(e.cooldown,Math.max(0,e.swing.dur-e.swing.t)+(e.swing.hit?i.SW_RECOVER:i.SW_MISS_RECOVER)),e.swing=null),e.bufferedShot=null,e.bufferT=0,e.shotQueue3D=null,state(e).follow=1.6,
+this.mirageFake(e,r?this.halfOf(a.idx)-.55:1.35,2*-Math.sign(a.z||1),"clear",o),a.fooled=!0,a.replan=!0,a.cnt.fakeT=this.time,this.rePred(),this.proc(e,"meida","假球先行 · 真球亲手回击"),!0}return!1},e.skShuttle=function(...t){
+return!!this.mirageCatch()||a.skShuttle.apply(this,t)},e.skStep=function(t){if(a.skStep.call(this,t),!this.skillsOn||"rally"!==this.phase)return;for(const e of this.players){const i=e.cnt.mirage;if(i){
+for(const[e,s]of Object.entries(i.ready))s.t-=t,s.warm>0&&(s.warm=Math.max(0,s.warm-t)),s.t<=0&&delete i.ready[e];i.flow=Math.max(0,(i.flow||0)-t),i.follow=following(this,e)?Math.max(0,(i.follow||0)-t):0}}const e=this.shuttle
+;e.mirageMoon&&(!e.live||e.netHit||e.ctl||e.lastHitter!==e.mirageMoon.o)&&(e.mirageMoon=null),this.mirageMotion()},e.skReset=function(t){const e=this.players.map(t=>t.cnt.mirage);a.skReset.call(this,t),this.shuttle.mirageMoon=null,
+this.players.forEach((i,s)=>{!t&&e[s]&&(i.cnt.mirage={ready:e[s].ready,focus:e[s].focus,turnCd:e[s].turnCd||0,flow:e[s].flow||0})})},e.scorePoint=function(...t){const e=a.scorePoint.apply(this,t);this.mirageClear(),
+this.shuttle.mirageMoon=null;for(const t of this.players)t.cnt.mirage&&(delete t.cnt.mirage.heading,delete t.cnt.mirage.runPoint,t.cnt.mirage.follow=0);return e};const o=t.skillPrepared,r=t.skillRecastReady,l=t.skillRecastText
+;t.skillPrepared=(t,e,i)=>"fanshe"!==i&&(n.has(i)?!!ready(e,i)||"shuizhong"===i&&t.shuttle.mirageMoon?.o===e.idx:o(t,e,i)),
+t.skillRecastReady=(t,e,i)=>"jingxiang"===i?"rally"===t.phase&&!!ready(e,i):"shuizhong"===i?"rally"===t.phase&&t.shuttle.mirageMoon?.o===e.idx&&t.shuttle.crossedNet:r(t,e,i),
+t.skillRecastText=(e,i,s)=>n.has(s)?"shuizhong"===s&&e.shuttle.mirageMoon?.o===i.idx?e.shuttle.crossedNet?"再按变线":"过网后变线":ready(i,s)?"jingxiang"===s?t.mirageAimLabel(ready(i,s).aim)+" · 余"+ready(i,s).n+"拍":"meida"===s?ready(i,s).warm>0?"假拍准备中":"近身假拍待命":"下一拍附水月":null:l(e,i,s)
+;const h=t.skillPreview;t.skillPreview=function(i,s,n,a){if("jingxiang"===n){const n=e.mirageAim.call(i,s,a?.manual?a.x:0),o=s.dir*(n.depth>0?1.35:n.depth<0?i.halfOf(1-s.idx)-.55:3.35);return{mark:{x:o,y:.03},line:[[s.x,s.y+1.4],[o,.03]],
+label:"真球 · "+t.mirageAimLabel(n),good:!0}}return h(i,s,n,a)};const c=t.skPack,d=t.skUnpack,copy=t=>t?JSON.parse(JSON.stringify(t)):null;t.skPack=function(t){const e=c(t);return e&&(e.mirage=t.players.map(t=>copy(t.cnt.mirage)),
+e.mirageMoon=copy(t.shuttle.mirageMoon)),e},t.skUnpack=function(t,e,i,s){d(t,e,i,s);const n=i??e;t.players.forEach((t,e)=>{n?.mirage?.[e]?t.cnt.mirage=copy(n.mirage[e]):t.cnt&&delete t.cnt.mirage}),t.shuttle.mirageMoon=copy(n?.mirageMoon)}
+}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,{clamp:i}=t,entity=(t,e,i)=>(t.ents||[]).find(t=>t.o===e.idx&&(t.k===i||"newskill"===t.k&&t.sid===i)&&t.t>0)
+;t.skillStageWait=function(e,i,s){const n=i.cnt||{};let a=t.skillRecastWait?.(e,i,s)||0;if("tangqiu"===s)return Math.max(a,n.ribbon?.dash?.t||0,i.onGround||n.ribbon?.dash?0:Infinity);if("3d"===e.courtMode)return a;const o=entity(e,i,s)
+;"ouzhou"===s&&(a=Math.max(a,n.club?.dash?.t||0,i.onGround||n.club?.dash?.t?0:Infinity)),"dianbu"===s&&(a=Math.max(a,entity(e,i,"splitBurst")?.t||0)),"jieli_jump"===s&&(a=Math.max(a,.16-(o?.age||0)))
+;const r=entity(e,i,"pole"),l=entity(e,i,"spin");return"shensuo"===s&&1===r?.ph&&(a=Math.max(a,r.sw||0)),"xuanpai"===s&&l?.swept&&!l.used&&(a=Math.max(a,l.t)),"huiguo"===s&&(e.shuttle.wok?.used||e.shuttle.ctl)&&(a=Infinity),
+"baozi"===s&&e.shuttle.lastHitter!==i.idx&&(a=Infinity),Math.max(0,a)};const s={tianan:"paperCart",jiaoyan:"paperPuppet",fanlun:"paperStage",fengkou:"wind",chaolai:"pool",tongyin:"surge",fanshe:"geoDash",zipao:"geoLineReady",
+pingyi:"geoPlane",hongxian:"ribbon",yueliang:"moon",shensuo:"pole",xuanpai:"spin",youyou:"yoyo",haomao:"mini",fuzhi:"clone",zangshu:"dirty",yati:"replace",yueqiu:"appoint",shuangji:"pane",jiepan:"packet",biaozhi:"cone",
+tingyixia:"teacherPlan"},n={yuyue:"dive",tafeng:"jifeng",tongyin:"tideSave",dangteng:"vine",qiquan:"gold",jiezou:"teacherHide",diban:"panReady",huiguo:"wokReady",baozi:"bunReady"},a={yuyue:t.lingfengWind.diveTime,
+tafeng:t.lingfengWind.readyTime,tongyin:3.5,dangteng:2.4,qiquan:6,jiezou:6,diban:8,huiguo:8,baozi:8},o={orbit:"yueliang",tether:"hongxian",rewind:"huichao",relay:"jieli",wok:"huiguo",yoyo:"youyou",schoolRoll:"dixia"}
+;t.skillState=function(r,l,h){if(!r||!l||!t.SKILLS[h]||t.SKILLS[h].passive)return null
+;const c=t.SKILLS[h],d=l.cnt||{},u=l.buff||{},p=r.shuttle||{},f=d.ribbon||{},y=r.time||0,x=t.skillEnergyCost(l,h),m=!!t.skillRecastReady?.(r,l,h),g=!!t.skillPrepared?.(r,l,h),k=entity(r,l,s[h]||h),b=d.club?.ready?.[h],M=d.mirage?.ready?.[h],z={
+id:h,phase:"ready",label:String(x),remaining:0,total:0,charges:null,ratio:x?i((l.energy||0)/x,0,1):1,recast:m,active:!1,canAct:!1,wait:0};function set(t,e,i=0,s=i,n=null){Object.assign(z,{phase:t,label:e,remaining:Math.max(0,i),
+total:Math.max(0,s),charges:n,active:!0})}if(k){const e=k.n??null;if(set("active","生效中",k.t,k.T||c.dur||k.t+(k.age||0),e),["guide","teacherPlan","geometryPrep","replace","moon","clone"].includes(k.k)&&(z.label={guide:"手动回球",
+teacherPlan:"手动回球",geometryPrep:"等球接引",replace:"等待改写",moon:"等待入轨",clone:"固定协防"}[k.k]),"board"===k.k){const t=(r.ents||[]).filter(t=>"board"===t.k&&t.o===l.idx&&t.t>0);z.charges=t.reduce((t,e)=>t+Math.max(0,e.n||0),0),z.label="反射待命",
+z.charges?t.every(t=>t.age<t.warm)&&(z.phase="warm",z.label="展开中",z.remaining=Math.max(...t.map(t=>t.warm-t.age)),z.total=Math.max(...t.map(t=>t.warm))):(z.phase="spent",z.label="已耗尽")}else k.warm>0&&(z.phase="warm",z.label="准备中",
+z.remaining=k.warm,z.total=k.warm);"pool"===k.k&&(z.label="托起补拍"),"surge"===k.k&&(z.label="涌浪推进"),"wind"===k.k&&(z.charges=Math.max(0,t.lingfengWind.charges-k.used),z.label=z.charges?"变向余"+z.charges+"次":"借风移动"),
+"mini"===k.k&&(z.total=t.miniGuard.life,z.label=k.warm>0?"准备巡场":k.climb?"拉藤扣杀":k.n>0?"协防余"+k.n+"次":"收拍退场"),"appoint"===k.k&&(z.label=k.go?"已回击":k.armed?"追球中":"预约待命"),
+["pole","spin","yoyo"].includes(k.k)&&(z.label=2===k.ph?"回收":3===k.ph?"弹射":1===k.ph?"扫击":"伸拍",2===k.ph&&(z.phase="recover")),"spin"===k.k&&(z.label=k.used?"连扫 · 可回收":k.swept?"扫击中":"追加扫击"),"newskill"===k.k&&(z.label={
+jibei:k.raised?"降台":"升台",yimo:"收翼",weichui:k.mode>0?"上挑待命":"下压待命",dianbu:"换向滑步",bianpai:k.mode>0?"漂长":"急坠",jieli_jump:k.dived?"俯冲中":"俯冲",tongqin:"手动回球",gongwei:"手动回球",jiaban:"手动回球",sanbu:k.active?"取景中":"等待来球",yipai:k.mode<0?"切近":"切深",
+jingmo:"手动回球"}[h]||z.label,"sanbu"===h&&k.active&&(z.remaining=Math.max(0,k.until-y),z.total="3d"===r.courtMode?1.45:1.25)),0!==e||["board","newskill","wind"].includes(k.k)||(z.phase="spent",z.label="已耗尽")}
+if(u[n[h]]>0&&set("prepared","tafeng"===h?"踏风加速":"tongyin"===h?"踏浪提速":"jiezou"===h?"隐身中":"yuyue"===h?"扑救中":"dangteng"===h?"松藤跃出":"手动回球",u[n[h]],a[h]||c.dur||u[n[h]]),b?.t>0&&(set("prepared","手动回球",b.t,c.dur||b.t,b.n||null),
+"luokuan"===h&&(z.label="line"===b.mode?"压线":"贴网"),"ouzhou"===h&&(z.label=b.second?"换手":"突破一拍",z.charges=b.steps||0),"feibai"===h&&(z.label="藏羽余"+b.n+"拍"),"gongdan"===h&&(z.label=b.warm>0?"篮板预热":"等球托起",b.warm>0&&(z.phase="warm")),
+"kongjie"===h&&(z.label=b.t<=t.sunClockWindow(b)?"压哨":"进攻窗口",z.total=b.hot?6:5),"lingxin"===h&&(z.label="过载余"+b.n+"拍",z.maxCharges=c.charges),"kuorong"===h&&(z.label=b.lowered?"低雾生效":"下沉"),"rongzai"===h&&(z.label="接球反压")),
+"liubai"===h&&d.club?.silhouette?.t>0&&set("holding","闪回",d.club.silhouette.t,t.zhuzhuRules.recall),
+M?.t>0&&(set(M.warm>0?"warm":"prepared","jingxiang"===h?M.aim?.depth>0?"选深":"选浅":"meida"===h?M.warm>0?"假拍准备":"等球接引":"手动回球",M.t,c.dur||M.t,M.n||null),"jingxiang"!==h||M.aim?.depth||(z.label="随击球")),
+"tangqiu"===h&&f.window>y&&set(f.dash?"moving":"prepared",f.dash?"穿花中":f.second?"接球强化":"免费折返",f.window-y,t.ranranRules.step.window,f.second?0:1),
+"jiewang"===h&&u.silkReady>0&&set(f.field?.warm>0?"warm":"prepared",f.field?.warm>0?"织网中":(f.deep?"深":"浅")+"·截"+(f.field?.guards||0),u.silkReady,t.ranranRules.domain.duration,f.shots||0),
+"jindou"===h&&d.cloud&&set("holding","云上手动",d.cloud.t||0,1.7),"zhongli"===h&&u.gravOn>0&&set("holding","关闭重力",d.gravLeft??t.starGravity.active,t.starGravity.active),"ganggan"===h&&l.market?.bet&&set("prepared","已押本分"),
+p.ctl?.o===l.idx&&o[p.ctl.k]===h&&set("holding",{orbit:p.ctl.escape?"自动等角度":"再按沿切线",tether:"松手击球",rewind:"放开",relay:"接力中",wok:"回锅中",yoyo:"弹射",schoolRoll:p.ctl.pop?"即将弹起":"弹起"}[p.ctl.k],p.ctl.t||0,{orbit:t.moonRules.hold,
+tether:p.ctl.T||t.ranranRules.ribbon.netHold,rewind:6,yoyo:.46}[p.ctl.k]||p.ctl.t),"youyou"===h&&3===k?.ph&&k.clockwork&&"yoyo"===p.ctl?.k&&p.ctl.o===l.idx){const t=y-k.catchAt;set("holding",t>=.12&&t<=.42?"精准弹射":"弹射",.46-t,.46)}
+"diban"===h&&p.slam?.o===l.idx&&set("holding",p.slam.outlet?"出锅待命":p.slam.n?"二段出锅":"预选出锅",0,0,p.slam.n||0),"huiguo"===h&&p.wok?.o===l.idx&&set("holding",p.wok.used?"回锅中":"收回补拍"),
+"baozi"===h&&p.bun?.o===l.idx&&set("holding",p.lastHitter===l.idx?"爆馅":"先回球",p.bun.t||0,4),"shuizhong"===h&&p.mirageMoon?.o===l.idx&&set("holding",p.crossedNet?"变线":"过网后变线");const w=d.school||{}
+;if("dixia"===h&&w.ready>0&&set("prepared","低球待命",w.ready,8),"chuanmen"===h&&w.visit&&set("moving","visit"===w.visit.phase?"抢拍·返回":"钻网中",w.visit.t||0,2.05),"huanzuo"===h&&w.seat&&set("warm","换座预警",w.seat.t||0,.6),
+p.selfToss===l.idx&&p.tossSkill===h&&set("follow","手动补拍",d.mirage?.follow||0,d.mirage?.follow>0?1.6:0),"paperCart"===k?.k&&set("active",k.air?"飞车":k.rolling?"刹车／改道":"再按发车",k.t,14,k.n),
+"paperPuppet"===k?.k&&set(k.n?"active":"spent",k.n?k.rider?"随车截击":k.air?"空中截击":"自动守球":"谢场",k.t,16,k.n),"paperStage"===k?.k&&set("active",null!=k.flipAt&&k.age-k.flipAt<.48?"翻板中":"再按翻板",k.t,14,k.n),
+"paperCart"!==k?.k&&"paperPuppet"!==k?.k&&"paperStage"!==k?.k||(z.maxCharges=2),"luchao"===h){const e=t.botanyButtonRecipe(r,l),i=t.botanyTarget(r,l);if(i){const e={pitcher:"等吞球",gate:"靠近地莲",roller:"靠近卷柏",glider:"伞下起跳"}
+;set("active",2===i.stage?m?t.skillRecastText(r,l,h):e[i.recipe]||"已成熟":i.stage?"幼苗":"种子",i.t,18,t.botanySpecies[i.recipe].uses?i.n:null),"pitcher"===i.recipe&&(z.maxCharges=t.botanySpecies.pitcher.uses)}e||(z.label="集齐三拍")}
+if("xingmen"===h){const e=(r.ents||[]).filter(t=>"gate"===t.k&&t.o===l.idx&&t.t>0);if(e.length){const i=2-r.ents.filter(t=>"gate"===t.k&&t.t>0).length;set("active",i?"布置第二门":"双门连通",e[0].t,t.SKILLS.xingmen.dur,i)}}
+if("xingyin"!==h||t.botanyRecipe(d.garden?.notes)||(z.label="集齐三拍"),"xingyin"===h&&d.garden?.vines){const e=d.garden.vines,i=(r.ents||[]).find(t=>"siphonVine"===t.k&&t.o===l.idx)
+;set("active",e.placed<3?"余"+(3-e.placed)+"根":"守候腾空",e.placed<3?e.window:i?.t||0,e.placed<3?t.siphonVine.window:t.siphonVine.life,3-e.placed)}if("qianhua"===h){const e=(r.ents||[]).find(t=>"mouthFlower"===t.k&&t.o===l.idx);if(e){
+const i=t.mouthFlowerLife
+;e.rooted?set("active","可咬"+(i.bites-e.biteCount)+"次",e.t,i.rootLife,i.bites-e.biteCount):null!=e.rootStart?set("active","扎根中",Math.max(0,i.rootDelay-(e.age-e.rootStart)),i.rootDelay):2===e.stage?set("active","成熟",0,0):set("active","生长中",i.mature-e.age,i.mature)
+}}z.active&&(z.ratio=z.total>0?i(z.remaining/z.total,0,1):1);const S=t.skillPlacementOpen(r,h);if(m)z.wait=Math.max(l.skillCd||0,t.skillStageWait(r,l,h)),
+z.canAct=("rally"===r.phase||["xingyin","xingmen"].includes(h)&&S)&&z.wait<=("tangqiu"===h?t.ranranRules.step.duration:.22),z.wait>0&&(z.phase="waiting",z.label=z.canAct?"可提前按":"等待衔接");else if(!z.active||"fanshe"===h||S){
+const t=["yuyue","liubai","ouzhou","jiezou","tangqiu","chuanmen"].includes(h);z.canAct=!!r.skillsOn&&("rally"===r.phase||S||"serve"===r.phase&&!r.serving&&"ganggan"===h)&&(l.skillCd||0)<=0&&(l.energy||0)>=x&&(!t||l.onGround)}
+if(g&&!m&&(z.canAct=!1),z.canAct&&!m)if(["ganggan","jiepan","qiquan"].includes(h))z.canAct="ganggan"===h?!l.market?.bet:!!l.market&&("jiepan"===h?l.market.coins>=60&&!entity(r,l,"packet"):l.market.coins>=50&&!u.gold);else{
+const i=r.castCheck?r:Object.setPrototypeOf({...r,inputs:r.inputs||r.players.map(()=>t.blankInput())},e);z.canAct=!i.castCheck(l,h)}if(c.portraitSkill){const e=t.photoReason(r,l,h),s=(d.sketch?.[h+"Until"]||0)-y
+;if(z.label=e||(s>0?"可用 "+Math.min(t.sketchRules.window,s).toFixed(1)+"秒":"可施放"),"gaifeng"===h&&!e){const e=t.rewriteStage(r,l,d.sketch);if("flight"===e){const e=d.seenStroke.until-y
+;set("follow","补改 "+Math.max(.1,e).toFixed(1)+"秒",e,t.sketchRules.window),z.ratio=i(e/t.sketchRules.window,0,1)}else z.label="prepare"===e?"可预写":"立即改拍"}z.canAct=!e&&!!r.skillsOn&&l.energy>=x&&l.skillCd<=0&&!l.buff?.jawBind}
+return"fanshe"===h&&z.active&&z.canAct&&(z.label="增设 "+(c.cost||100)),"rally"!==r.phase&&z.active&&!z.canAct&&(z.label="待发球"),(l.buff?.jawBind>0||!r.skillsOn)&&(z.canAct=!1),z},t.skillFollowUpAvailable=function(e,i,s,n){
+if(!e?.skillsOn||!i||i.buff?.jawBind>0)return!1;if(!(t.SKILLS[s]?.recast||"fanshe"===s&&i.cnt?.reflectorFreeBoard))return!1;const a=n||t.skillState(e,i,s);if(!a?.canAct)return!1;if("fanshe"===s)return!!i.cnt?.reflectorFreeBoard
+;if(!a.recast||!t.skillRecastReady(e,i,s))return!1;const o="3d"===e.courtMode?.1:.22;return(i.skillCd||0)<=o&&a.wait<=o};const r={yihan:["险救",1],dishui:["水滴",3],biaochi:["顶点",3],hudie:["蝶结",3],zheteng:["旺火",1],yekong:["双星",2],
+jixie:["过载",3],liansha:["连胜",0],rizhi:["编译",1],qiandao:["习惯",3],jihui:["金币",0],canying:["折影",2],kandong:["布局",2],shihua:["采样",3],dingzhou:["旋力",3],gongxiu:["回体",6],lvyue:["底片",2],moyun:["积墨",2],qiuyou:["热手",3],
+guance:["缓存",t.yunhengRules.cache.max],kejian:["兴奋",10]};t.skillPassiveState=function(e,i){if("suxieben"===i?.passive)return{label:"写生",value:Math.max(0,Math.ceil((i.cnt.drawReady||0)-e.time)),max:0};if("jiyao"===i?.passive)return{
+label:"谢幕",value:e.shuttle?.selfToss===i.idx&&["tianan","fanlun"].includes(e.shuttle.tossSkill)?1:0,max:1};if("moyun"===i?.passive&&t.clubInkCharges(i)>0)return{label:"墨涌",value:t.clubInkCharges(i),max:0};if(i?.cnt?.garden)return{
+label:i.cnt.garden.vines?"锁谱":"花谱",value:t.botanyNotation(i.cnt.garden.notes)||"—",max:0};const s=r[i?.passive];if(!s)return null
+;const n=i.cnt||{},a=n.nv||{},o=i.buff||{},l=n.club||{},count=t=>(e.ents||[]).filter(e=>e.o===i.idx&&e.k===t&&e.t>0).length;let h=n.passiveMeter;return null==h&&(h={yihan:n.savedBonus||0,dishui:count("drop"),biaochi:count("geoNode"),
+hudie:count("bow"),zheteng:o.cookFire>0?1:0,yekong:n.starCount||0,jixie:Math.ceil(o.overclock||0),liansha:n.streak||0,rizhi:n.compile||0,qiandao:count("sign"),jihui:i.market?.coins||0,canying:n.mirage?.focus||0,kandong:n.teacher?.layers||0,
+shihua:[1,2,4].filter(t=>(a.samples||0)&t).length,dingzhou:a.spin||0,gongxiu:Math.max(0,6-(a.pressureRest||0)),lvyue:a.frames||0,moyun:l.inkReady?2:l.inkCount||0,qiuyou:l.hot?3:l.possessions||0,guance:l.cache||0,
+kejian:Math.ceil(n.school?.excited||0)}[i.passive]||0),{label:s[0],value:h,max:s[1]}};const l=t.skPack,h=t.skUnpack;t.skPack=function(e){const i=l(e)
+;return i&&"3d"!==e.courtMode&&(i.phase2d=e.players.map(i=>[t.skillPassiveState(e,i)?.value||0,Math.round(100*(i.cnt.gravLeft||0))/100,Math.round(100*(i.cnt.cloud?.t||0))/100])),i},t.skUnpack=function(t,e,i,s){h(t,e,i,s);const n=i??e
+;t.players.forEach((t,e)=>{if(delete t.cnt.passiveMeter,n?.phase2d?.[e]){const i=n.phase2d[e];t.cnt.passiveMeter=i[0],t.cnt.gravLeft=i[1],t.cnt.cloud&&(t.cnt.cloud.t=i[2])}})};const c=e.scorePoint;e.scorePoint=function(...t){
+const e=c.apply(this,t);if("3d"!==this.courtMode&&"rally"!==this.phase)for(const t of this.players)t.cnt.skillBuffer=null;return e}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,i=t.C,{clamp:s}=t,n=new Set(["fanshe","zipao","pingyi"]),a={}
+;for(const t of["mods","skHitQ","skShot","afterHit","skControl","skShuttle","skStep","skReset","rePred","touchShuttle"])a[t]=e[t];const xyz=(t,e,i=0)=>({x:t,y:e,z:i
+}),distance=(t,e)=>Math.hypot(t.x-e.x,t.y-e.y,(t.z||0)-(e.z||0)),o=t.REFLECTOR,r=.15,pos=t=>xyz(t.x,t.y,t.z||0),between=(e,i,s)=>xyz(t.lerp(e.x,i.x,s),t.lerp(e.y,i.y,s),t.lerp(e.z||0,i.z||0,s)),readyPrism=(t,e)=>t.ents.find(t=>"geoPlane"===t.k&&t.o===e&&t.t>0&&t.age>=t.warm),chargeTime=t=>t.cnt?.reflectorChargeTime||0
+;function boardPosition(t,e,i){const n=t.skillTarget(e,"fanshe",i),a="3d"===t.courtMode,o=a?n.z??e.z??0:0,r=t.geometryBoards(e),l=[[0,0,0],[e.dir,0,0],[-e.dir,0,0],[0,1,0],[0,-1,0]];a&&l.push([0,0,1],[0,0,-1])
+;const h=l.map(([i,a,r])=>xyz(e.side*s(e.side*(n.x+i),.65,t.halfOf(e.idx)-.4),s(n.y+a,.75,3.5),s(o+r,-2.35,2.35)));return h.find(t=>!r.some(e=>distance(e,t)<.8))||h[0]}
+t.reflectorCharges=t=>Math.max(0,o.charges-Math.ceil(Math.max(0,chargeTime(t)-1e-9)/o.recharge)),t.geometryInside=function(t,e,i){if(i.y<.15||i.y>3.8)return!1
+;const s="3d"===t.courtMode,n=s?i.z||0:i.y,a=s?e.az:e.ay,o=s?e.bz:e.by,r=s?e.cz:e.cy,l=(o-r)*(e.ax-e.cx)+(e.cx-e.bx)*(a-r);if(Math.abs(l)<.05)return!1;const h=((o-r)*(i.x-e.cx)+(e.cx-e.bx)*(n-r))/l,c=((r-a)*(i.x-e.cx)+(e.ax-e.cx)*(n-r))/l
+;return h>=-.015&&c>=-.015&&h+c<=1.015},t.geometryEntry=function(e,i,s,n){const a="3d"===e.courtMode,v=t=>a?t.z||0:t.y,o=a?i.az:i.ay,r=a?i.bz:i.by,l=a?i.cz:i.cy,h=(r-l)*(i.ax-i.cx)+(i.cx-i.bx)*(o-l);if(Math.abs(h)<.05)return null
+;const weights=t=>{const e=((r-l)*(t.x-i.cx)+(i.cx-i.bx)*(v(t)-l))/h,s=((l-o)*(t.x-i.cx)+(i.ax-i.cx)*(v(t)-l))/h;return[e,s,1-e-s,t.y-.15,3.8-t.y]},c=weights(s),d=weights(n);let u=0,p=1;for(let t=0;t<c.length;t++){const e=d[t]-c[t]
+;if(Math.abs(e)<1e-9){if(c[t]<0)return null;continue}const i=-c[t]/e;if(e>0?u=Math.max(u,i):p=Math.min(p,i),u>p)return null}return xyz(t.lerp(s.x,n.x,u),t.lerp(s.y,n.y,u),t.lerp(s.z||0,n.z||0,u))},e.geometryNodes=function(t){
+return this.entsOf("geoNode",t.idx).filter(t=>t.t>0)},e.geometryBoards=function(t){return this.geometryNodes(t).filter(t=>t.guard>0)},e.geometrySteady=function(t){
+return this.skillsOn&&"rally"===this.phase&&this.hasPassive(t,"biaochi")&&Math.hypot(t.vx,t.vz||0)<2.5&&this.geometryNodes(t).some(e=>distance(e,xyz(t.x+.6*t.dir,t.y+i.SHOULDER,t.z||0))<1.05)},e.mods=function(t){const e=a.mods.call(this,t)
+;return this.geometrySteady(t)&&(e.timing*=1.18,e.reach*=1.08),e},e.skHitQ=function(t,e,i){e=a.skHitQ.call(this,t,e,i);const s=this.shuttle
+;return i.serve||i.device||i.ownSide||s.lastHitter===t.idx||!s.crossedNet||!this.geometrySteady(t)||(e=Math.max(e,.84)),e},e.geometryNode=function(t,e,i,n=0){
+const a=xyz(t.side*s(t.side*e,.55,this.halfOf(t.idx)-.4),s(i,.75,3.5),s(n,-2.35,2.35)),o=this.geometryNodes(t).filter(t=>!t.guard),r=o.find(t=>distance(t,a)<.75);return r?(Object.assign(r,a,{t:10,age:0}),r):(o.length>=3&&this.dropEnt(o[0]),
+this.addEnt("geoNode",t.idx,a.x,a.y,10,{z:a.z}))},e.geometryCheck=function(e,i){
+return"fanshe"===i?t.reflectorCharges(e)<=0?"反射板充能中":this.geometryBoards(e).length>=o.maxBoards?"场上已有三块反射板":null:"zipao"===i?this.entOf("geoLineReady",e.idx)?"折线已备好":"geoLine"===this.shuttle.ctl?.k&&this.shuttle.ctl.o===e.idx?"折线出球中":null:this.entOf("geoPlane",e.idx)?"三角区仍在":null
+},e.reflectorPosition=function(t,e){return boardPosition(this,t,e)},e.geometryTriangle=function(t){const e="3d"===this.courtMode,i=this.geometryNodes(t).filter(i=>Math.hypot(i.x-t.x,e?i.z-(t.z||0):i.y-1.7)<3.4).slice(-2)
+;let n=xyz(t.x,e?.1:.45,t.z||0),a=i[0]?xyz(i[0].x,i[0].y,i[0].z):null,o=i[1]?xyz(i[1].x,i[1].y,i[1].z):null;const r=i.length?{x:(t.x+i.reduce((t,e)=>t+e.x,0))/(i.length+1),z:((t.z||0)+i.reduce((t,e)=>t+e.z,0))/(i.length+1)}:{x:t.x,z:t.z||0
+},l=(e?1.65:1.05)+.35*i.length;(a&&o?Math.abs((a.x-n.x)*((e?o.z:o.y)-(e?n.z:n.y))-(o.x-n.x)*((e?a.z:a.y)-(e?n.z:n.y))):0)<1.1&&(n=xyz(r.x-l,.3,r.z-(e?.7*l:0)),a=xyz(r.x+l,.3,r.z-(e?.7*l:0)),o=xyz(r.x,3.1+.25*i.length,r.z+(e?.85*l:0)))
+;for(const e of[n,a,o])e.x=t.side*s(t.side*e.x,.4,this.halfOf(t.idx)-.25),e.z=s(e.z,-2.5,2.5),e.y=s(e.y,.3,3.6);if(Math.abs((a.x-n.x)*((e?o.z:o.y)-(e?n.z:n.y))-(o.x-n.x)*((e?a.z:a.y)-(e?n.z:n.y)))<.5){
+const e=t.side*s(t.side*r.x,1.6,this.halfOf(t.idx)-1.5),i=s(r.z,-1.2,1.2);n=xyz(e-1,.3,i-.8),a=xyz(e+1,.3,i-.8),o=xyz(e,3.3,i+.9)}return{a:n,b:a,c:o,nodes:i}},e.geometryCast=function(t,e,i){if("fanshe"===e){
+const n=boardPosition(this,t,i),a="fanshe"===t.cupSignature;this.addEnt("geoNode",t.idx,n.x,n.y,o.duration+(a?4:0),{z:n.z,guard:1,warm:o.warmup*(a?.5:1),depth:s(this.halfOf(1-t.idx)-t.side*n.x,1,5.8),
+lane:"3d"===this.courtMode?this.shotTarget(t,"clear").z:0}),t.cnt.reflectorChargeTime=chargeTime(t)+o.recharge,t.cnt.reflectorFreeBoard=!t.cnt.reflectorFreeBoard,this.proc(t,e,"反射板 ×"+this.geometryBoards(t).length)
+}else if("zipao"===e)this.addEnt("geoLineReady",t.idx,t.x,t.y+1.7,6,{z:t.z||0,n:1}),this.proc(t,e,"线 · 下一拍经顶点折向");else{const{a:i,b:s,c:n,nodes:a}=this.geometryTriangle(t);for(const t of a)t.guard||this.dropEnt(t)
+;this.addEnt("geoPlane",t.idx,(i.x+s.x+n.x)/3,1.5,7,{z:(i.z+s.z+n.z)/3,ax:i.x,ay:i.y,az:i.z,bx:s.x,by:s.y,bz:s.z,cx:n.x,cy:n.y,cz:n.z,warm:.35,n:2===a.length?2:1,max:2===a.length?2:1,vertices:a.length}),
+this.proc(t,e,"三角棱镜 · 可折射"+(2===a.length?"两次":"一次"))}};const shortShot=t=>["drop","net","tumble","block","slice"].includes(t);function traceExit(e,i,{vx:s,vy:n,vz:a},o,r=!1){return"3d"===e.courtMode?t.simulate3D({...i,vx:s,vy:n,vz:a,
+netHit:!1},o,r):t.simulate(i.x,i.y,s,n,6,r,!1,o)}function geometryExit(e,i,s,n,a,o,r=!1){const l="3d"===e.courtMode,h={...e.physEnv()};e.shuttle.nf&&(delete h.spin,delete h.curve,delete h.paper),
+e.shuttle.grav?.o!==i.idx&&h.g<0&&(h.g=e.env.g||1,delete h.ceil);const c=shortShot(o)?r?21:30:"lift"===o?63:["smash","halfsmash","drive","kill"].includes(o)?18:r?36:55,d=r&&"clear"===o?"flatclear":o,u=l?t.solveShot3D(s,{x:n,z:a
+},d,.88,h):(()=>{const[t,a]=e.launchFrom(s.x,s.y,i.dir,c,Math.abs(n),.13,h);return{vx:t,vy:a,vz:0}})();if(!Number.isFinite(u.vx+u.vy+u.vz)||Math.hypot(u.vx,u.vy,u.vz)>(l?58:36))return null;const p=traceExit(e,s,u,h)
+;return p.netHit||p.landX*i.dir<.3||p.landX*i.dir>e.halfOf(1-i.idx)-.1||l&&Math.abs(p.landZ)>2.5?null:u}function prismCorner(t,e,i,n){
+const a="3d"===t.courtMode,o=xyz(e.x,a?s(i.y+.3,.8,3.3):(e.ay+e.by+e.cy)/3,e.z||0),r=[xyz(e.ax,a?o.y:e.ay,e.az),xyz(e.bx,a?o.y:e.by,e.bz),xyz(e.cx,a?o.y:e.cy,e.cz)],l=Math.max(distance(i,n),.001),offPath=t=>distance(i,t)+distance(t,n)-l
+;return r.map(t=>between(o,t,.38)).reduce((t,e)=>offPath(e)>offPath(t)?e:t,o)}e.geometryLinePlan=function(t,e,i=pos(this.shuttle),n=[]){
+const a=n.at(-1)||i,o=traceExit(this,a,e,this.physEnv()),r=shortShot(e.type),l=t.dir*s(o.landX*t.dir+(r?-.35:.35),r?.72:1.2,this.halfOf(1-t.idx)-.35),h=s(o.landZ??0,-2.35,2.35),c=this.geometryNodes(t).filter(t=>!t.guard&&t.hitT!==this.time&&distance(t,a)>.75&&distance(t,a)<4.8).sort((e,i)=>t.side*i.x-t.side*e.x||e.id-i.id).slice(0,2).map(t=>({
+...pos(t),id:t.id}));c.length||c.push(xyz(t.side*s(t.side*(a.x+1.1*t.dir),.6,this.halfOf(t.idx)-.4),s(a.y+.65,1.5,3.5),a.z));const d=c.at(-1),u=readyPrism(this,t.idx);if(u){
+const s=prismCorner(this,u,d,xyz(l,1.4,h)),a=distance(d,s),o=[...n,...c,s],r=o.reduce((t,e,s)=>t+distance(e,o[s-1]||i),0);if(a>.16&&a<=4.8&&u.t>r/14+.06){const i=geometryExit(this,t,s,l,h,e.type,!0);if(i)return{...i,route:[...c,{...s,
+prism:u.id}],target:l,targetZ:h}}}const p=geometryExit(this,t,d,l,h,e.type);return p?{...p,route:c,target:l,targetZ:h}:null},e.skShot=function(t,e,i){a.skShot.call(this,t,e,i);const s=this.shuttle
+;if(!this.skillsOn||"rally"!==this.phase||i.serve||i.device||i.ownSide||this.cloneHitting||s.lastHitter!==1-t.idx||!s.crossedNet||s.x*t.side<.25||s.selfToss===t.idx||!this.entOf("geoLineReady",t.idx))return
+;const n=this.geometryLinePlan(t,e);n&&(i.geoLine=n,i.skill="zipao",i.newcomerSolved=!0)};const l={clear:"drop",drop:"smash",smash:"clear"},h={clear:"smash",smash:"drop",drop:"clear"};function paintRainbow(t,e,i){t.shuttle.rainbow={o:e.o,
+start:t.time,hit:t.hitCount},e.hitT=t.time,t.addEnt("geoPulse",e.o,i.x,i.y,.32,{z:i.z,prism:1})}function hitReflector(t,e,i,s,n){const a=t.geometryNodes(e).filter(t=>!t.guard),o=a.find(t=>distance(t,i)<.75)||(a.length>=3?a[0]:null)
+;o&&t.dropEnt(o),i.guard=0,i.hitT=t.time,i.t=Math.min(i.t,10),t.addEnt("geoShards",e.idx,s.x,s.y,.45,{z:s.z,bounces:n}),t.proc(e,"fanshe",1===n?"反射回球":"连板加速 ×"+n)}t.prismShotButton=function(t,e){
+return t.prismScrambleA>0?l[e]||e:t.prismScrambleB>0&&h[e]||e};const distanceBoost=t=>Math.min(.32,.025*t);function startGeoFlight(t,e,i,s){t.geoBase=1+.16*i+(s?r:0),t.geoPace=t.geoBase+distanceBoost(e)}function routeSpeed(e,i,s){
+if(!s&&!i.route.some(t=>t.board))return 18;const n=Math.hypot(i.vx,i.vy,i.vz)*("3d"===e.courtMode?t.COURT3D.flightPace:1);return Math.min(12+4*s,n)*(1+.16*(s-1))}function setGeometrySegment(t,e){const i=e.route[e.segment];e.x0=t.x,e.y0=t.y,
+e.z0=t.z||0,e.x=i.x,e.y=i.y,e.z=i.z,e.t=e.T=i.duration,t.vx=(e.x-e.x0)/e.T,t.vy=(e.y-e.y0)/e.T,t.vz=(e.z-e.z0)/e.T,t.speed=Math.hypot(t.vx,t.vy,t.vz)}function timeGeometryRoute(t,e){
+let s=pos(t.shuttle),n=e.bounces,a=!!t.shuttle.rainbow,o=e.travel,r=0;for(let l=e.segment;l<e.route.length;l++){const h=e.route[l],c=distance(s,h);o+=c;const d=n||a?distanceBoost(o):0,u=routeSpeed(t,e,n),p=h.board||h.prism?u:Math.max(18,u)
+;if(h.duration=Math.max(i.DT,c/(p*(1+d))),h.metres=o,a||=!!h.prism,r+=h.duration,h.board){const e=t.ents.find(t=>t.id===h.id);e&&(e.t=Math.max(e.t,r+2*i.DT)),n++}s=h}const l=t.ents.find(t=>t.id===e.fx);l&&(l.t=Math.max(l.t,r+.45)),
+setGeometrySegment(t.shuttle,e)}function startGeometryRoute(t,e,i,s,n=[]){const a=t.shuttle,o=pos(a),r=[...n,...i.route];if(s){const n=new Set(i.route.filter(t=>t.id&&!t.board).map(t=>t.id))
+;for(const i of t.geometryNodes(e))!i.guard&&n.has(i.id)&&t.dropEnt(i);t.dropEnt(s)}const l=r[0],h=t.addEnt("geoRoute",e.idx,o.x,o.y,.85,{z:o.z,ax:o.x,ay:o.y,az:o.z,bx:l.x,by:l.y,bz:l.z,cx:i.target,cy:.08,cz:i.targetZ,route:r,
+prism:a.rainbow?1:0});a.ctl={k:"geoLine",o:e.idx,route:r,segment:0,bounces:a.geoReflect?1:0,travel:0,vx:i.vx,vy:i.vy,vz:i.vz,fx:h.id},timeGeometryRoute(t,a.ctl),a.ver++,t.rePred(),s&&t.proc(e,"zipao",r.some(t=>t.prism)?"借棱镜转角":"折线转角")}
+function geometryInPlay(t){const e=t.shuttle;return t.skillsOn&&"rally"===t.phase&&e.live&&!e.held&&!e.ctl&&!e.netHit&&!(e.selfToss>=0)}function priorPosition(t,e){
+return e?xyz(e.x,e.y,"3d"===t.courtMode?e.z??t._previous3D?.z??t.shuttle.z:0):pos(t.shuttle)}function firstReflector(t,e,s,n){const a=i.SHUTTLE_R+.01;if(n.x*e.side<a)return null;s.x*e.side<a&&(s=between(s,n,(e.side*a-s.x)/(n.x-s.x)))
+;const r=n.x-s.x,l=n.y-s.y,h="3d"===t.courtMode?n.z-s.z:0,c=r*r+l*l+h*h;let d=null;for(const i of t.geometryBoards(e)){if(i.age<i.warm)continue;const e=s.x-i.x,a=s.y-i.y,u="3d"===t.courtMode?s.z-i.z:0,p=e*e+a*a+u*u-o.radius**2;let f=0
+;if(p>0){const t=e*r+a*l+u*h,i=t*t-c*p;if(t>=0||i<0||c<=0)continue;f=(-t-Math.sqrt(i))/c}if(f>1||d&&f>=d.u)continue;const y=between(s,n,f);y.y>.2&&(d={board:i,point:y,u:f})}return d}function reflectorCorners(t){return t.map(t=>({...pos(t),
+board:1,id:t.id}))}function reflectorExit(t,e,i,s){const n=e.dir*i.depth,a=i.lane||0,o=i.depth<2?"drop":"clear",r=geometryExit(t,e,s,n,a,o)||geometryExit(t,e,s,n,a,"lift");return r&&{...r,target:n,targetZ:a,type:o}}
+e.afterHit=function(e,i,s,n){
+const o=this.shuttle,r=this.skillsOn&&"rally"===this.phase&&!n.serve&&!n.device&&!n.ownSide&&!this.cloneHitting&&o.lastHitter===1-e.idx&&o.crossedNet&&o.selfToss!==e.idx,l=pos(o),h=o.rainbow,c=r&&h?.o===1-e.idx&&h.hit===this.hitCount
+;o.rainbow=null,o.geoReflect=null,o.geoPace=1,o.vinePace=null,a.afterHit.call(this,e,i,s,n),c&&function applySpectrum(e,i,s){const n=t.PRISM_SPECTRUM[s],a=i.buff;switch(n.effect){case"灼烧":e.spend(i,n.loss),a.prismBurn=n.duration;break
+;case"眩晕":a.prismDizzy=n.duration;break;case"耀眼":a.prismGlare=n.duration;break;case"荆棘":a.prismThorns=n.duration,i.jumpBuffer=0;break;case"错乱":a.prismScrambleA=0,a.prismScrambleB=0,
+a[e.random()<.5?"prismScrambleA":"prismScrambleB"]=n.duration;break;case"冰冻":a.prismFrost=n.duration;break;case"除魔":i.energy=Math.max(0,i.energy-n.loss)}e.proc(i,"pingyi",n.notice,{spectrum:s})}(this,e,t.prismIndex(h.start,this.time)),
+r&&n.geoLine&&startGeometryRoute(this,e,n.geoLine,this.entOf("geoLineReady",e.idx)),r&&s>=.55&&this.hasPassive(e,"biaochi")&&(this.geometryNode(e,l.x,l.y,l.z),this.passiveCue(e))},e.geometryPrediction=function(){const t=this.shuttle.ctl
+;if("geoLine"!==t?.k)return;const e=t.route.slice(t.segment+1).reduce((t,e)=>t+e.duration,t.t);this.pred={...traceExit(this,t.route.at(-1),t,this.physEnv(),!0),t0:this.time+e,hidden:!1}},e.rePred=function(...t){
+return"geoLine"===this.shuttle.ctl?.k?this.geometryPrediction():a.rePred.apply(this,t)},e.skControl=function(e){const i=this.shuttle,n=i.ctl;if("geoLine"!==n?.k)return a.skControl.call(this,e);const o=this.players[n.o];let r=e
+;for(;r>1e-9&&i.ctl===n;){const e=n.route[n.segment],a=Math.min(r,n.t),l=pos(i),h=between(xyz(n.x0,n.y0,n.z0),e,1-(n.t-a)/n.T),c=!i.rainbow&&readyPrism(this,n.o),d=c&&t.geometryEntry(this,c,l,h);if(d&&(paintRainbow(this,c,d),n.bounces>0)){
+const t=prismCorner(this,c,d,e),o=between(d,t,Math.min(1,.75/Math.max(distance(d,t),.01)));if(distance(o,d)>.08&&distance(o,e)>.08){r-=a*s(distance(l,d)/Math.max(distance(l,h),1e-9),0,1),n.travel+=distance(xyz(n.x0,n.y0,n.z0),d),
+Object.assign(i,d),n.route.splice(n.segment,0,{...o,prism:c.id}),timeGeometryRoute(this,n),i.ver++,this.rePred();continue}}if(Object.assign(i,h),n.t-=a,r-=a,n.t>1e-9)break;if(e.board){const t=this.ents.find(t=>t.id===e.id);n.bounces++,
+t&&hitReflector(this,o,t,h,n.bounces)}else this.addEnt("geoPulse",n.o,i.x,i.y,.27,{z:i.z,prism:e.prism?1:0});n.travel=e.metres,
+++n.segment<n.route.length?setGeometrySegment(i,n):((n.bounces||i.rainbow)&&startGeoFlight(i,n.travel,n.bounces,!!i.rainbow),Object.assign(i,{ctl:null,vx:n.vx,vy:n.vy,vz:n.vz}),i.speed=Math.hypot(i.vx,i.vy,i.vz),i.ver++,this.rePred())}},
+e.geometryReflect=function(t,e){const i=this.shuttle,s=this.players[1-i.lastHitter];if(!(geometryInPlay(this)&&i.crossedNet&&s&&this.players[i.lastHitter]))return!1;const n=e||firstReflector(this,s,priorPosition(this,t),pos(i))
+;if(!n)return!1;const{board:a,point:o}=n,r=this.geometryBoards(s).filter(t=>t!==a&&t.age>=t.warm),l=reflectorCorners(r),h=reflectorExit(this,s,r.at(-1)||a,l.at(-1)||o);if(!h)return!1
+;const c=this.entOf("geoLineReady",s.idx),d=c?this.geometryLinePlan(s,h,o,l):null,u=d||{...h,route:[]};return Object.assign(i,o,{vx:h.vx,vy:h.vy,vz:h.vz}),i.grav=null,i.fire=!1,i.meteor=!1,i.hide=!1,i.veil=0,
+this.touchShuttle(s,h.type,"反射折球","fanshe",.78),i.geoReflect={target:u.target,targetZ:u.targetZ},startGeoFlight(i,0,1,!1),hitReflector(this,s,a,o,1),u.route.length||l.length?startGeometryRoute(this,s,u,d?c:null,l):this.rePred(),!0},
+e.skShuttle=function(e,i){const s=this.shuttle,n=this.players[s.lastHitter];if(!geometryInPlay(this)||!n)return a.skShuttle.call(this,e,i)
+;const o=priorPosition(this,e),l=pos(s),h=!s.rainbow&&o.x*n.side>0&&readyPrism(this,n.idx),c=h&&t.geometryEntry(this,h,o,l);if(s.geoPace>1&&(s.geoPace=Math.min(s.geoBase+.32,s.geoPace+.025*distance(o,c||l))),c)if(paintRainbow(this,h,c),
+s.geoReflect){s.geoPace+=r,s.geoBase+=r;const{target:t,targetZ:e}=s.geoReflect,i=geometryExit(this,n,c,t,e,s.shot,!0);if(i)return Object.assign(s,c,i,{crossedNet:!1}),s.speed=Math.hypot(s.vx,s.vy,s.vz),s.ver++,this.rePred(),!0
+}else startGeoFlight(s,0,0,!0),s.ver++,this.rePred();if(s.crossedNet){
+const i=this.players[1-n.idx],s=readyPrism(this,i.idx),a=s?.n>0&&t.geometryEntry(this,s,o,l),r=firstReflector(this,i,o,l),h=r&&(!a||distance(o,r.point)<=distance(o,a)+1e-8);if(h&&this.geometryReflect(e,r))return!0
+;if(a&&function prismReturn(t,e,i,s){const n=t.geometryBoards(e).filter(t=>t.age>=t.warm),a=n.at(-1),o=e.dir*Math.min(4.8,t.halfOf(1-e.idx)-.6),r=.75*-s.z,l=a&&reflectorExit(t,e,a,pos(a)),h=l||geometryExit(t,e,s,o,r,"lift");if(!h)return!1
+;const c=t.shuttle;return Object.assign(c,s,{vx:h.vx,vy:h.vy,vz:h.vz,grav:null,fire:!1,meteor:!1,hide:!1,veil:0}),t.touchShuttle(e,l?.type||"lift","棱镜折射","pingyi",.78),i.n--,paintRainbow(t,i,s),t.geometryNode(e,s.x,s.y,s.z),
+l?startGeometryRoute(t,e,{...l,route:[]},null,reflectorCorners(n)):(startGeoFlight(c,0,0,!0),t.rePred()),!0}(this,i,s,a))return!0;if(r&&!h&&this.geometryReflect(e,r))return!0}return a.skShuttle.call(this,e,i)},e.skStep=function(t){
+if(a.skStep.call(this,t),"rally"===this.phase)for(const e of this.players)chargeTime(e)>0&&(e.cnt.reflectorChargeTime=Math.max(0,chargeTime(e)-t));const e=this.shuttle;!e.live||e.held||e.netHit||e.ctl&&"geoLine"!==e.ctl.k?(e.rainbow=null,
+e.geoReflect=null,e.geoPace=1):e.rainbow?.hit!==this.hitCount&&(e.rainbow=null);for(const t of this.entsOf("geoLineReady",0).concat(this.entsOf("geoLineReady",1))){const e=this.players[t.o];t.x=e.x,t.y=e.y+1.7,t.z=e.z||0}},
+e.touchShuttle=function(...t){return Object.assign(this.shuttle,{rainbow:null,geoReflect:null,geoPace:1}),a.touchShuttle.apply(this,t)},e.skReset=function(t){const e=this.players.map(t=>({time:chargeTime(t),free:t.cnt.reflectorFreeBoard}))
+;a.skReset.call(this,t),t||this.players.forEach((t,i)=>{e[i].time>0&&(t.cnt.reflectorChargeTime=e[i].time),e[i].free&&(t.cnt.reflectorFreeBoard=!0)}),Object.assign(this.shuttle,{rainbow:null,geoReflect:null,geoPace:1})}
+;const c=t.skillPrepared,d=t.skillRecastText,u=t.skillPreview,p=t.skillState;t.skillPrepared=(t,e,i)=>"fanshe"!==i&&(n.has(i)?(t.ents||[]).some(t=>t.o===e.idx&&t.k===("zipao"===i?"geoLineReady":"geoPlane")&&t.t>0):c(t,e,i)),
+t.skillRecastText=(e,i,s)=>n.has(s)&&t.skillPrepared(e,i,s)?{zipao:"下一拍折向",pingyi:"三角区生效"}[s]:d(e,i,s),t.skillPreview=function(e,i,s,n){return"fanshe"===s?{mark:e.skillTarget?.(i,s,n)||{x:i.x+i.dir,y:1.7},label:"来球触板 · 连板加速",
+good:t.reflectorCharges(i)>0}:"zipao"===s?{mark:{x:i.x,y:i.y+1.7},label:"沿顶点折向 · 可借三角棱镜",good:!0}:"pingyi"===s?{mark:{x:i.x,y:1.4},label:"接来球 · 为己方出球染色",good:!0}:u(e,i,s,n)},t.skillState=function(e,i,a){const r=p(e,i,a)
+;if(!r||!n.has(a))return r;if("fanshe"===a){const n=t.reflectorCharges(i),a=o.charges,l=(e.ents||[]).filter(t=>t.o===i.idx&&"geoNode"===t.k&&t.guard&&t.t>0).length>=o.maxBoards,h=n===a?0:Math.max(0,chargeTime(i)-(a-n-1)*o.recharge)
+;return Object.assign(r,{active:!0,charges:n,maxCharges:a,remaining:h,total:o.recharge,canAct:r.canAct&&n>0&&!l,phase:n?"ready":"recover",label:"",ratio:n?r.ratio:s(1-h/o.recharge,0,1)}),r}
+const l=(e.ents||[]).find(t=>t.o===i.idx&&t.k===("zipao"===a?"geoLineReady":"geoPlane")&&t.t>0),h="zipao"===a&&"geoLine"===e.shuttle?.ctl?.k&&e.shuttle.ctl.o===i.idx?e.shuttle.ctl:null;if(l||h){
+const t=l?.t??h.t,e=l?"zipao"===a?6:7:h.T,i="pingyi"===a&&l?"余 "+l.n+" 次":"";Object.assign(r,{active:!0,phase:l?.age<l?.warm?"warm":h?"holding":"active",label:i,remaining:t,total:e,ratio:s(t/e,0,1),charges:l?.n??null,
+maxCharges:"pingyi"===a?l.max:void 0,canAct:!1})}return r};const f=t.skPack,y=t.skUnpack;t.skPack=function(t){const e=f(t),i=t.shuttle;if(!e)return e;const s=t.players.map(chargeTime);s.some(t=>t>0)&&(e.reflectorCharge=s)
+;const n=t.players.map(t=>!!t.cnt.reflectorFreeBoard);return n.some(Boolean)&&(e.reflectorFree=n),i.rainbow&&i.live&&i.rainbow.hit===t.hitCount&&(e.rainbow={...i.rainbow}),i.geoPace>1&&(e.geoPace=i.geoPace),
+"geoLine"===i.ctl?.k&&(e.c=JSON.parse(JSON.stringify(i.ctl))),e},t.skUnpack=function(t,e,i,s){y(t,e,i,s);const n=i??e;t.players.forEach((t,e)=>{const i=n?.reflectorCharge?.[e];i>0&&(t.cnt.reflectorChargeTime=i),
+n?.reflectorFree?.[e]&&(t.cnt.reflectorFreeBoard=!0)}),t.shuttle.rainbow=n?.rainbow?{...n.rainbow}:null,t.shuttle.geoPace=n?.geoPace||1,"geoLine"===n?.c?.k&&(t.shuttle.ctl=JSON.parse(JSON.stringify(n.c)))}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.Match.prototype,{clamp:i,lerp:s}=t,n=t.C,a={}
+;for(const t of["cast","castCheck","recast","skShuttle","skControl","skStep","skAfterHit"])a[t]=e[t];const o=t.VINE_REFLECT;t.vineStrength=t=>i(((t||0)-o.slowSpeed)/(o.fullSpeed-o.slowSpeed),0,1),e.monkeyCloud=function(t,e,s=!1){
+const n=this.cloudTarget(t),a=this._skillAim3D;a?(n.x=t.side*i(t.side*(t.x+t.dir*a.y*3.4),.55,this.halfOf(t.idx)-.25),n.z=i((t.z||0)+3.4*a.x,-2.4,2.4),
+n.y=Math.abs(a.y)<.2?.25:n.y):e?.manual&&(n.x=t.side*i(t.side*(t.x+t.dir*e.x*e.r*3.4),.55,this.halfOf(t.idx)-.25),n.y=i(.65+e.y*e.r*1.3,.15,2.1)),null==n.z&&(n.z="3d"===this.courtMode?i(this.pred?.landZ??t.z??0,-2.4,2.4):0),
+t.cnt.fling=null,t.cnt.cloud={tx:n.x,ty:n.y,tz:n.z,t:1.7,hi:n.hi,second:s},t.onGround=!1,t.vy=0,t.replan=!0,this.addEnt("afterimg",t.idx,t.x,t.y,.35,{z:t.z||0}),this.proc(t,"jindou",s?"回云追球 · 第二次起落":"驾云抢位 · 击球后可再追一次")},
+e.castCheck=function(e,i){
+return"dangteng"===i?"rally"===this.phase||t.skillPlacementOpen(this,i)?this.entOf("vineNet",e.idx)?"藤弓还在场":"vineBow"===this.shuttle.ctl?.k&&this.shuttle.ctl.o===e.idx?"藤弓已经接球":null:"发球后才能用":"jindou"===i&&(e.buff.stun>0||e.buff.prone>0||this.mods(e).fix)?"恢复姿态后再驾云":a.castCheck.call(this,e,i)
+},e.cast=function(e,i,s,n){if("jindou"!==i){if("dangteng"===i){const a=this.skillTarget(e,"fanshe",n||t.skillVector(i,s));return this.addEnt("vineNet",e.idx,a.x,a.y,6,{z:a.z||0,warm:.28,n:1,radius:.85}),void this.proc(e,i,"藤弓展开 · 接住后再按选长短")
+}return a.cast.call(this,e,i,s,n)}this.monkeyCloud(e,n)},e.recast=function(t,e,i,s){if("jindou"===e){const e=this.entOf("cloudRest",t.idx);return!(!e||"rally"!==this.phase||t.buff.stun>0||t.buff.prone>0||this.mods(t).fix||(this.dropEnt(e),
+this.monkeyCloud(t,s,!0),0))}if("dangteng"===e&&"vineBow"===this.shuttle.ctl?.k&&this.shuttle.ctl.o===t.idx&&!this.shuttle.ctl.miniId){const e="3d"===this.courtMode,i=s?.manual?e?s.y:s.x:this.inputs[t.idx].move||0
+;return this.monkeyFling(t,i<-.15,e&&s?.manual?s.x:void 0),!0}return a.recast.call(this,t,e,i,s)},e.monkeyFling=function(e,s=!0,n){const a=this.shuttle,r=a.ctl;if("vineBow"!==r?.k||r.o!==e.idx)return
+;const l=s?this.halfOf(1-e.idx)-.6:1.15,h=s?"lift":"drop",c="3d"===this.courtMode?i((a.z||0)+2*(n??this.inputs[e.idx].strafe??0),-2.15,2.15):0,d=t.vineStrength(r.incomingSpeed),u=d*o.maxBoost;a.ctl=null;const p=this.teacherSolve(e,{},l,c,h)
+;Object.assign(a,{vx:p.vx,vy:p.vy,vz:p.vz||0}),this.touchShuttle(e,h,"藤弓弹射","dangteng",.76,!1,u>0?1+u:null),this.rePred();const f=this.ents.find(t=>t.id===r.e);f&&this.dropEnt(f),this.addEnt("vineSnap",e.idx,a.x,a.y,.45,{z:a.z||0,deep:s,
+strength:d}),this.proc(e,"dangteng",s?"松藤挑后场":"松藤落网前",{vineBoost:Math.round(100*u)})},e.skShuttle=function(e,s){const o=this.shuttle
+;if(this.skillsOn&&"rally"===this.phase&&o.live&&!o.held&&!o.netHit&&!o.ctl&&o.crossedNet&&o.selfToss<0&&this.players[o.lastHitter])for(const s of this.ents){if("vineNet"!==s.k||s.o===o.lastHitter||s.n<=0||s.age<s.warm)continue
+;const a=this.entOf("mini",s.o),r=a?.46+.19*i(Math.hypot(a.x-s.x,(a.z||0)-(s.z||0))/5,0,1):0,l=a&&a.n>0&&a.warm<=0&&!a.climb&&a.t>=r+n.DT,h=e||o,c="3d"===this.courtMode?h.z??this._previous3D?.z??o.z??0:0,d=o.x-h.x,u=o.y-h.y,p="3d"===this.courtMode?(o.z||0)-c:0,f=d*d+u*u+p*p,y=f?i(((s.x-h.x)*d+(s.y-h.y)*u+((s.z||0)-c)*p)/f,0,1):1,x=h.x+d*y,m=h.y+u*y,g=c+p*y
+;if(x*this.players[s.o].side<=n.SHUTTLE_R||Math.hypot(x-s.x,m-s.y,g-(s.z||0))>s.radius+(l?.38:0))continue;const k=Math.hypot(t.lerp(h.vx??o.vx,o.vx,y),t.lerp(h.vy??o.vy,o.vy,y),t.lerp(h.vz??o.vz??0,o.vz||0,y))*this.shuttleScale();if(s.n=0,
+s.t=1,Object.assign(o,{x:x,y:m,z:g,vx:0,vy:0,vz:0,speed:0,nf:null,bun:null,grav:null,plunge:null,fire:!1,meteor:!1,hide:!1,veil:0,geoPace:1,vinePace:null}),o.ctl={k:"vineBow",o:s.o,e:s.id,t:.65,x:x,y:m,z:g,incomingSpeed:k},l){
+const t=this.players[s.o],e=this.halfOf(s.o),l=t.side*i(t.side*s.x,.45,e-.18),h=r,c=Math.max(s.y+.95,(this.physEnv()?.netH||n.NET_H)+1.45+.23*Math.abs(l));a.climb={at:a.age,T:h,fromX:a.x,fromY:a.y,fromZ:a.z||0,
+toX:t.side*i(t.side*l+.4,.38,e-.16),toY:c-1.03,toZ:s.z||0,gripX:s.x,gripY:s.y+.45,gripZ:s.z||0},a.vx=a.vz=0,delete a.fall,delete a.hopAt,a.ready=!1,Object.assign(o.ctl,{miniId:a.id,t:h,T:h,toX:l,toY:c,toZ:s.z||0})}return o.monkey=0,o.ver++,
+this.rePred(),this.proc(s.o,"dangteng",l?"小猴攀藤":"再按放短 · 后拉挑长"),!0}return a.skShuttle.call(this,e,s)},e.skControl=function(e){const o=this.shuttle,r=o.ctl;if("vineBow"!==r?.k)return a.skControl.call(this,e);if(r.t-=e,null!=r.miniId){
+const t=this.ents.find(t=>t.id===r.miniId),e=t?.climb;if(!e||t.t<=0||t.n<=0)return delete r.miniId,void this.monkeyFling(this.players[r.o],!0);const n=i(1-r.t/r.T,0,1),a=i((n-.16)/.8,0,1),l=a*a*(3-2*a),h=i((n-.42)/.55,0,1),c=h*h*(3-2*h)
+;if(t.x=s(e.fromX,e.toX,l),t.z=s(e.fromZ,e.toZ,l),t.y=s(e.fromY,e.toY,l)+.27*Math.sin(Math.PI*a),o.x=s(r.x,r.toX,c),o.z=s(r.z,r.toZ,c),o.y=s(r.y,r.toY,c)-.2*Math.sin(Math.PI*i(n/.6,0,1)),r.t<=1e-9){t.fall={at:t.age,y:t.y},delete t.climb
+;const e=this.ents.find(t=>t.id===r.e);e&&this.dropEnt(e),this.addEnt("vineSnap",r.o,o.x,o.y,.45,{z:o.z,deep:!0,strength:1}),this.miniReturn(t,this.players[r.o],!0)}return}
+const l=(.15+.12*t.vineStrength(r.incomingSpeed))*Math.sin(Math.PI*i(1-r.t/.65,0,1));o.x=r.x,o.y=Math.max(n.SHUTTLE_R,r.y-l),"3d"===this.courtMode&&(o.z=r.z),o.vx=o.vy=o.vz=0,r.t<=0&&this.monkeyFling(this.players[r.o],!0)},
+e.skStep=function(t){a.skStep.call(this,t);const e=this.shuttle;e.vinePace&&(!e.live||e.held||e.netHit||e.ctl)&&(e.vinePace=null),e.rocket&&(!e.live||e.held||e.netHit||e.ctl)&&(e.rocket=null,e.gust?.rocket&&(e.gust=null))},
+e.skAfterHit=function(t,e,i,s){const n=t.cnt.cloud;a.skAfterHit.call(this,t,e,i,s),!n||s.serve||s.device||s.ownSide||!s.cloud||(t.cnt.cloud=null,t.vy=-1,n.second||this.addEnt("cloudRest",t.idx,t.x,.1,4,{z:t.z||0}))}
+;const r=t.skillRecastReady,l=t.skillPrepared,h=t.skillRecastText,c=t.skillState,d=t.skillPreview
+;t.skillRecastReady=(t,e,i)=>"dangteng"===i?"vineBow"===t.shuttle?.ctl?.k&&t.shuttle.ctl.o===e.idx&&!t.shuttle.ctl.miniId:"jindou"===i?(t.ents||[]).some(t=>"cloudRest"===t.k&&t.o===e.idx&&t.t>0):r(t,e,i),
+t.skillPrepared=(e,i,s)=>"dangteng"===s?(e.ents||[]).some(t=>"vineNet"===t.k&&t.o===i.idx):"jindou"===s?!!i.cnt.cloud||t.skillRecastReady(e,i,s):l(e,i,s),
+t.skillRecastText=(e,i,s)=>"dangteng"===s&&t.skillRecastReady(e,i,s)?"松藤选长短":"jindou"===s&&t.skillRecastReady(e,i,s)?"再追一次":h(e,i,s),t.skillState=function(t,e,s){const n=c(t,e,s);if(!n)return n
+;const a=t.ents?.find(t=>t.o===e.idx&&t.k===("dangteng"===s?"vineNet":"jindou"===s?"cloudRest":"none")),o="dangteng"===s&&"vineBow"===t.shuttle?.ctl?.k&&t.shuttle.ctl.o===e.idx;if(o&&t.shuttle.ctl.miniId){const e=t.shuttle.ctl;return{...n,
+active:!0,phase:"holding",label:"小猴攀藤",remaining:e.t,total:e.T,ratio:i(e.t/e.T,0,1),recast:!1,canAct:!1}}if(a||o){const r=!!o||"jindou"===s,l=o?t.shuttle.ctl.t:a.t,h=o?.65:"jindou"===s?4:6;Object.assign(n,{active:!0,
+phase:o?"holding":r?"prepared":"active",label:o?"松藤选长短":r?"再追一次":"藤弓守线",remaining:l,total:h,ratio:i(l/h,0,1),recast:r,canAct:r&&"rally"===t.phase&&(e.skillCd||0)<=.22})}return n},t.skillPreview=function(t,e,i,s){return"dangteng"===i?{
+mark:t.skillTarget?t.skillTarget(e,"fanshe",s):{x:e.x+e.dir,y:1.7},label:"藤弓拦来球 · 再按压短 / 后拉挑长",good:!0}:"jindou"===i?{mark:{x:e.x,y:e.y+1.7},label:"驾云亲手回球 · 四秒内再按追第二球",good:!0}:d(t,e,i,s)};const u=t.skPack,p=t.skUnpack;t.skPack=function(t){
+const e=u(t);return e&&(e.monkey=t.players.map(t=>t.cnt.cloud?{...t.cnt.cloud}:null),"vineBow"===t.shuttle.ctl?.k&&(e.c={...t.shuttle.ctl}),t.shuttle.vinePace&&(e.vinePace=t.shuttle.vinePace)),e},t.skUnpack=function(t,e,i,s){p(t,e,i,s)
+;const n=i??e;t.players.forEach((t,e)=>{n?.monkey?.[e]&&(t.cnt.cloud={...n.monkey[e]})}),"vineBow"===n?.c?.k&&(t.shuttle.ctl={...n.c}),t.shuttle.vinePace=n?.vinePace||null}}(),function(){"use strict"
+;const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY;t.skillPlacementPreview=function(e,i,s,n){const a="3d"===e.courtMode;if(a?!t.positionedSkills.has(s):!t.deviceGhost(s))return null
+;if("yueliang"===s&&(e.ents?.some(t=>"moon"===t.k&&t.o===i.idx)||"orbit"===e.shuttle.ctl?.k&&e.shuttle.ctl.o===i.idx))return null;const o=a?t.spatialSkillAim(e,i,s,n):t.cleanSkillAim(n),r=t.skillVector(s,o)
+;if("dangteng"===s&&"vineBow"===e.shuttle.ctl?.k&&e.shuttle.ctl.o===i.idx){const t=a?r.y:r.x,s=r.manual&&t<-.15,n={x:i.dir*(s?e.halfOf(1-i.idx)-.6:1.15),y:.04,
+z:a?clamp((e.shuttle.z||0)+2*(r.manual?r.x:e.inputs?.[i.idx]?.strafe||0),-2.15,2.15):0};return{mark:n,label:s?"送往后场":"放到网前",line:[[e.shuttle.x,e.shuttle.y,e.shuttle.z||0],[n.x,n.y,n.z]],good:!0}}
+const l=a?t.Match3D.prototype:t.Match.prototype,h=Object.create(e instanceof t.Match?e:l);if(!(e instanceof t.Match)){
+for(const t of["sk","players","shuttle","time","phase","skillsOn","serving","practice","courtMode","ents","pred","inputs"])h[t]=e[t];h.sk||={half:[t.C.HALF,t.C.HALF]},h.env=e.env||{}}if(h._skillAim3D=a&&r.manual?o:null,
+"yueliang"!==s&&!h.pred?.pts&&h.shuttle.live&&!h.shuttle.ctl&&!h.shuttle.hide&&!h.shuttle.veil&&!h.pred?.hidden&&!r.manual){const i=h.shuttle,s=h.physEnv(),n=a?t.simulate3D(i,s):t.simulate(i.x,i.y,i.vx,i.vy,2,!0,i.netHit,s);h.pred={...n,
+t0:e.time}}let c,d,u,p,f={};if("shensuo"===s||"youyou"===s){const e=t.mechanicalPlacement(h,i,s,r);if(!e)return null;c=e.mark,u=e.line}else if(["xingmen","xingyin","tianan","jiaoyan","fanlun"].includes(s)){const e=t.skillPreview(h,i,s,r)
+;if(c=e.mark,u=e.line,f=e,"xingyin"===s){const t=i.cnt?.garden,e=t?.vines?.placed||0;d={k:"siphonVine",index:e,note:(t?.vines?.order||t?.notes)?.[e]||"C"}}else if("tianan"===s||"jiaoyan"===s||"fanlun"===s){const t={tianan:"paperCart",
+jiaoyan:"paperPuppet",fanlun:"paperStage"}[s],e=h.entOf(t,i.idx);e&&"tianan"!==s&&(c={x:e.x,y:e.y,z:e.z}),"tianan"===s&&(e?.rolling&&!r.manual&&(c={x:e.x,y:e.y,z:e.z}),u=[[e?.x??i.x,.04,e?.z??i.z??0],[c.x,.04,c.z]]),d={k:t,rider:e?.rider,
+n:e?.n??2}}}else if("fanshe"===s)c=h.reflectorPosition(i,r);else if("dangteng"===s)c=h.skillTarget(i,"fanshe",r);else if("luchao"===s){if(t.botanyTarget(h,i))return null;if(c=t.specimenPosition(h,i,r),!c)return null;d={k:"specimen",
+recipe:t.botanyRecipe(i.cnt?.garden?.notes).species,stage:2}}else if("jibei"===s){const t=(e.ents||[]).find(t=>"newskill"===t.k&&t.sid===s&&t.o===i.idx&&t.t>0);c=t?{x:t.x,y:0,z:t.z||0}:h.skillTarget(i,s,r),d={height:t?.raised?0:1.25}
+}else if("huanzuo"===s){c={...h.schoolSeatTarget(i,r),y:.025};const t=e.players[1-i.idx];u=[[t.x,.05,t.z||0],[c.x,.05,c.z]]}else c=h.skillTarget(i,s,r);if(!c)return null;const y=t.skillState(h,i,s),x=!1!==f.good&&!0===y?.canAct
+;return"yueliang"!==s||x?("shuangji"===s&&(p={x:c.half,z:c.width}),"huanzuo"===s&&(p={x:.95,z:.95}),{id:s,mark:{z:0,...c},shape:d,line:u,outline:p,good:x,label:!1===f.good?f.label:t.SKILLS[s].short}):null}}();

@@ -1,4 +1,6 @@
-# 部署到 Vercel 时不需要上传的开发文件
-tools/
+# 保留网页构建入口，其余开发工具无需上传。
+tools/*
+!tools/build-web.js
+!tools/bundle-client.js
 .claude/
 GAME_DEVELOPMENT_PROMPT.md

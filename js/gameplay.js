@@ -5,190 +5,225 @@
     const YY = G.YY, C = YY.C, A = YY.Audio;
     const setTimeout = schedule || ((fn, ms) => G.setTimeout(fn, ms));
     const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt((hex + '000000').slice(i, i + 2), 16) || 255).join(',');
-    // 装置完成回球时的弹字
-    const SKILL_POP = {
-      yuyue: '鱼跃救球！', fanshe: '反射！', diban: '地板开球！', huiguo: '回锅再炒！', yueliang: '月下回旋！',
-      xingmen: '星门穿越！', shensuo: '长拍暴击！', xuanpai: '旋风斩！', youyou: '悠悠回击！', yueqiu: '预约兑现！', shuangji: '热备接管！', jiewang: '借网弹射！', haomao: '小猴出手！',
-      fuzhi: 'Ctrl+V！', jiezou: '一、二、一！', tingyixia: '看准了，走！',
-    };
-    // 释放台词（不配音，只飘字）
-    const SKILL_QUOTES = {
-      yuyue: ['扑过去！'], tafeng: ['再踩一脚'], fengkou: ['起风了'], chaolai: ['潮来了，跳！'], tongyin: ['同饮一潮'], huichao: ['潮水退回去'],
-      fanshe: ['入射角等于反射角'], zipao: ['自己喂自己'], pingyi: ['坐标系，平移'], tangqiu: ['糖网挂好了'], hongxian: ['牵住啦'], jiewang: ['借你的网一用'],
-      diban: ['地板开球！'], huiguo: ['回锅！'], baozi: ['尝尝我的大肉包'], yueliang: ['月亮借你看看'], xingmen: ['星星连成门'], zhongli: ['重力换班'],
-      shensuo: ['长！'], xuanpai: ['转起来'], youyou: ['悠——回来'], jindou: ['筋斗云——起！', '俺老猴来也'], dangteng: ['喔——！'], haomao: ['去吧，小的们'],
-      fuzhi: ['Ctrl+C'], fanghuo: ['防火墙已开启'], bug: ['这不是 Bug，是特性'], yati: ['这一球，表里有'], yueqiu: ['老位置，约好了'], shuangji: ['双机热备'],
-      ganggan: ['加杠杆！'], jiepan: ['谁接盘？'], qiquan: ['长期持有'], jingxiang: ['看清楚了吗？'], meida: ['美的你'], shuizhong: ['水中捞月'],
-      jiezou: ['一、二、一！跟着我'], biaozhi: ['绕过去'], tingyixia: ['停一下，看站位'],
-    };
     return {
       ...YY.storyActions,
+      updateSoundscape(dt) {
+        if(!YY.Soundtrack)return;
+        A.venue=this.R?.venueId;
+        A.musicEnabled=this.settings.music!==false;
+        this.musicDirector=this.musicDirector||YY.Soundtrack.createDirector();
+        A.musicScene?.(this.musicDirector.update(this,dt));
+        A.updateMusic?.(dt);
+      },
+      /** 我方出战配置：故事模式只能用已解锁的器械；其他模式器械自由搭配 */
       myLoadout(avoid, as) {
-      if (as && YY.CHARS.some(c => c.id === as)) { // 剧情指定上场的队友：保留自己的装备
-        const sel = Object.assign({}, YY.Profile.sel, { char: as });
-        if (!YY.Profile.canTune()) sel.tension = YY.TENSION.def;
-        return { id: as, stats: YY.buildStats(sel), skill: YY.skillSet(as, YY.Profile.kit(as)), look: YY.lookOf(as), forced: true };
-      }
+      const free = this.mode !== 'story';
+      const pack = (id, forced, gear = free ? YY.Profile.gear(id) : YY.Profile.storyGear(id)) => ({ id, gear, stats: YY.buildStats(Object.assign({ char: id }, gear)), skill: YY.skillSet(id, YY.Profile.kit(id)), look: YY.lookOf(id), forced });
+      if (as && (YY.CHARS.some(c => c.id === as) || YY.STORY_NPCS?.[as])) return pack(as, true);
       let id = YY.Profile.sel.char;
-      if (!YY.Profile.has('char', id)) id = 'lingfeng';
-      const st = YY.Profile.stats();
-      if (id === avoid) { // 与对手同一角色时换成主角凌风（保留装备）
-        const sel = Object.assign({}, YY.Profile.sel, { char: id === 'lingfeng' ? 'canglan' : 'lingfeng' });
-        if (!YY.Profile.canTune()) sel.tension = YY.TENSION.def;
-        return { id: sel.char, stats: YY.buildStats(sel), skill: YY.skillSet(sel.char, YY.Profile.kit(sel.char)), look: YY.lookOf(sel.char) };
+      if (!YY.CHARS.some(c => c.id === id) || (!free && !YY.Profile.has('char', id))) id = YY.CHARS.find(c => free || YY.Profile.has('char', c.id))?.id || 'dingding';
+      if (!free && id === avoid) {
+        const alternate = YY.CHARS.find(c => c.id !== avoid && (free || YY.Profile.has('char', c.id)));
+        if (alternate) id = alternate.id;
       }
-      return { id, stats: st, skill: YY.skillSet(id, YY.Profile.kit(id)), look: YY.lookOf(id) };
+      return pack(id);
     },
       oppLoadout(id, mix, kit) {
-      // 快速对战的对手随机携带 3 选 2 的技能组合（玩家可指定）；故事里固定为前两个
-      const acts = YY.char(id).acts || [];
-      const pick = Array.isArray(kit) && kit.length === 2 ? kit : mix && acts.length > 2 ? acts.filter((_, i) => i !== Math.floor(Math.random() * acts.length)) : null;
-      return { id, stats: YY.buildStats({ char: id, racket: 'r_basic', string: 's_dur', shoe: 'sh_basic', tension: 24 }), skill: YY.skillSet(id, pick), look: YY.lookOf(id) };
+      // 快速对战的对手随机携带 3 选 2 的技能组合（玩家可指定），并带上该角色的推荐器械；
+      // 故事里固定为前两个技能、入门器械（关卡难度按此调校）
+      const pick = Array.isArray(kit) && kit.length === 2 ? kit : mix ? YY.rivalKit(id,this.level) : null;
+      const gear = mix ? YY.recommendedGear(id) : null;
+      return { id, gear, stats: YY.buildStats(Object.assign({ char: id }, gear || YY.GEAR_DEFAULT)), skill: YY.skillSet(id, pick), look: YY.lookOf(id) };
     },
-      /** setup：{ opp: 角色 id 或 'random', kit: 对手携带的 2 个技能或 null（随机） }，省略时沿用上一局 */
-      startAI(level, setup) {
+      /** setup 控制对手和技能，省略时沿用上一局。rules 只覆盖本局的分制和球场模式。 */
+      startAI(level, setup, rules) {
       setup = setup || this.aiSetup || null;
       this.reset();
       this.mode = 'ai';
       this.level = YY.AI_LEVELS[level] ? level : 'normal';
       this.aiSetup = setup;
-      const lv = YY.AI_LEVELS[this.level];
+      const courtMode=rules?.courtMode ?? this.settings.courtMode;
       const fixed = setup && YY.CHARS.some((c) => c.id === setup.opp) ? setup.opp : null;
-      const mine = this.myLoadout(fixed);
+      const base = this.myLoadout(fixed, rules?.hero);
+      const run = rules?.tournament?.run;
+      const mine = run?.build ? YY.CupTrial.loadout(run,base) : base;
       const pool = YY.CHARS.filter((c) => c.id !== mine.id);
-      const oppId = fixed && fixed !== mine.id ? fixed : pool[Math.floor(Math.random() * pool.length)].id;
+      const oppId = fixed || pool[Math.floor(Math.random() * pool.length)].id;
       const opp = this.oppLoadout(oppId, true, fixed === oppId ? setup.kit : null);
-      const skills = this.settings.skills;
-      this.match = new YY.Match({
-        names: ['你', opp.look.name + ' · ' + lv.name], firstServer: 0,
-        looks: [mine.look, opp.look], stats: [mine.stats, opp.stats], skills: skills ? [mine.skill, opp.skill] : null,
+      const skills = rules?.skills ?? this.settings.skills;
+      const opponentName=rules?.tournament?.name || opp.look.name+' · '+(this.aiLevelName?.(this.level,courtMode) || YY.AI_LEVELS[this.level].name);
+      this.match = (YY.createMatch || (o => new YY.Match(o)))({
+        ...YY.matchFormat(rules?.target ?? this.settings.target), courtMode, names: ['你', opponentName], firstServer: rules?.firstServer ?? 0,titles:[YY.AIChallenge?.equipped()?.id,null],
+        serveMeterFor: [...(this.serveMeterFor || []), 1],
+        looks: [mine.look, opp.look], stats: [mine.stats, opp.stats], gear: [mine.gear, opp.gear], skills: skills ? [mine.skill, opp.skill] : null,
       });
-      this.ais = [new YY.AI(this.match, 1, this.level, opp.id)];
+      this.match.battleMeta={level:this.level,chars:[mine.id,opp.id]};
+      if(rules?.tournament) this.match.tournament=rules.tournament;
+      this.ais = [(YY.createAI || ((m,...args) => new YY.AI(m,...args)))(this.match, 1, this.level, opp.id)];
+      YY.AIChallenge?.begin(this.match, opp.id, this.level);
       this.ctrlFor[0] = this.soloCtrl(true, skills ? mine.skill.act : null);
-      this.enterGame();
-      const style = YY.AI_STYLES[opp.id];
-      const oppKit = skills ? ' · 携带 ' + opp.skill.act.map(k => YY.SKILLS[k].name).join('、') : '';
-      this.R.showBanner(opp.look.name + ' · ' + style.name, style.weakness + oppKit, '#ffd23f', 3.3);
+      this.enterGame(rules?.venue);
+      const title = YY.AIChallenge?.equipped();
+      if (title) this.R.showTitleIntro(title, mine.look.name);
     },
+      recordAIResult(m) { return YY.AIChallenge?.finish(m, this.mode) || null; },
+      openAIChallenges(back = 'ai') { this.challengeBack = back; this.challengeLevel = this.challengeLevel || 'nightmare'; this.show('challenges'); },
+      challengeAI(char, level) { this.startAI(level, { opp: char, kit: null }); },
       startPractice(drill) {
       this.reset();
       this.mode = 'practice';
       this.drill = drill;
       const mine = this.myLoadout();
-      this.match = new YY.Match({ names: ['你', '发球机'], practice: true, looks: [mine.look, null], stats: [mine.stats, null] });
+      this.match = new YY.Match({ names: ['你', '发球机'], practice: true, serveMeterFor: this.serveMeterFor, looks: [mine.look, null], stats: [mine.stats, null], gear: [mine.gear, null] });
       this.practice = drill === 'tactics' ? new YY.TacticsPractice(this.match) : new YY.Practice(this.match, drill);
       this.ctrlFor[0] = this.soloCtrl(true);
       this.enterGame();
     },
-      /** 训练场角色：已解锁的带上自己的装备，未解锁的以基础装备试用 */
-      trainLoadout(id) {
-      const owned = YY.Profile.has('char', id);
-      const sel = owned ? Object.assign({}, YY.Profile.sel, { char: id }) : { char: id, racket: 'r_basic', string: 's_dur', shoe: 'sh_basic', tension: YY.TENSION.def };
-      if (!YY.Profile.canTune()) sel.tension = YY.TENSION.def;
-      return { id, owned, stats: YY.buildStats(sel), skill: YY.skillSet(id, YY.Profile.kit(id)), look: YY.lookOf(id) };
+      /** 训练场角色：任何角色都可试用，统一带上当前搭配的器械 */
+      trainLoadout(id, trialGear) {
+      const owned = YY.Profile.has('char', id), gear = trialGear ? YY.cleanGear(trialGear) : YY.Profile.gear(id); // 训练场：任何角色都可试用，带上该角色的器械搭配
+      return { id, owned, gear, stats: YY.buildStats(Object.assign({ char: id }, gear)), skill: YY.skillSet(id, YY.Profile.kit(id)), look: YY.lookOf(id) };
     },
       /** 训练场：自选角色与技能，可调发球机；cfg 见 YY.TRAIN_DEFAULT */
-      startTraining(cfg) {
-      cfg = this.trainCfg = YY.cleanTrain(cfg || this.trainCfg);
+      startTraining(cfg, preview) {
+      cfg = YY.cleanTrain(cfg || this.trainCfg);
+      if (!preview?.transient) this.trainCfg = cfg;
       this.reset();
       this.mode = 'practice';
       this.drill = 'train';
-      const me = this.trainLoadout(cfg.char), kit = cfg.skills ? me.skill : null;
-      this.match = new YY.Match({ names: ['你', '发球机'], practice: true, looks: [me.look, null], stats: [me.stats, null], skills: kit ? [kit, null] : null });
+      const me = this.trainLoadout(cfg.char, preview?.trialGear), kit = cfg.skills ? preview?.kit ? YY.skillSet(cfg.char,preview.kit) : me.skill : null;
+      const sketchCoach=kit?.passive==='suxieben';
+      const partner=preview?.partner ? this.trainLoadout(preview.partner) : null;
+      const sparringKit=sketchCoach?YY.skillSet('lingfeng'):null;
+      this.match = (YY.createMatch || (o=>new YY.Match(o)))({
+        courtMode:preview?.courtMode || this.settings.courtMode || '2d', practice:true, serveMeterFor: this.serveMeterFor,
+        names:['你',partner?.look.name || (sketchCoach?'速写陪练':'发球机')],looks:[me.look,partner?.look || (sketchCoach?YY.lookOf('lingfeng'):null)],
+        stats:[me.stats,partner?.stats||null],gear:[me.gear,partner?.gear||null],skills:kit?[kit,sparringKit]:null,
+      });
       this.practice = new YY.Training(this.match, cfg);
+      if(partner)this.match.sparring=true;
+      if(sketchCoach){
+        this.match.sparring=true;
+        this.ais=[YY.createAI(this.match,1,'normal','lingfeng')];
+        this.practice.def.name='速写陪练';this.practice.msg='等陪练移动或挥拍时按写生，再看顶部写真';
+      }
       this.ctrlFor[0] = this.soloCtrl(true, kit ? kit.act : null);
       this.enterGame();
       const tags = [cfg.freeEnergy && kit ? '无限能量' : '', cfg.freeStamina ? '无限体力' : '', me.owned ? '' : '试用角色'].filter(Boolean).join(' · ');
-      this.R.showBanner('训练场 · ' + me.look.name, (kit ? kit.act.map((k) => YY.SKILLS[k].name).join(' + ') : '技能关闭') + (tags ? ' · ' + tags : ''), '#5fd4ff', 2.2);
+      this.R.showBanner('训练场 · ' + me.look.name, (kit ? YY.kitNames(kit.act) : '技能关闭') + (tags ? ' · ' + tags : ''), '#5fd4ff', 2.2);
     },
       finishTactics() { if (this.mode !== 'practice' || !this.practice?.tutorial || !this.practice.done) return; this.paused = true; this.show('tacticsComplete'); },
       attractEvent(e, m) {
       // 背景演示：只保留视觉效果
       const R = this.R;
-      if (e.type === 'hit') { R.hitFx(e); if (e.shot === 'smash') { R.shake = 0.4; R.flash = 0.08; } }
+      if (e.type === 'hit') { R.hitFx(e); if (!e.feed && m.players[e.p]?.market) R.marketHit(m.players[e.p],e); if (e.shot === 'smash') { R.shake = 0.4; R.flash = 0.08; } }
+      if (e.type === 'gear') R.gearFx?.(e, m);
+      if (e.type === 'serveReady') R.gearPulse=[{},{}];
       if (e.type === 'net') R.netFx(e);
       if (e.type === 'point') { R.landFx(e.x, e.inB); R.pointFx(e.winner, m, '得分！'); }
       if (e.type === 'jump') R.dust(m.players[e.p].x, 4);
     },
       handleEvent(e, m) {
+      if(this.mode==='ai'&&m===this.match)for(const ai of this.ais||[])ai.observeSkill?.(e);
       const R = this.R;
-      const P = m.players;
-      switch (e.type) {
+      if(!this.isMe(e.p)&&((['skill','skillMotion','skillProc'].includes(e.type)&&YY.SKILLS[e.id]?.stealth)||(['step','jump','land','turn','swing'].includes(e.type)&&YY.teacherConcealed?.(m,m.players[e.p]))))return;
+      const coachStroke=e.type==='hit'&&e.p===1&&this.practice?.partner?.player===m.players[1];
+      const notice = !coachStroke && R.matchNotice?.(e,m,{mine:this.isMe(e.p)||this.mode==='local',practice:this.mode==='practice'});
+      const P = m.players, spatial = m.courtMode === '3d', previousZ = R.effectZ;
+      if (spatial) R.spatialEvent?.(e, m, notice);
+      R.effectZ = spatial ? e.z ?? P[e.p]?.z ?? m.shuttle.z ?? 0 : null;
+      try {
+        switch (e.type) {
         case 'hit': {
+          if (R.titleIntro && !e.feed) { R.titleIntro = null; R.banner = null; }
           if (e.feed) { A.hit(0.5, false, e); break; }
           const smash = e.shot === 'smash' || e.shot === 'halfsmash';
+          const player=P[e.p];
           A.hit(e.q, smash || e.shot === 'kill', e);
-          R.hitFx(e);
-          const p = P[e.p];
-          if (smash) {
-            R.popText((e.shot === 'halfsmash' ? '点杀 ' : '扣杀 ') + Math.round(e.speed * 3.6 * C.SPEED_DISPLAY) + ' km/h', e.x, e.y + 0.3, '#ffb347', e.shot === 'halfsmash' ? 1.05 : 1.35, 1.2);
-          } else if (!e.serve || this.isMe(e.p)) {
-            const col = e.q >= 0.85 ? '#7dffb0' : e.q >= 0.6 ? '#ffffff' : e.q >= 0.35 ? '#ffd23f' : '#ff9b7b';
-            const show = this.isMe(e.p) || e.q >= 0.85 || e.weak;
-            if (show) R.popText(e.name + (e.label ? ' · ' + e.label : ''), p.x, p.y + 2.25, col, 0.75, 1.0);
+          if(!spatial&&e.skill&&(this.isMe(e.p)||(!YY.SKILLS[e.skill]?.stealth&&!YY.teacherConcealed?.(m,player))))
+            A.courtSkill?.(e.skill,'contact',e.p);
+          const material=e.skill&&R.nativeMotion?.contact?.(e,m);
+          if (!spatial){
+            if(material)R.venueEvent('hit');
+            else R.hitFx(e);
           }
-          if (e.reason && this.isMe(e.p)) R.popText(e.reason + ' → ' + e.name, p.x, p.y + 2.75, '#ff9b7b', 0.7, 1.4);
-          if (e.save) { R.popText('漂亮接杀！', p.x, p.y + 2.8, '#5cf2ff', 1.1, 1.3); }
-          else if (e.lowSave) R.popText('极限救球！', p.x, p.y + 2.8, '#5cf2ff', 1.0, 1.2);
-          if (e.skill && YY.SKILLS[e.skill]) { // 装置 / 技能完成的回球
-            const sk = YY.SKILLS[e.skill], pop = SKILL_POP[e.skill] || sk.name;
-            R.popText(pop, e.x, e.y + 0.5, sk.color, e.device ? 1.1 : 0.95, 1.0);
-            R.burst(e.x, e.y, e.device ? 24 : 14, rgbOf(sk.color), 7, 0.05);
-            if (e.big || e.skill === 'haomao' || e.skill === 'diban' || e.skill === 'xuanpai') R.shake = Math.max(R.shake || 0, e.big ? 1 : 0.8);
-            if (e.big) R.ring?.(e.x, e.y, rgbOf(sk.color), 0.4, 0.7, false);
+          if(player?.market)R.marketHit(player,e);
+          if (e.skill && YY.SKILLS[e.skill]) { // 装置 / 技能完成的回球：强辨识度主题色打击星芒与冲击波
+            if(!material){
+              const rgb=rgbOf(YY.SKILLS[e.skill].color);
+              R.burst(e.x, e.y, e.device ? 16 : 11, rgb, 5.2, 0.042);
+              R.impact?.(e.x, e.y, rgb, e.big ? 1.15 : 0.72, 0.22);
+              R.ring?.(e.x, e.y, rgb, e.big ? 0.42 : 0.26, e.big ? 0.62 : 0.36, false);
+            }
+            if (e.big || e.skill === 'haomao' || e.skill === 'diban' || e.skill === 'xuanpai') {
+              R.shake = Math.max(R.shake || 0, e.big ? 1 : 0.8);
+              R.kick?.(e.big ? 0.85 : 0.5, e.x, e.y);
+            }
           }
-          if (e.shot === 'kill') { R.popText('扑球！', e.x, e.y + 0.6, '#ff6b6b', 1.25, 1.0); }
-          else if (e.shot === 'tumble' && (this.isMe(e.p) || e.q >= 0.85)) R.popText('搓球', e.x, e.y + 0.5, '#d2b4ff', 0.9, 0.9);
-          if (e.tumbled && this.isMe(e.p)) R.popText('球在翻滚，难处理！', p.x, p.y + 3.2, '#d2b4ff', 0.75, 1.1);
           // 震动反馈按球路分级：重杀/扑球最重，发力球与平抽中等，吊、搓、放网只轻点一下
-          if (this.isMe(e.p) && this.hitHaptic) this.hitHaptic(YY.hitWeight ? YY.hitWeight(e) : smash || e.shot === 'kill' ? 'heavy' : e.q >= 0.85 ? 'medium' : null);
+          if (this.isMe(e.p) && this.hitHaptic) this.hitHaptic(YY.hitWeight(e));
           break;
         }
         case 'skill': {
           const p = P[e.p], sk = YY.SKILLS[e.id];
           // Unknown effects must not abort the frame and stop online heartbeats.
           if (!p || !sk) break;
-          const look = R.lookOf(m, e.p);
           if (this.mode === 'story' && this.storyX && e.p === 0) this.storyX.skill = (this.storyX.skill || 0) + 1;
           if (sk.stealth && !this.isMe(e.p)) break; // 幻术类：对手看不到也听不到释放特写，只能看球
-          A.skill(e.id);
-          R.skillCutIn(look, sk, (e.p === 0) !== R.mirror);
-          R.burst(p.x, p.y + 1, 30, [1, 3, 5].map((i) => parseInt(sk.color.slice(i, i + 2), 16)).join(','), 6, 0.05);
-          R.ring(p.x, 0, '255,255,255', 0.5, 0.6, true);
-          const line = SKILL_QUOTES[e.id];
-          if (line) R.popText(line[Math.floor(m.time) % line.length], p.x, p.y + 3.4, '#ffffff', 0.62, 2.0);
+          R.characterSkill?.(e);
+          if(!spatial&&A.courtSkill)A.courtSkill(e.id,'cast',e.p);else A.skill(e.id);
+          if(m.courtMode!=='3d')R.skillCutIn(e.id, (e.p === 0) !== R.mirror);
+          // 发动反馈收在选手脚下：少量贴地火花 + 地面光环，不在半空炸开挡住来球
+          R.burst(p.x, p.y + 0.5, 12, rgbOf(sk.color), 3.2, 0.04);
+          R.ring(p.x, 0, rgbOf(sk.color), 0.5, 0.5, true);
+
           break;
         }
-        case 'skillFail': if (this.isMe(e.p)) { const p = P[e.p]; R.popText(e.label, p.x, p.y + 2.6, '#ff9b7b', 0.75, 1.1); } break;
+        case 'skillMotion': R.characterSkill?.(e);
+          if(!spatial&&A.courtSkill)A.courtSkill(e.id,'recast',e.p);
+          else if(e.id==='shensuo')A.swing?.('smash');else A.skill?.(e.id);
+          break;
+        case 'skillFail': break;
         case 'beat': A.blip?.(); break;
         case 'quake': R.shake = Math.max(R.shake || 0, 1.1); R.dust?.(e.x, 8); A.floor?.(); break;
         case 'slip': R.dust?.(P[e.p].x, 6); break;
         case 'fakeHit': A.hit?.(0.6, 0.5); R.burst(e.x, e.y, 10, '159,240,255', 5, 0.03); break;
-        case 'skillProc': {
-          const p = P[e.p], sk = YY.SKILLS[e.id]; if (!p) break;
-          // tip：看懂了 / 运行日志 —— 只给本人看，字小但停留更久
-          if (e.tip) { if (this.isMe(e.p) || this.mode === 'local') R.popText(e.label, p.x, p.y + 3.2, sk ? sk.color : '#ffd23f', 0.7, 2.6); break; }
-          R.popText(e.label, p.x, p.y + 2.9, sk ? sk.color : '#ffd23f', 0.95, 1.2); A.ready?.(); break;
-        }
+        case 'dirtyBounce': A.hit?.(0.3, false, { shot: 'block' }); R.dust?.(e.x, 3); break; // 脏数据落地乱弹
+        case 'passiveCue':
+          if(!spatial&&P[e.p]&&(this.isMe(e.p)||!YY.teacherConcealed?.(m,P[e.p])))A.courtSkill?.(e.id,'proc',e.p);
+          break;
+        case 'skillProc':
+          if(!P[e.p])break;
+          if(!spatial&&A.courtSkill&&YY.SKILLS[e.id]){
+            if(this.isMe(e.p)||!YY.teacherConcealed?.(m,P[e.p]))A.courtSkill(e.id,'proc',e.p);
+          }
+          else if(e.inkBurst)A.skill?.('moyun');else A.ready?.();
+          break;
         case 'blink': {
           const p = P[e.p];
           R.burst(e.from, 1, 18, '255,179,71', 5, 0.04); R.burst(e.to, 1, 22, '255,179,71', 6, 0.05);
-          R.popText(e.swap ? '换位！' : e.undo ? 'Ctrl+Z' : '闪现！', e.to, p.y + 2.5, '#ffb347', 1.0, 0.9);
+
           break;
         }
-        case 'skillReady': if (this.isMe(e.p)) { A.ready(); R.popText('技能就绪！按 ' + (YY.isTouch() ? '技能键' : 'I / O'), P[e.p].x, P[e.p].y + 2.6, '#ffd23f', 0.8, 1.4); } break;
+        case 'skillReady': if(this.isMe(e.p))A.ready(); break;
         case 'pdone': if (this.mode === 'story') setTimeout(() => this.stepDone(e), 900); break;
         case 'tacticsDone': if (this.mode === 'story') setTimeout(() => this.stepDone({win:true,ok:3,att:e.attempts}),900); else setTimeout(() => this.finishTactics(), 1500); break;
         case 'swing': A.swing(e.btn); break;
-        case 'whiff': { const p = P[e.p]; if (this.isMe(e.p) || this.mode === 'practice') R.popText(e.label, p.x, p.y + 2.3, '#ff7b7b', 0.8, 1.1); break; }
-        case 'net': A.net(); R.netFx(e); break;
+        case 'step': A.step?.(e); break;
+        case 'whiff': break;
+        case 'net': A.net(e); R.netFx(e); break;
+        case 'gear': { // 器械特性：特效人人可见，文字只提示自己（关键时刻）
+          R.gearFx?.(e, m);
+          break;
+        }
         case 'jump': A.jump(); R.dust(P[e.p].x, 5); break;
         case 'land': A.land?.(); R.dust(P[e.p].x, 3); break;
-        case 'tired': if (this.isMe(e.p)) R.popText(e.low ? '体力告急 · 步伐与挥拍变慢' : '体力不足 · 跳不高', P[e.p].x, P[e.p].y + 2.3, '#ff9b7b', 0.75, 1.3); break;
+        case 'tired': if(this.isMe(e.p)&&e.low)A.tired?.(); break;
         case 'turn': R.skid?.(P[e.p], e.v); break;
-        case 'read': R.popText('预判！', P[e.p].x, P[e.p].y + 2.3, '#ffd23f', 0.8, 1.0); break;
-        case 'serveReady': R.trail = []; R.lastWinner = -1; break;
+        case 'read': break;
+        case 'serveReady': R.trail = []; R.lastWinner = -1; R.gearPulse=[{},{}]; break;
         case 'point': {
+          if (m.winner >= 0) this.recordAIResult(m);
           A.floor();
           R.landFx(e.x, e.inB);
           const meWon = this.isMe(e.winner) && this.mode !== 'local';
@@ -210,14 +245,15 @@
         case 'pland': A.floor(); R.landFx(e.x, e.inB); break;
         case 'pres': if (e.ok) A.success?.(); break;
         case 'over': {
+          this.recordAIResult(m);
           A.whistle();
           const meWin = this.mode === 'local' || this.isMe(e.winner);
           R.victoryFx(e.winner, m, this.mode === 'local' ? this.playerName(e.winner, m) + ' 获胜' : meWin ? '胜利！' : this.playerName(e.winner, m) + ' 获胜');
-          if (this.mode === 'story') { setTimeout(() => this.stepDone({ win: e.winner === 0 }), 1500); break; }
+          if (this.mode === 'story') { const story=this.story;setTimeout(() => {if(this.mode==='story'&&this.story===story&&this.match===m)this.stepDone({win:e.winner===0});},1500);break; }
           setTimeout(() => this.showResult(m), 1200);
           break;
         }
-      }
+      } } finally { R.effectZ = previousZ; }
     },
       tip(me, op) {
       if (!me) return '';
@@ -233,6 +269,8 @@
       if (!st || !YY.stageOpen(id)) return;
       const difficulty=YY.Profile.d.campaign.difficulty || 'story';
       const cp=YY.Profile.d.campaign.checkpoint, resume=cp?.stage===id && cp.difficulty===difficulty && cp.index<st.steps.length?cp:null;
+      this.storyChap=st.chapter.id;this.storyStagePick=st.id;
+      this.dlg=null;this.storyGame=null;
       this.story = { st, difficulty, i: resume?.index || 0, ctx: resume?.ctx || { pickOk: true, env: null, choices:{...YY.Profile.d.campaign.choices} }, stars: resume?.stars || [], resume };
       this.runStep();
     },
@@ -241,12 +279,17 @@
       if (!S) return;
       const step = S.st.steps[S.i];
       if (!step) { this.finishStage(); return; }
+      if (!YY.storyCondition(step.when, S.ctx)) { this.nextStep(); return; }
       this.saveStoryCheckpoint(S.resume && S.resume.index===S.i ? {line:S.resume.line,activity:S.resume.activity}:{});
-      if (['dialog','quiz','pick','inspect','board','lab'].includes(step.t)) {
+      if (['dialog','cinema','card','pick','inspect','minigame','loadout','relay'].includes(step.t)) {
         if (this.mode !== 'attract') this.startAttract(S.st.chapter.venue);
         else if (this.R.venueId !== S.st.chapter.venue) this.R.setVenue(S.st.chapter.venue);
       }
-      if (step.t === 'dialog') this.playDialog(step.lines.map(l=>[l[0],YY.storyText(l[1],S.ctx),l[2],l[3]]), () => this.nextStep(), step);
+      if (step.t === 'dialog') this.playDialog(step.lines.map(l=>[l[0],YY.storyText(l[1],S.ctx),l[2],l[3],l[4]]), () => this.nextStep(), step);
+      else if (step.t === 'cinema') this.playCinema(step);
+      else if (step.t === 'card') this.playKnowledge(step);
+      else if (step.t === 'minigame') this.playMinigame(step);
+      else if (step.t === 'loadout' || step.t === 'relay' || step.as === 'choose' || step.gear && !step.setupDone) this.startStorySetup(step);
       else if (step.t === 'quiz') this.playQuiz(step);
       else if (step.t === 'pick') this.playPick(step);
       else if (step.t === 'inspect') this.playInspect(step);
@@ -256,11 +299,11 @@
       S.resume=null;
     },
       /** 剧情演出信息：场景、在场人物、说话人与表情 */
-      storyView(d, talking) {
+      storyView(d) {
         const step = d && d.step;
         if (!step || !step.scene || !YY.SCENES) return null;
-        const i = Math.min(d.i < 0 ? 0 : d.i, step.lines.length - 1), line = step.lines[i];
-        return { scene: step.scene, cast: YY.storyCast(step, i), who: line[0], mood: line[2] || null, action:line[3], lineKey:step.uid+':'+i, talking, mm: step.lines.some((l) => l[0] === 'mm') };
+        if(d.viewIndex!==d.i){d.viewIndex=d.i;d.view=YY.storyShot(step,d.i,this.story?.st.id);}
+        return d.view;
       },
       nextStep() { if (!this.story) return; this.story.i++; this.runStep(); },
       startChallenge(step) {
@@ -271,14 +314,15 @@
       this.storyX = { dropWin: 0, smashWin: 0, clearWin: 0, outs: 0, skill: 0, maxDown: 0 };
       this.storyDark = null;
       this.storyStep = step;
-      const venue = step.venue || S.st.chapter.venue;
+      const venue = step.venue || (step.field==='league'?'leaguecourt':step.field==='memory'?'memorycourt':step.field==='reality'?'rivercourt':step.field==='empty'?'emptycourt':S.st.chapter.venue);
       if (step.t === 'match') {
         const opp = this.oppLoadout(step.opp);
         const mine = this.myLoadout(step.opp, this.storyAs(step));
         const env = step.env ? Object.assign({}, step.env) : S.ctx.env ? Object.assign({}, S.ctx.env) : null;
         this.match = new YY.Match({
           names: ['你', opp.look.name], firstServer: 0, target: step.target || 7, cap: step.cap || 11,
-          looks: [mine.look, opp.look], stats: [mine.stats, opp.stats], skills: step.skills===false?null:[mine.skill, opp.skill], env,
+          serveMeterFor: this.serveMeterFor,
+          looks: [mine.look, opp.look], stats: [mine.stats, opp.stats], gear: [mine.gear, null], skills: step.skills===false?null:[mine.skill, step.oppSkills===false?{passive:null,act:[]}:opp.skill], env,
         });
         if(step.startScore) this.match.score=[...step.startScore];
         if (step.oppEnergy && this.match.skillsOn) this.match.players[1].energy = step.oppEnergy;
@@ -287,13 +331,14 @@
         if (plan.tuning) ai.L = { ...ai.L, ...plan.tuning };
         ai.storySkillInterval = plan.skillInterval;
         this.ais = [ai];
+        this.storyRuntime = new YY.StoryMatch(this, step);
         this.ctrlFor[0] = this.soloCtrl(true, step.skills===false?null:mine.skill.act);
         if (step.dark) this.storyDark = { flash: 0, t: 3 };
         this.enterGame(venue);
-        this.R.showBanner(`${opp.look.name} · ${YY.STORY_DIFFICULTIES[difficulty].name}`, (mine.forced ? `本场由你操控${mine.look.name} · ` : '') + (step.rule || YY.AI_STYLES[opp.id].weakness), '#ffd23f', 3.6);
+          this.R.showBanner(`${opp.look.name} · ${YY.STORY_DIFFICULTIES[difficulty].name}`, `操控${mine.look.name} · ` + (step.rule || YY.AI_STYLES[opp.id]?.weakness || '球落地之前，谁都不知道。'), '#c6d9b4', 3.6);
       } else {
         const mine = this.myLoadout(null, this.storyAs(step));
-        this.match = new YY.Match({ names: ['你', '发球机'], practice: true, looks: [mine.look, null], stats: [mine.stats, null] });
+        this.match = new YY.Match({ names: ['你', '发球机'], practice: true, serveMeterFor: this.serveMeterFor, looks: [mine.look, null], stats: [mine.stats, null], gear: [mine.gear, null] });
         if (step.t === 'drill') this.practice = new YY.Practice(this.match, step.def);
         else if (step.t === 'combo') { this.practice=new YY.TacticsPractice(this.match); this.practice.goal={need:3,total:Infinity}; }
         else if (step.t === 'footwork') { this.practice = new YY.Footwork(this.match, step.def); this.match.hideOpp = true; }
@@ -306,7 +351,7 @@
     },
       /** 剧情指定的上场角色：固定角色，或来自本关“谁上场”的选择 */
       storyAs(step) {
-      if (!step.as) return null;
+      if (!step.as) return 'dingding';
       if (step.as !== 'pick') return step.as;
       const key = step.asKey, pick = this.story.st.steps.find(s => s.t === 'pick' && s.key === key);
       const value = this.story.ctx.choices?.[key] || YY.Profile.d.campaign.choices[key];
@@ -335,17 +380,25 @@
         win: !!res.win, ok: res.ok, att: res.att, st: m.stats[0], score: m.score, longest: m.longest,
         x: this.storyX, pickOk: this.story.ctx.pickOk,
       };
-      const goals = (step.stars || []).map((g) => ({ text: g.text, ok: r.win && !!g.test(r) }));
-      const stars = r.win ? (goals.length ? 1 + goals.filter((g) => g.ok).length : 3) : 0;
+      const goals = this.storyRuntime && step.t==='match' ? this.storyRuntime.goals(r) : (step.stars || []).map((g) => ({ text: g.text, ok: r.win && !!g.test(r) }));
+      const lossAllowed=step.t==='match'&&step.allowLoss!==false;
+      let stars = r.win ? (goals.length ? 1 + goals.filter((g) => g.ok).length : 3) : (lossAllowed?1:0);
+      const predictionBroken=r.win && step.prediction!=null && step.prediction<50;
+      if(predictionBroken)stars=Math.min(3,stars+1);
+      const canContinue=r.win || lossAllowed;
+      this.story.ctx.lastWin=r.win;
+      if(!r.win){const failures=YY.Profile.d.campaign.failures;failures[this.story.st.id]=(failures[this.story.st.id]||0)+1;YY.Profile.save();}
       let main;
       if (step.t === 'match') main = `比分 ${m.score[0]} : ${m.score[1]} · 对手 ${m.names[1]}`;
       else main = `成功 ${res.ok} / ${res.att} ${this.practice.goal.unit || '球'} · 目标 ${this.practice.goal.need}`;
+      if(predictionBroken)main+=' · 预测被打破';
+      if(!r.win&&canContinue)main+=' · 没接住也没关系，故事继续';
       if (r.win) A.win(); else A.lose();
-      this.showStepResult({ win: r.win, stars, main, goals: [{ text: step.t === 'match' ? '赢下比赛' : `完成目标（${this.practice.goal.need} 次成功）`, ok: r.win }].concat(goals) });
+      this.showStepResult({ win: r.win, canContinue, stars, main, goals: [{ text: step.t === 'match' ? '亲手打完这一段' : `完成目标（${this.practice.goal.need} 次成功）`, ok: canContinue }].concat(goals) });
     },
       stepContinue() {
       const S = this.story;
-      if (!S || !this.stepRes?.win) return;
+      if (!S || !(this.stepRes?.win || this.stepRes?.canContinue)) return;
       S.stars.push(this.bestStoryStep(this.stepRes.stars));
       this.stepRes = null;
       this.paused = false;
@@ -356,9 +409,9 @@
       if (!S) return;
       this.stepRes = null;
       this.paused = false;
-      const step = S.st.steps[S.i];
+      const step = this.storyStep || S.st.steps[S.i];
       if (step.t === 'quiz') this.playQuiz(step);
-      else if(['inspect','board','lab'].includes(step.t)) this.runStep();
+      else if(['inspect','minigame','cinema','card','loadout','relay'].includes(step.t)) this.runStep();
       else this.startChallenge(step);
     },
       clearNext() { if (this.clearNextId) this.startStage(this.clearNextId); else this.show('story'); },

@@ -12,7 +12,7 @@ const wx = { setInnerAudioOption() {}, createInnerAudioContext() {
   const ctx = {
     volume: 0, onEnded(fn) { this.ended = fn; }, onError() {},
     play() { this.start = time; this.playing = true; }, stop() { this.playing = false; }, destroy() { this.playing = false; }, seek() {},
-    set src(value) { this.name = value.split('/').pop().replace('.wav', ''); },
+    set src(value) { this.name = path.basename(value, path.extname(value)); },
   };
   voices.push(ctx); return ctx;
 } };

@@ -3,7 +3,7 @@
 同时提供与 Vercel 相同的 /api/turn：设置环境变量 CF_TURN_KEY_ID 与 CF_TURN_API_TOKEN 后，
 本地也能拿到 Cloudflare TURN 临时凭证；未设置时返回 503，游戏会自动退回仅直连。
 """
-import http.server, json, os, re, sys, urllib.error, urllib.request
+import http.server, json, os, re, subprocess, sys, urllib.error, urllib.request
 
 TTL = 4 * 3600
 
@@ -56,6 +56,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
 
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+subprocess.run(['node', 'tools/build-web.js'], check=True)
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 print(f'羽跃对决: http://localhost:{port}', flush=True)
 http.server.ThreadingHTTPServer(('', port), NoCache).serve_forever()

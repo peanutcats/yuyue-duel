@@ -19,7 +19,7 @@ function groups(controls) {
   return controls.filter(b => !b.dir || b.dir < 0).map(b => ({
     id: b.dir ? b.id.replace(/left$/, 'move') : b.id,
     player: b.player, x: b.dir ? b.pad.cx : b.x, y: b.y,
-    r: b.r, off: b.dir ? b.pad.off : 0,
+    r: b.r, off: b.pad?.off || 0,
     label: b.dir || b.stick ? '移动区' : b.action === 'skill' || b.action === 'skill2' ? '技能' : b.label,
     buttons: b.dir ? controls.filter(c => c.zone === b.zone) : [b],
   }));

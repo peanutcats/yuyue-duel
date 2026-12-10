@@ -1,40 +1,39 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict');
-const createVoice=require('../minigame/src/story-voice');
-const bank=require('../minigame/src/voice-bank');
-const ids=Object.keys(bank),first=ids[0],second=ids.find(id=>id!==first&&bank[id].root===bank[first].root);
-function harness(){
- const requests=[],contexts=[];let enabled=true;
- const wx={loadSubpackage(o){requests.push(o);},createInnerAudioContext(){
-  const c={plays:0,stops:0,destroys:0,play(){this.plays++;},stop(){this.stops++;},destroy(){this.destroys++;},onEnded(fn){this.end=fn;},onError(fn){this.error=fn;}};contexts.push(c);return c;
- }};
- return {requests,contexts,voice:createVoice(wx,()=>enabled),disable(){enabled=false;}};
+// The new summer intentionally has subtitles and an instrumental score, no speech.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const createAudio=require('../minigame/src/audio');
+const {loadGame}=require('./wechat-test-harness');
+function fixture(){
+ const requests=[],contexts=[];const wx={loadSubpackage(o){requests.push(o);},createInnerAudioContext(){const c={plays:0,destroyed:false,play(){this.plays++;},stop(){},destroy(){this.destroyed=true;},onEnded(fn){this.end=fn;},onError(fn){this.error=fn;}};contexts.push(c);return c;}};
+ return{A:createAudio(wx,{now:()=>1000}),requests,contexts};
 }
-test('dialogue subpackage is shared; late loading cannot play a skipped line',async()=>{
- assert.ok(first&&second,'Build speech assets before tests');
- const h=harness(),a=h.voice.play(first),b=h.voice.play(second);
- assert.equal(h.requests.length,1);assert.equal(h.voice.state,'loading');
- h.requests[0].success();assert.equal(await a,false);assert.equal(await b,true);
- assert.equal(h.contexts.length,1);assert.equal(h.contexts[0].src,bank[second].root+'/'+bank[second].file);
- assert.equal(h.contexts[0].plays,1);h.contexts[0].end();assert.equal(h.voice.state,'idle');assert.equal(h.contexts[0].destroys,1);
- await h.voice.play(first);assert.equal(h.requests.length,1);h.voice.destroy();
-});
-test('mute or leaving dialogue while loading never starts delayed speech',async()=>{
- for(const mode of ['stop','disable']){
-  const h=harness(),p=h.voice.play(first);if(mode==='stop')h.voice.stop();else h.disable();
-  h.requests[0].success();assert.equal(await p,false);assert.equal(h.contexts.length,0);assert.equal(h.voice.state,'idle');
+const flush=async()=>{await Promise.resolve();await Promise.resolve();};
+
+test('retired speech files, manifests and voice packages have no runtime or build references',()=>{
+ const root=path.resolve(__dirname,'..'),game=require('../minigame/game.json'),manifest=require('../minigame/build-manifest.json');
+ for(const name of ['voice-bank.js','story-voice.js'])assert.ok(!fs.existsSync(path.join(root,'minigame/src',name)));
+ for(const name of ['voices','voice-script.json','voice-manifest.json'])assert.ok(!fs.existsSync(path.join(root,'assets/story',name)));
+ assert.ok(game.subpackages.every(p=>!p.root.startsWith('voice-')));assert.equal(manifest.voices,0);
+ for(const file of ['minigame/game.js','minigame/src/audio.js','js/story-web.js','index.html','tools/build-wechat.js']){
+  const text=fs.readFileSync(path.join(root,file),'utf8');assert.ok(!/voice-bank|speechSynthesis|voice-manifest|src\/story-voice/.test(text),file);
  }
 });
-test('speech package errors allow retry; audio failure releases the context',async()=>{
- const h=harness(),p=h.voice.play(first);h.requests[0].fail(new Error('offline'));
- assert.equal(await p,false);assert.equal(h.voice.state,'unavailable');
- const retry=h.voice.play(first);assert.equal(h.requests.length,2);h.requests[1].success();assert.equal(await retry,true);
- h.contexts[0].error(new Error('decode'));assert.equal(h.voice.failed,true);assert.equal(h.contexts[0].destroys,1);
- assert.equal(await h.voice.play('missing-voice'),false);h.voice.destroy();
+
+test('score phrases share one subpackage; an old load cannot play after a newer chapter phrase',async()=>{
+ const h=fixture();h.A.storyTheme(2);h.A.storyTheme(6);assert.equal(h.requests.length,1);h.requests[0].success();await flush();
+ const played=h.contexts.filter(c=>c.plays);assert.equal(played.length,1);assert.ok(played[0].src.endsWith('summer-6.wav'));h.A.destroy();
 });
-test('replay replaces active speech and stale audio callbacks cannot stop the new line',async()=>{
- const h=harness(),p=h.voice.play(first);h.requests[0].success();await p;
- await h.voice.play(second);assert.equal(h.contexts[0].destroys,1);
- h.contexts[0].end();h.contexts[0].error();assert.equal(h.voice.state,'playing');assert.equal(h.contexts[1].destroys,0);
- h.voice.destroy();assert.equal(h.contexts[1].destroys,1);
+
+test('silence, mute and backgrounding cancel pending music; a failed package may be retried',async()=>{
+ for(const action of ['storySilence','mute','suspend']){
+  const h=fixture();h.A.storyTheme(2);if(action==='mute')h.A.enabled=false;else h.A[action]();h.requests[0].success();await flush();assert.equal(h.contexts.filter(c=>c.plays).length,0);h.A.destroy();
+ }
+ const h=fixture();h.A.storyTheme(2);h.requests[0].fail(Error('offline'));await flush();await flush();h.A.storyTheme(2);assert.equal(h.requests.length,2);h.requests[1].success();await flush();assert.ok(h.contexts.some(c=>c.plays));h.A.destroy();
+});
+
+test('the full sixteen-note phrase first plays when Dingding says the final line',()=>{
+ const h=loadGame(),a=h.app,Y=h.YY,calls=[];Y.Audio.storyTheme=count=>calls.push(count);
+ for(const st of Y.STAGES)Y.Profile.setStars(st.id,1);a.startStage('11-5');assert.ok(calls.every(n=>n<16));
+ const index=Y.stage('11-5').steps.findIndex(s=>(s.lines||[]).some(l=>l[0]==='dingding'&&l[1]==='我喜欢你。'));assert.ok(index>=0);a.story.i=index;a.runStep();
+ const line=a.dlg.lines.findIndex(l=>l[1]==='我喜欢你。');a.dlg.i=line;a.storyLine();assert.equal(calls.at(-1),16);a.destroy();
 });

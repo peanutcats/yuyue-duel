@@ -1,5 +1,6 @@
 .DS_Store
 .claude/
+.workbuddy/
 node_modules/
 .vercel/
 
@@ -7,3 +8,23 @@ node_modules/
 output/
 project.private.config.json
 .env
+
+# Generated test reports and tool caches.
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+js/web-game.bundle.js
+
+# Persistent account stores contain private user data.
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

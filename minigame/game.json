@@ -8,28 +8,56 @@
   },
   "subpackages": [
     {
-      "name": "voice-0",
-      "root": "voice-0"
+      "name": "court-foley",
+      "root": "court-foley"
     },
     {
-      "name": "voice-1",
-      "root": "voice-1"
+      "name": "summer-score",
+      "root": "summer-score"
     },
     {
-      "name": "voice-2",
-      "root": "voice-2"
+      "name": "court-score-3",
+      "root": "court-score-3"
     },
     {
-      "name": "voice-3",
-      "root": "voice-3"
+      "name": "skill-sounds-0",
+      "root": "skill-sounds-0"
     },
     {
-      "name": "voice-4",
-      "root": "voice-4"
+      "name": "skill-sounds-1",
+      "root": "skill-sounds-1"
     },
     {
-      "name": "voice-5",
-      "root": "voice-5"
+      "name": "court-score-0",
+      "root": "court-score-0"
+    },
+    {
+      "name": "court-score-1",
+      "root": "court-score-1"
+    },
+    {
+      "name": "court-score-2",
+      "root": "court-score-2"
+    },
+    {
+      "name": "court-score-4",
+      "root": "court-score-4"
+    },
+    {
+      "name": "characters-0",
+      "root": "characters-0"
+    },
+    {
+      "name": "characters-1",
+      "root": "characters-1"
+    },
+    {
+      "name": "characters-2",
+      "root": "characters-2"
+    },
+    {
+      "name": "characters-3",
+      "root": "characters-3"
     }
   ]
 }

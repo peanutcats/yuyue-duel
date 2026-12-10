@@ -1,0 +1,8640 @@
+{
+  "scope": "Equal hard AI, recommended equipment, both seats, two seeds; liveness and gross balance only, not human win rate.",
+  "cases": 288,
+  "finite": true,
+  "limited": 0,
+  "groups": [
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "cases": 12,
+      "points": 24,
+      "total": 60,
+      "pointShare": 0.4,
+      "casts": 104
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "cases": 12,
+      "points": 21,
+      "total": 60,
+      "pointShare": 0.35,
+      "casts": 88
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "cases": 12,
+      "points": 22,
+      "total": 60,
+      "pointShare": 0.367,
+      "casts": 93
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "cases": 12,
+      "points": 22,
+      "total": 60,
+      "pointShare": 0.367,
+      "casts": 46
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "cases": 12,
+      "points": 28,
+      "total": 60,
+      "pointShare": 0.467,
+      "casts": 49
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "cases": 12,
+      "points": 29,
+      "total": 60,
+      "pointShare": 0.483,
+      "casts": 34
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "cases": 12,
+      "points": 30,
+      "total": 60,
+      "pointShare": 0.5,
+      "casts": 98
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "cases": 12,
+      "points": 24,
+      "total": 60,
+      "pointShare": 0.4,
+      "casts": 100
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "cases": 12,
+      "points": 24,
+      "total": 60,
+      "pointShare": 0.4,
+      "casts": 115
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "cases": 12,
+      "points": 35,
+      "total": 60,
+      "pointShare": 0.583,
+      "casts": 48
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "cases": 12,
+      "points": 28,
+      "total": 60,
+      "pointShare": 0.467,
+      "casts": 46
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "cases": 12,
+      "points": 24,
+      "total": 60,
+      "pointShare": 0.4,
+      "casts": 49
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "cases": 12,
+      "points": 17,
+      "total": 60,
+      "pointShare": 0.283,
+      "casts": 83
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "cases": 12,
+      "points": 16,
+      "total": 60,
+      "pointShare": 0.267,
+      "casts": 106
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "cases": 12,
+      "points": 14,
+      "total": 60,
+      "pointShare": 0.233,
+      "casts": 85
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "cases": 12,
+      "points": 19,
+      "total": 60,
+      "pointShare": 0.317,
+      "casts": 58
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "cases": 12,
+      "points": 23,
+      "total": 60,
+      "pointShare": 0.383,
+      "casts": 62
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "cases": 12,
+      "points": 26,
+      "total": 60,
+      "pointShare": 0.433,
+      "casts": 55
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "cases": 12,
+      "points": 38,
+      "total": 60,
+      "pointShare": 0.633,
+      "casts": 96
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "cases": 12,
+      "points": 36,
+      "total": 60,
+      "pointShare": 0.6,
+      "casts": 101
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "cases": 12,
+      "points": 33,
+      "total": 60,
+      "pointShare": 0.55,
+      "casts": 119
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "cases": 12,
+      "points": 22,
+      "total": 60,
+      "pointShare": 0.367,
+      "casts": 53
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "cases": 12,
+      "points": 26,
+      "total": 60,
+      "pointShare": 0.433,
+      "casts": 52
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "cases": 12,
+      "points": 21,
+      "total": 60,
+      "pointShare": 0.35,
+      "casts": 53
+    }
+  ],
+  "results": [
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jindou": 1,
+        "dangteng": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 87.13
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 13
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 219.54
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 9,
+        "jindou": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 217.73
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 50.44
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 9,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 139.43
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 2,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 53.5
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 3,
+        "dangteng": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.65
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1,
+        "dangteng": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 56
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 3,
+        "dangteng": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 103.68
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2,
+        "dangteng": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 112.32
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 3,
+        "dangteng": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 95.78
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 3,
+        "dangteng": 7
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 119.76
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.58
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 122.25
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 7,
+        "jindou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 130.93
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 4,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 69.68
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 14,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 263.02
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 8,
+        "jindou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 151.45
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 9,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 140.48
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 119.05
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 5,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 78.96
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4,
+        "jindou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 65.61
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 7
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 109.42
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jindou": 4,
+        "dangteng": 12
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 232.78
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 2,
+        "haomao": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 73.47
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 4,
+        "dangteng": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 170.4
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4,
+        "haomao": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 94.18
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 2,
+        "haomao": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 46.72
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 8,
+        "haomao": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 188.84
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 4,
+        "dangteng": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 93.08
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 69.46
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 83.48
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 5,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 79.15
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 7,
+        "jindou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 120.94
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 5,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 87.64
+    },
+    {
+      "character": "houzi",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 10,
+        "jindou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 182.72
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jindou": 2,
+        "dangteng": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 32.59
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 42.95
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 74.27
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jindou": 2,
+        "dangteng": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 39.48
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 2,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 43.97
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 59.64
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1,
+        "dangteng": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 40.9
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 65.37
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4,
+        "haomao": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 69.6
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1,
+        "dangteng": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 35.48
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 1,
+        "haomao": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 42.12
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 77.83
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 33.46
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 51.17
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jindou": 2,
+        "haomao": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 69.4
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 54.65
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 33.22
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 3,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 54.46
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jindou": 1,
+        "dangteng": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 33.97
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 1,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 36.43
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 69.7
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 31.46
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 56.29
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jindou",
+        "dangteng"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 75.08
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1,
+        "dangteng": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 44.67
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1,
+        "dangteng": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 50.1
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 68.83
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 30.64
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 46.82
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "dangteng",
+        "haomao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "dangteng": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 81.22
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.58
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 36.63
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2,
+        "jindou": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 65.37
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 31.31
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2,
+        "jindou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.65
+    },
+    {
+      "character": "houzi",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "haomao",
+        "jindou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "haomao": 2,
+        "jindou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 53.93
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 6,
+        "zipao": 4
+      },
+      "events": {
+        "line": 4,
+        "buffer": 0,
+        "reflect": 12
+      },
+      "seconds": 114.43
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 8,
+        "zipao": 4
+      },
+      "events": {
+        "line": 4,
+        "buffer": 0,
+        "reflect": 16
+      },
+      "seconds": 163.71
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 5,
+        "fanshe": 5
+      },
+      "events": {
+        "line": 5,
+        "buffer": 0,
+        "reflect": 10
+      },
+      "seconds": 120.19
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "fanshe": 5
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 9
+      },
+      "seconds": 81.7
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 6,
+        "zipao": 3
+      },
+      "events": {
+        "line": 3,
+        "buffer": 0,
+        "reflect": 12
+      },
+      "seconds": 103.07
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 4,
+        "zipao": 2
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 7
+      },
+      "seconds": 71.64
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 6,
+        "zipao": 4
+      },
+      "events": {
+        "line": 4,
+        "buffer": 5,
+        "reflect": 0
+      },
+      "seconds": 113.86
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 3,
+        "pingyi": 7
+      },
+      "events": {
+        "line": 3,
+        "buffer": 3,
+        "reflect": 0
+      },
+      "seconds": 139.97
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 3,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 3,
+        "buffer": 3,
+        "reflect": 0
+      },
+      "seconds": 76.19
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 3,
+        "zipao": 2
+      },
+      "events": {
+        "line": 2,
+        "buffer": 2,
+        "reflect": 0
+      },
+      "seconds": 34.55
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 4,
+        "pingyi": 6
+      },
+      "events": {
+        "line": 4,
+        "buffer": 1,
+        "reflect": 0
+      },
+      "seconds": 121.58
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 4,
+        "pingyi": 5
+      },
+      "events": {
+        "line": 4,
+        "buffer": 6,
+        "reflect": 0
+      },
+      "seconds": 119
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 10,
+        "pingyi": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 3,
+        "reflect": 20
+      },
+      "seconds": 269.65
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 2,
+        "reflect": 10
+      },
+      "seconds": 100.72
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 6,
+        "fanshe": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 2,
+        "reflect": 10
+      },
+      "seconds": 163.24
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 1,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 5,
+        "reflect": 2
+      },
+      "seconds": 48.91
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 4,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 3,
+        "reflect": 7
+      },
+      "seconds": 91.72
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5,
+        "pingyi": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 7,
+        "reflect": 10
+      },
+      "seconds": 165.48
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 2,
+        "zipao": 3
+      },
+      "events": {
+        "line": 3,
+        "buffer": 0,
+        "reflect": 4
+      },
+      "seconds": 49
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "fanshe": 5
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 10
+      },
+      "seconds": 83.97
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5,
+        "zipao": 3
+      },
+      "events": {
+        "line": 3,
+        "buffer": 0,
+        "reflect": 8
+      },
+      "seconds": 76.02
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3,
+        "zipao": 2
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 6
+      },
+      "seconds": 55.24
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5,
+        "zipao": 4
+      },
+      "events": {
+        "line": 4,
+        "buffer": 0,
+        "reflect": 9
+      },
+      "seconds": 97.33
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 5,
+        "fanshe": 5
+      },
+      "events": {
+        "line": 5,
+        "buffer": 0,
+        "reflect": 9
+      },
+      "seconds": 95.08
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 4,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 4,
+        "buffer": 3,
+        "reflect": 0
+      },
+      "seconds": 84.94
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 3,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 3,
+        "buffer": 1,
+        "reflect": 0
+      },
+      "seconds": 74.3
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 5,
+        "pingyi": 10
+      },
+      "events": {
+        "line": 5,
+        "buffer": 6,
+        "reflect": 0
+      },
+      "seconds": 193.87
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 4,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 4,
+        "buffer": 4,
+        "reflect": 0
+      },
+      "seconds": 76.63
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 3,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 3,
+        "buffer": 2,
+        "reflect": 0
+      },
+      "seconds": 85.47
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 4,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 4,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 54.13
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 4,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 3,
+        "reflect": 6
+      },
+      "seconds": 67.6
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 6,
+        "pingyi": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 6,
+        "reflect": 12
+      },
+      "seconds": 226.15
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5,
+        "pingyi": 7
+      },
+      "events": {
+        "line": 0,
+        "buffer": 5,
+        "reflect": 9
+      },
+      "seconds": 170.45
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 2,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 6,
+        "reflect": 4
+      },
+      "seconds": 73.16
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 4,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 1,
+        "reflect": 8
+      },
+      "seconds": 89.58
+    },
+    {
+      "character": "xiaohong",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 5,
+        "fanshe": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 5,
+        "reflect": 8
+      },
+      "seconds": 114.32
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 5
+      },
+      "seconds": 33.11
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 3,
+        "fanshe": 1
+      },
+      "events": {
+        "line": 3,
+        "buffer": 0,
+        "reflect": 1
+      },
+      "seconds": 45.07
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 10
+      },
+      "seconds": 68.62
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 2
+      },
+      "seconds": 31.86
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3,
+        "zipao": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 4
+      },
+      "seconds": 52.22
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 1,
+        "fanshe": 4
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 6
+      },
+      "seconds": 57.14
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 1,
+        "zipao": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 30.79
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 63.2
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 1,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 1,
+        "buffer": 1,
+        "reflect": 0
+      },
+      "seconds": 83.21
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 1,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 33.25
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.12
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 64.47
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        5,
+        0
+      ],
+      "points": 5,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 1,
+        "fanshe": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 2
+      },
+      "seconds": 30.88
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 2,
+        "fanshe": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 3
+      },
+      "seconds": 46.22
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 5
+      },
+      "seconds": 49.13
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 3,
+        "fanshe": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 2
+      },
+      "seconds": 40.51
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 2,
+        "fanshe": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 1,
+        "reflect": 3
+      },
+      "seconds": 51.72
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 4
+      },
+      "seconds": 56.62
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        0,
+        5
+      ],
+      "points": 5,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 5
+      },
+      "seconds": 37.77
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 2,
+        "zipao": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 3
+      },
+      "seconds": 38.49
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 8
+      },
+      "seconds": 80.13
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 5,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 2,
+        "zipao": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 3
+      },
+      "seconds": 36.52
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 1,
+        "zipao": 3
+      },
+      "events": {
+        "line": 3,
+        "buffer": 0,
+        "reflect": 1
+      },
+      "seconds": 54.17
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "fanshe",
+        "zipao"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 6,
+        "zipao": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 10
+      },
+      "seconds": 75.35
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 31.26
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 47.17
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 3,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 3,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 77.57
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "pingyi": 1,
+        "zipao": 1
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 28.92
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 1,
+        "pingyi": 3
+      },
+      "events": {
+        "line": 1,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 43.76
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "zipao",
+        "pingyi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "zipao": 2,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 2,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 75.78
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 5
+      },
+      "seconds": 40.78
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 3,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 6
+      },
+      "seconds": 49.9
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 2,
+        "pingyi": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 3
+      },
+      "seconds": 79.34
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 1,
+        "pingyi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 2
+      },
+      "seconds": 29.84
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 1,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 1
+      },
+      "seconds": 36.04
+    },
+    {
+      "character": "xiaohong",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "pingyi",
+        "fanshe"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "fanshe": 5,
+        "pingyi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 1,
+        "reflect": 9
+      },
+      "seconds": 84.9
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 1,
+        "yimo": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 30.12
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 1,
+        "yimo": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.66
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 2,
+        "yimo": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 88.69
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 2,
+        "yimo": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.54
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 3,
+        "yimo": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 54.27
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 4,
+        "yimo": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 71.83
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "yimo": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 46.82
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 5,
+        "yimo": 7
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 137.9
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 6,
+        "yimo": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 99.23
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "yimo": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 41.59
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "yimo": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 76.71
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 7,
+        "yimo": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 87.06
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 4,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 43.04
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 7,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 89.32
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.79
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 4,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 44.01
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 4,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 57.36
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 7,
+        "jibei": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 91.78
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 2,
+        "yimo": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 46.87
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 3,
+        "yimo": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 88.63
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 7,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 72.95
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 39.67
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 6,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 61.16
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 49.89
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 4,
+        "yimo": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 87.98
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "yimo": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 89.21
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 7,
+        "weichui": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 95.97
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 5,
+        "weichui": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.75
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "weichui": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 71.48
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 5,
+        "weichui": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 74.58
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 41.62
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 5,
+        "jibei": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 90.71
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 39.17
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 35.87
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 5,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 64.99
+    },
+    {
+      "character": "bobo",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 5,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 65.87
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 1,
+        "yimo": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 31.42
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 52.86
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 2,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 49.19
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.46
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.43
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 5,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 61.98
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 1,
+        "yimo": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.79
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 33.74
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 5,
+        "weichui": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 78.78
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "weichui": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 39.49
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 50.6
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 6,
+        "weichui": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 83.54
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.6
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 30.94
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 4,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 77.03
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 1,
+        "weichui": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 32.09
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 2,
+        "weichui": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.44
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 4,
+        "weichui": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 67.59
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 40.02
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 64.42
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 64.7
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.27
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 2,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 30.52
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jibei",
+        "yimo"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 47.39
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 2,
+        "weichui": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.83
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 5,
+        "weichui": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 61.57
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "weichui": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 83.03
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 3,
+        "weichui": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.23
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 2,
+        "weichui": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 59.62
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "yimo",
+        "weichui"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "yimo": 4,
+        "weichui": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 63.26
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.14
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "jibei": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 35.62
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jibei": 3,
+        "weichui": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 69.83
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 2,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.42
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "jibei": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.4
+    },
+    {
+      "character": "bobo",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "weichui",
+        "jibei"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "weichui": 3,
+        "jibei": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 65.92
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 4,
+        "tingyixia": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 59.07
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 5,
+        "tingyixia": 10
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 181.7
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 1,
+        "tingyixia": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 51.12
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 5,
+        "jiezou": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 98.95
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 6,
+        "jiezou": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 93.68
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 5,
+        "jiezou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 77.98
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 3,
+        "biaozhi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 53.85
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 3,
+        "biaozhi": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 70.07
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 42.41
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 4,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 46.74
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 5,
+        "biaozhi": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 87.75
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 5,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 4,
+        "biaozhi": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 96.43
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 6,
+        "jiezou": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 79.88
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 8,
+        "jiezou": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 113.27
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 7,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 96.96
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 6,
+        "jiezou": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 82.43
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 9,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 115.72
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 10,
+        "jiezou": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 175.29
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "tingyixia": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 48.5
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "tingyixia": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 60.13
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        0,
+        5
+      ],
+      "points": 5,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 8,
+        "tingyixia": 11
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 249.32
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "tingyixia": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 48.92
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "tingyixia": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 70.6
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 1,
+        "tingyixia": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 72.26
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 3,
+        "biaozhi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 54.54
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 11,
+        "biaozhi": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 210.32
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 5,
+        "biaozhi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 89.41
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 4,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 57.53
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 7,
+        "biaozhi": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 142.37
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 4,
+        "biaozhi": 6
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 102.48
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 5,
+        "jiezou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 53.06
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 7,
+        "jiezou": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 107.56
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 4,
+        "biaozhi": 5
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 95.63
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "biaozhi": 7
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 88.84
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "biaozhi": 8
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 88.83
+    },
+    {
+      "character": "zhu",
+      "mode": "2d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 6,
+        "biaozhi": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 120.57
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "tingyixia": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.38
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        0,
+        5
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 3,
+        "tingyixia": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.72
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 7
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 78.83
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 1,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 41.31
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 43.97
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 3,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 49.19
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 37.89
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 3,
+        "tingyixia": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 51.65
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 4,
+        "tingyixia": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 84.13
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 1,
+        "tingyixia": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.82
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 2,
+        "tingyixia": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 44.17
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 2,
+        "tingyixia": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 63.07
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 1,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.87
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 3,
+        "jiezou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 49.67
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 3,
+        "jiezou": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 78.38
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        2,
+        3
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "biaozhi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.09
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "biaozhi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 44.42
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 0,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 5,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 75.24
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 1,
+        "jiezou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 42.5
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 38.37
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 4,
+        "tingyixia": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 75.07
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "jiezou": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 35.61
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        5,
+        0
+      ],
+      "points": 0,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 3,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 49.87
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "jiezou",
+        "tingyixia"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 4,
+        "tingyixia": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 71.47
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 1,
+        "biaozhi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 36.47
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 39.3
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 3,
+        "biaozhi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 71.27
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 40.7
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "tingyixia": 2,
+        "biaozhi": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 45.55
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 2,
+        "tingyixia": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 72.58
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 261117,
+      "score": [
+        2,
+        3
+      ],
+      "points": 3,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "biaozhi": 1
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.93
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 47.43
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 261117,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 2,
+        "biaozhi": 3
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 55.17
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "lingfeng",
+      "seed": 8216,
+      "score": [
+        1,
+        4
+      ],
+      "points": 4,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 1,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 34.61
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "ranran",
+      "seed": 8216,
+      "score": [
+        3,
+        2
+      ],
+      "points": 2,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "biaozhi": 3,
+        "jiezou": 2
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 48.77
+    },
+    {
+      "character": "zhu",
+      "mode": "3d",
+      "seat": 1,
+      "kit": [
+        "biaozhi",
+        "jiezou"
+      ],
+      "opponent": "canglan",
+      "seed": 8216,
+      "score": [
+        4,
+        1
+      ],
+      "points": 1,
+      "total": 5,
+      "limited": false,
+      "finite": true,
+      "casts": {
+        "jiezou": 4
+      },
+      "events": {
+        "line": 0,
+        "buffer": 0,
+        "reflect": 0
+      },
+      "seconds": 55.4
+    }
+  ]
+}

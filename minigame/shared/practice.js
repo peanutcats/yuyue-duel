@@ -1,365 +1,58 @@
-/* 羽跃对决 · 自由练习：发球机喂球 + 落点 / 站位 / 时机提示 */
-(function (G) {
-  'use strict';
-  const YY = G.YY;
-  const C = YY.C;
-  const { rand, clamp } = YY;
-
-  const DRILLS = {
-    receive: { name: '接球练习', tip: '看黄色落点，提前移动到青色站位，听到提示再挥拍。', zone: null },
-    clear: { name: '高远球练习', tip: '在头顶高点击球（J / 高远），把球送进对方后场目标区。', zone: [4.6, C.HALF + C.LINE_TOL] },
-    drop: { name: '吊球练习', tip: '在后场头顶击球（K / 吊球），让球刚过网落进前场目标区。', zone: [0.05, 2.3] },
-    net: { name: '网前练习', tip: '冲到网前：网带高度的球点「吊球」搓球，偏高的球点「扣杀」扑球。', zone: [0.05, 2.3] },
-    smash: { name: '跳杀练习', tip: '看到“起跳！”先跳（W / 跳），在空中高点按扣杀（L）。', zone: null },
-    tactics: { name: '三拍战术教学', tip: '压后场 → 调网前 → 抓机会。三步练会制造进攻空当，失误只重练当前一步。', zone: null },
-  };
-  YY.DRILLS = DRILLS;
-
-  class Practice {
-    /** drill：练习名，或自定义定义 { name, tip, zone, judge:'receive'|'clear'|'drop'|'smash', feeds:{球路:权重}, goal:{need,total} } */
-    constructor(match, drill) {
-      this.m = match;
-      this.def = typeof drill === 'string' ? DRILLS[drill] : Object.assign({}, DRILLS[drill.judge || 'receive'], drill);
-      this.drill = typeof drill === 'string' ? drill : drill.judge || 'receive';
-      this.goal = this.def.goal || null;
-      this.done = false;
-      this.att = 0; this.ok = 0; this.streak = 0; this.best = 0;
-      this.wait = 1.2;
-      this.msg = this.def.tip;
-      this.msgColor = '#ffffff';
-      this.playerHit = null;
-      this.fed = false;
-      this.hintAt = 0;
-      match.phase = 'idle';
-      match.players[1].x = 3.2;
-      match.players[0].x = -3.0;
-      match.shuttle.held = false;
-      match.shuttle.live = false;
-      match.shuttle.x = 3.2; match.shuttle.y = 0;
-      match.hint = null;
-    }
-
-    feed() {
-      const m = this.m, s = m.shuttle;
-      let kind = this.drill;
-      if (kind === 'receive') kind = YY.pick(this.def.feeds || { clear: 3, drop: 2, smash: 1.4, drive: 1.2, net: 1.5, lift: 1.5 });
-      if (kind === 'net' && this.drill === 'net') kind = YY.pick(this.def.feeds || { net: 2, drop: 1, netlift: 1 });
-      if (this.drill === 'clear' || this.drill === 'drop') kind = 'high';
-      let x0, y0, vx, vy;
-      const shoot = (x, y, ang, dist) => {
-        let v = 0, a = 0;
-        for (let k = 0; k < 10; k++, ang += 5) { // 抬高角度直到能安全过网
-          v = YY.solveSpeed(x, y, -1, ang, dist + x);
-          a = (ang * Math.PI) / 180;
-          if (YY.netClear(x, y, -Math.cos(a) * v, Math.sin(a) * v) > C.NET_CLEAR + 0.15) break;
-        }
-        x0 = x; y0 = y; vx = -Math.cos(a) * v; vy = Math.sin(a) * v;
-      };
-      const fire = (x, y, speed, dist, lo, hi) => {
-        const a = YY.solveAngle(x, y, -1, speed, dist + x, lo, hi);
-        const r = (a * Math.PI) / 180;
-        x0 = x; y0 = y; vx = -Math.cos(r) * speed; vy = Math.sin(r) * speed;
-      };
-      switch (kind) {
-        case 'high': shoot(this.def.source || 2.6, this.def.source ? 1.8 : 1.2, 62, this.def.feedDepth || rand(4.0, 5.2)); break;
-        case 'smash': shoot(this.def.source || 1.6, 1.0, 66, rand(2.6, 3.6)); break;
-        case 'clear': shoot(2.6, 2.3, 50, rand(4.6, 5.8)); break;
-        case 'lift': shoot(1.2, 0.8, 62, rand(4.4, 5.6)); break;
-        case 'drop': shoot(3.6, 2.5, 6, rand(1.0, 1.9)); break;
-        case 'net': shoot(0.9, 1.0, 60, rand(0.6, 1.2)); break;
-        case 'netlift': shoot(0.8, 1.1, 72, rand(1.3, 1.9)); break;
-        case 'drive': fire(2.6, 1.9, 15, rand(3.0, 4.5), -15, 25); break;
-        default: shoot(2.6, 2.3, 50, 5);
-      }
-      if (this.drill === 'receive' && kind === 'smash') fire(2.8, 3.0, 21, rand(2.6, 4.2), -45, 5);
-      this.lastKind = kind;
-      s.x = x0; s.y = y0; s.vx = vx; s.vy = vy;
-      s.live = true; s.held = false; s.netHit = false; s.crossedNet = false; s.lastHitter = 1; s.shot = 'feed'; s.isServe = false;
-      s.speed = Math.hypot(vx, vy);
-      m.phase = 'rally';
-      m.hitCount++;
-      m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true);
-      m.pred.t0 = m.time;
-      m.players[1].flash = 0.2;
-      m.emit({ type: 'hit', p: 1, shot: 'feed', name: '发球机', q: 1, label: '', speed: s.speed, x: s.x, y: s.y, feed: true });
-      this.playerHit = null;
-      this.fed = true;
-      this.hint = null;
-      this.hintLock = false;
-    }
-
-    onEvent(e) {
-      if (e.type === 'hit' && e.p === 0) this.playerHit = e;
-      if (e.type === 'pland') this.evaluate(e);
-    }
-
-    evaluate(e) {
-      if (!this.fed) return;
-      this.fed = false;
-      if (e.hitter === 1 && e.x > 0) { this.wait = 0.6; return; } // 发球机自己失误，不计入
-      this.att++;
-      const ph = this.playerHit;
-      let ok = false, msg = '', col = '#ff7b7b';
-      if (!ph) msg = '没接到 — 跟着黄色落点提前移动';
-      else if (e.netHit && e.x <= 0) msg = '下网 — 击球点太低或挥拍时机不准';
-      else if (!e.inB) msg = '出界 — 回球太大，试着更早、更稳地击球';
-      else if (e.x <= 0) msg = '没有过网';
-      else {
-        const d = Math.abs(e.x);
-        const cat = YY.SHOT_CAT[ph.shot];
-        if (this.drill === 'receive') { ok = true; msg = '回球成功 · ' + ph.name + ' · ' + ph.label; }
-        else if (this.drill === 'clear') {
-          if (cat !== 'clear') msg = '这次打成了' + ph.name + '，请用高远球（J）';
-          else if (d < this.def.zone[0]) msg = '偏短 — 落在中场容易被扣杀，击球点再靠前一点';
-          else { ok = true; msg = '漂亮的高远球！· ' + ph.label; }
-        } else if (this.drill === 'drop') {
-          if (cat !== 'drop') msg = '这次打成了' + ph.name + '，请用吊球（K）';
-          else if (d > this.def.zone[1]) msg = '偏长 — 吊球要轻，落点贴近球网';
-          else { ok = true; msg = '好吊球！· ' + ph.label; }
-        } else if (this.drill === 'net') {
-          if (ph.shot === 'kill') { ok = true; msg = '扑球得手！又快又狠'; }
-          else if (cat !== 'drop') msg = '这次打成了' + ph.name + '，网前请用「吊球」搓放，或「扣杀」扑球';
-          else if (d > this.def.zone[1]) msg = '偏长 — 网前球要贴着网落下';
-          else { ok = true; msg = ph.shot === 'tumble' ? '漂亮的搓球！球翻着跟头过网' : '好球！· ' + ph.name; }
-        } else if (this.drill === 'smash') {
-          if (ph.shot !== 'smash') msg = (ph.reason ? ph.reason + ' — ' : '') + '先起跳，在空中高点按扣杀';
-          else { ok = true; msg = '跳杀得手！球速 ' + Math.round(ph.speed * 3.6 * C.SPEED_DISPLAY) + ' km/h'; }
-        }
-      }
-      if (ok) { this.ok++; this.streak++; this.best = Math.max(this.best, this.streak); col = '#7dffb0'; }
-      else this.streak = 0;
-      this.msg = msg; this.msgColor = col;
-      this.wait = 1.3;
-      this.m.emit({ type: 'pres', ok, msg });
-      const g = this.goal;
-      if (g && !this.done && (this.ok >= g.need || this.att >= g.total || g.total - this.att < g.need - this.ok)) {
-        this.done = true;
-        this.m.emit({ type: 'pdone', win: this.ok >= g.need, ok: this.ok, att: this.att, best: this.best });
-      }
-    }
-
-    update(dt) {
-      const m = this.m;
-      if ((m.phase === 'idle' || m.phase === 'serve') && !this.done) {
-        this.wait -= dt;
-        if (this.wait <= 0) this.feed();
-      }
-      // 提示：落点、理想站位、起跳与挥拍时机
-      const s = m.shuttle;
-      if (s.live && !s.netHit && s.lastHitter !== 0) {
-        if (!this.hintLock && m.time >= this.hintAt) {
-          this.hintAt = m.time + 0.08;
-          const prefs = this.drill === 'smash' ? ['smash', 'over', 'low'] : ['over', 'low'];
-          const c = YY.findContact(m, 0, prefs, 0);
-          if (c) {
-            m.hint = { landX: c.landX, standX: c.band === 'none' ? null : c.standX, swingAt: c.tContact - C.SW_SWEET, jumpAt: c.jumpAt, band: c.band };
-            const commit = c.jumpAt != null ? c.jumpAt : c.tContact - C.SW_SWEET;
-            if (commit - m.time < 0.3) this.hintLock = true;
-          }
-        }
-      } else if (m.hint && (!s.live || s.netHit || s.lastHitter === 0)) {
-        m.hint = null;
-      }
-    }
-  }
-
-  YY.Practice = Practice;
-
-  const LESSON = YY.TACTIC_LESSON = [
-    { drill: 'clear', title: '高远压后场', cue: '先退到青色站位，按「高远」把球送进后场金区。', why: '对手被压到后场：现在吊网前，让他跑起来。', source: 2.6, depth: 4.4 },
-    { drill: 'drop', title: '吊球调网前', cue: '对手还在后场！到位后按「吊球」，落进网前金区。', why: '对手赶到网前，只能挑出半场高球：准备起跳。', source: 5.3, depth: 4.2 },
-    { drill: 'smash', title: '抓高球跳杀', cue: '跟随站位提示，先按「跳」，在空中高点按「扣杀」。', why: '完成！先调动，再进攻；没有好机会时用高远重新组织。', source: 1.5 },
-  ];
-  class TacticsPractice extends Practice {
-    constructor(match) {
-      super(match, 'clear'); this.tutorial = true; this.stage = 0; this.completed = 0;
-      match.tutorial = true; match.names[1] = '战术陪练'; this.opponentTarget = LESSON[0].source;
-      this.applyStage(); this.wait = 2.2;
-    }
-    applyStage() {
-      const step = LESSON[this.stage];
-      this.drill = step.drill;
-      this.def = { ...DRILLS[step.drill], name: `战术 ${this.stage + 1}/3 · ${step.title}`, source: step.source, feedDepth: step.depth };
-      this.msg = step.cue; this.msgColor = '#ffd23f';
-      this.progressText = '失误可重试 · 已掌握';
-    }
-    feed() {
-      if (this.nextStage != null) { this.stage = this.nextStage; this.nextStage = null; this.applyStage(); }
-      this.m.players[1].x = LESSON[this.stage].source;
-      this.opponentTarget = LESSON[this.stage].source;
-      // Each step starts with enough stamina; failures never erase earlier steps.
-      this.m.players[0].stamina = C.STAM_MAX;
-      super.feed();
-    }
-    onEvent(e) {
-      super.onEvent(e);
-      if (e.type === 'hit' && e.p === 0) this.opponentTarget = this.stage === 0 ? 5.3 : this.stage === 1 ? 1.5 : 3.3;
-    }
-    update(dt) {
-      super.update(dt);
-      const p = this.m.players[1], dx = this.opponentTarget - p.x;
-      this.m.inputs[1].move = Math.abs(dx) < .08 ? 0 : clamp(dx * p.dir / .35, -1, 1);
-    }
-    evaluate(e) {
-      const before = this.ok, attempts = this.att;
-      super.evaluate(e);
-      if (this.att === attempts) return;
-      if (this.ok > before) {
-        this.completed++;
-        this.msg = LESSON[this.stage].why; this.wait = 2.2;
-        if (this.stage === LESSON.length - 1) {
-          this.done = true; this.def.name = '三拍战术 · 已完成';
-          this.m.emit({ type: 'tacticsDone', attempts: this.att });
-        } else this.nextStage = this.stage + 1;
-      } else { this.msg = '重练本步 · ' + this.msg; this.wait = 1.2; }
-    }
-  }
-  YY.TacticsPractice = TacticsPractice;
-
-  // ---------- 训练场：可调发球机 + 技能试用 ----------
-  // 球路决定出球点与默认弧线；落点、高度、速度在此基础上求出一条一定过网的真实轨迹。
-  const FEED_TYPES = YY.FEED_TYPES = {
-    clear: { name: '高远球', short: '高远', x: 3.4, y: 2.5, ang: 50, depth: [4.8, 6.2], net: .5, tip: '退到后场，练头顶高点出手与回中' },
-    drop: { name: '吊球', short: '吊球', x: 4.6, y: 2.5, ang: 6, depth: [0.8, 2.0], net: .12, tip: '启动上网，在球过网后尽早接住' },
-    smash: { name: '杀球', short: '杀球', x: 2.9, y: 3.0, ang: -14, depth: [2.4, 4.4], net: .15, tip: '降低重心，练接杀挡网与反抽' },
-    drive: { name: '平抽', short: '平抽', x: 2.6, y: 1.8, ang: 8, depth: [3.0, 5.0], net: .15, tip: '中场快速平抽挡，拍子提前举起' },
-    net: { name: '网前球', short: '网前', x: 0.9, y: 1.0, ang: 60, depth: [0.4, 1.3], net: .04, tip: '贴网小球：搓、勾、推或扑' },
-    lift: { name: '挑球', short: '挑球', x: 1.2, y: 0.8, ang: 64, depth: [4.4, 6.0], net: .6, tip: '高球下落：起跳扣杀或打回高远' },
-  };
-  const MIX = { clear: 3, drop: 2, smash: 1.5, drive: 1.3, net: 1.6, lift: 1.6 };
-  const DEPTHS = { front: [0.5, 1.8], mid: [2.3, 4.2], back: [4.7, 6.3], any: [0.6, 6.2] };
-  const RAISE = { low: -0.35, mid: 0, high: 0.45 }, SPEEDS = { slow: 0.8, mid: 1, fast: 1.22 }, GAPS = { fast: 0.55, mid: 1.2, slow: 2.1 };
-  YY.TRAIN_OPTIONS = {
-    type: [['mix', '混合'], ...Object.entries(FEED_TYPES).map(([k, v]) => [k, v.short])],
-    depth: [['auto', '自动'], ['front', '前场'], ['mid', '中场'], ['back', '后场'], ['any', '随机']],
-    height: [['low', '低弧'], ['mid', '标准'], ['high', '高弧']],
-    speed: [['slow', '慢'], ['mid', '标准'], ['fast', '快']],
-    gap: [['fast', '紧凑'], ['mid', '标准'], ['slow', '从容']],
-  };
-  YY.TRAIN_DEFAULT = { char: 'lingfeng', type: 'mix', depth: 'auto', height: 'mid', speed: 'mid', gap: 'mid', skills: true, freeEnergy: true, freeStamina: false, hint: true };
-  /** 训练场配置清洗：非法值回落到默认 */
-  YY.cleanTrain = function (c) {
-    const d = YY.TRAIN_DEFAULT, o = Object.assign({}, d);
-    if (!c || typeof c !== 'object') return o;
-    if (YY.CHARS.some(ch => ch.id === c.char)) o.char = c.char;
-    for (const k of Object.keys(YY.TRAIN_OPTIONS)) if (YY.TRAIN_OPTIONS[k].some(([v]) => v === c[k])) o[k] = c[k];
-    for (const k of ['skills', 'freeEnergy', 'freeStamina', 'hint']) if (typeof c[k] === 'boolean') o[k] = c[k];
-    return o;
-  };
-
-  /**
-   * 发球机出球：x0,y0 为出球点（发球机一侧 x>0），d 为落在玩家半场离网 d 米。
-   * 落到同一点的弧线是一族（越平越快、越高越慢）。先用球路默认弧线得到标准的最高点与飞行时间，
-   * 再按「高度」定目标最高点、按「速度」定目标飞行时间，在所有能过网的弧线里取最接近的一条；
-   * 两者冲突时（如高弧 + 快）自动折中。高度档位同时微调出球点高低。
-   */
-  const FEED_CACHE = new Map();
-  /** 带缓存的出球：落点取整到 10 厘米，同一设置重复出球不再重算（手机上省掉每球一次的轨迹搜索） */
-  YY.cachedFeed = function (type, d, height, speed, env) {
-    d = Math.round(d * 10) / 10;
-    const key = [type, d, height, speed, env ? JSON.stringify(env) : ''].join('|');
-    let f = FEED_CACHE.get(key);
-    if (!f) { f = YY.feedShot(type, d, height, speed, env); if (FEED_CACHE.size > 400) FEED_CACHE.clear(); FEED_CACHE.set(key, f); }
-    return f;
-  };
-  YY.feedShot = function (type, d, height, speed, env) {
-    const T = FEED_TYPES[type] || FEED_TYPES.clear, margin = C.NET_CLEAR + T.net;
-    const fly = (x0, y0, v, deg) => {
-      const a = deg * Math.PI / 180, r = YY.simulate(x0, y0, -Math.cos(a) * v, Math.sin(a) * v, 6, false, true, env);
-      return { r: x0 - r.landX, net: r.netY == null ? -Infinity : r.netY, apex: r.apex, t: r.t };
-    };
-    const clean = (x0, y0, c) => { const a = c.ang * Math.PI / 180; return !YY.simulate(x0, y0, -Math.cos(a) * c.v, Math.sin(a) * c.v, 6, false, false, env).netHit; };
-    /** 出球点 (x0,y0) 下，所有落到 d 且过网的弧线 */
-    const family = (x0, y0, lo, hi, guess) => {
-      const dist = d + x0, list = [];
-      // 每个角度求出落到 dist 的球速（以上一个角度的结果为初值，区间试位法，误差 3 厘米即可）
-      const speedFor = (ang, g) => {
-        let vl = g * 0.8, vh = g * 1.25, rl = fly(x0, y0, vl, ang).r, rh = fly(x0, y0, vh, ang).r;
-        for (let i = 0; i < 6 && rl > dist; i++) { vh = vl; rh = rl; vl *= 0.7; rl = fly(x0, y0, vl, ang).r; }
-        for (let i = 0; i < 6 && rh < dist; i++) { vl = vh; rl = rh; vh *= 1.4; if (vh > 60) return null; rh = fly(x0, y0, vh, ang).r; }
-        if (rl > dist || rh < dist) return null;
-        for (let i = 0; i < 12; i++) {
-          const v = vl + (vh - vl) * clamp((dist - rl) / (rh - rl || 1), 0.08, 0.92), res = fly(x0, y0, v, ang);
-          if (Math.abs(res.r - dist) < 0.03) return { v, res };
-          if (res.r < dist) { vl = v; rl = res.r; } else { vh = v; rh = res.r; }
-        }
-        return null;
-      };
-      for (let ang = lo; ang <= hi; ang += 3) {
-        const hit = speedFor(ang, guess);
-        if (!hit) continue;
-        guess = hit.v;
-        if (hit.res.net > margin && hit.v < 54) list.push({ v: hit.v, ang, apex: hit.res.apex, t: hit.res.t });
-      }
-      return list;
-    };
-    let x0 = T.x, y0 = Math.max(0.6, T.y + (RAISE[height] || 0));
-    const base = YY.solveSpeed(x0, y0, -1, T.ang, d + x0, env), std = fly(x0, y0, base, T.ang);
-    const rise = Math.max(0.6, std.apex - Math.min(y0, 1.2));
-    const aim = std.apex + rise * ({ low: -0.4, mid: 0, high: 0.45 }[height] || 0), aimT = std.t * ({ slow: 1.3, mid: 1, fast: 0.74 }[speed] || 1);
-    const cost = c => ((c.apex - aim) / Math.max(0.45, rise * 0.35)) ** 2 + ((c.t - aimT) / Math.max(0.12, std.t * 0.22)) ** 2;
-    // 先在球路常用角度里找；找不到再放宽角度、恢复标准出球高度、把发球机后撤一米
-    const tries = [[x0, y0, Math.max(-50, T.ang - 45), Math.min(80, T.ang + 35)], [x0, y0, -50, 80], [x0, Math.max(y0, T.y), -50, 80], [x0 + 1, Math.max(y0, T.y) + 0.3, -50, 80]];
-    let pick = null;
-    for (const [tx, ty, lo, hi] of tries) {
-      const list = family(tx, ty, lo, hi, base).sort((a, b) => cost(a) - cost(b));
-      pick = list.find(c => clean(tx, ty, c)); // 网带有厚度：取第一条真实模拟不挂网的弧线
-      if (pick) { x0 = tx; y0 = ty; break; }
-    }
-    if (!pick) { // 兜底：沿用旧发球机的抬角逻辑
-      let ang = T.ang, v = base;
-      for (let i = 0; i < 14; i++, ang += 5) { v = YY.solveSpeed(x0, y0, -1, ang, d + x0, env); if (clean(x0, y0, { v, ang })) break; }
-      pick = { v, ang };
-    }
-    const r = pick.ang * Math.PI / 180;
-    return { x: x0, y: y0, vx: -Math.cos(r) * pick.v, vy: Math.sin(r) * pick.v, type, d };
-  };
-
-  class Training extends Practice {
-    constructor(match, cfg) {
-      super(match, { judge: 'receive', name: '训练场', tip: '发球机准备中…' });
-      this.training = true; this.setCfg(cfg); this.wait = 1.4; this.idleReady = true;
-    }
-    setCfg(cfg) {
-      this.cfg = YY.cleanTrain(cfg);
-      const c = this.cfg, t = c.type === 'mix' ? '混合球路' : FEED_TYPES[c.type].name;
-      this.def.name = '训练场 · ' + t;
-      if (!c.hint) this.m.hint = null;
-    }
-    feed() {
-      const m = this.m, s = m.shuttle, c = this.cfg;
-      const type = c.type === 'mix' ? YY.pick(MIX) : c.type, T = FEED_TYPES[type];
-      const [lo, hi] = c.depth === 'auto' ? T.depth : DEPTHS[c.depth];
-      const half = m.halfOf ? m.halfOf(0) : C.HALF, d = clamp(rand(lo, hi), 0.35, half - 0.25);
-      const f = YY.cachedFeed(type, d, c.height, c.speed, m.physEnv ? m.physEnv() : null);
-      // 每一球都是新的一分：清掉上一球留下的技能状态（发球前技能在等待时已生效，不受影响）
-      Object.assign(s, { fire: false, feint: 0, meteor: false, crawl: false, hide: false, veil: 0, wobble: false, oppQ: 1, ctl: null, selfToss: -1, path: [], ver: (s.ver || 0) + 1 });
-      m.slowT = 0;
-      m.players[1].x = f.x;
-      s.x = f.x; s.y = f.y; s.vx = f.vx; s.vy = f.vy;
-      s.live = true; s.held = false; s.netHit = false; s.crossedNet = false; s.lastHitter = 1; s.shot = 'feed'; s.isServe = false;
-      s.speed = Math.hypot(f.vx, f.vy);
-      m.phase = 'rally'; m.hitCount++;
-      m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, m.physEnv ? m.physEnv() : null); m.pred.t0 = m.time;
-      m.players[1].flash = 0.2;
-      m.emit({ type: 'hit', p: 1, shot: 'feed', name: '发球机', q: 1, label: '', speed: s.speed, x: s.x, y: s.y, feed: true });
-      this.lastKind = type; this.playerHit = null; this.fed = true; this.hint = null; this.hintLock = false; this.idleReady = false;
-      this.msg = `${T.name} · ${Math.round(s.speed * 3.6 * C.SPEED_DISPLAY)} km/h · 落点离网 ${f.d.toFixed(1)} 米`; this.msgColor = '#9fdcff';
-    }
-    evaluate(e) {
-      const att = this.att; super.evaluate(e);
-      if (this.att !== att) this.wait = GAPS[this.cfg.gap] || 1.2;
-      if (this.att !== att && !this.playerHit) this.msg = '没接到 · ' + (FEED_TYPES[this.lastKind]?.name || '') + ' — 跟着黄色落点提前移动';
-    }
-    update(dt) {
-      const m = this.m, p = m.players[0], c = this.cfg;
-      if (c.freeEnergy && m.skillsOn) p.energy = 100;
-      if (c.freeStamina) p.stamina = C.STAM_MAX;
-      // 一球结束回到等待：重置回合规则与装置，像比赛里的新一分
-      if (m.phase === 'idle' && !this.idleReady) { this.idleReady = true; if (m.skReset) m.skReset(false); }
-      if (c.hint) super.update(dt);
-      else { if ((m.phase === 'idle' || m.phase === 'serve') && !this.done) { this.wait -= dt; if (this.wait <= 0) this.feed(); } m.hint = null; }
-    }
-  }
-  YY.Training = Training;
-})(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);
+!function(){"use strict";const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.C,{rand:s,clamp:i}=t,a={receive:{name:"接球练习",tip:"看黄色落点，提前移动到青色站位，听到提示再挥拍。",zone:null},clear:{name:"高远球练习",
+tip:"在头顶高点击球（J / 高远），把球送进对方后场目标区。",zone:[4.6,e.HALF+e.LINE_TOL]},drop:{name:"吊球练习",tip:"在后场头顶击球（K / 吊球），让球刚过网落进前场目标区。",zone:[.05,2.3]},net:{name:"网前练习",tip:"冲到网前：网带高度的球点「吊球」搓球，偏高的球点「扣杀」扑球。",zone:[.05,2.3]},smash:{name:"跳杀练习",
+tip:"看到“起跳！”先跳（W / 跳），在空中高点按扣杀（L）。",zone:null},tactics:{name:"三拍战术教学",tip:"压后场 → 调网前 → 抓机会。三步练会制造进攻空当，失误只重练当前一步。",zone:null}};t.DRILLS=a;class Practice{constructor(t,e){this.m=t,
+this.def="string"==typeof e?a[e]:Object.assign({},a[e.judge||"receive"],e),this.drill="string"==typeof e?e:e.judge||"receive",this.goal=this.def.goal||null,this.done=!1,this.att=0,this.ok=0,this.streak=0,this.best=0,this.wait=1.2,
+this.msg=this.def.tip,this.msgColor="#ffffff",this.playerHit=null,this.fed=!1,this.hintAt=0,t.phase="idle",t.players[1].x=3.2,t.players[0].x=-3,t.shuttle.held=!1,t.shuttle.live=!1,t.shuttle.x=3.2,t.shuttle.y=0,t.hint=null}feed(){
+const i=this.m,a=i.shuttle,h=i.physEnv?i.physEnv():i.env,n=(h&&h.netH||e.NET_H)+e.SHUTTLE_R+.15;let l,r,o,d,p=this.drill;"receive"===p&&(p=t.pick(this.def.feeds||{clear:3,drop:2,smash:1.4,drive:1.2,net:1.5,lift:1.5})),
+"net"===p&&"net"===this.drill&&(p=t.pick(this.def.feeds||{net:2,drop:1,netlift:1})),"clear"!==this.drill&&"drop"!==this.drill||(p="high");const accept=(s,a,p,c,f)=>{const m=c*Math.PI/180,u=-Math.cos(m)*p,y=Math.sin(m)*p
+;if(!Number.isFinite(u)||!Number.isFinite(y)||u>=0)return!1;const g=t.simulate(s,a,u,y,6,!1,!1,h),v=i.halfOf?i.halfOf(0):e.HALF;return!(g.netHit||null==g.netY||g.netY<n||g.t>=6||g.landX>=0||g.landX<-v||Math.abs(g.landX+f)>.03||(l=s,r=a,o=u,
+d=y,0))},shoot=(e,s,i,a)=>{for(;i<=80;i+=5){const n=t.solveSpeed(e,s,-1,i,a+e,h);if(accept(e,s,n,i,a))return!0}return!1},fire=(e,s,i,a,n,l)=>{const r=t.solveAngle(e,s,-1,i,a+e,n,l,h);return accept(e,s,i,r,a)||shoot(e,s,r+5,a)};switch(p){
+case"intro":shoot(i.players[1].x-.5,1.17,48,s(2.8,4));break;case"high":shoot(this.def.source||2.6,this.def.source?1.8:1.2,62,this.def.feedDepth||s(4,5.2));break;case"smash":
+"receive"===this.drill?fire(2.8,3,21,s(2.6,4.2),-45,5):shoot(this.def.source||1.6,1,66,s(2.6,3.6));break;case"clear":shoot(2.6,2.3,50,s(4.6,5.8));break;case"lift":shoot(1.2,.8,62,s(4.4,5.6));break;case"drop":shoot(3.6,2.5,6,s(1,1.9));break
+;case"net":shoot(.9,1,60,s(.6,1.2));break;case"netlift":shoot(.8,1.1,72,s(1.3,1.9));break;case"drive":fire(2.6,1.9,15,s(3,4.5),-15,25);break;default:shoot(2.6,2.3,50,5)}null!=l?(this.lastKind=p,a.x=l,a.y=r,a.vx=o,a.vy=d,a.live=!0,a.held=!1,
+a.netHit=!1,a.crossedNet=!1,a.lastHitter=1,a.shot="feed",a.isServe=!1,a.speed=Math.hypot(o,d),i.phase="rally",i.hitCount++,i.pred=t.simulate(a.x,a.y,a.vx,a.vy,6,!0,!1,h),i.pred.t0=i.time,i.players[1].flash=.2,i.emit({type:"hit",p:1,
+shot:"feed",name:"发球机",q:1,label:"",speed:a.speed,x:a.x,y:a.y,feed:!0}),this.playerHit=null,this.fed=!0,i.hint=null,this.hintAt=i.time,this.hintLock=!1):this.wait=.6}onEvent(t){"hit"===t.type&&0===t.p&&(this.playerHit=t),
+"pland"===t.type&&this.evaluate(t)}evaluate(s){if(!this.fed)return;if(this.fed=!1,1===s.hitter&&s.x>0)return void(this.wait=.6);this.att++;const i=this.playerHit;let a=!1,h="",n="#ff7b7b"
+;if(i)if(s.netHit&&s.x<=0)h="下网 — 击球点太低或挥拍时机不准";else if(s.inB)if(s.x<=0)h="没有过网";else{const n=Math.abs(s.x),l=t.SHOT_CAT[i.shot];"receive"===this.drill?(a=!0,
+h="回球成功 · "+i.name+" · "+i.label):"clear"===this.drill?"clear"!==l?h="这次打成了"+i.name+"，请用高远球（J）":n<this.def.zone[0]?h="偏短 — 落在中场容易被扣杀，击球点再靠前一点":(a=!0,
+h="漂亮的高远球！· "+i.label):"drop"===this.drill?"drop"!==l?h="这次打成了"+i.name+"，请用吊球（K）":n>this.def.zone[1]?h="偏长 — 吊球要轻，落点贴近球网":(a=!0,h="好吊球！· "+i.label):"net"===this.drill?"kill"===i.shot?(a=!0,
+h="扑球得手！又快又狠"):"drop"!==l?h="这次打成了"+i.name+"，网前请用「吊球」搓放，或「扣杀」扑球":n>this.def.zone[1]?h="偏长 — 网前球要贴着网落下":(a=!0,
+h="tumble"===i.shot?"漂亮的搓球！球翻着跟头过网":"好球！· "+i.name):"smash"===this.drill&&("smash"!==i.shot?h=(i.reason?i.reason+" — ":"")+"先起跳，在空中高点按扣杀":(a=!0,h="跳杀得手！球速 "+Math.round(3.6*(i.displaySpeed??i.speed*e.SPEED_DISPLAY))+" km/h"))
+}else h="出界 — 回球太大，试着更早、更稳地击球";else h="没接到 — 跟着黄色落点提前移动";a?(this.ok++,this.streak++,this.best=Math.max(this.best,this.streak),n="#7dffb0"):this.streak=0,this.msg=h,this.msgColor=n,this.wait=1.3,this.m.emit({type:"pres",ok:a,msg:h})
+;const l=this.goal;l&&!this.done&&(this.ok>=l.need||this.att>=l.total||l.total-this.att<l.need-this.ok)&&(this.done=!0,this.m.emit({type:"pdone",win:this.ok>=l.need,ok:this.ok,att:this.att,best:this.best}))}update(s){const i=this.m
+;"idle"!==i.phase&&"serve"!==i.phase||this.done||(this.wait-=s,this.wait<=0&&this.feed());const a=i.shuttle;if(a.live&&!a.netHit&&0!==a.lastHitter){if(!this.hintLock&&i.time>=this.hintAt){this.hintAt=i.time+.08
+;const s="smash"===this.drill?["smash","over","low"]:["over","low"],a=t.findContact(i,0,s,0);a&&(i.hint={landX:a.landX,standX:"none"===a.band?null:a.standX,swingAt:a.tContact-e.SW_SWEET,jumpAt:a.jumpAt,band:a.band},
+(null!=a.jumpAt?a.jumpAt:a.tContact-e.SW_SWEET)-i.time<.3&&(this.hintLock=!0))}}else!i.hint||a.live&&!a.netHit&&0!==a.lastHitter||(i.hint=null)}}t.Practice=Practice;const h=t.TACTIC_LESSON=[{drill:"clear",title:"高远压后场",
+cue:"先退到青色站位，按「高远」把球送进后场金区。",why:"对手被压到后场：现在吊网前，让他跑起来。",source:2.6,depth:4.4},{drill:"drop",title:"吊球调网前",cue:"对手还在后场！到位后按「吊球」，落进网前金区。",why:"对手赶到网前，只能挑出半场高球：准备起跳。",source:5.3,depth:4.2},{drill:"smash",title:"抓高球跳杀",
+cue:"跟随站位提示，先按「跳」，在空中高点按「扣杀」。",why:"完成！先调动，再进攻；没有好机会时用高远重新组织。",source:1.5}];t.TacticsPractice=class TacticsPractice extends Practice{constructor(t){super(t,"clear"),this.tutorial=!0,this.stage=0,this.completed=0,t.tutorial=!0,
+t.names[1]="战术陪练",this.opponentTarget=h[0].source,this.applyStage(),this.wait=2.2}applyStage(){const t=h[this.stage];this.drill=t.drill,this.def={...a[t.drill],name:`战术 ${this.stage+1}/3 · ${t.title}`,source:t.source,feedDepth:t.depth},
+this.msg=t.cue,this.msgColor="#ffd23f",this.progressText="失误可重试 · 已掌握"}feed(){null!=this.nextStage&&(this.stage=this.nextStage,this.nextStage=null,this.applyStage()),this.m.players[1].x=h[this.stage].source,
+this.opponentTarget=h[this.stage].source,this.m.players[0].stamina=e.STAM_MAX,super.feed()}onEvent(t){super.onEvent(t),"hit"===t.type&&0===t.p&&(this.opponentTarget=0===this.stage?5.3:1===this.stage?1.5:3.3)}update(t){super.update(t)
+;const e=this.m.players[1],s=this.opponentTarget-e.x;this.m.inputs[1].move=Math.abs(s)<.08?0:i(s*e.dir/.35,-1,1)}evaluate(t){const e=this.ok,s=this.att;super.evaluate(t),this.att!==s&&(this.ok>e?(this.completed++,this.msg=h[this.stage].why,
+this.wait=2.2,this.stage===h.length-1?(this.done=!0,this.def.name="三拍战术 · 已完成",this.m.emit({type:"tacticsDone",attempts:this.att})):this.nextStage=this.stage+1):(this.msg="重练本步 · "+this.msg,this.wait=1.2))}};const n=t.FEED_TYPES={clear:{
+name:"高远球",short:"高远",x:3.4,y:2.5,ang:50,depth:[4.8,6.2],net:.5,tip:"退到后场，练头顶高点出手与回中"},drop:{name:"吊球",short:"吊球",x:4.6,y:2.5,ang:6,depth:[.8,2],net:.12,tip:"启动上网，在球过网后尽早接住"},smash:{name:"杀球",short:"杀球",x:2.9,y:3,ang:-14,depth:[2.4,4.4],
+net:.15,tip:"降低重心，练接杀挡网与反抽"},drive:{name:"平抽",short:"平抽",x:2.6,y:1.8,ang:8,depth:[3,5],net:.15,tip:"中场快速平抽挡，拍子提前举起"},net:{name:"网前球",short:"网前",x:.9,y:1,ang:60,depth:[.4,1.3],net:.04,tip:"贴网小球：搓、勾、推或扑"},lift:{name:"挑球",short:"挑球",x:1.2,
+y:.8,ang:64,depth:[4.4,6],net:.6,tip:"高球下落：起跳扣杀或打回高远"}},l={clear:3,drop:2,smash:1.5,drive:1.3,net:1.6,lift:1.6},r={front:[.5,1.8],mid:[2.3,4.2],back:[4.7,6.3],any:[.6,6.2]},o={low:-.35,mid:0,high:.45},d={fast:.55,mid:1.2,slow:2.1}
+;t.TRAIN_OPTIONS={type:[["mix","混合"],...Object.entries(n).map(([t,e])=>[t,e.short])],depth:[["auto","自动"],["front","前场"],["mid","中场"],["back","后场"],["any","随机"]],height:[["low","低弧"],["mid","标准"],["high","高弧"]],
+lane:[["body","跟身"],["alternate","左右交替"],["random","随机"]],speed:[["slow","慢"],["mid","标准"],["fast","快"]],gap:[["fast","紧凑"],["mid","标准"],["slow","从容"]]},t.TRAIN_DEFAULT={char:"lingfeng",type:"mix",depth:"auto",height:"mid",lane:"alternate",
+speed:"mid",gap:"mid",skills:!0,freeEnergy:!0,freeStamina:!1,hint:!0},t.cleanTrain=function(e){const s=t.TRAIN_DEFAULT,i=Object.assign({},s);if(!e||"object"!=typeof e)return i;t.CHARS.some(t=>t.id===e.char)&&(i.char=e.char)
+;for(const s of Object.keys(t.TRAIN_OPTIONS))t.TRAIN_OPTIONS[s].some(([t])=>t===e[s])&&(i[s]=e[s]);for(const t of["skills","freeEnergy","freeStamina","hint"])"boolean"==typeof e[t]&&(i[t]=e[t]);return i};const p=new Map
+;t.cachedFeed=function(e,s,i,a,h){const n=[e,s=Math.round(10*s)/10,i,a,h?JSON.stringify(h):""].join("|");let l=p.get(n);return l||(l=t.feedShot(e,s,i,a,h),p.size>400&&p.clear(),p.set(n,l)),l},t.feedShot=function(s,a,h,l,r){
+const d=n[s]||n.clear,p=e.NET_CLEAR+d.net,fly=(e,s,i,a)=>{const h=a*Math.PI/180,n=t.simulate(e,s,-Math.cos(h)*i,Math.sin(h)*i,6,!1,!0,r);return{r:e-n.landX,net:null==n.netY?-Infinity:n.netY,apex:n.apex,t:n.t}},clean=(e,s,i)=>{
+const h=i.ang*Math.PI/180,n=t.simulate(e,s,-Math.cos(h)*i.v,Math.sin(h)*i.v,6,!1,!1,r);return!n.netHit&&!n.netImpact&&Math.abs(n.landX+a)<.035},family=(t,e,s,h,n)=>{const l=a+t,r=[],speedFor=(s,a)=>{
+let h=.8*a,n=1.25*a,r=fly(t,e,h,s).r,o=fly(t,e,n,s).r;for(let i=0;i<6&&r>l;i++)n=h,o=r,h*=.7,r=fly(t,e,h,s).r;for(let i=0;i<6&&o<l;i++){if(h=n,r=o,n*=1.4,n>60)return null;o=fly(t,e,n,s).r}if(r>l||o<l)return null;for(let a=0;a<12;a++){
+const a=h+(n-h)*i((l-r)/(o-r||1),.08,.92),d=fly(t,e,a,s);if(Math.abs(d.r-l)<.03)return{v:a,res:d};d.r<l?(h=a,r=d.r):(n=a,o=d.r)}return null};for(let t=s;t<=h;t+=3){const e=speedFor(t,n);e&&(n=e.v,e.res.net>p&&e.v<54&&r.push({v:e.v,ang:t,
+apex:e.res.apex,t:e.res.t}))}return r};let c=d.x,f=Math.max(.6,d.y+(o[h]||0));const m=t.solveSpeed(c,f,-1,d.ang,a+c,r),u=fly(c,f,m,d.ang),y=Math.max(.6,u.apex-Math.min(f,1.2)),g=u.apex+y*({low:-.4,mid:0,high:.45}[h]||0),v=u.t*({slow:1.3,
+mid:1,fast:.74}[l]||1),cost=t=>((t.apex-g)/Math.max(.45,.35*y))**2+((t.t-v)/Math.max(.12,.22*u.t))**2,x=[[c,f,Math.max(-50,d.ang-45),Math.min(80,d.ang+35)],[c,f,-50,80],[c,Math.max(f,d.y),-50,80],[c+1,Math.max(f,d.y)+.3,-50,80]];let b=null
+;for(const[t,e,s,i]of x)if(b=family(t,e,s,i,m).sort((t,e)=>cost(t)-cost(e)).find(s=>clean(t,e,s)),b){c=t,f=e;break}if(!b){let e=d.ang,s=m;for(let i=0;i<14&&(s=t.solveSpeed(c,f,-1,e,a+c,r),!clean(c,f,{v:s,ang:e}));i++,e+=5);b={v:s,ang:e}}
+const M=b.ang*Math.PI/180;return{x:c,y:f,vx:-Math.cos(M)*b.v,vy:Math.sin(M)*b.v,type:s,d:a}},t.Training=class Training extends Practice{constructor(t,e){super(t,{judge:"receive",name:"训练场",tip:"发球机准备中…"}),this.training=!0,this.setCfg(e),
+this.wait=1.4,this.idleReady=!0}setCfg(e){this.cfg=t.cleanTrain(e);const s=this.cfg,i="mix"===s.type?"混合球路":n[s.type].name;this.def.name="训练场 · "+i,s.hint||(this.m.hint=null)}feed(){
+const a=this.m,h=a.shuttle,o=this.cfg,d="mix"===o.type?t.pick(l):o.type,p=n[d],[c,f]="auto"===o.depth?p.depth:r[o.depth],m=a.halfOf?a.halfOf(0):e.HALF,u=i(s(c,f),.35,m-.25),y=t.cachedFeed(d,u,o.height,o.speed,a.physEnv?a.physEnv():null)
+;if(Object.assign(h,{fire:!1,feint:0,meteor:!1,crawl:!1,hide:!1,veil:0,wobble:!1,oppQ:1,ctl:null,selfToss:-1,path:[],ver:(h.ver||0)+1}),a.slowT=0,a.players[1].x=y.x,h.x=y.x,h.y=y.y,h.vx=y.vx,h.vy=y.vy,h.live=!0,h.held=!1,h.netHit=!1,
+h.crossedNet=!1,h.lastHitter=1,h.shot="feed",h.isServe=!1,h.speed=Math.hypot(y.vx,y.vy),a.phase="rally",a.hitCount++,"3d"===a.courtMode){const e="body"===o.lane?a.players[0].z:"random"===o.lane?s(-2.15,2.15):1.52*(this.att%2?1:-1)
+;h.space3D=!0,h.z="body"===o.lane?e:0;const i=180*Math.atan2(y.vy,Math.abs(y.vx))/Math.PI;Object.assign(h,t.solveShot3D(h,{x:-y.d,z:e},d,1,a.physEnv(),i)),h.speed=Math.hypot(h.vx,h.vy,h.vz),a.players[1].z=h.z,a.players[1].vz=0,a.rePred()
+}else a.pred=t.simulate(h.x,h.y,h.vx,h.vy,6,!0,!1,a.physEnv?a.physEnv():null),a.pred.t0=a.time;a.players[1].flash=.2,a.emit({type:"hit",p:1,shot:"feed",name:"发球机",q:1,label:"",speed:h.speed,x:h.x,y:h.y,feed:!0}),this.lastKind=d,
+this.playerHit=null,this.fed=!0,this.hint=null,this.hintLock=!1,this.idleReady=!1,this.msg=`${p.name} · ${Math.round(3.6*h.speed*(h.space3D?a.shuttleScale():e.SPEED_DISPLAY))} km/h · 落点离网 ${y.d.toFixed(1)} 米`,this.msgColor="#9fdcff"}
+evaluate(t){const e=this.att;super.evaluate(t),this.att!==e&&(this.wait=d[this.cfg.gap]||1.2),this.att===e||this.playerHit||(this.msg="没接到 · "+(n[this.lastKind]?.name||"")+("3d"===this.m.courtMode?" — 提前移动到青色落点附近":" — 跟着黄色落点提前移动"))}
+update(t){const s=this.m,i=s.players[0],a=this.cfg;a.freeEnergy&&s.skillsOn&&(i.energy=100),a.freeStamina&&(i.stamina=e.STAM_MAX),"idle"!==s.phase||this.idleReady||(this.idleReady=!0,s.skReset&&s.skReset(!1)),
+a.hint?super.update(t):("idle"!==s.phase&&"serve"!==s.phase||this.done||(this.wait-=t,this.wait<=0&&this.feed()),s.hint=null)}}}();

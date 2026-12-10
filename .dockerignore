@@ -8,3 +8,8 @@ output
 .env
 **/.env
 project.private.config.json
+
+data
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm

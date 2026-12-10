@@ -62,7 +62,8 @@ function peer(url, origin) {
   };
 }
 
-async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://servicewechat.com' } = {}) {
+async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://servicewechat.com', courtMode = '2d' } = {}) {
+  if (!['2d', '3d'].includes(courtMode)) throw new Error('courtMode 必须为 2d 或 3d');
   const base = endpoint(value);
   const response = await fetch(new URL('/healthz', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) throw new Error(`/healthz 返回 HTTP ${response.status}，比赛服务尚未正确部署（Express 模板通常返回 404）`);
@@ -79,11 +80,12 @@ async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://s
   const peers = [];
   try {
     const host = peer(url, origin); peers.push(host); await host.opened;
-    host.send({ t: 'create', venue: 'arena', roomProtocol: 2 });
+    host.send({ t: 'create', venue: 'arena', roomProtocol: 2, courtMode, courtVersion: 2 });
     const a = await host.next('welcome');
     if (!/^[A-Z2-9]{4}$/.test(a.room) || a.player !== 0) throw new Error('建房返回值不符合协议');
+    if (courtMode === '3d' && !a.features?.includes('court3d-stick-v2')) throw new Error('服务器尚未支持新版 3D 摇杆操作');
     const guest = peer(url, origin); peers.push(guest); await guest.opened;
-    guest.send({ t: 'join', room: a.room, roomProtocol: 2 });
+    guest.send({ t: 'join', room: a.room, roomProtocol: 2, courtVersion: 2 });
     const b = await guest.next('welcome');
     if (a.room !== b.room || b.player !== 1) throw new Error('两端未加入同一房间；检查是否只有一个实例/版本接收流量');
     // The join snapshot is authoritative; confirm exactly that rule revision.
@@ -103,7 +105,19 @@ async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://s
       const ts = Date.now(); host.send({ t: 'ping', ts });
       await host.next('pong', d => d.ts === ts);
       if (startA.rules.skills !== lobby.rules.skills || startA.chars.join() !== lobby.players.map(p => p.char).join()) throw new Error('开局角色或规则与准备房间不一致');
-      return { ok: true, checks: ['healthz', 'WSS upgrade', 'create', 'join', 'ready', 'countdown', 'shared match', 'snapshots', 'heartbeat'] };
+      if (startA.rules.courtMode !== courtMode || startB.rules.courtMode !== courtMode) throw new Error('开局场地模式与请求不一致');
+      const checks = ['healthz', 'WSS upgrade', 'create', 'join', 'ready', 'countdown', 'shared match', 'snapshots', 'heartbeat'];
+      if (courtMode === '3d') {
+        if (!stateA.d3 || !stateB.d3) throw new Error('3D 对局缺少空间快照');
+        // The server is randomly selected and cannot move until serving.
+        const receiver = 1 - stateA.sv, controller = receiver ? guest : host, z = stateA.d3.p[receiver][0];
+        controller.send({ t: 'in', matchId: startA.matchId, seq: 1, move: 0, strafe: .6, presses: [] });
+        await host.next('st', d => d.d3?.p?.[receiver]?.[4]?.strafe > .5 && Math.abs(d.d3.p[receiver][0] - z) > .01);
+        controller.send({ t: 'in', matchId: startA.matchId, seq: 2, move: 0, strafe: 0, presses: [] });
+        await host.next('st', d => d.d3?.p?.[receiver]?.[4]?.strafe === 0 && Math.abs(d.d3.p[receiver][0] - z) > .01);
+        checks.push('3D direction snapshots');
+      }
+      return { ok: true, checks };
     } finally { clearInterval(keepAlive); }
   } finally {
     // This check only creates its own temporary room and explicitly removes it.
@@ -112,7 +126,7 @@ async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://s
 }
 if (require.main === module) {
   const args = process.argv.slice(2);
-  checkCloudrun(args.find(arg => !arg.startsWith('--')), { origin: args.includes('--cloud-origin') ? deployment.sdkOrigin : 'https://servicewechat.com' }).then(result => {
+  checkCloudrun(args.find(arg => !arg.startsWith('--')), { origin: args.includes('--cloud-origin') ? deployment.sdkOrigin : 'https://servicewechat.com', courtMode: args.includes('--3d') ? '3d' : '2d' }).then(result => {
     console.log(`公网比赛接口检查通过：${result.checks.join(' → ')}\n此脚本不经过微信身份通道；仍需在小游戏中验证 connectContainer、分享、操作延迟和重连。`);
   }).catch(error => { console.error(`检查未通过：${error.message}`); process.exitCode = 1; });
 }

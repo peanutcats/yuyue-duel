@@ -1,0 +1,639 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>羽跃 · 技能特效检视台</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#0d1620;color:#e9f1ee}
+*{box-sizing:border-box}body{margin:0}
+header.top{padding:18px 26px 12px;border-bottom:1px solid #2b3b45;background:#12202b}
+h1{font-size:21px;margin:4px 0 7px;letter-spacing:2px}
+p{color:#9fb4bd;font-size:12px;margin:0 0 9px}
+.label{font-size:10px;color:#e5b973;letter-spacing:3px}
+nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select{border:1px solid #4a5c66;border-radius:6px;background:#1d2f3c;color:#e9f1ee;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer}
+button.on{background:#e4bd79;color:#15232e;border-color:#e4bd79}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px;padding:16px 26px}
+.card{background:linear-gradient(150deg,#1b2c39,#121e29);border:1px solid #30424e;border-radius:10px;overflow:hidden}
+.card header{padding:8px 13px;background:none;border:0;display:flex;justify-content:space-between;align-items:baseline}
+.card b{font-size:14px}.card small{font-size:10px;color:#93a8b1;letter-spacing:1px}
+.card canvas{width:100%;display:block;background:#0a1219}
+.card footer{padding:6px 13px 9px;font-size:10.5px;color:#8ea3ad;line-height:1.5}
+input[type=range]{accent-color:#e4bd79;width:140px}
+#strip{padding:0 26px 26px}
+#strip canvas{width:100%;display:block;border:1px solid #30424e;border-radius:10px;background:#0a1219}
+#strip h2{font-size:14px;margin:18px 0 8px;color:#e4bd79;letter-spacing:1px}
+</style>
+<div id="stage">
+<header class="top">
+  <div class="label">YUYUE / VFX ATELIER</div>
+  <h1>技能特效检视台</h1>
+  <p>全部角色的技能装置与特效。投影与实战 2D 场地一致（ox=0.1·sc，oy=0.085·sc），每个场景自带镜头与时间轴。</p>
+  <nav>
+    <select id="who" aria-label="角色"><option value="all">全部角色</option><option value="lingfeng">凌风</option><option value="canglan">沧澜</option><option value="xiaohong">小红</option><option value="ranran">冉冉</option><option value="ruibao">瑞宝</option><option value="xingxing">星星</option><option value="dingding">丁丁</option><option value="houzi">猴子</option><option value="lu">阿陆</option><option value="laochen">老陈</option><option value="guoge">果哥</option><option value="tianchu">田楚</option><option value="zhu">朱老师</option><option value="bobo">波波</option><option value="miaomiao">喵喵</option><option value="mage">牛马</option><option value="nan">南振</option><option value="zhuzhu">竹竹</option><option value="sun">孙</option><option value="dong">东</option><option value="pupil">小学生</option><option value="linyu">霖余</option><option value="muqiu">沐秋</option><option value="xiaoguan">小管</option></select>
+    <button id="pause">暂停</button>
+    <button id="step">单帧 +</button>
+    <span style="font-size:12px;color:#9fb4bd">时间</span><input id="time" type="range" min="0" max="1" step="0.002" value="0" aria-label="时间轴">
+    <span id="clock" style="font-size:12px;color:#e4bd79;min-width:46px">0.00s</span>
+    <select id="quality" aria-label="画质"><option value="1">高画质</option><option value="0">低画质</option></select>
+    <button id="gridToggle">显示标尺</button>
+  </nav>
+</header>
+<main id="grid"></main>
+<section id="strip"><h2 id="stripTitle">连拍</h2><canvas id="stripCv" width="1600" height="260"></canvas></section>
+</div>
+<script src="../js/core.js"></script>
+<script>YY.platform={createCanvas:()=>document.createElement('canvas')};</script>
+<script src="../js/roster.js"></script>
+<script src="../js/skill-icons.js"></script>
+<script src="../js/market-art.js"></script>
+<script src="../js/character-art.js"></script>
+<script>
+YY.lingfengWind=Object.freeze({diveSpeed:8.8,diveTime:.42,readyTime:10,fieldLife:8,charges:2,radius:1.08});
+YY.moonRules=Object.freeze({life:8,hold:3.2,radius:1.12,chargedRadius:1.40,refund:4,maxBoost:.24,entry:.20,orbitRadius:.57,initialSpeed:5.4,speedPerTurn:1.65,maxSpeed:10.4});
+YY.moonCaptureRadius=(m,owner,moon)=>(moon?.charged||owner?.buff?.gravOn>0||m?.ents?.some(e=>e.k==='gate'&&e.t>0))?YY.moonRules.chargedRadius:YY.moonRules.radius;
+YY.moonCharge=c=>YY.clamp((c.spun||0)/(Math.PI*3),0,1);
+YY.moonOrbitPoint=(c,a=c.a)=>({x:c.cx+c.r*Math.cos(a),y:c.cy+c.r*Math.sin(a),z:(c.cz||0)+(c.tilt||0)*Math.sin(a)});
+YY.spinRacketFrame=function(p,e,spatial,age=e.age){
+  const angle=e.ph0+e.w*age,c=Math.cos(angle),s=Math.sin(angle);
+  const grip=[p.x+p.dir*(.32+.10*c),p.y+1.28+.11*s,(p.z||0)+(spatial?p.dir*(.23+.08*s):0)];
+  const axis=[p.dir*c,s*(spatial?.4:.7),spatial?p.dir*s*Math.sqrt(.84):0];
+  const radius=e.swept&&age-e.sweepAt<.18?e.r+.2:e.r;
+  return {angle,grip,axis,heads:[1,-1].map(sign=>grip.map((x,i)=>x+sign*axis[i]*radius))};
+};
+YY.vineStrength=speed=>YY.clamp(((speed||0)-YY.VINE_REFLECT.slowSpeed)/(YY.VINE_REFLECT.fullSpeed-YY.VINE_REFLECT.slowSpeed),0,1);
+YY.VINE_REFLECT=YY.VINE_REFLECT||Object.freeze({slowSpeed:4,fullSpeed:20,maxBoost:.4});
+YY.charPose=()=>({W:[.35,1.35]});
+YY.moonCanCatch=(m,owner)=>{const s=m.shuttle;return m.phase==='rally'&&!!s.live&&!s.held&&!s.ctl&&!s.netHit&&!!s.crossedNet&&s.lastHitter===1-owner&&m.players[owner].side*s.x>=YY.C.SHUTTLE_R;};
+YY.moonForecast=(m,p)=>{const c=m.shuttle.ctl;if(c?.k!=='orbit')return null;
+  const a=c.a+Math.sign(c.w||1)*Math.PI/2,r=c.r||.57;
+  return {path:[],mark:{x:c.cx,y:c.cy,z:c.cz||0},good:true,label:'切线',velocity:{vx:-Math.sin(a)*r*6,vy:Math.cos(a)*r*6,vz:0}};};
+YY.canvasFont=(px,w)=>`${w||800} ${px}px "PingFang SC","Microsoft YaHei",sans-serif`;
+YY.rr=YY.rr||function(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();};
+YY.serveDeviceOpacity=()=>1;
+YY.fillLocalText=YY.fillLocalText||function(g,text,x,y){g.fillText(text,x,y);};
+YY.isMeterServer=()=>false;
+YY.drawCharacter=YY.drawCharacter||function(){};
+YY.pitcherMotion=YY.pitcherMotion||{hold:.65,entry:.22,mouth:.99,belly:.57};
+// —— 胶片 / 办公室 / 墨涌 / 俱乐部：与 match.js 同构的常量与读取器 ——
+YY.FILM_EDIT=YY.FILM_EDIT||Object.freeze({lens:1,replay:2,cut:4});
+YY.OFFICE_FLIGHT=YY.OFFICE_FLIGHT||Object.freeze({pressure:1,return:2,dart:4,glide:8});
+YY.editCutRate=YY.editCutRate||((f,now)=>(f?.cutUntil>now?2:1));
+YY.sketchNames=YY.sketchNames||{advance:'向网',retreat:'后撤',left:'左移',right:'右移',stand:'站定',rise:'上升',fall:'下落',air:'腾空',clear:'高远',drop:'吊球',smash:'扣杀'};
+YY.sketchRemaining=YY.sketchRemaining||((m,a)=>Math.max(0,a?.pausedLeft??((a?.until??m.time)-m.time)));
+YY.sketchPhoto=YY.sketchPhoto||((m,p)=>{const a=p?.cnt?.sketch;return a&&YY.sketchRemaining(m,a)>0?a:null;});
+YY.sketchTarget=YY.sketchTarget||(photo=>{const same=photo.x*photo.dir>0;return same?{x:photo.x,z:photo.z}:{x:-photo.x,z:-photo.z};});
+YY.mirageAimLabel=YY.mirageAimLabel||(aim=>aim?.depth>0?'深区':aim?.depth<0?'浅区':'中区');
+YY.sunClockWindow=YY.sunClockWindow||(e=>e?.clockWindow??.35);
+YY.teacherAlpha=YY.teacherAlpha||(()=>1);
+YY.clubHintHidden=YY.clubHintHidden||(()=>false);
+YY.clubInkCharges=YY.clubInkCharges||(p=>p.cnt?.club?.inkReady?1+(p.cnt.club.inkReserve||0):0);
+YY.clubInkBlind=YY.clubInkBlind||((m,viewer)=>{if(!m.skillsOn||m.phase!=='rally')return null;
+  const list=viewer==null?m.players:m.players.filter(p=>p.idx===viewer);
+  return list.map(p=>p.cnt?.club?.inkBlind).find(e=>e?.t>0)||null;});
+YY.courtResourceLabel=YY.courtResourceLabel||((p)=>{const g=p.cnt?.garden;if(!g)return '';
+  return (g.vines?'锁谱 ':'花谱 ')+(YY.botanyNotation?.(g.notes)||'—')+(g.vines?' · 已用 '+g.vines.spent+'/3':'');});
+YY.skillState=YY.skillState||(()=>null);
+YY.skillPreview=YY.skillPreview||(()=>null);
+YY.skillPlacementPreview=YY.skillPlacementPreview||(()=>null);
+</script>
+<script src="../js/skillfx.js"></script>
+<script>
+/* 与 YY.geometry（非触控）同一套投影：ox = .1·sc，oy = .085·sc，depth = 1 */
+const W=380,H=230,GY=H-30;
+function makeR(k,fx,who){
+  const ox=.1*k,oy=.085*k;
+  const nm=LOOK_NAME[who]||'凌风';
+  return {
+    W,H,sc:k,quality:1,reducedEffects:false,mirror:false,time:0,hudK:1,netOff:0,cam:{z:1},teacherViewer:0,
+    parts:[],add(){},
+    sx:x=>W/2+(x-fx)*k,
+    sy:y=>GY-y*k,
+    P:(x,y,z)=>[W/2+(x-fx)*k+z*ox,GY-y*k+z*oy],
+    lookOf:()=>({name:nm}),drawCharAt(){},charOpts(){return{}},scoreboardLayout:()=>({x:0,y:0}),trail:[],
+    drawShuttle(ctx,s){const [X,Y]=this.P(s.x,s.y,0),r=this.sc*.075;
+      ctx.save();ctx.fillStyle='#fff';ctx.strokeStyle='#263238';ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(X,Y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();},
+    drawTrail(){},
+  };
+}
+const HW=3.05;
+const LOOK_NAME={lingfeng:'凌风',canglan:'沧澜',xiaohong:'小红',ranran:'冉冉',ruibao:'瑞宝',xingxing:'星星',dingding:'丁丁',houzi:'猴子',lu:'阿陆',laochen:'老陈',
+  guoge:'果哥',tianchu:'田楚',zhu:'朱老师',bobo:'波波',miaomiao:'喵喵',mage:'牛马',nan:'南振',zhuzhu:'竹竹',sun:'孙',dong:'东',pupil:'小学生',linyu:'霖余',muqiu:'沐秋',xiaoguan:'小管'};
+// 每个场景：cam=[每米像素, 镜头中心x]；ents(t) 返回实体；t0 为连拍起点
+const SCENES=[
+  {id:'foot',who:'lingfeng',name:'差一点，也算一步',sub:'yihan · 被动脚印',note:'失分后留下的脚印；拾取 +18 能量。n>=1 为可拾取态。',cam:[58,-2.2],dur:3,strip:[.2,3.2],
+    ents:t=>[{k:'foot',o:0,x:-2.2,y:0,t:99,age:t,n:t>1.2?1:0,id:1}]},
+  {id:'wind',who:'lingfeng',name:'风口急转',sub:'fengkou · 风场',note:'两片风叶 = 剩余变向次数；流线随时间穿过风眼。',cam:[50,-1.4],dur:3,strip:[.05,1.6],
+    ents:t=>[{k:'wind',o:0,x:-1.6,y:2.1,t:8-t,age:t,used:0,push:3.3,lift:.65,z:0,id:2}]},
+  {id:'windSpent',who:'lingfeng',name:'风口 · 已用尽',sub:'fengkou',note:'两次变向用完，风叶失色。',cam:[50,-1.4],dur:3,strip:[.05,1.6],
+    ents:t=>[{k:'wind',o:0,x:-1.6,y:2.1,t:8-t,age:t,used:2,push:3.3,lift:.65,z:0,id:2}]},
+  {id:'whirl',who:'lingfeng',name:'鱼跃追球',sub:'yuyue · 旋风',note:'卷着角色扑出去的旋风（T=.75）。',cam:[80,-1.6],dur:.75,strip:[.02,.72],
+    ents:t=>[{k:'whirl',o:0,x:-3.2,y:0,t:1,age:t,T:.75,toX:.6,toY:0,z:0,id:3}]},
+  {id:'whirlBig',who:'lingfeng',name:'空中踏风',sub:'tafeng · 大旋风',note:'big=1：扑出去的风带拖尾。',cam:[76,-.3],dur:.75,strip:[.02,.72],
+    ents:t=>[{k:'whirl',o:0,x:-2.6,y:0,t:1,age:t,T:.75,big:1,toX:2.0,toY:.4,z:0,id:4}]},
+  {id:'gust',who:'lingfeng',name:'风击 · 变向冲击',sub:'fengkou / yuyue',note:'球穿过风口或扑救触球时的冲击（T=.5）。',cam:[62,-1.2],dur:.5,strip:[.02,.48],
+    ents:t=>[{k:'gust',o:0,x:-1.2,y:2.1,t:1,age:t,T:.5,push:3.3,z:0,id:5}]},
+  {id:'gale',who:'lingfeng',name:'鱼跃挂起的风',sub:'yuyue / tafeng',note:'影响全场球路的持续风线。',cam:[24,0],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'gale',o:0,x:0,y:0,t:5-t,age:t,w:1.5,id:6}]},
+  {id:'drop',who:'canglan',name:'滴水回澜',sub:'dishui · 被动水滴',note:'回球后身后留下的水滴，拾取 +12 体力。',cam:[58,-2.4],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'drop',o:0,x:-2.4,y:0,t:99,age:t,id:7}]},
+  {id:'pool',who:'canglan',name:'潮来',sub:'chaolai · 半场积水',note:'8 秒内每只来球第一次落水弹起，共 2 次。',cam:[26,-3.3],dur:3,strip:[.1,2.4],
+    ents:t=>[{k:'pool',o:0,x:-3,y:0,t:8-t,age:t,n:2,id:8}]},
+  {id:'poolEnd',who:'canglan',name:'潮来 · 即将退潮',sub:'chaolai',note:'剩余 1 次、倒计时将尽。',cam:[26,-3.3],dur:3,strip:[.1,2.4],
+    ents:t=>[{k:'pool',o:0,x:-3,y:0,t:Math.max(.15,2.2-t),age:t,n:1,id:8}]},
+  {id:'ripplePool',who:'canglan',name:'积水托球',sub:'chaolai',note:'球落水弹起的水纹与浪珠（T=.8）。',cam:[58,-1.8],dur:.8,strip:[.02,.78],
+    ents:t=>[{k:'ripplePool',o:0,x:-1.8,y:0,t:.8-t,age:t,id:9}]},
+  {id:'surge',who:'canglan',name:'涌浪推潮',sub:'tongyin · 浪峰',note:'向前推进的浪；power 越高越大。',cam:[44,-1.2],dur:2.35,strip:[.1,2.0],
+    ents:t=>[{k:'surge',o:0,x:-2.6+t*1.4,y:0,t:2.35-t,age:t,dir:1,power:0,z:0,id:10}]},
+  {id:'surgePower',who:'canglan',name:'涌浪 · 潮势 3',sub:'tongyin',note:'吸纳水滴后的满潮势。',cam:[44,-1.2],dur:2.35,strip:[.1,2.0],
+    ents:t=>[{k:'surge',o:0,x:-2.6+t*1.4,y:0,t:2.35-t,age:t,dir:1,power:3,z:0,id:11}]},
+  {id:'splash',who:'canglan',name:'水花',sub:'chaolai / tongyin',note:'技能触发与托球时的水花（T=.6）。',cam:[62,-1.5],dur:.6,strip:[.02,.58],
+    ents:t=>[{k:'splash',o:0,x:-1.5,y:.2,t:.6-t,age:t,id:12}]},
+  {id:'rewind',who:'canglan',name:'回潮',sub:'huichao · 倒流原路',note:'沿原球路倒流；水珠沿路径回卷。',cam:[44,-1.4],dur:3,strip:[.2,2.4],
+    ents:t=>[{k:'rewind',o:0,x:-2,y:2.2,t:6-t,age:t,id:13,
+      pts:Array.from({length:24},(_,i)=>{const u=i/23;return[-3.4+u*4.4,2.9-Math.sin(u*Math.PI)*2.1+u*1.2]})}]},
+
+  // ———————————————— 小红：几何 ————————————————
+  {id:'board',who:'xiaohong',name:'几何反射板',sub:'fanshe · 反射板',note:'两块板连弹；编号 = 弹射顺序，虚线 = 线路。hitT 触发受击高光。',cam:[50,-1.6],dur:3,strip:[.1,2.4],
+    ents:t=>[
+      {k:'board',o:0,x:-2.4,y:1.7,t:16-t,age:t,n:2,id:20,radius:.42,hitT:t>1.4?1.4:null},
+      {k:'board',o:0,x:-.7,y:1.3,t:16-t,age:t,n:1,id:21,radius:.42,target:4.2},
+    ]},
+  {id:'boardWarm',who:'xiaohong',name:'反射板 · 准备中',sub:'fanshe',note:'warm 期内半透明渐显，移板途中显示虚影。',cam:[50,-1.6],dur:.6,strip:[.02,.55],
+    ents:t=>[{k:'board',o:0,x:-2.0,y:1.7,t:16,age:t,n:2,id:22,radius:.42,warm:.45,slide:t<.3?1:0,toX:-1.0,toY:2.1}]},
+  {id:'geoNode',who:'xiaohong',name:'落点成图',sub:'biaochi · 被动顶点',note:'亲手回球留下的几何顶点；guard=1 为强化节点（棱镜）。',cam:[62,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[
+      {k:'geoNode',o:0,x:-2.4,y:1.5,t:10-t,age:t,id:23},
+      {k:'geoNode',o:0,x:-1.2,y:2.1,t:10-t,age:t,id:24},
+      {k:'geoNode',o:0,x:-.5,y:1.1,t:10-t,age:t,id:25,guard:1,warm:.4,depth:3,lane:0},
+    ]},
+  {id:'geoShards',who:'xiaohong',name:'折线回击 · 爆闪',sub:'zipao',note:'折点处的晶体碎光；bounces 越高散得越开。',cam:[70,-1.4],dur:.5,strip:[.02,.45],
+    ents:t=>[{k:'geoShards',o:0,x:-1.4,y:1.8,t:.45,age:t,id:26,bounces:3}]},
+  {id:'geoLineReady',who:'xiaohong',name:'折线回击 · 准备',sub:'zipao',note:'头顶的折线准星，6 秒内挥拍即触发。',cam:[62,-1.6],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'geoLineReady',o:0,x:-2.4,y:1.9,t:6-t,age:t,id:27}]},
+  {id:'geoDash',who:'xiaohong',name:'折线 · 落点虚影',sub:'zipao',note:'折线回击的落区预告虚线与落点圈。',cam:[40,-.6],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'geoDash',o:0,x:-1.4,y:0,t:2,age:t,id:28,sx:-2.4,sz:0,tx:1.6,tz:.8}]},
+  {id:'geoRoute',who:'xiaohong',name:'折线 · 飞行轨迹',sub:'zipao',note:'连弹飞行中的折线轨迹；board/prism 标记折点属性。',cam:[40,-.4],dur:1.2,strip:[.05,1.1],
+    ents:t=>[{k:'geoRoute',o:0,x:-1.2,y:1.8,t:1.2,age:t,id:29,bounces:2,prism:0,
+      ax:-2.8,ay:1.6,az:0,cx:3.2,cy:.06,cz:.6,
+      route:[{x:-1.4,y:2.5,z:0,board:1,prism:0},{x:.3,y:1.5,z:-.4,board:0,prism:1},{x:1.9,y:1.1,z:.3,board:1,prism:0}]}]},
+  {id:'geoPulse',who:'xiaohong',name:'几何脉冲',sub:'biaochi / zipao',note:'顶点被消耗或折点触发时的扩散光环。',cam:[62,-1.4],dur:.4,strip:[.02,.36],
+    ents:t=>[{k:'geoPulse',o:0,x:-1.4,y:1.8,t:.3,age:t,id:32}]},
+  {id:'geoPlane',who:'xiaohong',name:'三角棱镜',sub:'pingyi · 棱镜',note:'白光入射 → 七彩光谱扇；hitT 触发色散高光。',cam:[56,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'geoPlane',o:0,x:-1.8,y:1.0,t:7-t,age:t,id:30,warm:.4,
+      ax:-2.35,ay:.55,az:-.5,bx:-1.25,by:.55,bz:-.5,cx:-1.8,cy:1.65,cz:-.5,hitT:t>1.6?1.6:null,n:2}]},
+  {id:'shards',who:'xiaohong',name:'储能碎光',sub:'fanshe / zipao',note:'连弹提速时散开的晶体与储能读数。',cam:[70,-1.4],dur:.6,strip:[.02,.58],
+    ents:t=>[{k:'shards',o:0,x:-1.4,y:1.8,t:.6-t,age:t,id:31,n:2}]},
+
+  // ———————————————— 冉冉：丝带与蝶 ————————————————
+  {id:'ribbon',who:'ranran',name:'牵丝回旋',sub:'hongxian · 丝带',note:'甩出的丝带把球拉到拍前；ph=1 时球被牵住。',cam:[86,-1.2],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'ribbon',o:0,x:-.2,y:1.5,t:1.45-t,age:t,id:40,ox:-2.4,oy:1.45,ph:1}],
+    shuttle:t=>({live:true,x:-.2,y:1.5,vx:0,vy:0,ctl:{k:'tether',o:0,t:1.45-t}})},
+  {id:'bow',who:'ranran',name:'蝶结巧手',sub:'hudie · 被动蝴蝶结',note:'搓出贴网短球后织在网带上的蝴蝶结（最多 3 个）。',cam:[62,-.4],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'bow',o:0,x:0,y:1.55,z:-1.6,t:9-t,age:t,id:41},{k:'bow',o:0,x:0,y:1.55,z:0,t:9-t,age:t,id:42},{k:'bow',o:0,x:0,y:1.55,z:1.6,t:9-t,age:t,id:43}]},
+  {id:'atelierBurst',who:'ranran',name:'蝶域 · 截流',sub:'jiewang',note:'蝶域托起低来球时的蝶群飞散。',cam:[110,-.4],dur:.7,strip:[.02,.65],
+    ents:t=>[{k:'atelier',o:0,x:-.4,y:1.6,t:.7-t,age:t,id:44,sid:'jiewang',burst:1}]},
+  {id:'atelierLift',who:'ranran',name:'穿花步 · 轻跃',sub:'tangqiu',note:'轻跃抢位时脚下托起的蝶翼。',cam:[70,-1.6],dur:.7,strip:[.02,.65],
+    ents:t=>[{k:'atelier',o:0,x:-1.6,y:.1,t:.7-t,age:t,id:45,sid:'tangqiu',lift:1}]},
+  {id:'ribbonCourt',who:'ranran',name:'蝶域织网',sub:'jiewang · 蝶域',note:'网前粉色站位区 + 蝶翼光幕；guards = 剩余截流次数。',cam:[34,-1.2],dur:3,strip:[.1,2.6],
+    ents:t=>[],
+    state:t=>({buff:{silkReady:9-t},cnt:{ribbon:{field:{z:0,width:1.35,guards:2,warm:Math.max(0,.22-t*.5),seen:-1},deep:false,shots:3}},x:-1.4})},
+  {id:'ribbonCourtWarm',who:'ranran',name:'蝶域 · 织网中',sub:'jiewang',note:'warm 期内光幕尚未升起。',cam:[34,-1.2],dur:.5,strip:[.02,.45],
+    ents:t=>[],
+    state:t=>({buff:{silkReady:9},cnt:{ribbon:{field:{z:0,width:1.35,guards:1,warm:.22-t*.5,seen:-1},deep:false,shots:2}},x:-1.4})},
+
+  // ———————————————— 瑞宝：锅台 ————————————————
+  {id:'wallV',who:'ruibao',name:'地板开球 · 后墙',sub:'diban · 锅台墙',note:'沿纵深立起的临时墙，撞过一次就碎。',cam:[36,-1.2],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'wall',o:0,x:-1.0,y:0,y1:2.6,t:4-t,age:t,id:50,v:1,z:0,hitT:t>1.2?1.2:null}]},
+  {id:'wallH',who:'ruibao',name:'地板开球 · 顶墙',sub:'diban',note:'头顶的一块天花板。',cam:[36,-1.2],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'wall',o:0,x:-2.2,y:3.1,x0:-2.6,x1:-.4,t:4-t,age:t,id:51,v:0,z:0,hitT:t>1.2?1.2:null}]},
+  {id:'quake',who:'ruibao',name:'地板开球 · 震波',sub:'diban',note:'落地震波会绊住地面上的对手；未命中时提示跳。',cam:[46,-1.6],dur:1.6,strip:[.05,1.5],
+    ents:t=>[{k:'quake',o:0,x:-1.6,y:0,t:1.6-t,age:t,id:52,v:1,hit:t>1.1?1:0}]},
+  {id:'steam',who:'ruibao',name:'锅台蒸汽',sub:'diban / huiguo',note:'每弹一次喷一团蒸汽；big=1 为大团。',cam:[62,-1.4],dur:.8,strip:[.02,.78],
+    ents:t=>[{k:'steam',o:0,x:-1.4,y:1.4,t:.8-t,age:t,id:53,n:2},{k:'steam',o:0,x:-.5,y:1.0,t:.8-t,age:t,id:54,big:1}]},
+  {id:'bunFly',who:'ruibao',name:'超大肉包球',sub:'baozi · 飞行肉包',note:'旋转飞出的肉包，拖着蒸汽。',cam:[52,-1.2],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'bunFly',o:0,x:-2.6+t*2.2,y:1.8-Math.sin(t*1.5)*.3,t:2,age:t,id:55,vx:2.2,vy:0}]},
+  {id:'wokArc',who:'ruibao',name:'回锅再炒',sub:'huiguo · 折返弧线',note:'把球收回拍前的折返弧线。',cam:[44,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'wokArc',o:0,x:-2,y:1.6,t:2-t,age:t,id:56,
+      pts:Array.from({length:20},(_,i)=>{const u=i/19;return[-1.2-u*2.0,1.2+Math.sin(u*Math.PI)*1.5+u*.5]})}]},
+  {id:'crumbs',who:'ruibao',name:'拆包碎屑',sub:'baozi',note:'拆包瞬间飞散的包子皮碎屑。',cam:[70,-1.4],dur:.7,strip:[.02,.68],
+    ents:t=>[{k:'crumbs',o:0,x:-1.4,y:1.5,t:.7-t,age:t,id:57}]},
+
+  // ———————————————— 星星：星月 ————————————————
+  {id:'moon',who:'xingxing',name:'月亮抓住了球',sub:'yueliang · 月亮',note:'放下月亮捕获来球；虚线圈 = 捕球范围。',cam:[48,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'moon',o:0,x:-1.6,y:2.2,t:8-t,age:t,id:60}]},
+  {id:'moonOrbit',who:'xingxing',name:'月亮 · 锁球绕月',sub:'yueliang',note:'球绕月旋转；蓄力越高弧越长，圈外是倒计时。',cam:[56,-1.6],dur:3.2,strip:[.1,3.0],
+    ents:t=>[{k:'moon',o:0,x:-1.6,y:2.2,t:8,age:1,id:61}],
+    shuttle:t=>({live:true,x:-1.6+.57,y:2.2,ctl:{k:'orbit',o:0,cx:-1.6,cy:2.2,cz:0,r:.57,a:t*7,w:1,tilt:.12,t:3.2-t,spun:t*7,escape:false}})},
+  {id:'moonFlash',who:'xingxing',name:'月亮 · 抓球 / 弹出',sub:'yueliang',note:'catch = 抓住；release = 沿切线弹出。',cam:[62,-1.4],dur:.55,strip:[.02,.52],
+    ents:t=>[{k:'moonFlash',o:0,x:-1.4,y:2.0,t:.5,age:t,id:62,stage:t<.25?'catch':'release',vx:1,vy:.4}]},
+  {id:'gate',who:'xingxing',name:'星门对望',sub:'xingmen · 星门',note:'两扇可互通的星门；虚线弧 = 互通连接。',cam:[40,-.8],dur:3,strip:[.1,2.6],
+    ents:t=>[
+      {k:'gate',o:0,x:-2.6,y:2.0,t:12-t,age:t,id:63,pair:0,pulse:t>1.5?1.5:-9},
+      {k:'gate',o:0,x:1.6,y:1.8,t:12-t,age:t,id:64,pair:1,pulse:-9},
+    ]},
+  {id:'gateFlash',who:'xingxing',name:'星门 · 吞吐',sub:'xingmen',note:'球被吸入或吐出时的星流爆发。',cam:[62,-1.4],dur:.45,strip:[.02,.42],
+    ents:t=>[{k:'gateFlash',o:0,x:-1.4,y:2.0,t:.42,age:t,id:65,vx:1,vy:.2}]},
+  {id:'star',who:'xingxing',name:'夜空记事',sub:'yekong · 被动星点',note:'每接回两球结算一次，回补 6 点能量。',cam:[62,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'star',o:0,x:-2.2,y:2.4,t:9-t,age:t,id:66},{k:'star',o:0,x:-1.4,y:2.9,t:9-t,age:t,id:67}]},
+  {id:'gravityBall',who:'xingxing',name:'重力换班 · 标记球',sub:'zhongli',note:'带重力标记的球；翻转时变金色、火花往上飘。',cam:[62,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[],
+    shuttle:t=>({live:true,x:-1.4,y:2.0,vx:.6,vy:.2,grav:1,gravPulse:t>.9?1:0})},
+  {id:'gravOn',who:'xingxing',name:'重力换班 · 开启',sub:'zhongli',note:'脚下的紫色引力环，开启期间持续耗能。',cam:[62,-1.8],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({buff:{gravOn:1.5-t*.4},x:-1.8})},
+
+  // ———————————————— 丁丁：机械 ————————————————
+  {id:'pole',who:'dingding',name:'伸缩长拍',sub:'shensuo · 长拍',note:'拉丝碳杆 + 翡翠伸缩节；ph=1 拍头击球高亮。',cam:[52,-1.6],dur:3,strip:[.1,2.4],
+    ents:t=>[{k:'pole',o:0,x:-1.2,y:1.7,t:4,age:t,id:70,ph:t>1.4?1:0}],
+    state:t=>({x:-3.2})},
+  {id:'spin',who:'dingding',name:'双头旋拍',sub:'xuanpai · 旋拍',note:'双头旋拍：拍头残影 + 击球时的接触钉。',cam:[62,-1.8],dur:2.4,strip:[.1,2.2],
+    ents:t=>[{k:'spin',o:0,x:-2.4,y:1.5,t:2.4-t,age:t,id:71,ph0:0,w:14,r:.62}],
+    state:t=>({x:-3.2})},
+  {id:'yoyo',who:'dingding',name:'棘轮悠悠',sub:'youyou · 飞轮',note:'飞轮守点 / 回收 / 金窗弹射三相位；ph=3 为张弦。',cam:[52,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'yoyo',o:0,x:-1.2,y:1.6,t:3,age:t,id:72,ph:t<1?1:t<2?2:3,spin:t*14,charge:t>2?(t-2):0,released:false}],
+    state:t=>({x:-3.2})},
+  {id:'spinImpact',who:'dingding',name:'旋拍击球',sub:'xuanpai',note:'拍头触球时的冲击环与放射光针。',cam:[70,-1.4],dur:.4,strip:[.02,.36],
+    ents:t=>[{k:'spinImpact',o:0,x:-1.4,y:1.6,t:.36,age:t,id:73}]},
+
+  // ———————————————— 猴子：藤蔓与筋斗云 ————————————————
+  {id:'vine',who:'houzi',name:'荡藤',sub:'dangteng · 荡藤',note:'绞股活藤 + 叶簇；cut=1 时松手垂落。',cam:[46,-1.6],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'vine',o:0,x:-.6,y:2.6,t:2,age:t,id:80,cut:t>1.3?1:0}],
+    state:t=>({x:-3.0,y:t>1.3?0:1.4,buff:{vine:t>1.3?0:1}})},
+  {id:'vineNet',who:'houzi',name:'藤结弹弓',sub:'dangteng · 藤弓',note:'编织藤弓 + 兜网；hold 时随来球速度蓄力。',cam:[52,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'vineNet',o:0,x:-1.6,y:1.2,t:6-t,age:t,id:81,warm:.28,n:1,radius:.85}],
+    shuttle:t=>({live:t>1.2,x:-1.6,y:1.2+Math.sin(t*4)*.1,vx:0,vy:0,ctl:t>1.2?{k:'vineBow',o:0,e:81,t:.65,x:-1.6,y:1.2,z:0,incomingSpeed:8+t*5}:null})},
+  {id:'vineSnap',who:'houzi',name:'藤弓崩射',sub:'dangteng',note:'兜网崩开、落叶飞散。',cam:[60,-1.6],dur:.6,strip:[.02,.58],
+    ents:t=>[{k:'vineSnap',o:0,x:-1.6,y:1.2,t:.6-t,age:t,id:82}]},
+  {id:'cloudRest',who:'houzi',name:'筋斗云',sub:'jindou · 筋斗云',note:'可再追一次的落点云台。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'cloudRest',o:0,x:-1.6,y:0,t:4-t,age:t,id:83}]},
+  {id:'mini',who:'houzi',name:'毫毛小猴',sub:'haomao · 小猴',note:'守线的小猴分身；climb 时抓藤。',cam:[70,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'mini',o:0,x:-1.6,y:t>1.6?.72:0,t:12-t,age:t,id:84,vx:.4,vz:0,ready:1,n:2}],
+    state:t=>({x:-3.2})},
+  {id:'afterimg',who:'houzi',name:'筋斗残影',sub:'jindou',note:'起跳或闪现时留下的起点残影。',cam:[52,-1.8],dur:.5,strip:[.02,.48],
+    ents:t=>[{k:'afterimg',o:0,x:-2.4,y:0,t:.5-t,age:t,id:85}],
+    state:t=>({x:-2.4})},
+
+  // ———————————————— 阿陆：数据与复制体 ————————————————
+  {id:'clone',who:'lu',name:'复制体',sub:'fuzhi · 复制体',note:'全息投影的复制体 + 扫描线 + 脚下投影台。',cam:[46,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'clone',o:0,x:-1.6,y:0,t:8-t,age:t,id:90,T:8}],
+    state:t=>({x:-3.4})},
+  {id:'cloneFx',who:'lu',name:'复制体 · 出现 / 击球',sub:'fuzhi',note:'扫描光柱 + 散开的 0/1；hit=1 为击球。',cam:[62,-1.6],dur:.6,strip:[.02,.58],
+    ents:t=>[{k:'cloneFx',o:0,x:-1.6,y:0,t:(t<.3?.6:.35)-t,age:t,id:91,hit:t>=.3?1:0}],
+    state:t=>({x:-3.4})},
+  {id:'cloneHop',who:'lu',name:'复制体托底',sub:'fuzhi',note:'复制体把球托起：地面亮一圈。',cam:[62,-1.6],dur:.7,strip:[.02,.68],
+    ents:t=>[{k:'cloneHop',o:0,x:-1.6,y:0,t:.7-t,age:t,id:92}],
+    state:t=>({x:-3.4})},
+  {id:'relayArc',who:'lu',name:'接力协议',sub:'jieli · 接力',note:'传球路线 + 到达点准星；high=1 为起跳扣杀点。',cam:[44,-1.2],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'relayArc',o:0,x:-.4,y:2.0,t:2-t,age:t,id:93,high:t>1?1:0,to:'self',
+      pts:Array.from({length:18},(_,i)=>{const u=i/17;return[-3.0+u*2.6,1.4+Math.sin(u*Math.PI)*1.2+u*.6]})}],
+    state:t=>({x:-3.4})},
+  {id:'dirty',who:'lu',name:'脏数据球',sub:'zangshu · 脏数据',note:'对手看到的是普通球；自己看到数据代码与错位色块。',cam:[58,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'dirty',o:0,x:-2.4+t*1.2,y:1.6+Math.sin(t*3)*.3,t:9,age:t,id:94,vx:1.2,vy:0,kind:'clear',n:3}],
+    state:t=>({x:-3.4})},
+  {id:'dirtyPop',who:'lu',name:'脏数据清除',sub:'zangshu',note:'碎成像素。',cam:[70,-1.4],dur:.7,strip:[.02,.68],
+    ents:t=>[{k:'dirtyPop',o:0,x:-1.4,y:1.4,t:.7-t,age:t,id:95}],
+    state:t=>({x:-3.4})},
+  {id:'dirtyHop',who:'lu',name:'脏数据乱弹',sub:'zangshu',note:'落地时地面闪一下错位像素。',cam:[70,-1.4],dur:.6,strip:[.02,.58],
+    ents:t=>[{k:'dirtyHop',o:0,x:-1.4,y:.05,t:.6-t,age:t,id:96}],
+    state:t=>({x:-3.4})},
+  {id:'fake',who:'lu',name:'假球',sub:'zangshu',note:'与真球一模一样的幻象。',cam:[58,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'fake',o:0,x:-2.4+t*1.2,y:1.8-Math.sin(t*2.2)*.4,t:9,age:t,id:97,vx:1.2,vy:0,kind:'clear'}],
+    state:t=>({x:-3.4})},
+
+  // ———————————————— 老陈：表格与签到 ————————————————
+  {id:'sign',who:'laochen',name:'签到表编号',sub:'qiandao · 被动签到',note:'地上依次亮起的签到编号（1~4）。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[1,2,3,4].map((n,i)=>({k:'sign',o:0,x:-3.0+i*1.1,y:0,t:9,age:t,id:100+i,n}))},
+  {id:'appointZone',who:'laochen',name:'预约击球',sub:'yueqiu · 预约半场',note:'战术蓝图区 + 呼吸瞄准靶环；armed=1 等待接球。',cam:[30,-2.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'appoint',o:0,x:-2.2,y:0,t:8-t,age:t,id:110,zone:1,armed:t>1.2?1:0}],
+    state:t=>({x:-3.4})},
+  {id:'appointBack',who:'laochen',name:'预约 · 后场',sub:'yueqiu',note:'后场预约区（无 zone 标记）。',cam:[30,-2.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'appoint',o:0,x:-4.2,y:0,t:8-t,age:t,id:111,zone:0,armed:0}],
+    state:t=>({x:-3.4})},
+  {id:'appointGo',who:'laochen',name:'预约 · 出手',sub:'yueqiu',note:'预约的击球按预定动作出手。',cam:[56,-2.2],dur:.4,strip:[.02,.36],
+    ents:t=>[{k:'appointGo',o:0,x:-2.2,y:0,t:.35-t,age:t,id:112}],
+    state:t=>({x:-2.2})},
+  {id:'pane',who:'laochen',name:'冻结窗格',sub:'shuangji · 冰窗',note:'磨砂冰晶窗格；held 时球被冻在窗上。',cam:[52,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'pane',o:0,x:-1.6,y:1.6,t:7-t,age:t,id:113,half:.62,warm:.25}],
+    state:t=>({x:-3.4})},
+  {id:'paneHeld',who:'laochen',name:'冻结窗格 · 冻住',sub:'shuangji',note:'球被冻住，显示解冻倒计时。',cam:[56,-1.6],dur:1.2,strip:[.05,1.1],
+    ents:t=>[{k:'pane',o:0,x:-1.6,y:1.6,t:7,age:1,id:114,half:.62}],
+    shuttle:t=>({live:true,x:-1.6,y:1.6,vx:0,vy:0,ctl:{k:'freeze',o:0,e:114,t:1.2-t,thaw:t>.9?1:0}}),
+    state:t=>({x:-3.4})},
+  {id:'iceShard',who:'laochen',name:'解冻碎冰',sub:'shuangji',note:'锐利冰棱星晶四溅。',cam:[70,-1.4],dur:.6,strip:[.02,.58],
+    ents:t=>[{k:'iceShard',o:0,x:-1.4,y:1.6,t:.6-t,age:t,id:115}],
+    state:t=>({x:-3.4})},
+  {id:'replace',who:'laochen',name:'查找替换',sub:'yati · 替换',note:'头顶的替换标签，等待触球触发。',cam:[62,-1.8],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'replace',o:0,x:-2.4,y:2.3,t:6-t,age:t,id:116}],
+    state:t=>({x:-2.4})},
+  {id:'replaceHit',who:'laochen',name:'替换成功',sub:'yati',note:'划掉原球路，写上新球路。',cam:[62,-1.6],dur:1.2,strip:[.05,1.1],
+    ents:t=>[{k:'replaceHit',o:0,x:-1.6,y:1.8,t:1.2-t,age:t,id:117,from:'高远',to:'平抽'}],
+    state:t=>({x:-3.4})},
+
+  // ———————————————— 果哥：金币 / 红包 / 筹码 / 负债 ————————————————
+  {id:'coin',who:'guoge',name:'机会价金币',sub:'jihui · 被动金币',note:'立体币缘 + 齿边 + 浮雕 ¥ + 扫光；got=1 为已兑现态（变绿、升光尘）。',cam:[58,-2.2],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'coin',o:0,x:-2.2,y:0,t:99,age:t,id:200}]},
+  {id:'coinGot',who:'guoge',name:'机会价金币 · 已兑现',sub:'jihui',note:'回球兑现后变翠绿并升起光尘。',cam:[58,-2.2],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'coin',o:0,x:-2.2,y:0,t:99,age:t,id:201,got:1}]},
+  {id:'coins',who:'guoge',name:'套牢 · 金币四散',sub:'jihui · 购入 / 变卖',note:'中心闪光 + 带拖尾的旋转金币 + 星芒。',cam:[62,-1.6],dur:.9,strip:[.02,.88],
+    ents:t=>[{k:'coins',o:0,x:-1.6,y:1.4,t:.9-t,age:t,id:202}],
+    state:t=>({x:-3.4})},
+  {id:'jail',who:'guoge',name:'负债入狱',sub:'jihui · 铁栏',note:'铁栏落下（金属渐变 + 铆钉 + 锁头），落地冲击环与尘土，最后碎成光点。',cam:[52,-1.6],dur:1.2,strip:[.02,1.18],
+    ents:t=>[{k:'jail',o:0,x:-1.6,y:1.4,t:1.2-t,age:t,id:203}],
+    state:t=>({x:-1.6})},
+  {id:'packet',who:'guoge',name:'红包雨',sub:'jiepan · 红包',note:'飘落时带拖尾，落地有金雾、扩散环与星芒。',cam:[44,-.6],dur:3,strip:[.1,2.4],
+    ents:t=>[{k:'packet',o:0,x:-1.2,y:0,t:5,age:t,id:204,ph:0,fall:.45},{k:'packet',o:0,x:0,y:0,t:5,age:t,id:205,ph:1.7,fall:.57},{k:'packet',o:0,x:1.2,y:0,t:5,age:t,id:206,ph:3.4,fall:.69}]},
+  {id:'chips',who:'guoge',name:'押这一分',sub:'ganggan · 筹码',note:'筹码堆 + 桌面光晕 + 落下冲击环 + 赔率牌。',cam:[62,-1.6],dur:1,strip:[.02,.98],
+    ents:t=>[{k:'chips',o:0,x:-1.6,y:2.2,t:1-t,age:t,id:207,odds:t<.5?3:2}],
+    state:t=>({x:-3.4})},
+  {id:'jetStep',who:'guoge',name:'喷射跑鞋',sub:'jihui · 气浪',note:'多层渐隐青白气浪 + 地面尘环。',cam:[70,-1.6],dur:.35,strip:[.02,.33],
+    ents:t=>[{k:'jetStep',o:0,x:-1.6,y:.08,t:.35-t,age:t,id:208,dir:1}],
+    state:t=>({x:-2.6})},
+  {id:'suitShield',who:'guoge',name:'动力战衣',sub:'jihui · 护盾',note:'六边形蜂巢纹护盾 + 扫描带 + 双层波纹。',cam:[70,-1.6],dur:.55,strip:[.02,.53],
+    ents:t=>[{k:'suitShield',o:0,x:-1.6,y:1.0,t:.55-t,age:t,id:209}],
+    state:t=>({x:-1.6})},
+  {id:'jetBoost',who:'guoge',name:'火箭喷射器',sub:'jihui · 二段点火',note:'暖橙点火环 + 中心闪光 + 环上火星。',cam:[70,-1.6],dur:.45,strip:[.02,.43],
+    ents:t=>[{k:'jetBoost',o:0,x:-1.6,y:.4,t:.45-t,age:t,id:210}],
+    state:t=>({x:-1.6,y:.6})},
+
+  // ———————————————— 田楚：镜水 ————————————————
+  {id:'ghost',who:'tianchu',name:'水中月 · 虚影',sub:'shuizhong · 原落点',note:'水镜涟漪 + 月牙倒影 + 升腾水雾。',cam:[62,-1.6],dur:1.6,strip:[.05,1.5],
+    ents:t=>[{k:'ghost',o:0,x:-1.6,y:0,t:1.6-t,age:t,id:220}]},
+  {id:'shadow',who:'tianchu',name:'水中月 · 残影',sub:'shuizhong · 换线起点',note:'半透明人物残影（检视台的 drawCharAt 为空桩，只画标签）。',cam:[52,-1.8],dur:.8,strip:[.02,.78],
+    ents:t=>[{k:'shadow',o:0,x:-2.2,y:0,t:.8-t,age:t,id:221,mirage:true}],
+    state:t=>({x:-2.2})},
+
+  // ———————————————— 朱老师：棋局与标志桶 ————————————————
+  {id:'cone',who:'zhu',name:'标志桶',sub:'biaozhi · 警示锥',note:'立体反光锥 + 白色反光带 + 底座 + 脉冲警戒圈 + 倒计时。',cam:[58,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'cone',o:0,x:-1.6,y:0,t:4.5-t,age:t,id:230}]},
+  {id:'teacherTurn',who:'zhu',name:'请君入瓮 · 落子',sub:'tingyixia · 长 / 短',note:'玉石棋子从击球点飞向落点，带流动虚线与落点靶。',cam:[40,-.8],dur:.65,strip:[.02,.63],
+    ents:t=>[{k:'teacherTurn',o:0,x:-1.4,y:1.9,t:.65-t,age:t,id:231,tx:1.4,tz:0,deep:t<.3?1:0}],
+    state:t=>({x:-3.4})},
+  {id:'teacherMist',who:'zhu',name:'老谋深算 · 幻象现身',sub:'jiezou · 雾环',note:'旋转雾环 + 竖向光幕。',cam:[52,-1.6],dur:.55,strip:[.02,.53],
+    ents:t=>[{k:'teacherMist',o:0,x:-1.6,y:0,t:1,age:t,id:232}]},
+  {id:'teacherEcho',who:'zhu',name:'老谋深算 · 幻象',sub:'jiezou',note:'幻象读数标签；人物本体由 air 层绘制（检视台为空桩）。',cam:[46,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'teacherEcho',o:0,x:-1.6,y:0,t:6-t,age:t,id:233,z:0,vx:0,vz:0,runPhase:0}],
+    state:t=>({x:-3.4})},
+  {id:'teacherPlan',who:'zhu',name:'请君入瓮 · 设局',sub:'tingyixia · 两拍设局',note:'设局读数 + 剩余两拍的玉石棋子；被动层数（策）同时显示。',cam:[46,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'teacherPlan',o:0,x:-1.6,y:0,t:10-t,age:t,id:234,n:2}],
+    state:t=>({x:-1.6,cnt:{teacher:{layers:2}}})},
+
+  // ———————————————— 波波：化石 ————————————————
+  {id:'jibei',who:'bobo',name:'脊骨高台',sub:'jibei · 高台',note:'三层岩层台体 + 7 对脊椎肋骨 + 顶面年轮 + 升降箭头；raised=1 为高台。',cam:[40,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:8-t,age:t,id:300,sid:'jibei',height:1.25,raised:1,T:8}],
+    state:t=>({x:-3.4})},
+  {id:'jibeiLow',who:'bobo',name:'脊骨高台 · 降台',sub:'jibei',note:'降台接低球：台体压低，箭头向下。',cam:[40,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:8-t,age:t,id:301,sid:'jibei',height:.3,raised:0,T:8}],
+    state:t=>({x:-3.4})},
+  {id:'yimo',who:'bobo',name:'始祖鸟猎航',sub:'yimo · 翼膜',note:'骨翼 + 翼膜骨纹 + 飞羽 + 尾扇；boost=1 时金色辉光。',cam:[52,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6-t,age:t,id:302,sid:'yimo',n:1}],
+    state:t=>({x:-1.6,y:.4})},
+  {id:'yimoBoost',who:'bobo',name:'始祖鸟猎航 · 强化',sub:'yimo',note:'boost=1：翼展更大 + 金色辉光 + 化石印记。',cam:[52,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6-t,age:t,id:303,sid:'yimo',n:2,boost:1}],
+    state:t=>({x:-1.6,y:.4})},
+  {id:'wingBurst',who:'bobo',name:'翼膜爆散',sub:'yimo · 俯冲',note:'中心闪光 + 扇形飞羽。',cam:[62,-1.6],dur:.5,strip:[.02,.48],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:.5-t,age:t,id:304,sid:'wingBurst'}],
+    state:t=>({x:-1.6,y:.4})},
+  {id:'weichui',who:'bobo',name:'骨尾甩击',sub:'weichui · 骨尾',note:'7 节椎骨 + 尾锤 + 蓄力辉光；age>=.6 为就绪。',cam:[56,-1.6],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:305,sid:'weichui'}],
+    state:t=>({x:-1.6})},
+  {id:'tailFx',who:'bobo',name:'骨尾 · 甩击',sub:'weichui',note:'挥击瞬间：尾锤沿弧线甩出 + 星芒。',cam:[62,-1.6],dur:.3,strip:[.02,.28],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:.3,age:t,id:306,sid:'tailFx'}],
+    state:t=>({x:-1.6})},
+  {id:'shihua',who:'bobo',name:'化石采样',sub:'shihua · 被动',note:'三枚化石标本（点亮态带辉光与螺旋纹）。samples 为位掩码。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{nv:{samples:t<1?0:t<2?1:5}}})},
+
+  // ———————————————— 喵喵：双燕 ————————————————
+  {id:'dianbu',who:'miaomiao',name:'回旋滑步',sub:'dianbu · 滑步',note:'脚下旋涡 + 旋转风刃 + 速度线 + 飘羽（movePose.w>.1 时）。',cam:[58,-1.6],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:2-t,age:t,id:310,sid:'dianbu',T:2}],
+    state:t=>({x:-1.6,vx:4,cnt:{nv:{movePose:{w:1}}}})},
+  {id:'bianpai',who:'miaomiao',name:'燕尾双旋',sub:'bianpai · 燕尾',note:'分叉的燕尾弧 + 箭头 + 剩余次数羽片。',cam:[58,-1.6],dur:3,strip:[.1,2.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6-t,age:t,id:311,sid:'bianpai',mode:t<1.5?1:-1,n:2}],
+    state:t=>({x:-1.6})},
+  {id:'jieliJump',who:'miaomiao',name:'腾身转体',sub:'jieli_jump · 转体',note:'三层旋转光环 + 飘羽 + 上升气流。',cam:[58,-1.6],dur:1.3,strip:[.02,1.28],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:1.3,age:t,id:312,sid:'jieli_jump'}],
+    state:t=>({x:-1.6,y:Math.sin(Math.min(1,t/.78)*Math.PI)*.9})},
+  {id:'dingzhou',who:'miaomiao',name:'顺势旋力',sub:'dingzhou · 被动',note:'旋力羽片计数；spin>=2 进入合拍窗口（金色）。',cam:[58,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{nv:{spin:t<1?1:t<2?2:3}}})},
+
+  // ———————————————— 牛马：通勤 ————————————————
+  {id:'tongqin',who:'mage',name:'当场退回',sub:'tongqin · 退回',note:'技能卡 + 回弹弧 + 折线箭头。',cam:[58,-1.6],dur:.62,strip:[.02,.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:320,sid:'tongqin',n:2,T:6}],
+    state:t=>({x:-1.6})},
+  {id:'gongwei',who:'mage',name:'纸镖加急',sub:'gongwei · 纸镖',note:'窄翼折纸镖 + 拖尾。',cam:[58,-1.6],dur:.62,strip:[.02,.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:321,sid:'gongwei',n:1,T:6}],
+    state:t=>({x:-1.6})},
+  {id:'jiaban',who:'mage',name:'周报滑翔',sub:'jiaban · 滑翔',note:'宽翼折纸镖 + 拖尾。',cam:[58,-1.6],dur:.62,strip:[.02,.6],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:322,sid:'jiaban',n:2,T:6}],
+    state:t=>({x:-1.6})},
+  {id:'returnSeal',who:'mage',name:'退回印章',sub:'tongqin · 印章',note:'印章 + 扩散环；combo=1 时描边变金色。',cam:[70,-1.6],dur:.55,strip:[.02,.53],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:.55,age:t,id:323,sid:'returnSeal',combo:t>.25?1:0}],
+    state:t=>({x:-1.6})},
+  {id:'gongxiu',who:'mage',name:'压力转接',sub:'gongxiu · 被动',note:'借力回弹脉冲 + 两侧收拢箭头。dispatchAt 为触发时刻。',cam:[62,-1.6],dur:1,strip:[.02,.98],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{nv:{dispatchAt:t<.5?0:99}},practice:true})},
+
+  // ———————————————— 南振：胶片 ————————————————
+  {id:'sanbu',who:'nan',name:'慢镜取景',sub:'sanbu · 慢镜',note:'胶片技能卡（齿孔 + 图标 + 次数）；球上显示取景框 + 十字 + 倒计时条。',cam:[50,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:400,sid:'sanbu',n:2,T:6,active:true,until:1.45}],
+    shuttle:t=>({live:true,x:-1.2,y:1.9,vx:1.2,vy:.2,ctl:null}),
+    state:t=>({x:-3.2})},
+  {id:'yipai',who:'nan',name:'轨迹复映',sub:'yipai · 复映',note:'球上显示胶片格 + 齿孔 + 拖影；mode 决定近剪 / 深剪箭头。',cam:[56,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:401,sid:'yipai',n:2,T:6,mode:t<1?1:-1}],
+    shuttle:t=>({live:true,x:-1.6+t*.8,y:1.9,vx:.8,vy:.1,nf:{edit:2}}),
+    state:t=>({x:-3.2})},
+  {id:'jingmo',who:'nan',name:'快进一拍',sub:'jingmo · 快进',note:'球上显示倍速箭头 + 速度线；editCutRate>1 时三道箭头。',cam:[56,-1.4],dur:2,strip:[.1,1.8],
+    ents:t=>[{k:'newskill',o:0,x:-1.6,y:0,t:6,age:t,id:402,sid:'jingmo',n:1,T:6}],
+    shuttle:t=>({live:true,x:-1.6+t*.8,y:1.9,vx:.8,vy:.1,nf:{edit:4,cutUntil:t>1?9:0}}),
+    state:t=>({x:-3.2})},
+  {id:'lvyue',who:'nan',name:'读羽留影',sub:'lvyue · 被动',note:'两格胶片进度；filmFlash>now 时整组闪光。',cam:[56,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{nv:{frames:t<1?0:t<2?1:2,filmFlash:t>2?99:0}}})},
+
+  // ———————————————— 竹竹：书法 ————————————————
+  {id:'feibai',who:'zhuzhu',name:'飞白藏羽',sub:'feibai · 藏羽',note:'技能卡：藏羽余 N 拍 + 倒计时。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{club:{ready:{feibai:{t:8-t,n:2,hot:false}}}}})},
+  {id:'luokuanNet',who:'zhuzhu',name:'朱砂险线 · 贴网',sub:'luokuan · 险线',note:'网带上的朱砂线：柔光底 + 亮芯 + 流动光点 + 朱砂颗粒。',cam:[44,-.4],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-3.2,cnt:{club:{ready:{luokuan:{t:6-t,mode:'net'}}}}})},
+  {id:'luokuanLine',who:'zhuzhu',name:'朱砂险线 · 压线',sub:'luokuan',note:'底线上的朱砂线。',cam:[34,2.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-3.2,cnt:{club:{ready:{luokuan:{t:6-t,mode:'line'}}}}})},
+  {id:'moyun',who:'zhuzhu',name:'墨涌',sub:'moyun · 被动',note:'两滴墨 + 附墨层数；inkReady 时显示「下拍附墨」。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{club:{inkCount:t<1.5?1:2,inkReady:t>1.5?1:0,inkReserve:t>2.4?1:0}}})},
+
+  // ———————————————— 孙：篮板 ————————————————
+  {id:'gongdan',who:'sun',name:'篮板空接',sub:'gongdan · 篮板',note:'钢化玻璃篮板 + 扫光 + 瞄准框 + 篮筐 + 编织网 + 立柱 + 地面投影。',cam:[46,-1.0],dur:3,strip:[.1,2.6],
+    ents:t=>[],
+    state:t=>({x:-3.4,cnt:{club:{ready:{gongdan:{t:7-t,x:-1.0,y:2.1,z:0,n:2,warm:Math.max(0,.3-t*.4)}}}}})},
+  {id:'kongjie',who:'sun',name:'压哨绝杀',sub:'kongjie · 压哨',note:'技能卡：进入压哨窗口时描边加粗并显示「压哨绝杀」。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{club:{ready:{kongjie:{t:t<1.5?.2:2.5,clockWindow:.35,hot:false}}}}})},
+  {id:'qiuyou',who:'sun',name:'三威胁热手',sub:'qiuyou · 被动',note:'三种花式徽章；hot 时金色辉光 + 「热手 · 下一招强化」。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{club:{styleBits:t<1?1:t<2?3:7,hot:t>=2?1:0,possessions:t<1?0:t<2?2:3,drive:t>2.4?{t:.3}:null}}})},
+
+  // ———————————————— 东：架构 ————————————————
+  {id:'rongzai',who:'dong',name:'熔断反压',sub:'rongzai · 反压',note:'径向光晕 + 三段旋转护盾弧（带高光）+ 缓存箭头 + 触发收拢环。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{club:{cache:t<1?1:2,counterFx:t>2.4?{t:.1,T:.5}:null,ready:{rongzai:{t:6-t}}}}})},
+  {id:'guance',who:'dong',name:'负载回收',sub:'guance · 被动',note:'过载计数点 / 缓存计数点；overload 时暖橙辉光。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{club:{overload:t<1.5?{n:2}:null,cache:t>=1.5?2:0,ready:{lingxin:{t:6-t,n:1}}}}})},
+
+  // ———————————————— 小学生：粉笔游戏 ————————————————
+  {id:'dixia',who:'pupil',name:'从下面过去',sub:'dixia · 网底球',note:'粉笔落点预告 + 弹起框（手绘抖动 + 粉笔灰 + 四角加粗）+ 球上黄圈。',cam:[44,-.6],dur:2,strip:[.1,1.8],
+    ents:t=>[],
+    shuttle:t=>({live:true,x:-1.4+t*.5,y:.12,vx:.5,vy:0,ctl:{k:'schoolRoll',o:0,popX:.9,popZ:0,pop:t>1.2?1:0}}),
+    state:t=>({x:-3.2})},
+  {id:'chuanmen',who:'pupil',name:'我去你那边打',sub:'chuanmen · 串门',note:'串门出口框 + 钻网连线；phase 决定标签文字。',cam:[40,-.4],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.0,cnt:{school:{visit:{z:0,t:3-t,phase:t<1?'enter':t<2.2?'visit':'home'}}}})},
+  {id:'huanzuo',who:'pupil',name:'老师让你换座位',sub:'huanzuo · 换座',note:'旧座框 + 新座框 + 流动虚线 + 移动方向箭头 + 椅子。',cam:[40,-.4],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.2,cnt:{school:{seat:{x:-2.2,z:0,half:.5,width:.5,to:1.0,toZ:0,t:3-t},seatMove:t<1.5?1:0}}})},
+  {id:'kejian',who:'pupil',name:'课间十分钟',sub:'kejian · 被动',note:'课间倒计时 + 连招进度 + 网底球待命。',cam:[52,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{school:{excited:9-t,rewards:t<1?0:t<2?1:2,ready:t>1.5?1:0}}})},
+
+  // ———————————————— 霖余：折纸戏台 ————————————————
+  {id:'paperCart',who:'linyu',name:'巡台纸车',sub:'tianan · 纸车',note:'折纸车（现有绘制已足够精细，此处仅验证投影）。',cam:[62,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'paperCart',o:0,x:-1.6,y:0,t:9,age:t,id:500,dir:1,n:2,travel:t}],
+    state:t=>({x:-3.4})},
+  {id:'paperPuppet',who:'linyu',name:'武生纸偶',sub:'jiaoyan · 武生',note:'折纸武生（现有绘制已足够精细）。',cam:[62,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'paperPuppet',o:0,x:-1.6,y:0,t:9,age:t,id:501,dir:1,n:2,poise:t<1.5?t/1.5:0}],
+    state:t=>({x:-3.4})},
+  {id:'paperStage',who:'linyu',name:'翻板戏台',sub:'fanlun · 戏台',note:'折纸戏台 + 翻板动效。',cam:[58,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'paperStage',o:0,x:-1.6,y:0,t:9,age:t,id:502,dir:1,n:2,flipAt:t>1.5?1.5:null}],
+    state:t=>({x:-3.4})},
+  {id:'jiyao',who:'linyu',name:'谢幕',sub:'jiyao · 被动',note:'幕布弧 + 三朵纸花（点亮态旋转）。',cam:[56,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,cnt:{paper:{curtain:t<1?1:t<2?2:3}}})},
+
+  // ———————————————— 沐秋：植物图谱 ————————————————
+  {id:'wuhou',who:'muqiu',name:'植物学家',sub:'wuhou · 被动',note:'花谱 / 锁谱读数 + 音符点 + 藤蔓额度格。',cam:[56,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[],
+    state:t=>({x:-1.6,practice:true,cnt:{garden:{notes:t<1.5?['C']:t<2.4?['C','D']:['C','D','E'],vines:t>2?{spent:1}:null}}})},
+  {id:'specimen',who:'muqiu',name:'三拍育种',sub:'luchao · 育种',note:'植株（现有绘制已足够精细，此处仅验证投影）。',cam:[62,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'specimen',o:0,x:-1.6,y:0,t:9,age:t,id:510,recipe:'pitcher',stage:2,note:'C',facing:1}],
+    state:t=>({x:-3.4})},
+  {id:'mouthFlower',who:'muqiu',name:'击鼓传花',sub:'qianhua · 大嘴花',note:'大嘴花（现有绘制已足够精细）。',cam:[62,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'mouthFlower',o:0,x:-1.6,y:0,t:9,age:t,id:511,recipe:'jaw',stage:2,note:'C',facing:1}],
+    state:t=>({x:-3.4})},
+  {id:'siphonVine',who:'muqiu',name:'藤蔓吸取',sub:'xingyin · 垂藤',note:'垂藤（现有绘制已足够精细）。',cam:[56,-1.6],dur:3,strip:[.2,2.6],
+    ents:t=>[{k:'siphonVine',o:0,x:-1.6,y:0,t:9,age:t,id:512,note:'C',index:0,unfurl:.3}],
+    state:t=>({x:-3.4})},
+
+  // ———————————————— 小管：素描 ————————————————
+  {id:'nuoxiang',who:'xiaoguan',name:'挪像',sub:'nuoxiang · 挪像',note:'笔锋墨线（起笔重收笔轻）+ 飞白 + 起笔墨点 + 溅墨 + 三重残影 + 落点墨渍。',cam:[56,-1.4],dur:.95,strip:[.02,.93],
+    ents:t=>[{k:'sketchFlash',o:0,x:-2.0,y:1.2,t:.95,age:t,id:520,sid:'nuoxiang',dx:1.6,dz:0,toY:.5,action:'advance',dragged:true}],
+    state:t=>({x:-3.4})},
+  {id:'jiebi',who:'xiaoguan',name:'借笔',sub:'jiebi · 借笔',note:'两页翻开（纸面渐变 + 页边阴影 + 横线）。',cam:[56,-1.4],dur:.95,strip:[.02,.93],
+    ents:t=>[{k:'sketchFlash',o:0,x:-2.0,y:1.2,t:.95,age:t,id:521,sid:'jiebi',dx:1.2,dz:0,toY:.9,restore:t>.5?1:0,identity:null}],
+    state:t=>({x:-3.4})},
+  {id:'gaifeng',who:'xiaoguan',name:'改锋',sub:'gaifeng · 改锋',note:'红弧 + 叉划掉原球路，再画上新球路（宽墨带 + 亮芯 + 笔锋箭头）。',cam:[56,-1.4],dur:.95,strip:[.02,.93],
+    ents:t=>[{k:'sketchFlash',o:0,x:-2.0,y:1.2,t:.95,age:t,id:522,sid:'gaifeng',dx:1.4,dz:0,toY:.7,before:'clear',after:t<.5?'drop':'smash'}],
+    state:t=>({x:-3.4})},
+];
+const grid=document.querySelector('#grid'),cards=[];
+const whoSel=document.querySelector('#who'),timeSlider=document.querySelector('#time'),clock=document.querySelector('#clock');
+const stripCv=document.querySelector('#stripCv'),stripTitle=document.querySelector('#stripTitle');
+let phase=0,stopped=false,showGrid=false,stripScene=null;
+function build(){
+  grid.innerHTML='';cards.length=0;
+  const who=whoSel.value;
+  for(const s of SCENES){
+    if(who!=='all'&&s.who!==who)continue;
+    const root=document.createElement('article');root.className='card';
+    root.innerHTML=`<header><b>${s.name}</b><small>${s.sub}</small></header><canvas width="${W*2}" height="${H*2}"></canvas><footer>${s.note}</footer>`;
+    root.querySelector('canvas').onclick=()=>{stripScene=s;drawStrip();};
+    grid.append(root);
+    cards.push({s,g:root.querySelector('canvas').getContext('2d'),r:makeR(s.cam[0],s.cam[1],s.who)});
+  }
+  if(!stripScene||(who!=='all'&&stripScene.who!==who))stripScene=cards[0]?.s||null;
+  drawStrip();
+}
+function drawCourt(g,r,label){
+  g.fillStyle='#132230';g.fillRect(0,0,W,H);
+  const grad=g.createLinearGradient(0,GY-3,0,H);
+  grad.addColorStop(0,'#1f3d47');grad.addColorStop(1,'#12262f');
+  g.fillStyle=grad;g.fillRect(0,GY,W,H-GY);
+  // 地板纵深带（与实战一致的斜投影）
+  g.fillStyle='#244a5540';
+  g.beginPath();g.moveTo(0,GY);g.lineTo(W,GY);g.lineTo(W,GY+HW*r.sc*.085);g.lineTo(0,GY+HW*r.sc*.085);g.closePath();g.fill();
+  g.strokeStyle='#dff3ee66';g.lineWidth=1.5;
+  g.beginPath();g.moveTo(0,GY);g.lineTo(W,GY);g.stroke();
+  g.strokeStyle='#e9f7f2aa';g.lineWidth=2;
+  g.beginPath();g.moveTo(r.sx(0),GY);g.lineTo(r.sx(0),r.sy(YY.C.NET_H));g.stroke();
+  if(showGrid){
+    g.strokeStyle='#ffffff14';g.lineWidth=1;g.font='9px sans-serif';g.fillStyle='#ffffff55';
+    for(let x=-8;x<=8;x++){g.beginPath();g.moveTo(r.sx(x),0);g.lineTo(r.sx(x),GY);g.stroke();g.fillText(x+'m',r.sx(x)+2,10);}
+    for(let y=1;y<=6;y++){g.beginPath();g.moveTo(0,r.sy(y));g.lineTo(W,r.sy(y));g.stroke();g.fillText(y+'m',2,r.sy(y)-2);}
+  }
+  if(label){g.font='700 11px sans-serif';g.fillStyle='#e4bd79';g.textAlign='left';g.textBaseline='top';g.fillText(label,8,7);}
+}
+const PASSIVE={lingfeng:'yihan',canglan:'dishui',xiaohong:'biaochi',ranran:'hudie',ruibao:'zheteng',xingxing:'yekong',dingding:'jixie',houzi:'liansha',lu:'rizhi',laochen:'qiandao',
+  guoge:'jihui',tianchu:'canying',zhu:'kandong',bobo:'shihua',miaomiao:'dingzhou',mage:'gongxiu',nan:'lvyue',zhuzhu:'moyun',sun:'qiuyou',dong:'guance',pupil:'kejian',linyu:'jiyao',muqiu:'wuhou',xiaoguan:'suxieben'};
+function paint(g,r,s,t){
+  r.time=t;
+  const ents=s.ents(t),st=s.state?s.state(t):null;
+  const me={idx:0,side:-1,dir:1,x:st?.x??-3.2,y:st?.y??0,z:0,vx:st?.vx??0,vy:st?.vy??0,buff:st?.buff||{},cnt:st?.cnt||{},kit:{passive:PASSIVE[s.who]},passive:PASSIVE[s.who],onGround:(st?.y??0)<=.02};
+  const opp={idx:1,side:1,dir:-1,x:st?.ox??3.2,y:0,z:0,vx:0,vy:0,buff:st?.obuff||{},cnt:st?.ocnt||{},kit:{passive:st?.opassive||null},passive:st?.opassive||null,onGround:true};
+  const m={ents,players:[me,opp],
+    sk:{half:null},shuttle:s.shuttle?s.shuttle(t):{live:false},time:t,courtMode:'2d',halfOf:()=>YY.C.HALF,skillsOn:true,phase:'rally',hitCount:0,looks:[{name:LOOK_NAME[s.who]||'凌风'},{name:'对手'}]};  const o={meterFor:[0],landHint:[0],practice:!!st?.practice,labels:st?.labels,skillAims:st?.skillAims||[]};
+  const proj=(x,y,z)=>{const q=r.P(x,y,z||0);return{x:q[0],y:q[1],k:r.sc};};
+  g.save();
+  YY.SkillFX.ground(r,g,m,o,0);
+  YY.SkillFX.ribbonCourt?.(g,m,proj,YY.clamp(r.sc/45,.75,1.1),false);
+  YY.SkillFX.clubCourt?.(g,m,proj,false,r.quality!==0);
+  YY.SkillFX.net(r,g,m,o,0);
+  YY.SkillFX.air(r,g,m,o,0);
+  YY.SkillFX.top(r,g,m,o,0);
+  // 头顶技能卡（俱乐部 / 镜像 / 胶片）由渲染器显式调用
+  for(const p of m.players){
+    const q=r.P(p.x,p.y+2.35,0);
+    YY.SkillFX.clubPlayer?.(g,p,q[0],q[1],YY.clamp(r.sc/42,.7,1.05),m.time,0);
+  }
+  g.restore();
+}
+function draw(){
+  for(const {s,g,r} of cards){
+    g.setTransform(2,0,0,2,0,0);
+    drawCourt(g,r);
+    paint(g,r,s,phase*s.dur);
+  }
+  clock.textContent=(phase).toFixed(2);
+}
+function drawStrip(){
+  const s=stripScene;if(!s){stripTitle.textContent='连拍';return;}
+  const N=4,g=stripCv.getContext('2d'),cw=stripCv.width/N,ch=stripCv.height,sc=cw/W;
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,stripCv.width,stripCv.height);
+  stripTitle.textContent=`连拍 · ${s.name}（${s.sub}）— 点击任意卡片切换`;
+  const [a,b]=s.strip;
+  for(let i=0;i<N;i++){
+    const t=a+(b-a)*i/(N-1),r=makeR(s.cam[0],s.cam[1],s.who);
+    g.save();g.beginPath();g.rect(i*cw,0,cw,ch);g.clip();
+    g.translate(i*cw,(ch-H*sc)/2);g.scale(sc,sc);
+    drawCourt(g,r,`t=${t.toFixed(2)}s`);
+    paint(g,r,s,t);
+    g.restore();
+    g.strokeStyle='#30424e';g.lineWidth=1;g.strokeRect(i*cw+.5,.5,cw-1,ch-1);
+  }
+}
+whoSel.onchange=build;
+document.querySelector('#pause').onclick=e=>{stopped=!stopped;e.target.textContent=stopped?'播放':'暂停';};
+document.querySelector('#step').onclick=()=>{stopped=true;document.querySelector('#pause').textContent='播放';phase=(phase+.01)%1;timeSlider.value=phase;draw();};
+timeSlider.oninput=()=>{stopped=true;document.querySelector('#pause').textContent='播放';phase=+timeSlider.value;draw();};
+document.querySelector('#quality').onchange=e=>{for(const c of cards)c.r.quality=+e.target.value;draw();drawStrip();};
+document.querySelector('#gridToggle').onclick=e=>{showGrid=!showGrid;e.target.classList.toggle('on',showGrid);draw();drawStrip();};
+build();
+let last=0;
+function tick(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;if(!stopped){phase=(phase+dt/3.2)%1;timeSlider.value=phase;draw();}requestAnimationFrame(tick);}
+requestAnimationFrame(tick);
+window.VFXLab={cards,draw,drawStrip,scenes:SCENES,
+  setPhase:p=>{stopped=true;phase=p;timeSlider.value=p;draw();},
+  setStrip:id=>{stripScene=SCENES.find(s=>s.id===id)||stripScene;drawStrip();},
+  setQuality:q=>{for(const c of cards)c.r.quality=q;draw();drawStrip();}};
+</script>
+</html>

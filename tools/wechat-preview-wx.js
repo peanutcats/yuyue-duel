@@ -1,11 +1,12 @@
 /* Browser preview only; excluded from the WeChat package. */
 (function () {
   const listeners = new Map(), emit = (name, value) => { for (const fn of listeners.get(name) || []) fn(value); };
-  const on = name => fn => { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); };
+  const on = name => fn => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); };
   let screen;
   window.GameGlobal = window;
   window.__wx = { emit };
   window.wx = {
+    createImage: () => new Image(),
     createCanvas() { const c = document.createElement('canvas'); if (!screen) { screen = c; c.id = 'game'; document.body.prepend(c); } return c; },
     getWindowInfo() {
       const mode = new URLSearchParams(location.search).get('safe'), safe = mode != null;
@@ -25,11 +26,23 @@
     onShareAppMessage(fn) { this.shareProvider = fn; }, showShareMenu() {},
     shareAppMessage(data) { window.__lastShare = data; console.info('分享预览', data); },
     showToast({ title }) { console.info('提示：' + title); },
-    showModal({ title, content, success }) { success?.({ confirm: confirm(title + '\n\n' + content), cancel: false }); },
+    onKeyboardInput:on('text'),offKeyboardInput:fn=>listeners.get('text')?.delete(fn),
+    onKeyboardComplete:on('textdone'),offKeyboardComplete:fn=>listeners.get('textdone')?.delete(fn),
+    showKeyboard({defaultValue,maxLength}){
+      this.hideKeyboard();const el=this.textField=document.createElement('input');
+      el.value=defaultValue;el.maxLength=maxLength;el.setAttribute('aria-label','编辑游戏文本');
+      el.style.cssText='position:fixed;left:50%;top:50%;width:1px;opacity:0;pointer-events:none;font-size:16px';
+      document.body.append(el);
+      el.oninput=()=>emit('text',{value:el.value});
+      el.onblur=()=>{const value=el.value;this.hideKeyboard();emit('textdone',{value});};
+      el.onkeydown=e=>{e.stopPropagation();if(!e.isComposing&&(e.key==='Enter'||e.key==='Escape'))el.blur();};
+      el.focus({preventScroll:true});el.select();
+    },
+    hideKeyboard(){if(this.textField){this.textField.onblur=null;this.textField.remove();this.textField=null;}},
     vibrateShort() {}, setInnerAudioOption() {}, loadSubpackage({success}) { queueMicrotask(()=>success?.()); return {}; },
     createInnerAudioContext() {
-      const audio = new Audio();
-      return { set src(value) { audio.src = '/minigame/' + value; }, set volume(value) { audio.volume = value; }, set obeyMuteSwitch(_) {}, play() { audio.play().catch(() => {}); }, stop() { audio.pause(); audio.currentTime = 0; }, seek(t) { if (audio.readyState) audio.currentTime = t; }, onEnded: fn => audio.addEventListener('ended', fn), onStop() {}, onError: fn => audio.addEventListener('error', fn), destroy() { audio.pause(); audio.src = ''; } };
+      const audio = new Audio(); let offset=0;
+      return { set src(value) { audio.src = '/minigame/' + value; }, set volume(value) { audio.volume = value; }, get currentTime(){return audio.currentTime;}, get playbackRate(){return audio.playbackRate;}, set playbackRate(value){audio.playbackRate=value;}, set startTime(value){offset=value;}, set obeyMuteSwitch(_) {}, set loop(value) { audio.loop=!!value; }, get loop() { return audio.loop; }, set autoplay(value) { audio.autoplay=!!value; }, play() { if(offset){const seek=()=>{audio.currentTime=offset;offset=0;};if(audio.readyState)seek();else audio.addEventListener('loadedmetadata',seek,{once:true});} audio.play().catch(() => {}); }, stop() { audio.pause(); audio.currentTime = 0; }, seek(t) { if (audio.readyState) audio.currentTime = t; }, onPlay: fn => audio.addEventListener('playing', fn), onEnded: fn => audio.addEventListener('ended', fn), onStop() {}, onError: fn => audio.addEventListener('error', fn), destroy() { audio.pause(); audio.src = ''; } };
     },
     connectSocket({ url }) {
       const socket = new WebSocket(url);

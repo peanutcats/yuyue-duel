@@ -1,0 +1,25 @@
+!function(){"use strict";const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,i=t.C,{clamp:s}=t;class AI3D extends t.AI{constructor(i,s,e,n){super(i,s,e,n),
+this.level3D=t.AI_LEVELS[e]||t.AI_LEVELS.normal,this.seen3D=-1,this.think3D=0}update(e){const n=this.m,h=n.players[this.i],a=n.shuttle,o=n.inputs[this.i],l=this.level3D;if(o.move=0,o.strafe=0,this.planPoint(),this.schoolAI(e))return
+;if("point"===n.phase||"over"===n.phase)return;if("serve"===n.phase){if(n.skillsOn&&h.kit&&!n.serving&&n.serveT>.35&&this.thinkPre(),n.server===this.i&&!n.serving&&n.serveT>.8){const t=this.serveStroke();t&&(o.move="clear"===t?.5:-.5,
+o.presses.push({btn:t,strokeAim:{x:0,y:o.move}}))}return}if(this.clubBlind())return;if(a.hide||a.veil>0)return void this.moveTo3D(this.plan?.standX??3.2*h.side,this.plan?.standZ??0,.65);if(a.ctl&&"geoLine"!==a.ctl.k){const t=a.ctl
+;if(n.skillsOn&&h.kit&&this.thinkSkill(!1),t.o===this.i&&"relay"===t.k&&"clone"!==t.to){const i=t.P?.[2];i&&this.moveTo3D(i[0]-.55*h.dir,t.toZ??a.z??0,.9)
+}else t.o===this.i&&"orbit"===t.k||this.moveTo3D(h.side*s(Math.abs(a.x)+.6,1,4.5),s(a.z||0,-2.5,2.5),.78);return this.plan=null,void(this.fired3D=!1)}if(n.entOf("geoDash",this.i))return this.plan=null,void(this.fired3D=!1);if(this.decoy3D){
+const i=n.ents.find(t=>t.id===this.decoy3D.id);i&&!t.mirageMotionReadable(i)||(this.decoy3D=null,this.plan=null,this.fired3D=!1,this.think3D=0)}const r=a.live&&(a.lastHitter!==this.i||a.selfToss===this.i)
+;if(this.seen3D!==n.hitCount&&r&&a.lastHitter!==this.i&&!n.pred?.hidden&&Number.isFinite(n.pred?.landZ)&&(this.laneHabit=s(.58*(this.laneHabit||0)+.42*n.pred.landZ,-2.1,2.1)),(this.seen3D!==n.hitCount||h.replan)&&(this.seen3D=n.hitCount,
+this.react3D=n.time+l.react,this.plan=null,this.fired3D=!1,h.replan=!1),r&&!this.fired3D&&n.time>this.react3D&&n.time>=this.think3D){if(this.think3D=n.time+.11,h.fooled&&!this.decoy3D){h.fooled=!1
+;const i=n.ents.find(i=>["fake","dirty"].includes(i.k)&&i.o!==this.i&&!t.mirageMotionReadable(i));i&&Math.random()>l.read&&(this.decoy3D={id:i.id,until:n.time+.7-.4*l.read})}
+const e=this.decoy3D&&this.decoy3D.until>n.time?n.ents.find(t=>t.id===this.decoy3D.id):null;e||(this.decoy3D=null);const o=e?{...t.simulate3D({...e,space3D:!0},n.physEnv()),t0:n.time
+}:n.pred?.pts&&!n.pred.hidden?n.pred:t.simulate3D(a,n.flightEnv(),!0,n.pred?.hidden?.26:7),r=n.time-(o.t0??n.time),d=n.maxSpeed(h),c=.23*l.err;let p=null;for(const e of o.pts||[]){const a=n.realT(Math.max(0,e.t-r))
+;if(a<.07||h.side*e.x<.5||e.y<.65||e.y>3.45)continue;const o=e.x-.48*h.dir,l=s(e.z-.24*h.dir,-2.9,2.9);if(Math.abs(l)>3||Math.abs(o)>i.X_FAR)continue;const m=o-h.x,u=l-h.z,f=Math.hypot(m,u),D=d*t.courtMoveScale(h,{move:m*h.dir,strafe:u
+}),v=f?(h.vx*m+h.vz*u)/f:0,y=f/Math.max(1,D)+Math.max(0,D-v)/(2*i.ACCEL),b=e.y>2.55;if(!(y>a+.06||b&&a<.3)){p={standX:o,standZ:l+t.gauss()*c,tContact:n.time+a,y:e.y,band:b?"smash":e.y>1.5?"over":"low",jumpAt:b?n.time+a-.34:null};break}}
+p?this.plan=p:this.plan||(this.plan={standX:h.side*s(Math.abs(o.landX),.6,6.8),standZ:s(o.landZ??0,-2.8,2.8),tContact:n.time+.3,band:"none"})}if(r&&this.plan&&n.time>this.react3D){this.moveTo3D(this.plan.standX,this.plan.standZ,1)
+;const t=this.plan.tContact-n.time;if(this.plan.jumpAt&&n.time>=this.plan.jumpAt&&h.onGround&&h.stamina>(i.STAM_LOW||22)+4&&(o.presses.push({btn:"jump"}),this.plan.jumpAt=null),
+!this.fired3D&&t<=.11+l.timing&&t>-.18&&"none"!==this.plan.band){this.shotMod=0
+;const t=this.decideShot(this.plan),i=this.counterTarget(),e=i&&i.deep===("clear"===t)&&Math.random()<l.read?i.z:this.chooseLane(t),n="smash"===t?Math.abs(this.opponent().x)<3.3?.7:-.55:"drop"===t?.4*this.shotMod-.35:.38+.4*this.shotMod,h=s((e-a.z)/4.1,-1,1),r=Math.max(1,Math.hypot(n,h))
+;o.presses.push({btn:t,strokeAim:{x:h/r,y:n/r}}),this.fired3D=!0}this.fired3D&&!h.swing&&!h.shotQueue3D&&a.live&&a.lastHitter!==this.i&&n.ringError(h,a)<n.reachFor(h)&&Math.random()<.35&&o.presses.push({btn:"clear"})
+}else if(!r&&n.time>(this.react3D||0)+l.recDelay){const t="hudie"===h.passive,i=h.buff.silkReady>0?h.cnt.ribbon?.field:null,e=t?2.25:3.25+this.style.home+("net"===this.tactic?-.35:"length"===this.tactic?.25:0)
+;this.moveTo3D(h.side*e,i?.z??s(.22*(a.z||0)+(this.laneHabit||0)*l.read*.32,-1.1,1.1),l.recover)}n.skillsOn&&h.kit&&this.thinkSkill(r)}chooseLane(e){
+const n=this.opponent(),h=this.L.read,a=s(n.z+.22*n.vz*h,-2.6,2.6),o="length"===this.tactic?1.9:2.17,l={left:.85+Math.max(0,a)*h,right:.85+Math.max(0,-a)*h,body:"smash"===e?1.15:.34,straight:this.p.stamina<(i.STAM_FRESH||45)?1.6:.75}
+;return this.lastLane&&(l[this.lastLane]*=.52),this.lastLane=t.pick(l),{left:-o,right:o,body:n.z,straight:this.m.shuttle.z}[this.lastLane]}moveTo3D(t,i,e){
+const n=this.m.players[this.i],h=this.m.inputs[this.i],a=this.m.ents.find(i=>"cone"===i.k&&i.o!==this.i&&Math.abs(i.x-n.x)<.8&&Math.abs(i.z-n.z)<.6&&(i.x-n.x)*(t-n.x)>0);a&&n.onGround&&(i=s(a.z+.9*(n.z>a.z?1:-1),-2.8,2.8))
+;const o=t-n.x,l=i-n.z,r=Math.hypot(o,l);if(r<.1)return;const d=s(r/.48,0,1)*e;h.move=o/r*n.dir*d,h.strafe=l/r*d}}t.AI3D=AI3D,t.createAI=(i,...s)=>new("3d"===i.courtMode?AI3D:t.AI)(i,...s)}();

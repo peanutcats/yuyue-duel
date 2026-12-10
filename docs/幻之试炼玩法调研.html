@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>幻之试炼玩法调研</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+    </style>
+    <style>
+      :root {
+        --bg: #f2f3f6;
+        --surface: #ffffff;
+        --surface-2: #e9ebf0;
+        --ink: #191c26;
+        --ink-2: #4c5265;
+        --ink-3: #7a8095;
+        --line: #d6d9e2;
+        --accent: #b93a1e;      /* 朱砂 */
+        --accent-soft: #fbeae5;
+        --indigo: #2e3d6e;      /* 绀青 */
+        --indigo-soft: #e6eaf5;
+        --gold: #9a7414;
+        --gold-soft: #f7efdb;
+        --warn-bg: #fdf3e3;
+        --warn-line: #e3b45c;
+        --warn-ink: #6d4d07;
+        --ok: #2e6b46;
+        --radius: 14px;
+        --serif: "Noto Serif SC", "Songti SC", "SimSun", serif;
+        --sans: "Noto Sans SC", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #101219;
+          --surface: #191c26;
+          --surface-2: #222635;
+          --ink: #eceef4;
+          --ink-2: #b3b9c9;
+          --ink-3: #7f8699;
+          --line: #31364a;
+          --accent: #e0684a;
+          --accent-soft: #3a231d;
+          --indigo: #93a5dd;
+          --indigo-soft: #232a44;
+          --gold: #d3ab4a;
+          --gold-soft: #332b16;
+          --warn-bg: #33280f;
+          --warn-line: #8a6a24;
+          --warn-ink: #ecc97e;
+          --ok: #7cc79b;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 16px;
+        line-height: 1.75;
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: var(--indigo); text-decoration: none; border-bottom: 1px dotted var(--indigo); word-break: break-all; }
+      a:hover { border-bottom-style: solid; }
+
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+      /* ---------- Hero ---------- */
+      .hero {
+        background: linear-gradient(160deg, #1d2440 0%, #232a4d 55%, #33222e 100%);
+        color: #f2f0ea;
+        padding: 52px 0 44px;
+        border-bottom: 4px solid var(--accent);
+      }
+      .hero .kicker {
+        font-size: 13px; letter-spacing: .35em; color: #d8a48f; margin: 0 0 14px;
+      }
+      .hero h1 {
+        font-family: var(--serif); font-weight: 900;
+        font-size: clamp(34px, 6vw, 56px); line-height: 1.2; margin: 0 0 8px;
+      }
+      .hero .sub {
+        font-family: var(--serif); font-size: clamp(17px, 2.6vw, 22px);
+        color: #c9cede; margin: 0 0 22px; font-weight: 600;
+      }
+      .hero .lede { max-width: 760px; color: #dfe2ee; margin: 0 0 26px; font-size: 16.5px; }
+      .hero .lede strong { color: #fff; }
+      .stat-row { display: flex; flex-wrap: wrap; gap: 12px; }
+      .stat {
+        background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18);
+        border-radius: 10px; padding: 10px 16px; min-width: 128px;
+      }
+      .stat b { display: block; font-family: var(--serif); font-size: 24px; line-height: 1.25; color: #fff; }
+      .stat span { font-size: 12.5px; color: #b9bfd4; }
+      .hero .meta { margin-top: 22px; font-size: 13px; color: #9aa1ba; }
+
+      /* ---------- Nav ---------- */
+      nav.toc {
+        position: sticky; top: 0; z-index: 20;
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--line);
+      }
+      nav.toc .wrap { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-top: 10px; padding-bottom: 10px; }
+      nav.toc a {
+        border: none; color: var(--ink-2); font-size: 14px; font-weight: 500;
+        padding: 6px 12px; border-radius: 999px; min-height: 36px; display: inline-flex; align-items: center;
+      }
+      nav.toc a:hover { background: var(--surface-2); color: var(--ink); }
+
+      /* ---------- Sections ---------- */
+      section { padding: 46px 0 8px; }
+      .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+      .sec-no {
+        font-family: var(--serif); font-weight: 900; font-size: 15px; color: var(--accent);
+        border: 1.5px solid var(--accent); border-radius: 50%;
+        width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; flex: none;
+        transform: translateY(6px);
+      }
+      h2 { font-family: var(--serif); font-weight: 900; font-size: clamp(24px, 4vw, 32px); margin: 0; line-height: 1.35; }
+      .sec-desc { color: var(--ink-2); margin: 4px 0 24px; max-width: 780px; }
+      h3 { font-family: var(--serif); font-weight: 700; font-size: 20px; margin: 30px 0 10px; }
+      h4 { font-size: 16px; font-weight: 700; margin: 20px 0 6px; }
+      p { margin: 0 0 12px; }
+      ul, ol { margin: 0 0 14px; padding-left: 1.4em; }
+      li { margin-bottom: 5px; }
+      strong { font-weight: 700; }
+
+      .card {
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 20px 22px; margin-bottom: 16px;
+      }
+      .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+      .card h3:first-child, .card h4:first-child { margin-top: 0; }
+
+      .callout {
+        border-radius: var(--radius); padding: 16px 20px; margin: 18px 0;
+        background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink);
+        font-size: 15px;
+      }
+      .callout b { font-weight: 700; }
+      .callout p:last-child { margin-bottom: 0; }
+
+      .tag {
+        display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.6;
+        padding: 1px 8px; border-radius: 5px; vertical-align: 2px; white-space: nowrap;
+      }
+      .tag-official { background: var(--indigo-soft); color: var(--indigo); }
+      .tag-player { background: var(--accent-soft); color: var(--accent); }
+      .tag-data { background: var(--gold-soft); color: var(--gold); }
+      .tag-doubt { background: var(--surface-2); color: var(--ink-2); }
+
+      blockquote {
+        margin: 14px 0; padding: 12px 18px; border-left: 3px solid var(--accent);
+        background: var(--surface); color: var(--ink-2); font-family: var(--serif); font-size: 16.5px;
+      }
+      .src { font-size: 13px; color: var(--ink-3); }
+      .src a { color: var(--ink-3); border-color: var(--ink-3); }
+
+      /* ---------- Tables ---------- */
+      .table-scroll { margin: 0 0 20px; }
+      table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14.5px; }
+      th, td { padding: 11px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+      th { background: var(--surface-2); font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+      tr:last-child td { border-bottom: none; }
+      td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+      @media (max-width: 680px) {
+        table, tbody, tr, td { display: block; width: 100%; }
+        thead { display: none; }
+        tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+        tr:last-child { border-bottom: none; }
+        td { border-bottom: none; padding: 4px 14px; }
+        td::before {
+          content: attr(data-label); display: block;
+          font-size: 12px; font-weight: 700; color: var(--ink-3); margin-bottom: 1px;
+        }
+        td.num { white-space: normal; }
+      }
+
+      /* ---------- Timeline ---------- */
+      .timeline { position: relative; margin: 8px 0 10px; padding-left: 26px; }
+      .timeline::before {
+        content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px;
+        width: 2px; background: var(--line);
+      }
+      .tl-item { position: relative; padding: 0 0 20px; }
+      .tl-item::before {
+        content: ""; position: absolute; left: -25px; top: 8px;
+        width: 12px; height: 12px; border-radius: 50%;
+        background: var(--surface); border: 3px solid var(--indigo);
+      }
+      .tl-item.major::before { border-color: var(--accent); background: var(--accent-soft); }
+      .tl-date { font-family: var(--serif); font-weight: 700; font-size: 15px; color: var(--indigo); }
+      .tl-item.major .tl-date { color: var(--accent); }
+      .tl-body { color: var(--ink-2); font-size: 15px; }
+      .tl-body strong { color: var(--ink); }
+
+      /* ---------- Flow ---------- */
+      .flow { display: flex; flex-direction: column; gap: 0; margin: 16px 0 22px; }
+      .flow-step {
+        display: flex; gap: 14px; background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 14px 18px; position: relative;
+      }
+      .flow-step + .flow-step { margin-top: 26px; }
+      .flow-step + .flow-step::before {
+        content: "↓"; position: absolute; top: -27px; left: 30px;
+        color: var(--accent); font-size: 18px; font-weight: 700;
+      }
+      .flow-step .n {
+        flex: none; width: 40px; height: 40px; border-radius: 10px;
+        background: var(--indigo); color: #fff; font-family: var(--serif); font-weight: 900;
+        display: flex; align-items: center; justify-content: center; font-size: 17px;
+      }
+      .flow-step.final .n { background: var(--accent); }
+      .flow-step h4 { margin: 2px 0 4px; font-size: 16.5px; }
+      .flow-step p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+
+      /* ---------- Tabs ---------- */
+      .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+      .tabs button {
+        font-family: var(--sans); font-size: 14.5px; font-weight: 700; cursor: pointer;
+        padding: 8px 18px; border-radius: 999px; min-height: 40px;
+        border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-2);
+      }
+      .tabs button[aria-selected="true"] { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+      .tab-panel { display: none; }
+      .tab-panel.active { display: block; }
+
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+      .chip {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+        padding: 6px 12px; font-size: 14px;
+      }
+      .chip b { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+      .redline {
+        background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--accent);
+        border-radius: var(--radius); padding: 18px 22px;
+      }
+      .redline .rl-no { font-family: var(--serif); font-weight: 900; color: var(--accent); font-size: 26px; line-height: 1; }
+      .redline h4 { margin: 8px 0 6px; font-size: 17px; }
+      .redline p { color: var(--ink-2); font-size: 14.5px; margin: 0; }
+      .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      @media (max-width: 860px) { .grid-3 { grid-template-columns: 1fr; } }
+
+      .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      @media (max-width: 720px) { .pros-cons { grid-template-columns: 1fr; } }
+      .pros-cons ul { list-style: none; padding: 0; margin: 0; }
+      .pros-cons li { padding-left: 22px; position: relative; margin-bottom: 8px; font-size: 15px; }
+      .pros-cons .pro li::before { content: "＋"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+      .pros-cons .con li::before { content: "－"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+
+      .avoid { list-style: none; padding: 0; margin: 0; }
+      .avoid li { padding: 10px 14px 10px 40px; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; font-size: 15px; }
+      .avoid li::before { content: "✕"; position: absolute; left: 14px; top: 10px; color: var(--accent); font-weight: 700; }
+
+      footer {
+        margin-top: 56px; border-top: 1px solid var(--line); padding: 28px 0 40px;
+        color: var(--ink-3); font-size: 13.5px;
+      }
+      .src-list { font-size: 14px; }
+      .src-list li { margin-bottom: 7px; }
+    </style>
+  </head>
+  <body>
+
+    <header class="hero">
+      <div class="wrap">
+        <p class="kicker">玩 法 调 研 · 设 计 借 鉴</p>
+        <h1>幻之试炼</h1>
+        <p class="sub">《火影忍者》手游的单人 Roguelike 爬塔玩法全解</p>
+        <p class="lede">一局选 1 名忍者，随机连打 <strong>7 关 Boss</strong>，沿途在宝箱、光门、商店里<strong>三选一拿能力卡牌构筑 Build</strong>，死掉即整局作废重开；局外再用「幻之恩赐」「幻之藏品」做跨局成长。本页系统整理了它的设计思路、完整流程、流派系统与玩家口碑，并给出可移植到 1v1 休闲对战小游戏的设计清单。</p>
+        <div class="stat-row">
+          <div class="stat"><b>7 关</b><span>单局结构 · 含隐藏关与幻神难度</span></div>
+          <div class="stat"><b>5,570,401 人</b><span>2021 年 6 月 II 代参与人数（官方数据帖）</span></div>
+          <div class="stat"><b>270,604 人</b><span>同期获得最高称号「幻神」</span></div>
+          <div class="stat"><b>2020 → 2026</b><span>I / II / III / IV 代反复限时返场</span></div>
+        </div>
+        <p class="meta">调研时间：2026-12-09（CST）· 方式：网页检索与原文核对，未登录游戏实测 · 标注约定：<span class="tag tag-official">官方</span> 官方公告/官方攻略　<span class="tag tag-player">玩家攻略</span> 社区总结，未经官方证实　<span class="tag tag-data">解包</span> 客户端配置数据　<span class="tag tag-doubt">存疑</span> 多源冲突或单源说法</p>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="目录">
+      <div class="wrap">
+        <a href="#s1">速览</a>
+        <a href="#s2">版本时间线</a>
+        <a href="#s3">核心设计思路</a>
+        <a href="#s4">玩法流程</a>
+        <a href="#s5">系统细节</a>
+        <a href="#s6">玩家评价</a>
+        <a href="#s7">借鉴设计清单</a>
+        <a href="#s8">未确认事项与来源</a>
+      </div>
+    </nav>
+
+    <main class="wrap">
+
+      <!-- ============ 1 速览 ============ -->
+      <section id="s1">
+        <div class="sec-head"><span class="sec-no">1</span><h2>速览：先记住这四件事</h2></div>
+        <div class="callout">
+          <p><b>最重要的前提：</b>「幻之试炼」不是一个固定版本，而是 2020 年起反复返场、每次改版的<strong>限时活动</strong>。I / II / III / IV 代的最终 Boss、开局方式、流派系统都不同——引用任何一条规则前，必须先注明它属于哪一代，否则极易张冠李戴。</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>它是什么</h3>
+            <p>腾讯魔方工作室《火影忍者》手游里的<strong>单人 Roguelike（肉鸽）横版格斗爬塔</strong>。官方多年口径一致：「充满随机元素的单人挑战玩法」，参与条件等级 ≥20 级 <span class="tag tag-official">官方</span>。底层是横版格斗操作（普攻 + 2 技能 + 奥义 + 秘卷 + 通灵 + 替身），上层套肉鸽循环。</p>
+            <p>目标分层：日常/每周刷奖励 → 通关 6 关拿「幻之征服者」→ 用弱角通 7 关拿「幻神」→ 无尽模式刷层数。<strong>同一玩法同时服务轻度刷奖励玩家和硬核挑战玩家。</strong></p>
+          </div>
+          <div class="card">
+            <h3>最新状态（2025–2026）</h3>
+            <ul>
+              <li><strong>2025-05-30 至 07-03</strong> 限时回归，唯一官宣改动：第一关「许愿之境」祝福可重新刷新一次 <span class="tag tag-official">官方</span>。</li>
+              <li><strong>2026 年 9 月底</strong>更新新增「幻之藏品」系统 <span class="tag tag-official">官方预告</span>，10 月社区实测确认已上线。</li>
+              <li>藏品让难度大降，被戏称从「轮椅」升级为「电动轮椅」；但同期改版又被批「不能选流派、卡牌全随机、商店奇贵、卡死 Bug 多」，评价两极 <span class="tag tag-player">玩家讨论</span>。</li>
+              <li>最近一次大改版是 <strong>2024-09-29</strong> 的「全面改版」（忍者天赋 + 忍者解锁），不要误记为 2026 年，详见时间线勘误。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>最值得借鉴的 5 点</h3>
+            <ol>
+              <li>开局「许愿 / 自选流派金卡」定方向 + 局内三选一卡牌构筑；</li>
+              <li>「保血 ≥90% / 无伤 / 速杀 → 开光门拿稀有奖励」的<strong>表现奖励门</strong>，用操作对冲随机；</li>
+              <li>两轮解锁制（通 5 关 → 通 6 关拿英雄之证 → 开 7 关幻神难度）制造长期目标；</li>
+              <li>弱角挑战（低属性「无用之人」）+ 称号升星，做零数值膨胀的炫耀目标；</li>
+              <li>局外藏品/恩赐提供<strong>可选难度调节</strong>：轮椅与硬核由玩家自选。</li>
+            </ol>
+          </div>
+          <div class="card">
+            <h3>最不宜照搬的</h3>
+            <ul>
+              <li>全部火影 IP 绑定内容：忍者、秘卷、通灵、查克拉/奥义豆、仙人兜/带土等 Boss 演出；</li>
+              <li>建立在「刷 Boss 拿 S 忍碎片 / 轮回石」等长线养成经济上的奖励结构；</li>
+              <li>横版格斗的普攻连招、替身、霸体、后摇取消等重操作体系；</li>
+              <li>「幻神 27 万人通过」这类与火影玩家基数绑定的难度标尺。</li>
+            </ul>
+            <p>应抽取的是「随机构筑 + 表现门 + 失败重开」的骨架，换成自有角色/技能池与短局奖励。完整清单见<a href="#s7">第 7 节</a>。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 2 时间线 ============ -->
+      <section id="s2">
+        <div class="sec-head"><span class="sec-no">2</span><h2>版本时间线：六年、四代、反复返场</h2></div>
+        <p class="sec-desc">幻之试炼以「限时活动」形态不定期返场，每次约开放一个月。理解它的第一步，是把每条规则放回它所属的代际。</p>
+        <div class="timeline">
+          <div class="tl-item">
+            <div class="tl-date">2020-10-08 前</div>
+            <div class="tl-body"><strong>幻之试炼 I 已上线；II 上线</strong>，官方在 TapTap 发布 II 代通关宝典。II 代新增三代目情报、影分身之术（最多 4 个分身）、战斗伙伴蛤蟆龙；第六关新增首领佩恩「天道」，第七关为带土「忍界大战」；隐藏忍者奇拉比「少年」。 <span class="tag tag-official">官方</span><br /><span class="src">来源：<a href="https://www.taptap.cn/moment/63184440892853220">TapTap 官方帖（2020-10-08）</a></span></div>
+          </div>
+          <div class="tl-item">
+            <div class="tl-date">2021-07-02（官方数据帖）</div>
+            <div class="tl-body">2021 年 6 月 II 代返场数据：<strong>参与 5,570,401 人，通过第六关 3,400,192 人，获「幻神」270,604 人</strong>——通过率约六成、幻神率约 4.9%，是少见的官方难度标尺数据。 <span class="tag tag-official">官方</span><br /><span class="src">来源：<a href="https://www.taptap.cn/moment/159955053048758796">TapTap 官方数据帖</a></span></div>
+          </div>
+          <div class="tl-item">
+            <div class="tl-date">2023-06</div>
+            <div class="tl-body">抖音出现「幻之试炼 4：第七关破面带土通关攻略」，说明 <strong>IV 代在 2023 年中已存在</strong>，晚于 II / III。 <span class="tag tag-player">玩家视频</span><br /><span class="src">来源：<a href="https://www.douyin.com/shipin/7420646742745483283">抖音视频（2023-06-24）</a></span></div>
+          </div>
+          <div class="tl-item major">
+            <div class="tl-date">2024-09-29 至 10-31 · 大改版</div>
+            <div class="tl-body"><strong>「新幻之试炼」全面改版</strong>，官方公告四点：① 新增忍者天赋（挑战中提升忍者等级、升级天赋）；② 增加忍者解锁（做任务解锁新忍者）；③ 部分关卡与彩蛋关卡更新；④ 可用忍者与挑战首领更新。玩家侧补充：开局可自选流派、新增神秘商人（满足条件才可见）、修罗高难模式、伙伴可带两个但削弱为辅助。 <span class="tag tag-official">官方</span> <span class="tag tag-player">玩家攻略</span><br /><span class="src">来源：<a href="https://www.wangyoushe.com/info/Ej7YX">官方公告转载</a>；<a href="https://www.douyin.com/shipin/7420279155734054923">抖音先遣介绍</a></span></div>
+          </div>
+          <div class="tl-item">
+            <div class="tl-date">2025-05-30 至 07-03</div>
+            <div class="tl-body"><strong>限时回归</strong>，唯一官宣改动：第一关许愿之境祝福可重新刷新一次；其余沿用 IV 代框架（每周奖励、幻之征服者/幻神称号）。 <span class="tag tag-official">官方</span><br /><span class="src">来源：<a href="https://www.wangyoushe.com/info/Ej7hS">官方公告转载</a></span></div>
+          </div>
+          <div class="tl-item">
+            <div class="tl-date">2026-06</div>
+            <div class="tl-body">社区讨论热度骤降：玩家称「最近几次几乎没大改动」「幻神太简单」「版本两年没更新」。 <span class="tag tag-player">玩家讨论</span><br /><span class="src">来源：<a href="https://new.233leyuan.com/post-detail/2068748367827189760">233乐园帖子（2026-06-22）</a></span></div>
+          </div>
+          <div class="tl-item major">
+            <div class="tl-date">2026-09 月底 · 新增幻之藏品</div>
+            <div class="tl-body">官方 8 月预告 9 月底更新<strong>新增「幻之藏品」系统</strong>，「策略升级，为学员挑战幻神提供助力」——预告未公布藏品清单与数值。10 月玩家实测：藏品界面含「仙人之符」等多款藏品，提供强力局前增益（如回复流集齐五影祝福可打无尽 80 层），难度大降。 <span class="tag tag-official">官方预告</span> <span class="tag tag-player">玩家实测</span><br /><span class="src">来源：<a href="https://www.233leyuan.com/post-detail/2085654402721607680">官方预告转载</a>；<a href="https://www.233leyuan.com/post-detail/2109290449560653824">玩家热议帖（2026-10-11）</a></span></div>
+          </div>
+        </div>
+        <div class="callout">
+          <p><b>时间线勘误（重要）：</b>英文解包站 narutomobile.wiki 称本轮活动为「2026-09-29 至 2026-10-29」。但同组日期（9 月 29 日–10 月 31 日）的中文官方公告转载内文明确写着「2024《火影忍者》手游秋季赛」，因此 <strong>9 月 29 日全面改版的年份应为 2024 年</strong>，该 wiki 很可能误标年份。本页采用 2024-09-29；2026 年 9–10 月返场的具体起止日期未找到可信官方原文，列为未能确认（见<a href="#s8">第 8 节</a>）。</p>
+          <p><b>首上线日期同样未能确认：</b>只确定 II 在 2020-10-08 前已上线、I 更早，未找到 I 代首发的官方公告日期。</p>
+        </div>
+      </section>
+
+      <!-- ============ 3 核心设计 ============ -->
+      <section id="s3">
+        <div class="sec-head"><span class="sec-no">3</span><h2>核心设计思路</h2></div>
+        <p class="sec-desc">幻之试炼的设计骨架可以拆成四层：肉鸽要素的完整映射、三层随机与三个「减随机阀门」、「单核放大」的构筑逻辑、以及以零成本重开为前提的难度曲线。</p>
+
+        <h3>3.1 肉鸽要素：逐项对应经典 Roguelike</h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>肉鸽要素</th><th>幻之试炼的实现</th></tr></thead>
+            <tbody>
+              <tr><td data-label="肉鸽要素"><strong>随机地图 / 房间</strong></td><td data-label="实现">每关由随机格子/房间组成，含遭遇战（小怪）、首领房、商店、神秘房间、彩蛋房间；小怪种类、陷阱（木叶森林全程陷阱跟踪、霸体武士剑气）随机出现 <span class="tag tag-player">玩家攻略</span></td></tr>
+              <tr><td data-label="肉鸽要素"><strong>随机敌人</strong></td><td data-label="实现">每关首领从 Boss 池随机（汉、鬼灯满月、绝、再不斩、三船、佩恩等），玩家会为刷到「好打的 Boss」而重开</td></tr>
+              <tr><td data-label="肉鸽要素"><strong>随机奖励三选一</strong></td><td data-label="实现">每关结束宝箱、光门、商店刷新均给随机能力卡牌；IV 代开局自选流派金卡、2025 年许愿之境可重刷一次，都是「给随机性加一个可控锚点」</td></tr>
+              <tr><td data-label="肉鸽要素"><strong>局内成长、局外清零</strong></td><td data-label="实现">一局内攻击/生命/暴击/技能 CD 不断叠加；死亡或通关后局内 Build 清零，下局重抽</td></tr>
+              <tr><td data-label="肉鸽要素"><strong>永久 / 半永久成长</strong></td><td data-label="实现">「幻之恩赐」（解锁能力槽、攒试炼币）、忍者解锁（做任务解锁）、忍者天赋（局内升级）、2026 年幻之藏品（局前配装）</td></tr>
+              <tr><td data-label="肉鸽要素"><strong>失败重开是核心循环</strong></td><td data-label="实现">死亡 = 整局作废；玩家主动「提前结束挑战、重新来过」也是官方认可的策略（三代目情报提示第五关 Boss 打不过就重开）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>3.2 随机性设计：三层随机 + 三个减随机阀门</h3>
+        <div class="grid-2">
+          <div class="card">
+            <h4>三层随机（挫败感来源）</h4>
+            <ol>
+              <li><strong>Boss 随机</strong>：首领池随机，第一关 Boss 难度差异极大（如三船会闪、技能打不全）。玩家策略是「第一关刷到难 Boss 直接重置」——用重开次数换开局质量，是该玩法最被诟病也最核心的随机性。</li>
+              <li><strong>卡牌随机</strong>：宝箱/光门/商店卡牌随机，存在「想要的流派卡不来」。2026 年 10 月玩家集中吐槽「不能选流派但卡牌全部随机，最终成大杂烩，什么伤害都没起来」。</li>
+              <li><strong>房间/事件随机</strong>：神秘商人、彩蛋房间（宁次情报、白狼森林暗道、酒馆猫尾等）随机出现。</li>
+            </ol>
+          </div>
+          <div class="card">
+            <h4>减随机阀门（设计亮点）</h4>
+            <ul>
+              <li><strong>开局自选流派（IV 代）</strong>：先定方向再抽卡，减少「开局即废局」。</li>
+              <li><strong>许愿之境 / 万象祝福</strong>：第一关可自选一张流派金卡（秘卷连发、超卷、开卷有益等），2025 年起可刷新一次。</li>
+              <li><strong>三代目情报（II 代）</strong>：开局即告知第五关 Boss 是谁、第一关后提示前三关宝箱会出现的能力，让玩家「知情后决策重开与否」——把纯随机变成信息充分的赌博。</li>
+              <li><strong>光门表现奖励</strong>：打得好（保血/无伤/速杀）就能稳定拿到额外稀有卡，用操作对冲随机。</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>3.3 构筑（Build）思路：单核放大</h3>
+        <p>构筑单位是<strong>「能力卡牌」而不是装备</strong>。卡牌分两类：通用数值卡（攻击、生命、暴击等，见<a href="#s5">第 5 节</a>解包数据）与流派卡（秘卷连发、永恒查克拉、岩落之拳、影分身强化、灵魂链接等）。构筑逻辑是<strong>选定一个输出系统（普攻 / 技能 / 秘卷 / 奥义 / 分身 / 医疗回血），把所有卡都堆到该系统上；杂烩 = 失败</strong>。官方 II 代攻略原话：</p>
+        <blockquote>在选择强化能力前，需了解使用忍者的优势在哪，以及自己对近战连招、技能释放的熟练度，才能明确方向。</blockquote>
+        <p>另一个特色是<strong>「自残换强度」的高风险卡</strong>：独臂系（放弃普攻换超高伤害）、「风险收益」（受伤触发黑暗效果）等。官方明确警告独臂系有陷阱——选了「独臂·滑稽」会只能原地发懵；玩家还提到「镰刀」（持续扣血）属于拿了会把自己扣死的负面卡。<strong>卡牌文本阅读本身就是玩法的一部分。</strong>2024 改版后另有局内第二条成长线：挑战中提升忍者等级、升级天赋（官方未公布天赋树细节）。</p>
+
+        <h3>3.4 难度曲线与失败 / 重开</h3>
+        <ul>
+          <li><strong>曲线</strong>：前 5 关基础关（第 4 关起 Boss 自带霸体，需秘卷破霸体；第 5 关 Boss 会在一定血量后召唤忍者援助 <span class="tag tag-player">玩家攻略</span>）→ 第 6 关隐藏关 → 第 7 关幻神难度（强制弱角、数值碾压）→ 通关后无尽模式（每 3 层一个 Boss，无上限）。难度台阶是「关数 × 强制弱角 × Boss 机制复杂度」三重叠加。</li>
+          <li><strong>失败</strong>：局内血量归零即失败，整局 Build 清零，从第一关重开；<strong>无「局内复活币」的官方说法</strong>。唯一的「类复活」是能力「假死」（一拳流核心，免死自保），本质是保命能力而非死后复活。</li>
+          <li><strong>主动重开</strong>：开局 Boss 不好、第一关没出光门、关键卡迟迟不来，玩家会主动退出重开（2026 年有玩家「用小奇拉比打了一下午没打过，第一关重开无数次」）。<strong>重开零成本（公开规则中未见体力/次数限制）是该玩法能成立的前提</strong>，也是刷开局的根源。</li>
+          <li><strong>难度争议</strong>：早期（III 代时期）玩家称「五六个小时都过不去」；2024–2026 年随自选流派、藏品加入，难度持续下降，被称「轮椅」「宝宝试炼」；2026 年 10 月改版又因商店贵 + 卡全随机 + 小怪伤害高被批「最垃圾的一次」。<strong>难度体感在代际间剧烈摇摆，说明数值与随机池未形成稳定标尺。</strong></li>
+        </ul>
+      </section>
+
+      <!-- ============ 4 玩法流程 ============ -->
+      <section id="s4">
+        <div class="sec-head"><span class="sec-no">4</span><h2>完整玩法流程</h2></div>
+        <p class="sec-desc">入口：主界面右上角「活动」→「幻之秘境」参加限时活动（玩家说法；官方公告只写参与条件等级 ≥20 级，未写入口路径）。</p>
+
+        <h3>4.1 局前准备四步 <span class="tag tag-player">玩家攻略综合</span></h3>
+        <div class="grid-2">
+          <div class="card">
+            <h4>① 选忍者</h4>
+            <p>从已解锁忍者池选 1 名出战。解锁方式：击败首领累计解锁、做任务解锁、特定条件解锁隐藏忍者——如用漂泊武士白/再不斩过第五关解锁漂泊武士千手扉间；通过隐藏第七关解锁奇拉比「少年」。</p>
+            <h4>② 选流派（IV 代）</h4>
+            <p>开局 6 选 1，后两个需先通过一次第五关才能使用；常见为普攻流、秘卷流、奥义流。或在许愿之境选一张流派金卡定方向。<br /><span class="src">来源：<a href="https://www.233leyuan.com/post-detail/1988572403245723402">233乐园 IV 代攻略</a></span></p>
+          </div>
+          <div class="card">
+            <h4>③ 选秘卷 + 通灵 / 战斗伙伴</h4>
+            <p>秘卷如一字连柱、土遁·土流枪、豪火球、水龙卷、气旋；伙伴如蛤蟆龙（减 CD、吸引火力）、猿魔、镰鼬、猫头鹰（移速）、忍鸵鸟（吸引仇恨）、赤丸、帕克、蛤蟆广。IV 代伙伴可带两个，但输出削弱、偏辅助。</p>
+            <h4>④ 幻之恩赐（局外配置）</h4>
+            <p>装备英雄之证等道具、解锁能力佩戴栏、攒试炼币。有玩家称攒到 50 个试炼币再领、开局多 50 币可使通关率翻倍——<span class="tag tag-doubt">存疑</span> 该数值为抖音攻略说法，未经官方证实。</p>
+          </div>
+        </div>
+
+        <h3>4.2 一局的结构：7 关 + 无尽</h3>
+        <div class="flow">
+          <div class="flow-step">
+            <div class="n">1</div>
+            <div>
+              <h4>第 1 关 · 许愿之境</h4>
+              <p>先选祝福/流派金卡定方向（2025 年起可重刷 1 次）→ 小怪房间 ×N → 首领房 → 宝箱三选一 → 光门判定。第一关 Boss 太难或没出光门，老玩家通常直接重开。</p>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="n">2–5</div>
+            <div>
+              <h4>第 2–5 关 · 同循环叠构筑</h4>
+              <p>每关内部由随机格子组成（遭遇战、商店、神秘房间等）；第 4 关起 Boss 带霸体，需秘卷破霸体；第 5 关 Boss 会在一定血量后召唤忍者援助。通关第 5 关 = 第一轮结束，解锁第 6 关资格。</p>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="n">6</div>
+            <div>
+              <h4>第 6 关 · 隐藏关</h4>
+              <p>开启条件与累计光门挂钩（玩家共识：累计 2 个光门可稳定开启）。首领随代际不同（须佐鼬 / 秽土斑 / 佩恩天道 / 半蛇兜等）。通关得<strong>英雄之证</strong>。</p>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="n">7</div>
+            <div>
+              <h4>第 7 关 · 幻神难度</h4>
+              <p>需装备英雄之证，强制使用弱角「无用之人」。最终 Boss 随代际不同（带土 / 仙人兜 / 解斑）。通关得<strong>「幻神」称号</strong>，换不同弱角重复通关可升星（仅外观）。</p>
+            </div>
+          </div>
+          <div class="flow-step final">
+            <div class="n">∞</div>
+            <div>
+              <h4>通关后 · 无尽模式</h4>
+              <p>每 3 层一个 Boss，无层数上限，用于刷层数与排行榜竞争。2026 年藏品实装后，有回复流玩家打到无尽 80 层。</p>
+            </div>
+          </div>
+        </div>
+
+        <h3>4.3 商店、事件与彩蛋</h3>
+        <ul>
+          <li><strong>商店/商人</strong>：关卡内遇马车商人 NPC，用试炼币购买能力卡/攻击/生命升级，可刷新、出售。2026 年玩家称商店「一个十几块」、四五十币只能拿两三个 Buff，且不能锁卡。<strong>不要攻击马车</strong>——会触发额外强制战斗并可能影响光门判定 <span class="tag tag-player">玩家攻略</span>。另有神秘商人需满足条件才可见（IV 代）。</li>
+          <li><strong>事件/彩蛋房间</strong>：宁次透露下月高招忍者情报、白狼森林暗道、酒馆猫尾暗道、三代目情报、「策划的爱」（低爆率彩蛋奖励）等。<strong>彩蛋是该玩法区别于一般肉鸽的特色</strong>——2026 年玩家明确怀念「特殊的彩蛋关卡能提供其他肉鸽全都不能提供的情绪价值」。</li>
+          <li><strong>小机制</strong>：「前进」字样提示隐藏房间、法阵解技能封印等（2026-02 攻略视频提及，未核实细节）。</li>
+        </ul>
+
+        <h3>4.4 各代 Boss 对照（切勿混用）</h3>
+        <div class="tabs" role="tablist" aria-label="代际切换">
+          <button role="tab" aria-selected="true" data-tab="gen2">II 代（2020）</button>
+          <button role="tab" aria-selected="false" data-tab="gen3">III 代（玩家攻略）</button>
+          <button role="tab" aria-selected="false" data-tab="gen4">IV 代（2023–2024）</button>
+        </div>
+        <div class="tab-panel active" id="gen2">
+          <div class="card">
+            <p><strong>第 6 关</strong>：有几率遇佩恩「天道」。<strong>第 7 关最终 Boss</strong>：宇智波带土「忍界大战」（三阶段）——第一阶段亲自试探；第二阶段召唤可大范围攻击的外道魔像；第三阶段现出真面目 + 人柱力持续干扰。<strong>隐藏忍者</strong>：奇拉比「少年」。<span class="tag tag-official">官方</span></p>
+            <p class="src">来源：<a href="https://www.taptap.cn/moment/63184440892853220">TapTap 官方通关宝典</a></p>
+          </div>
+        </div>
+        <div class="tab-panel" id="gen3">
+          <div class="card">
+            <p><strong>第 6 关</strong>：须佐鼬 / 秽土斑（击败须佐鼬后开秽土斑）。<strong>第 7 关最终 Boss</strong>：仙人兜（三阶段）——一阶段远程蛇形攻击，迂回走位躲避；二阶段分身蛇群锁定，向屏幕底部横向移动规避（另有说法：悬挂蛇头下落时才能造成有效伤害）；三阶段大范围环形预警攻击，绕场地边缘躲避，后期召唤音忍五人众/地底蛇群。另有说法称其一阶段头顶红色蓄力条蓄满后触发无法驱散的霸体。<span class="tag tag-player">玩家攻略</span></p>
+            <p><strong>仙人兜隐藏路线触发</strong>：先完整通关一轮拿英雄之证（部分攻略写作幻神之证，两名混用），每局开局前装备；第一关刷出普通药师兜并压到约十管血<strong>放走</strong>（击杀则断链）；2–5 关保高血量出光门；第六关首领固定为半蛇兜，击败后穿过两道光门进第七关。</p>
+            <p class="src">来源：<a href="https://www.zhaox3d.com/dizx01/6532.html">兆星攻略</a>；<a href="https://shike.it168.com/news/27590.html">IT168 仙人兜路线（2026-09-09）</a></p>
+          </div>
+        </div>
+        <div class="tab-panel" id="gen4">
+          <div class="card">
+            <p><strong>第 7 关最终 Boss</strong>：2023 年视频为破面/十尾带土（无限虚化、三阶段）；2024-09-29 改版相关视频标题称「解斑」。第 6 关未确认。<span class="tag tag-player">玩家视频</span> <span class="tag tag-doubt">存疑</span></p>
+            <p>2024 改版后最终 Boss 是否为「解斑」仅见虎牙视频标题，未见官方公告或多源证实。IV 代第七关在不同视频中分别为带土/仙人兜/解斑，<strong>应理解为多版本/多路线并存，而非单一答案</strong>。</p>
+            <p class="src">来源：<a href="https://www.douyin.com/shipin/7420646742745483283">抖音带土攻略（2023-06-24）</a>；<a href="http://v-api-plus.huya.com/play/1016747110.html">虎牙「解斑」视频（2024-09-29）</a></p>
+          </div>
+        </div>
+        <p><strong>常见 Boss 池</strong>（玩家攻略提及）：金角银角、青、照美冥、三船、汉、鬼灯满月、绝、再不斩、佩恩「天道」（万象天引、神罗天征、地爆天星倒计时）、宇智波斑（2026 年玩家吐槽其「零帧起手防反带追踪、伤害爆表」）、卡鲁伊、雷影等。I 代第 6 关玩家攻略称隐蔽 Boss 为须佐鼬，第七关未确认。</p>
+
+        <h3>4.5 通关结算</h3>
+        <ul>
+          <li>通关第 6 关：得「幻之征服者」称号 + 英雄之证（II 代官方称通关 II 即得幻之征服者；IV 代/玩家攻略称通关第 6 关发英雄之证）。</li>
+          <li>通关第 7 关（幻神难度）：得「幻神」称号；换不同「无用之人」忍者重复通关可为幻神称号升星，<strong>星级仅外观展示、无属性加成</strong> <span class="tag tag-player">玩家攻略</span>。</li>
+          <li>其余奖励（金币、碎片、解锁等）见<a href="#s5">第 5 节奖励表</a>。</li>
+        </ul>
+      </section>
+
+      <!-- ============ 5 系统细节 ============ -->
+      <section id="s5">
+        <div class="sec-head"><span class="sec-no">5</span><h2>系统细节：流派、光门、血量与奖励</h2></div>
+
+        <h3>5.1 六大流派与搭配举例</h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>流派</th><th>核心卡 / 能力</th><th>推荐忍者 / 配置</th><th>特点与短板</th></tr></thead>
+            <tbody>
+              <tr>
+                <td data-label="流派"><strong>一拳流（普攻流）</strong></td>
+                <td data-label="核心卡">岩落之拳、恢复之拳、无臂·均衡、假死</td>
+                <td data-label="配置">李洛克「醉拳」「杜门」；伙伴猿魔/镰鼬；秘卷土流枪/一字连柱</td>
+                <td data-label="特点">只点普攻+奥义就能过；需假死自保，否则 6–7 关被秒 <span class="tag tag-official">官方 II</span></td>
+              </tr>
+              <tr>
+                <td data-label="流派"><strong>清屏流 / 奥义流</strong></td>
+                <td data-label="核心卡">邪化查克拉、永恒查克拉、结印增强；协化凝练（自动回豆）</td>
+                <td data-label="配置">鸣人/四尾/新春限定；死门凯、忍战凯（奥义循环）；伙伴蛤蟆龙/镰鼬；秘卷气旋/一字连柱</td>
+                <td data-label="特点">远程消耗+奥义爆发；依赖技能 CD，被控且无替身时易被打残 <span class="tag tag-official">官方 II</span>；2026 年速通称八门凯 15 分钟一次过幻神</td>
+              </tr>
+              <tr>
+                <td data-label="流派"><strong>发育流 / 秘卷流</strong></td>
+                <td data-label="核心卡">秘卷连发、秘卷魔化、秘卷独臂、超卷、开卷有益</td>
+                <td data-label="配置">任意忍者；秘卷一字连柱/土流枪/豪火球/水龙卷；伙伴蛤蟆龙/猿魔</td>
+                <td data-label="特点">后期一个秘卷伤害堪比几个奥义；前期难熬、看运气 <span class="tag tag-official">官方 II</span>；<strong>2025–2026 新手首选最稳流派</strong>，靠秘卷百分比伤害弥补弱角属性劣势</td>
+              </tr>
+              <tr>
+                <td data-label="流派"><strong>分身流</strong></td>
+                <td data-label="核心卡">影分身之术（最多 4 个）、灵魂链接（伤害转分身）、分身强化/续航</td>
+                <td data-label="配置">卡卡西等；伙伴猫头鹰（移速）</td>
+                <td data-label="特点">分身扛伤、本人绕圈看戏；打带土虚化战尤佳 <span class="tag tag-player">玩家视频攻略</span></td>
+              </tr>
+              <tr>
+                <td data-label="流派"><strong>医疗流</strong></td>
+                <td data-label="核心卡">回血叠加技能伤害、受击回血、奥义回血</td>
+                <td data-label="配置">春野樱（百豪形态：集齐两本强者秘籍进化）、医疗忍者</td>
+                <td data-label="特点">回血即输出，高容错 <span class="tag tag-player">玩家攻略</span></td>
+              </tr>
+              <tr>
+                <td data-label="流派"><strong>技能流</strong></td>
+                <td data-label="核心卡">交叉准备、高速准备、技能减 CD、防御结印</td>
+                <td data-label="配置">卡卡西（五五开）、佐助（骨架形态：两本强者秘籍）等</td>
+                <td data-label="特点">技能循环站撸；佐助奥义不能接技能、普攻衔接差，反而最难 <span class="tag tag-player">玩家视频</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>通用增益</strong>（玩家攻略高频推荐）：铁壁（减伤）、持续回血、护盾、奥义点恢复、减替身 CD、减技能/秘卷 CD、移速、攻击/生命升级。<strong>避坑卡</strong>：独臂·滑稽（选后原地发懵）、镰刀（持续扣血致死）、风险收益（受伤触发黑暗效果，第五关后建议在商人处卖掉）。</p>
+        <p><strong>强势组合举例</strong>（均玩家攻略）：李洛克一拳流 = 岩落之拳 + 恢复之拳 + 无臂·均衡 + 假死 + 猿魔/镰鼬 + 土流枪/一字连柱；鸣人清屏流 = 邪化查克拉 + 永恒查克拉 + 结印增强 + 蛤蟆龙 + 气旋/一字连柱；秘卷发育流 = 秘卷连发 + 秘卷魔化 + 秘卷独臂 + 一字连柱/土流枪 + 蛤蟆龙/猿魔；卡卡西技能流 = 交叉准备 + 高速准备 + 防御结印 + 技能减伤/分身。</p>
+
+        <h3>5.2 数值卡（解包数据）</h3>
+        <p>以下为客户端配置 <span class="tag tag-data">解包</span>（`roguelikeV4Config`，版本 0.170.31.1，快照 2026-10-11）中的<strong>局内卡牌文本数值，不是忍者常驻属性</strong>：</p>
+        <div class="chips">
+          <span class="chip">攻击 <b>+10 / +15 / +25 / +50</b></span>
+          <span class="chip">生命上限 <b>+30 / +60 / +100 / +150</b></span>
+          <span class="chip">暴击率 <b>+5% / +10% / +15%</b></span>
+        </div>
+        <p class="src">来源：<a href="https://narutomobile.wiki/guides/phantom-trials/">narutomobile.wiki 幻之试炼页</a>（该站活动日期标注存疑，见第 2 节勘误；数值卡部分引自客户端配置）</p>
+
+        <h3>5.3 光门机制：表现奖励门 <span class="tag tag-player">玩家共识</span></h3>
+        <p>触发条件三选一（多站玩家攻略一致说法）：<strong>① 无伤击败 Boss；② 击败 Boss 时剩余血量 ≥90%（最常用）；③ 17 秒内速杀 Boss</strong>（部分攻略称「规定时长内快速斩杀」，17 秒为玩家实测说法）。作用：光门内给稀有/额外能力卡，玩家推荐选铁壁减伤、持续回血、离别赠礼（额外卡牌）；累计 2 个光门以上可稳定开启第 6 关。</p>
+        <div class="callout"><p><b>注意：</b>官方只在 II 代提到「击败第一关首领后三代目提示宝箱能力」，<strong>从未公布光门的数值条件</strong>；90% / 17 秒应视为玩家实测/推测，引用时请带此限定。</p></div>
+        <p class="src">来源：<a href="https://www.chenyan172.cn/yanzx01/4845.html">光门条件攻略一</a>；<a href="https://www.zhaox3d.com/dizx01/5665.html">光门条件攻略二</a></p>
+
+        <h3>5.4 血量、回血与「复活」</h3>
+        <ul>
+          <li><strong>局内血量</strong>：每局一条血量（受生命上限卡影响），小怪与 Boss 均可消耗。<strong>保血是核心资源</strong>——保血 ≥90% 才能稳定开光门，残血等于失去后续成长机会。</li>
+          <li><strong>回血手段</strong>：恢复之拳、受击回血、奥义回血、医疗流、光门持续回血、宝箱回血卡、伙伴/通灵辅助。2026 年玩家抱怨「小怪伤害极高但续航 Buff 非常少」——<strong>回血卡掉率是难度调节的关键旋钮</strong>。</li>
+          <li><strong>复活</strong>：无官方「死后复活」机制，死亡即失败重开；最接近复活的是能力「假死」（免死/自保）与替身术（躲致命连招，需减 CD 能力支持）。</li>
+          <li><strong>体力/次数</strong>：公开规则中<strong>未见</strong>消耗体力或限制每日挑战次数的说法；限制只在奖励领取次数（每日/每周）。<strong>不要把「每周奖励 1 次」误解为「每周只能打 1 次」。</strong></li>
+        </ul>
+
+        <h3>5.5 忍者强度与克制（玩家共识，非官方数值）</h3>
+        <ul>
+          <li><strong>强势（2025–2026 速通向）</strong>：少年斑（10 分钟速通视频）、八门凯/死门凯/忍战凯（奥义流一次过幻神）。</li>
+          <li><strong>幻神难度「无用之人」弱角</strong>：奇拉比（最优，远程蹭豆、连招容错高）、日向花火（次之）、木叶丸（输出手段匮乏，仅适合高阶玩家）；另有说法含少年大蛇丸（最简单）、卡卡西、佐助（最难）。</li>
+          <li><strong>克制本质是「机制克制」而非属性克制</strong>：佩恩天道（万象天引/神罗天征）克普攻流；带土虚化克近战，需分身/远程蹭；霸体 Boss 克无破霸体手段的 Build；三船（高闪避）克前期低伤害 Build。</li>
+          <li><strong>没有官方的忍者强度榜/克制表</strong>，以上均为玩家攻略总结，且随代际 Boss 池变化而变化。</li>
+        </ul>
+
+        <h3>5.6 奖励与重置周期</h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>奖励</th><th>条件</th><th>来源等级</th></tr></thead>
+            <tbody>
+              <tr><td data-label="奖励">金币（每日）</td><td data-label="条件">每日击败 3 名首领可领；2025 年改为每周制</td><td data-label="来源"><span class="tag tag-official">官方 II</span></td></tr>
+              <tr><td data-label="奖励">金币（每周）</td><td data-label="条件">每周击败指定数量首领领 1 次每周奖励，活动期间领取有上限</td><td data-label="来源"><span class="tag tag-official">官方 2025</span></td></tr>
+              <tr><td data-label="奖励">S 级忍者碎片、轮回石 ×800、金币</td><td data-label="条件">完成指定任务（进阶奖励）</td><td data-label="来源"><span class="tag tag-official">官方 II</span></td></tr>
+              <tr><td data-label="奖励">称号「幻之征服者」</td><td data-label="条件">彻底通关（II 代）/ 通关第 6 关（IV 代玩家说法）</td><td data-label="来源"><span class="tag tag-official">官方 II</span> + <span class="tag tag-player">玩家</span></td></tr>
+              <tr><td data-label="奖励">称号「幻神」（可升星，仅外观）</td><td data-label="条件">装备英雄之证、用弱角通关第 7 关；换不同弱角重复通关升星</td><td data-label="来源"><span class="tag tag-official">官方 2025 称号名</span> + <span class="tag tag-player">玩家升星规则</span></td></tr>
+              <tr><td data-label="奖励">忍者解锁</td><td data-label="条件">击败首领达数量解锁李洛克、少年卡卡西、学员鸣人等；隐藏忍者奇拉比「少年」</td><td data-label="来源"><span class="tag tag-official">官方 II</span> + <span class="tag tag-player">玩家</span></td></tr>
+              <tr><td data-label="奖励">能力解锁</td><td data-label="条件">击败首领达数量增加翻转型、置换型能力</td><td data-label="来源"><span class="tag tag-official">官方 II</span></td></tr>
+              <tr><td data-label="奖励">试炼币 / 幻之恩赐</td><td data-label="条件">局内拾取/击败首领获取，用于解锁能力槽、攒币开局</td><td data-label="来源"><span class="tag tag-player">玩家</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>重置周期</strong>：奖励按每日（II 代）/ 每周（2025 年）领取；活动本身按限时返场周期（约 1 个月）开放与关闭。<strong>未找到头像框奖励</strong>：本次调研未见幻之试炼奖励含专属头像框的可靠说法（头像框多为忍法帖/其他活动奖励），不要把通用奖励清单套到幻之试炼上。</p>
+      </section>
+
+      <!-- ============ 6 玩家评价 ============ -->
+      <section id="s6">
+        <div class="sec-head"><span class="sec-no">6</span><h2>玩家评价与攻略要点</h2></div>
+
+        <h3>6.1 主流打法（2025–2026）</h3>
+        <ol>
+          <li><strong>秘卷流（新手首选）</strong>：开局许愿之境刷万象祝福，自选秘卷连发/超卷/开卷有益；秘卷带豪火球或一字连柱；试炼币优先攻/血；伙伴鸵鸟/蛤蟆龙；全程捡减伤/回血/秘卷减 CD。</li>
+          <li><strong>奥义流（速通）</strong>：死门凯/忍战凯/八门凯，刷「每 2.5 秒获豆」金卡（玩家说法）实现奥义无缝循环；存在 15 分钟速通视频。</li>
+          <li><strong>分身流（带土特化）</strong>：灵魂链接 + 分身强化，本人绕圈、分身输出。</li>
+          <li><strong>医疗/回复流</strong>：回血叠伤，配五影祝福 + 藏品（2026 年）可打无尽 80 层。</li>
+          <li><strong>通用开局</strong>：第一关只打汉、鬼灯满月等简单 Boss，遇绝、再不斩、三船直接重置；第一关必须拿光门，否则重开；小关 Boss 尽量无伤/保 90% 血。</li>
+        </ol>
+
+        <h3>6.2 新手避坑清单</h3>
+        <ul class="avoid">
+          <li>不读卡就选独臂·滑稽 / 镰刀 / 风险收益——负面卡会直接断送一局。</li>
+          <li>第一关杀掉药师兜——想走仙人兜隐藏路线时必须放走，压到约十管血停手。</li>
+          <li>攻击商人马车——触发强制战斗、影响光门判定。</li>
+          <li>杂烩构筑——什么流派卡都拿，最后什么伤害都没起来。</li>
+          <li>残血硬闯——保血 &lt;90% 拿不到光门，越打越弱，不如重开。</li>
+          <li>用疾风传佐助等大后摇忍者打 2026 版——技能后摇无法取消、站桩挨打。</li>
+          <li>商店无脑买——2026 版商店奇贵且不能锁卡，四五十币只够两三个 Buff，要留币等关键卡。</li>
+        </ul>
+
+        <h3>6.3 社区公认的优缺点</h3>
+        <div class="pros-cons">
+          <div class="card pro">
+            <h4>优点（玩家认可）</h4>
+            <ul>
+              <li>肉鸽随机 + 格斗操作结合，每局不同，Build 自由度高；</li>
+              <li>彩蛋房间/隐藏 Boss/隐藏忍者提供「其他肉鸽没有的情绪价值」；</li>
+              <li>两轮解锁 + 幻神弱角挑战提供长期炫耀目标；</li>
+              <li>自选流派/许愿重刷/三代目情报等减随机设计受到好评。</li>
+            </ul>
+          </div>
+          <div class="card con">
+            <h4>缺点（2026-10 差评帖集中 5 点）</h4>
+            <ul>
+              <li>卡死 Bug 多（光门、白绝关卡），一局白打，2026 年仍未修复；</li>
+              <li>商店价格奇高、不能锁卡，体验不如上版本；</li>
+              <li>不能选流派、卡牌全随机，成大杂烩，第七层伤害不够；</li>
+              <li>小怪伤害高、续航 Buff 少、部分怪霸体，血量被持续拉低、拿不到光门，恶性循环；</li>
+              <li>可用角色强度低（疾风传十二小强后摇大、技能差），换皮等于负优化。</li>
+            </ul>
+          </div>
+        </div>
+        <p class="src">差评来源：<a href="https://new.233leyuan.com/post-detail/2115435957231312896">233乐园 5 大槽点盘点（2026-10-28）</a>；藏品热议：<a href="https://new.233leyuan.com/post-detail/2106436670171475968">「电动轮椅」帖（2026-10-04）</a></p>
+        <p><strong>热度走势</strong>：2026 年 6 月玩家称讨论度骤降，主因「几年无大改动、幻神太简单」；9 月藏品更新后讨论回升，但评价分裂为「减负真香」vs「难度崩坏/设计不用心」。</p>
+      </section>
+
+      <!-- ============ 7 借鉴清单 ============ -->
+      <section id="s7">
+        <div class="sec-head"><span class="sec-no">7</span><h2>借鉴设计清单：移植到 1v1 休闲对战小游戏</h2></div>
+        <p class="sec-desc">以下为基于本次调研的移植建议：左列是幻之试炼的原型机制，右列是去 IP 化后的落地方式。优先级按对「技能组合 + 操作博弈 + 趣味玩法」的契合度排序。</p>
+
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>#</th><th>机制</th><th>幻之试炼原型</th><th>移植建议（去 IP 化）</th></tr></thead>
+            <tbody>
+              <tr><td data-label="#" class="num">1</td><td data-label="机制"><strong>开局定方向 + 局内三选一构筑</strong></td><td data-label="原型">自选流派/许愿金卡 → 宝箱三选一</td><td data-label="移植建议">开局让玩家选 1 个「流派徽章」（如连击/投射/护盾/召唤），之后每胜一场三选一强化卡；每局 Build 不同，但方向可控</td></tr>
+              <tr><td data-label="#" class="num">2</td><td data-label="机制"><strong>表现奖励门（光门）</strong></td><td data-label="原型">保血 ≥90% / 无伤 / 速杀 → 额外稀有卡</td><td data-label="移植建议">1v1 中改为「无伤赢 / 剩余血量 ≥70% / 15 秒内赢」→ 奖励额外选卡或临时增益；<strong>用操作对冲随机，鼓励进攻而非苟活</strong></td></tr>
+              <tr><td data-label="#" class="num">3</td><td data-label="机制"><strong>两轮解锁制（长期目标）</strong></td><td data-label="原型">通 5 关 → 通 6 关拿英雄之证 → 开 7 关幻神难度</td><td data-label="移植建议">设计「普通杯 → 冠军杯（需前置通关）→ 传奇杯（强制弱角/限制卡）」三段目标，每段给称号/皮肤</td></tr>
+              <tr><td data-label="#" class="num">4</td><td data-label="机制"><strong>弱角挑战 + 称号升星</strong></td><td data-label="原型">「无用之人」低属性忍者通关拿幻神、换角升星</td><td data-label="移植建议">设计「搞笑弱角」（如只有平底锅的角色）挑战模式，通关给限定称号，星级仅外观——<strong>零数值膨胀的炫耀目标</strong></td></tr>
+              <tr><td data-label="#" class="num">5</td><td data-label="机制"><strong>局外可选难度（藏品/恩赐）</strong></td><td data-label="原型">幻之藏品可装可不装，轮椅 vs 硬核自选</td><td data-label="移植建议">局前配装 1–2 个「信物」，新手装减伤、老手不装追分；把难度选择权交给玩家，避免「减负骂、加难也骂」</td></tr>
+              <tr><td data-label="#" class="num">6</td><td data-label="机制"><strong>情报先行减随机</strong></td><td data-label="原型">三代目情报告知第 5 关 Boss、提示宝箱能力</td><td data-label="移植建议">开局即公示本局 Boss/对手流派倾向与奖励池，让玩家「知情重开/知情选卡」，减少纯赌气</td></tr>
+              <tr><td data-label="#" class="num">7</td><td data-label="机制"><strong>彩蛋房间 / 隐藏路线</strong></td><td data-label="原型">宁次情报、白狼暗道、放走药师兜触发仙人兜</td><td data-label="移植建议">加入低概率彩蛋局（如「放走对手一次触发隐藏奖励局」），提供社交传播点；<strong>彩蛋奖励应为外观/称号而非数值</strong></td></tr>
+              <tr><td data-label="#" class="num">8</td><td data-label="机制"><strong>商店 + 货币攒存</strong></td><td data-label="原型">试炼币商店、可攒 50 币开局</td><td data-label="移植建议">局内金币商店 + 跨局攒币开局小优势；注意定价：商店太贵会直接摧毁体验（2026 年教训）</td></tr>
+              <tr><td data-label="#" class="num">9</td><td data-label="机制"><strong>自残换强度卡</strong></td><td data-label="原型">独臂系、风险收益</td><td data-label="移植建议">设计 1–2 张「双刃卡」（如扣血换高伤），但<strong>文本必须极度清晰 + 可预览后果</strong>，避免「选了才发现原地发懵」</td></tr>
+              <tr><td data-label="#" class="num">10</td><td data-label="机制"><strong>失败零成本重开</strong></td><td data-label="原型">死亡即重开，无次数/体力限制</td><td data-label="移植建议">休闲小游戏务必保证「输了立刻再来一局」，重开成本是留存杀手；奖励次数与挑战次数要分离</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>7.1 火影特有、不宜照搬</h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>类别</th><th>具体内容</th><th>原因</th></tr></thead>
+            <tbody>
+              <tr><td data-label="类别"><strong>IP 角色 / 演出</strong></td><td data-label="内容">鸣人/佐助/卡卡西/带土/仙人兜/斑等忍者、须佐能乎/外道魔像/秽土转生等 Boss 演出、忍者奥义动画</td><td data-label="原因">版权 + 与 1v1 休闲调性不符；Boss 多阶段演出在短局里过重</td></tr>
+              <tr><td data-label="类别"><strong>数值系统</strong></td><td data-label="内容">查克拉/奥义豆、秘卷、通灵兽、忍具、勾玉、轮回石、声望等长线养成货币</td><td data-label="原因">属于火影手游整体经济系统，小游戏照搬会变成数值坑</td></tr>
+              <tr><td data-label="类别"><strong>奖励结构</strong></td><td data-label="内容">S 忍碎片、轮回石 ×800、金币日/周常、忍法帖联动</td><td data-label="原因">与另一款游戏的商业化/养成节奏绑定，不可直接移植</td></tr>
+              <tr><td data-label="类别"><strong>操作系统</strong></td><td data-label="内容">横版格斗普攻连招、替身术、霸体、Y 轴走位、技能后摇取消等</td><td data-label="原因">1v1 休闲对战应做更轻的操作（点按/拖拽技能），而非复刻格斗深度</td></tr>
+              <tr><td data-label="类别"><strong>难度标尺</strong></td><td data-label="内容">「幻 III 五六小时过不去」「幻神 27 万人通过」等具体难度/通过率</td><td data-label="原因">与火影玩家基数与操作基线绑定，休闲游戏需重新标定</td></tr>
+              <tr><td data-label="类别"><strong>名称混用</strong></td><td data-label="内容">英雄之证 / 幻神之证 / 英雄之争在不同攻略中混用；仙人兜路线在不同版本中触发条件不同</td><td data-label="原因"><strong>直接抄规则会抄错版本</strong>；设计时应自定一套清晰的命名与解锁链</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>7.2 三条红线（来自 2026 年差评的反面教材）</h3>
+        <div class="grid-3">
+          <div class="redline">
+            <div class="rl-no">01</div>
+            <h4>不要「全随机 + 无自选」</h4>
+            <p>卡牌全随机且无流派锚点时，玩家体感是「被系统玩」，而不是「我构筑 Build」。</p>
+          </div>
+          <div class="redline">
+            <div class="rl-no">02</div>
+            <h4>不要三重经济紧缩叠加</h4>
+            <p>「商店贵 + 不能锁卡 + 刷不出想要的」同时出现，经济紧缩会放大随机挫败感。</p>
+          </div>
+          <div class="redline">
+            <div class="rl-no">03</div>
+            <h4>不要让沿途消耗吃掉表现门槛</h4>
+            <p>小怪/陷阱伤害若持续吃血，玩家永远达不到保血门槛、拿不到奖励、越打越弱，形成死循环。保血门槛与沿途消耗必须联动标定。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 8 未确认与来源 ============ -->
+      <section id="s8">
+        <div class="sec-head"><span class="sec-no">8</span><h2>未能确认的事项与全部来源</h2></div>
+        <p class="sec-desc">以下问题在公开来源中无法证实，引用相关说法时请保留这些限定。本次调研未登录游戏，2026-12-09 当天活动是否开放、当前 Boss 池与商店价格均无法实时验证。</p>
+        <div class="card">
+          <ol>
+            <li><strong>2026 年 9–10 月返场的具体起止日期与官方公告原文</strong>：只找到 2026 年 8 月预告「9 月底新增幻之藏品」与 10 月社区实测；narutomobile.wiki 的「2026-09-29 至 10-29」与 2024 年公告日期重合，疑为误标，不予采信。</li>
+            <li><strong>幻之藏品的具体清单、效果数值与获取方式</strong>：只知含「仙人之符」等多款藏品，效果未公开，不要引用「某藏品 = 某效果」的说法。</li>
+            <li><strong>I 代首上线日期、III 代完整规则</strong>：I 代只知早于 2020-10-08；III 代最终 Boss 仙人兜的说法来自玩家攻略，未见官方公告。</li>
+            <li><strong>2024 改版后最终 Boss 是否为「解斑」</strong>：仅见虎牙视频标题；IV 代第七关在不同视频中分别为带土/仙人兜/解斑，应理解为多版本/多路线并存。</li>
+            <li><strong>光门 90%/17 秒、试炼币攒 50、每 2.5 秒获豆等具体数值</strong>：均为玩家实测/攻略说法，官方未公布。</li>
+            <li><strong>头像框奖励</strong>：未找到幻之试炼奖励含头像框的可靠来源。</li>
+          </ol>
+        </div>
+
+        <h3>来源清单</h3>
+        <ul class="src-list">
+          <li><span class="tag tag-official">官方</span> 2025-05-30 更新公告（转载）：<a href="https://www.wangyoushe.com/info/Ej7hS">wangyoushe.com/info/Ej7hS</a>；另见 <a href="https://www.wywyx.com/news/202505/504995.html">wywyx.com</a></li>
+          <li><span class="tag tag-official">官方</span> 2024 新幻之试炼全面改版公告（转载，内文为 2024 秋季赛）：<a href="https://www.wangyoushe.com/info/Ej7YX">wangyoushe.com/info/Ej7YX</a></li>
+          <li><span class="tag tag-official">官方预告</span> 2024-08-06：幻之试炼 9 月底更新：<a href="https://game.xiaomi.com/viewpoint/1214995289_1722858978684_16">小米游戏中心</a></li>
+          <li><span class="tag tag-official">官方预告</span> 2026-08：9 月底新增幻之藏品系统：<a href="https://www.233leyuan.com/post-detail/2085654402721607680">233乐园转载</a></li>
+          <li><span class="tag tag-official">官方</span> TapTap 幻之试炼 II 通关宝典（2020-10-08）：<a href="https://www.taptap.cn/moment/63184440892853220">taptap.cn/moment/63184440892853220</a></li>
+          <li><span class="tag tag-official">官方</span> TapTap 2021-07-02 数据帖（参与/通关/幻神人数）：<a href="https://www.taptap.cn/moment/159955053048758796">taptap.cn/moment/159955053048758796</a></li>
+          <li><span class="tag tag-player">玩家攻略</span> 幻之试炼 II 攻略（2021-10-28）：<a href="https://www.wywyx.com/gonglue/202110/309982.html">wywyx.com/gonglue/202110/309982.html</a></li>
+          <li><span class="tag tag-player">玩家攻略</span> 幻之试炼 4 打法（开局 6 流派、伙伴、隐藏角色）：<a href="https://www.233leyuan.com/post-detail/1988572403245723402">233leyuan.com/post-detail/1988572403245723402</a></li>
+          <li><span class="tag tag-player">玩家攻略</span> 幻神获取（兆星）：<a href="https://www.zhaox3d.com/dizx01/6532.html">zhaox3d.com/dizx01/6532.html</a></li>
+          <li><span class="tag tag-player">玩家攻略</span> 仙人兜隐藏路线（IT168，2026-09-09）：<a href="https://shike.it168.com/news/27590.html">shike.it168.com/news/27590.html</a></li>
+          <li><span class="tag tag-player">玩家攻略</span> 光门条件：<a href="https://www.chenyan172.cn/yanzx01/4845.html">chenyan172.cn</a>；<a href="https://www.zhaox3d.com/dizx01/5665.html">zhaox3d.com</a>；<a href="https://www.xuwei071.cn/weizx01/4831.html">xuwei071.cn</a></li>
+          <li><span class="tag tag-player">玩家视频</span> 幻之试炼 4 第七关带土（抖音，2023-06-24）：<a href="https://www.douyin.com/shipin/7420646742745483283">douyin.com/shipin/7420646742745483283</a></li>
+          <li><span class="tag tag-player">玩家视频</span> 幻之试炼 4 全新升级介绍（抖音）：<a href="https://www.douyin.com/shipin/7420279155734054923">douyin.com/shipin/7420279155734054923</a></li>
+          <li><span class="tag tag-player">玩家视频</span> 新幻之试炼最终 Boss 解斑（虎牙，2024-09-29）：<a href="http://v-api-plus.huya.com/play/1016747110.html">v-api-plus.huya.com/play/1016747110.html</a></li>
+          <li><span class="tag tag-player">玩家讨论</span> 幻之藏品热议（2026-10-11）：<a href="https://www.233leyuan.com/post-detail/2109290449560653824">233leyuan.com/post-detail/2109290449560653824</a></li>
+          <li><span class="tag tag-player">玩家讨论</span> 藏品「电动轮椅」（2026-10-04）：<a href="https://new.233leyuan.com/post-detail/2106436670171475968">new.233leyuan.com/post-detail/2106436670171475968</a></li>
+          <li><span class="tag tag-player">玩家讨论</span> 5 大槽点盘点（2026-10-28）：<a href="https://new.233leyuan.com/post-detail/2115435957231312896">new.233leyuan.com/post-detail/2115435957231312896</a></li>
+          <li><span class="tag tag-player">玩家讨论</span> 热度骤降原因（2026-06-22）：<a href="https://new.233leyuan.com/post-detail/2068748367827189760">new.233leyuan.com/post-detail/2068748367827189760</a></li>
+          <li><span class="tag tag-data">解包/存疑</span> narutomobile.wiki 卡牌与 Boss 规则（更新 2026-10-13；日期存疑，数值卡引自客户端 roguelikeV4Config）：<a href="https://narutomobile.wiki/guides/phantom-trials/">narutomobile.wiki/guides/phantom-trials/</a></li>
+          <li><span class="tag tag-official">参考</span> 小米游戏中心玩法介绍：<a href="https://game.xiaomi.com/viewpoint/1359077112_1683253137891_100">game.xiaomi.com/viewpoint/1359077112_1683253137891_100</a></li>
+        </ul>
+      </section>
+
+      <footer>
+        <p>本页内容整理自 2026-12-09 的公开网络调研（官网公告转载、TapTap 官方帖、B站/抖音/贴吧/233乐园等玩家攻略与解包站），未登录游戏实测；标注为「玩家攻略」「存疑」的数值与规则未经官方证实，设计引用时请结合代际与证据等级判断。《火影忍者》手游及「幻之试炼」相关名称、角色与设定归其权利方所有，本页仅作玩法设计研究参考。</p>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        var buttons = document.querySelectorAll('.tabs button[data-tab]');
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            buttons.forEach(function (b) { b.setAttribute('aria-selected', 'false'); });
+            btn.setAttribute('aria-selected', 'true');
+            document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
+            var panel = document.getElementById(btn.getAttribute('data-tab'));
+            if (panel) panel.classList.add('active');
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -8,11 +8,49 @@
   const clamp = YY.clamp;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   /** 技能说明标记转 HTML：{关键} [操作] <代价> */
-  const richHTML = (text) => (YY.richText ? YY.richText(text) : [{ t: text, k: null }]).map((x) => x.k ? `<em class="rt-${x.k}">${esc(x.t)}</em>` : esc(x.t)).join('');
+  const richHTML = (text) => (YY.richText ? YY.richText(text) : [{ t: text, k: null }]).map((x) => x.k ? `<em class="rt-${x.k}">${esc(x.t)}</em>` : esc(x.t).replace(/\n/g, '<br>')).join('');
+  const WEB_PROSE_SECTIONS = {
+    释放方式: ['op', '释放方式'],
+    触发方式: ['op', '触发方式'],
+    具体效果: ['fx', '具体效果'],
+    七色效果: ['fx', '七色效果'],
+    说明事项: ['note', '说明事项'],
+  };
+  const skillProseHTML = (prose) => {
+    const chunks = String(prose || '').split(/(?=【[^】]+】)/u).map((s) => s.trim()).filter(Boolean);
+    const recipes = YY.BOTANY_RECIPES ? Object.values(YY.BOTANY_RECIPES) : [];
+    const blocks = [];
+    for (const chunk of chunks) {
+      if (!chunk.startsWith('【')) {
+        blocks.push(`<section class="sk-sec sk-sec-lead"><span class="sk-tag">核心功能</span><p>${richHTML(chunk)}</p></section>`);
+        continue;
+      }
+      const end = chunk.indexOf('】');
+      if (end < 0) {
+        blocks.push(`<section class="sk-sec sk-sec-fx"><p>${richHTML(chunk)}</p></section>`);
+        continue;
+      }
+      const rawTag = chunk.slice(1, end);
+      const rest = chunk.slice(end + 1).trim();
+      const meta = WEB_PROSE_SECTIONS[rawTag];
+      if (meta) {
+        blocks.push(`<section class="sk-sec sk-sec-${meta[0]}"><span class="sk-tag">${esc(meta[1])}</span><p>${richHTML(rest)}</p></section>`);
+        continue;
+      }
+      const recipe = recipes.find((r) => rest.startsWith(r.name + '：'));
+      if (recipe) {
+        const cut = rest.indexOf('：');
+        blocks.push(`<section class="sk-sec sk-sec-recipe" style="--rc:${recipe.color}"><span class="sk-tag">${esc(rawTag)} · ${esc(recipe.name)}</span><p>${richHTML(rest.slice(cut + 1).trim())}</p></section>`);
+      } else {
+        blocks.push(`<section class="sk-sec sk-sec-fx"><span class="sk-tag">${esc(rawTag)}</span><p>${richHTML(rest)}</p></section>`);
+      }
+    }
+    return `<div class="skill-prose">${blocks.join('')}</div>`;
+  };
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('yuyue.' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
-    set(k, v) { try { localStorage.setItem('yuyue.' + k, JSON.stringify(v)); } catch (_) {} },
+    set(k, v) { try { YY.platform.setStorage('yuyue.' + k, JSON.stringify(v)); } catch (_) {} },
   };
 
   const App = {
@@ -30,7 +68,7 @@
     netEvents: [],
     tickN: 0,
     resultShown: false,
-    settings: { sound: store.get('sound', true), hint: store.get('hint', true), venue: store.get('venue', 'random'), skills: store.get('skills', true) },
+    settings: { matchFps: YY.matchFrameRate(store.get('matchFps')), target: store.get('target', 7), music: store.get('music', true), courtMode: store.get('courtMode', '2d'), sound: store.get('sound', true), hint: store.get('hint', true), venue: store.get('venue', 'random'), skills: store.get('skills', true) },
     story: null,
     pickVenue() {
       const v = this.settings.venue;
@@ -53,7 +91,11 @@
       YY.Input.init();
       YY.Input.onChange = () => { if (this.mode === 'guest' && !this.paused) this.sendGuestInput(); };
       YY.Input.onAny = (e) => {
-        if (this.screen === 'dialog' && ['Space', 'Enter', 'KeyJ', 'NumpadEnter'].includes(e.code)) { if (!e.repeat) this.dlgAdvance(); e.preventDefault(); return true; }
+        if (this.screen === 'dialog') {
+          const actions={Enter:'dlgAdvance',Space:'dlgAdvance',KeyJ:'dlgAdvance',NumpadEnter:'dlgAdvance',ArrowLeft:'dlgBack',Escape:'quit'};
+          const action=actions[e.code];
+          if(action&&(!['Space','Enter','NumpadEnter'].includes(e.code)||!e.target.closest?.('button'))){if(!e.repeat)this[action]();e.preventDefault();return true;}
+        }
         if ((e.code === 'Escape' || e.code === 'KeyP') && this.inGame()) { this.togglePause(); return true; }
         return false;
       };
@@ -80,9 +122,10 @@
       G.addEventListener('keydown', unlock);
       this.startAttract();
       // 邀请链接：?room=CODE
-      const room = new URLSearchParams(location.search).get('room');
+      const params = new URLSearchParams(location.search);
+      const room = params.get('room');
       if (room) { $('joinCode').value = room.toUpperCase(); this.joinOnline(room); }
-      else this.show('menu');
+      else this.show(params.get('screen') === 'friend' ? 'friend' : 'menu');
       this.checkRotate();
       this.last = performance.now();
       requestAnimationFrame((t) => this.frame(t));
@@ -107,7 +150,7 @@
         if (go === 'menu' && this.helpFromPause) { this.helpFromPause = false; this.show('pause'); return; }
         this.show(go);
       }));
-      document.querySelectorAll('[data-level]').forEach((b) => b.addEventListener('click', () => { A.click(); this.startAI(b.dataset.level); }));
+      document.querySelectorAll('[data-level]').forEach((b) => b.addEventListener('click', () => { A.click(); this.startAI(b.dataset.level, { opp: $('aiOpponent').value }); }));
       document.querySelectorAll('[data-drill]').forEach((b) => b.addEventListener('click', () => { A.click(); this.startPractice(b.dataset.drill); }));
       document.querySelector('[data-tactics-back]').addEventListener('click', () => { this.startAttract(); this.show('practice'); });
       $('btnLocal').addEventListener('click', () => { A.click(); this.startLocal(); });
@@ -128,6 +171,15 @@
       $('btnRotateLand').addEventListener('click', () => this.goLandscape());
       $('btnLand').addEventListener('click', () => this.toggleLandscape());
       $('btnFull').addEventListener('click', () => this.toggleLandscape());
+      const fps=$('optMatchFps');
+      fps.value=String(this.settings.matchFps);
+      fps.addEventListener('change',()=>{
+        this.settings.matchFps=YY.matchFrameRate(Number(fps.value));
+        store.set('matchFps',this.settings.matchFps);
+        this.nextMatchDraw=null;
+      });
+      $('optMusic').checked = this.settings.music!==false;
+      $('optMusic').addEventListener('change',e=>{this.settings.music=e.target.checked;store.set('music',e.target.checked);});
       $('optSound').checked = this.settings.sound;
       $('optHint').checked = this.settings.hint;
       $('optSound').addEventListener('change', (e) => { this.settings.sound = A.enabled = e.target.checked; store.set('sound', e.target.checked); });
@@ -234,16 +286,17 @@
       $('btnFull').setAttribute('aria-pressed', String(on));
     },
     inGame() { return this.mode !== 'attract'; },
-    isOnline() { return this.mode === 'host' || this.mode === 'guest'; },
+    isOnline() { return this.mode === 'host' || this.mode === 'guest' || this.mode === 'online'; },
 
     // ---------- 模式 ----------
     reset() {
+      clearTimeout(this.guestResultTimer);this.guestResultTimer=null;
       this.ais = [];
       this.ctrlFor = [null, null];
       this.practice = null;
       this.view = null;
       this.remote = null;
-      this.paused = false;
+      this.paused = false; this.pausedDrawn = false;
       this.resultShown = false;
       this.netEvents = [];
       this.R.mirror = false;
@@ -253,13 +306,14 @@
       $('netInfo').classList.add('hidden');
     },
     enterGame(venue) {
+      for(const look of this.match?.looks||[]){YY.CharacterSprites?.load(look,['rig','avatar']);if(YY.CharacterSprites?.info(look)?.hair)YY.CharacterSprites.load(look,['hair']);}
       this.show(null);
       $('btnPause').classList.remove('hidden');
       $('btnFull').classList.toggle('hidden', !YY.isTouch());
       if (this.R.touch !== YY.isTouch()) { this.R.touch = YY.isTouch(); this.R.resize(); }
       if (this.mode !== 'guest') this.R.setVenue(venue || this.pickVenue());
       this._skE = -1;
-      this.started = performance.now();
+      this.started = performance.now(); this.startedAt=Date.now();
     },
     startAttract(venue) {
       this.reset();
@@ -277,8 +331,8 @@
       YY.Input.setCtrls([c]);
       const ids = Array.isArray(skill) ? skill : skill && skill.act ? skill.act : skill ? [skill] : [];
       const sk = YY.SKILLS[ids[0]], sk2 = YY.SKILLS[ids[1]];
-      this._kit = ids;
-      if (YY.isTouch()) YY.buildTouch($('touch'), [c], 'solo', sk ? { skill: sk.short, skillId: ids[0], color: sk.color, skill2: sk2 && sk2.short, skillId2: ids[1], color2: sk2 && sk2.color } : null);
+      this._kit = c.skillIds = ids;c.sketchbook=ids.some(id=>YY.SKILLS[id]?.portraitSkill);
+      if (YY.isTouch()) YY.buildTouch($('touch'), [c], 'solo', (sk||sk2) ? { skill: sk?.short, skillId: ids[0], color: sk?.color, skill2: sk2 && sk2.short, skillId2: ids[1], color2: sk2 && sk2.color } : null);
       return c;
     },
     /** 当前选择的角色 + 装备 */
@@ -289,7 +343,7 @@
     startLocal() {
       this.reset();
       this.mode = 'local';
-      this.match = new YY.Match({ names: ['P1 红方', 'P2 蓝方'], firstServer: 0 });
+      this.match = YY.createMatch({ ...YY.matchFormat(this.settings.target), courtMode: this.settings.courtMode, names: ['P1 红方', 'P2 蓝方'],titles:[YY.AIChallenge?.equipped()?.id,null], firstServer: 0 });
       const c1 = new YY.HumanCtrl(YY.KEYMAPS.p1, true);
       const c2 = new YY.HumanCtrl(YY.KEYMAPS.p2, false);
       this.ctrlFor = [c1, c2];
@@ -309,9 +363,11 @@
     },
     again() { this.restart(); },
     quit() {
+      A.storySilence?.();
       if (this.isOnline()) YY.Net.close();
       const story = this.mode === 'story' || this.story;
       this.story = null;
+      this.dlg=null;this.storyGame?.cancel();this.storyGame=null;this.activity=null;
       this.startAttract();
       this.show(story ? 'story' : 'menu');
     },
@@ -342,13 +398,16 @@
       N.onClose = () => this.netLost();
       N.onMsg = (d) => this.hostMsg(d);
       N.onStatus = (t) => { $('lobbyStatus').textContent = t; };
+      const pending=N.host(),attempt=N.attempt;
       try {
-        const code = await N.host();
+        const code = await pending;
+        if(N.attempt!==attempt||this.screen!=='lobby')return;
         $('lobbyCode').textContent = code;
         $('lobbyStatus').textContent = '分享房间码或邀请链接，等待好友加入。' +
           '\n微信内打开链接时，请选择右上角「在浏览器打开」。';
         $('btnCopy').classList.remove('hidden');
       } catch (err) {
+        if(err.cancelled||N.attempt!==attempt)return;N.close();
         this.message('无法创建房间', err.message + '。在线对战需要联网；也可以选择「同屏对战」。', 'friend');
       }
     },
@@ -367,7 +426,7 @@
     startHost() {
       this.reset();
       this.mode = 'host';
-      this.match = new YY.Match({ names: ['你', '好友'], firstServer: 0 });
+      this.match = YY.createMatch({ ...YY.matchFormat(this.settings.target), courtMode: this.settings.courtMode, names: ['你', '好友'],titles:[YY.AIChallenge?.equipped()?.id,null], firstServer: 0 });
       this.ctrlFor[0] = this.soloCtrl(true);
       this.remote = { move: 0, counts: [0, 0, 0, 0], queue: [] };
       this.enterGame();
@@ -379,7 +438,8 @@
       this.peerAway = 0;
     },
     hostRestart() {
-      this.match = new YY.Match({ names: ['你', '好友'], firstServer: Math.random() < 0.5 ? 0 : 1 });
+      const peerTitle=this.match?.titles?.[1];
+      this.match = YY.createMatch({ ...YY.matchFormat(this.settings.target), courtMode: this.settings.courtMode, names: ['你', '好友'], titles:[YY.AIChallenge?.equipped()?.id,peerTitle], firstServer: Math.random() < 0.5 ? 0 : 1 });
       this.resultShown = false;
       this.R.clearFx();
       this.show(null);
@@ -387,11 +447,13 @@
     },
     hostMsg(d) {
       if (!d || this.mode !== 'host') return;
+      if(d.t==='title'){if(this.match.courtMode==='3d'&&d.courtVersion!==2){this.netLost('好友版本尚不支持 3D，请双方刷新游戏后重新加入');return;}this.remote.courtReady=true;this.match.titles[1]=YY.titleId(d.title);return;}
       if (d.t === 'away') { this.peerAway = performance.now(); return; }
       if (d.t === 'in') {
         this.peerSeen = performance.now();
         const r = this.remote;
         r.move = YY.clamp(+d.m || 0, -1, 1);
+        r.strafe = YY.clamp(Number(d.z)||0,-1,1); r.target = YY.cleanCourtAim(d.a);
         const acts = ['jump', 'clear', 'drop', 'smash'];
         for (let i = 0; i < 4; i++) {
           const n = d.c[i] - r.counts[i];
@@ -414,10 +476,13 @@
       N.onClose = () => this.netLost();
       N.onMsg = (d) => this.guestMsg(d);
       N.onStatus = (t) => { $('lobbyStatus').textContent = t; };
+      const pending=N.join(code),attempt=N.attempt;
       try {
-        await N.join(code);
+        await pending;
+        if(N.attempt!==attempt||this.screen!=='lobby')return;
         this.startGuest();
       } catch (err) {
+        if(err.cancelled||N.attempt!==attempt)return;
         N.close();
         this.message('无法加入房间', err.message, 'friend');
       }
@@ -434,7 +499,7 @@
       this.R.showBanner('已加入房间', '你在左侧（蓝方）', '#6fbaff', 2);
       $('netInfo').classList.remove('hidden');
       this.sendT = 0;
-      this.watchRoute();
+      this.watchRoute();YY.Net.send({t:'title',courtVersion:2,title:YY.AIChallenge?.equipped()?.id||null});
       this.peerSeen = performance.now(); // 最近一次收到房主快照
       this.peerAway = 0;
     },
@@ -449,6 +514,7 @@
         if (d.longest != null) this.view.longest = d.longest;
         this.guestRtt = d.rtt;
       } else if (d.t === 'restart') {
+        clearTimeout(this.guestResultTimer);this.guestResultTimer=null;
         this.view = new YY.GuestView();
         this.resultShown = false;
         this.R.clearFx();
@@ -485,11 +551,12 @@
 
     // ---------- 循环 ----------
     frame(now) {
-      this.rawDt = (now - this.last) / 1000;
-      const dt = Math.min(0.05, this.rawDt);
+      const elapsed = (now - this.last) / 1000;
+      const dt = Math.min(0.05, elapsed);
       this.last = now;
+      if(!document.hidden){this.updateStoryDialogue(dt);this.updateStoryGame(dt);}
       this.netWait = this.netWatch();
-      if (this.isOnline() && now - (this.lastRouteAt || 0) >= 5000) {
+      if ((this.mode === 'host' || this.mode === 'guest') && now - (this.lastRouteAt || 0) >= 5000) {
         YY.Net.detectRoute(); this.lastRouteAt = now;
       }
       if (!this.paused) {
@@ -499,7 +566,19 @@
         if (n >= 12) this.acc = 0;
       }
       this.sendHostSnapshot();
-      this.render(dt);
+      this.updateSoundscape(dt);
+      const playing=this.inGame()&&!this.paused&&!this.screen;
+      const due=this.nextMatchDraw??now;
+      if(!playing||now+1>=due){
+        this.rawDt=this.lastRenderAt==null?elapsed:(now-this.lastRenderAt)/1000;
+        this.lastRenderAt=now;
+        this.nextMatchDraw=playing?YY.nextFrameDue(due,now,this.settings.matchFps):null;
+        this.render(Math.min(.05,this.rawDt));
+      }
+      if(this.screen==='team'&&this.teamPortrait?.isConnected){
+        const cv=this.teamPortrait,g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+        YY.CharacterSprites.figure(g,YY.lookOf(cv.dataset.char),0,0,cv.width,cv.height,now/1000);
+      }
       requestAnimationFrame((t) => this.frame(t));
     },
     sendGuestInput() {
@@ -520,7 +599,7 @@
       const m = this.match, sn = YY.snapshot(m, this.netEvents);
       sn.vn = this.R.venueId;
       if (m.phase === 'over') { sn.stats = m.stats; sn.longest = m.longest; }
-      YY.Net.send(sn); this.netEvents = [];
+      YY.Net.send(YY.matchViewForSeat(sn,1)); this.netEvents = [];
       if (now - (this.lastPingAt || 0) >= 1000) { YY.Net.ping(); this.lastPingAt = now; }
     },
     tick(dt) {
@@ -531,6 +610,7 @@
         return;
       }
       const m = this.match;
+      if(this.mode==='host'&&m.courtMode==='3d'&&!this.remote?.courtReady)return;
       if (this.mode === 'host' && this.netWait) {
         // 好友无响应：冻结比赛，丢弃期间的按键，仅保持心跳与快照
         if (this.ctrlFor[0]) this.ctrlFor[0].drain();
@@ -541,10 +621,12 @@
         const c = this.ctrlFor[i];
         if (!c) continue;
         m.inputs[i].move = c.move();
-        for (const a of c.drain()) m.inputs[i].presses.push({ btn: a });
+        if (m.courtMode === '3d') { m.inputs[i].strafe = c.strafe(); }
+        for (const a of c.drain()) m.inputs[i].presses.push(typeof a === 'string' ? { btn:a } : a);
       }
       if (this.mode === 'host' && this.remote) {
         m.inputs[1].move = this.remote.move;
+        if (m.courtMode === '3d') { m.inputs[1].strafe = this.remote.strafe || 0; m.inputs[1].target = this.remote.target; }
         const lead = Math.min(0.08, YY.Net.rtt / 2 + 0.03); // 补偿好友端延迟
         for (const a of this.remote.queue) m.inputs[1].presses.push({ btn: a, lead });
         this.remote.queue.length = 0;
@@ -567,11 +649,13 @@
 
 
     playerName(i, m) {
+      if (this.mode === 'online') return i === this.playerIndex ? '你' : '对手';
       if (this.mode === 'ai' || this.mode === 'host') return i === 0 ? '你' : m.names[i];
       if (this.mode === 'guest') return i === 1 ? '你' : '房主';
       return m.names[i];
     },
     isMe(i) {
+      if (this.mode === 'online') return i === this.playerIndex;
       if (this.mode === 'guest') return i === 1;
       if (this.mode === 'local') return true;
       return i === 0;
@@ -580,17 +664,18 @@
 
 
     showResult(m) {
+      if (m !== (this.mode === 'guest' || this.mode === 'online' ? this.view : this.match)) return;
       if (this.resultShown || !this.inGame()) return;
       this.resultShown = true;
       const w = m.winner;
-      const me = this.mode === 'guest' ? 1 : 0;
+      const me = this.mode === 'online' ? this.playerIndex : this.mode === 'guest' ? 1 : 0;
       let title;
       if (this.mode === 'local') title = m.names[w] + ' 获胜！';
       else title = w === me ? '胜利！' : '惜败';
       if (w === me || this.mode === 'local') A.win(); else A.lose();
       $('resTitle').textContent = title;
       $('resTitle').parentElement.classList.toggle('lose', !(w === me || this.mode === 'local'));
-      const order = this.mode === 'guest' ? [1, 0] : [0, 1];
+      const order = me === 1 ? [1, 0] : [0, 1];
       $('resScore').textContent = m.score[order[0]] + ' : ' + m.score[order[1]];
       const la = this.R.lookOf(m, order[0]), lb = this.R.lookOf(m, order[1]);
       $('resAvA').src = this.lookURL(la); $('resAvB').src = this.lookURL(lb);
@@ -610,11 +695,22 @@
       $('resStats').innerHTML = html;
       requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#resStats i').forEach((el) => { el.style.width = el.dataset.w + '%'; })));
       const secs = Math.round((performance.now() - this.started) / 1000);
+      if(['ai','online','host','guest','local'].includes(this.mode)&&!m.battleRecorded&&(this.mode!=='online'||this.battleRecordedId!==this.matchId)){
+        YY.Profile.recordBattle(YY.battleRecord(m,{me,mode:this.isOnline()?'online':this.mode,
+        chars:this.mode==='online'?this.onlineChars:null,identities:this.mode==='online'?this.onlineIdentities:null,info:this.mode==='online'?this.matchInfo:null,
+        startedAt:this.startedAt,seconds:secs,venue:this.R.venueId,level:this.level,opponent:this.playerName(1-me,m),endReason:this.matchEndReason}));
+        m.battleRecorded=true;if(this.mode==='online')this.battleRecordedId=this.matchId;
+      }
       $('resTip').textContent = `比赛用时 ${Math.floor(secs / 60)} 分 ${secs % 60} 秒 · 最长回合 ${m.longest || 0} 拍\n` + this.tip(st[me], st[1 - me]);
       $('btnAgain').textContent = this.mode === 'guest' ? '请求再来一局' : '再来一局';
+      const challenge = this.recordAIResult(m);
+      $('resChallenge').classList.toggle('hidden', !challenge);
+      $('resChallenge').classList.toggle('unlocked', !!challenge?.rewards.length);
+      $('resChallengeText').textContent = YY.AIChallenge.resultText(challenge);
       this.show('result');
     },
     lookURL(look) {
+      const painted=YY.CharacterSprites?.url(look,'avatar');if(painted)return painted;
       this._pu = this._pu || new Map();
       if (!this._pu.has(look)) this._pu.set(look, YY.portrait(look, 160).toDataURL());
       return this._pu.get(look);
@@ -671,6 +767,11 @@
           box.appendChild(b);
         }
       });
+      document.querySelectorAll('.match-format').forEach(box=>{
+        box.innerHTML='<span>赛制</span>'+[7,15,21].map(n=>`<button data-target="${n}" aria-pressed="${YY.matchFormat(this.settings.target).target===n}">${n} 分</button>`).join('')+'<small class="format-note"></small>';
+        box.querySelectorAll('button').forEach(b=>b.onclick=()=>{this.settings.target=Number(b.dataset.target);store.set('target',this.settings.target);sync();A.click();});
+      });
+      const sync=()=>document.querySelectorAll('.match-format').forEach(box=>{box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.target)===YY.matchFormat(this.settings.target).target));box.querySelector('.format-note').textContent='领先 2 分 · '+YY.matchFormat(this.settings.target).cap+' 分封顶';});sync();
       this.setVenueSetting(this.settings.venue);
       document.querySelectorAll('.ai-face').forEach((el) => { el.style.backgroundImage = `url(${this.lookURL(YY.LOOKS[+el.dataset.look || 1])})`; });
     },
@@ -683,8 +784,6 @@
       $('optSkill').addEventListener('change', (e) => { this.settings.skills = e.target.checked; store.set('skills', e.target.checked); });
       $('btnTeamBack').addEventListener('click', () => { A.click(); this.show(this.teamBack || 'menu'); this.teamBack = null; });
       document.querySelectorAll('.chip-btn[data-go="team"]').forEach((b) => b.addEventListener('click', () => { this.teamBack = 'menu'; }, true));
-      $('scr-dialog').addEventListener('click', (e) => { if (e.target.closest('#btnDlgSkip')) return; this.dlgAdvance(); });
-      $('btnDlgSkip').addEventListener('click', () => { A.click(); this.dlgFinish(); });
       $('btnQuizNext').addEventListener('click', () => { A.click(); this.quizNext(); });
       $('btnStepNext').addEventListener('click', () => { A.click(); this.stepContinue(); });
       $('btnStepRetry').addEventListener('click', () => { A.click(); this.stepRetry(); });
@@ -693,13 +792,13 @@
       $('btnClearMap').addEventListener('click', () => { A.click(); this.show('story'); });
       $('btnStoryReset').addEventListener('click', () => {
         if (!confirm('确定要重置故事进度吗？已解锁的角色、装备和图鉴都会清空。')) return;
-        YY.Profile.reset(); this.storyChap = null; this.renderStory();
+        YY.Profile.resetStory(); this.storyChap = null; this.storyStagePick=null; this.renderStory();
       });
     },
     renderMenuNotes() {
       const done = YY.STAGES.filter((s) => YY.Profile.stars(s.id) > 0).length;
       const note = $('menuStoryNote');
-      if (note) note.textContent = done === 0 ? '守护星光体育馆 · 解锁角色与装备' : done >= YY.STAGES.length ? '已通关！挑战三星评价' : `进度 ${done} / ${YY.STAGES.length} · 继续冒险`;
+      if (note) note.textContent = done === 0 ? '十六根羽毛 · 听见一个夏天' : done >= YY.STAGES.length ? '已通关！挑战三星评价' : `进度 ${done} / ${YY.STAGES.length} · 继续冒险`;
       const nb = YY.Profile.d.cards.filter((id) => !YY.Profile.d.seen['card:' + id]).length;
       const badge = $('codexBadge');
       if (badge) { badge.textContent = nb; badge.classList.toggle('hidden', nb === 0); }
@@ -746,53 +845,6 @@
 
 
 
-
-    // 对话
-    playDialog(lines, done, step) {
-      this.dlg = { lines, i: Math.min(lines.length-1,this.story?.resume?.line||0)-1, done, typing: null, step };
-      this.show('dialog');
-      this.dlgAdvance();
-    },
-    dlgAdvance() {
-      const d = this.dlg;
-      if (!d) return;
-      if (d.typing) { clearInterval(d.typing); d.typing = null; $('dlgText').textContent = d.full; return; }
-      d.i++;
-      if (d.i >= d.lines.length) { this.dlgFinish(); return; }
-      const [who, text] = d.lines[d.i];
-      this.storyLine();
-      const box = $('dlgBox');
-      const nar = who === 'nar';
-      box.classList.toggle('nar', nar);
-      box.classList.toggle('right', !nar && who !== 'mm' && who !== 'me');
-      let name = '', col = '#fff';
-      if (who === 'mm') { name = '毛毛'; col = '#ffd23f'; }
-      else if (who === 'me') { name = '凌风（你）'; col = YY.LOOKS[0].shirt; }
-      else if (!nar) { const lk = YY.lookOf(who); name = lk.name; col = lk.shirt; }
-      box.classList.toggle('staged', !!(d.step && d.step.scene));
-      $('dlgName').textContent = name;
-      $('dlgName').style.color = col;
-      box.style.setProperty('--dc', col);
-      if (!nar) $('dlgAv').src = this.charURL(who);
-      d.full = text;
-      const el = $('dlgText');
-      el.textContent = '';
-      let n = 0;
-      d.typing = setInterval(() => {
-        n += 1;
-        el.textContent = text.slice(0, n);
-        if (n % 3 === 0 && this.settings.voice===false) A.blip();
-        if (n >= text.length) { clearInterval(d.typing); d.typing = null; }
-      }, 26);
-    },
-    dlgFinish() {
-      const d = this.dlg;
-      if (!d) return;
-      if (d.typing) clearInterval(d.typing);
-      A.stopVoice?.();
-      this.dlg = null;
-      d.done();
-    },
 
     // 问答
     playQuiz(step) {
@@ -869,12 +921,12 @@
     showStepResult(o) {
       this.stepRes = o;
       this.paused = true;
-      $('stepTitle').textContent = o.win ? '挑战成功！' : '挑战失败';
+      $('stepTitle').textContent = o.win ? '这一段，完成了' : o.canContinue ? '故事继续' : '再接一次';
       $('stepTitle').parentElement.parentElement.classList.toggle('lose', !o.win);
       $('stepStars').innerHTML = [0, 1, 2].map((k) => `<svg class="${k < o.stars ? 'on' : ''}" style="animation-delay:${0.15 + k * 0.18}s"><use href="#i-star"/></svg>`).join('');
       $('stepMain').textContent = o.main;
       $('stepGoals').innerHTML = o.goals.map((g) => `<li class="${g.ok ? 'ok' : ''}"><i>${g.ok ? '✓' : '·'}</i>${g.text}</li>`).join('');
-      $('btnStepNext').classList.toggle('hidden', !o.win);
+      $('btnStepNext').classList.toggle('hidden', !(o.win || o.canContinue));
       $('btnStepRetry').textContent = o.win ? '再来一次（刷新星级）' : '再来一次';
       $('btnStepRetry').classList.toggle('primary', !o.win);
       $('btnStepRetry').classList.toggle('big', !o.win);
@@ -885,8 +937,8 @@
     finishStage() {
       const S = this.story, P = YY.Profile;
       const stars = this.storyStageStars(); this.completeStorySave();
-      const first = !P.stars(S.st.id);
-      P.setStars(S.st.id, Math.max(1, stars));
+      const first = !P.storyStars(S.st.id,S.difficulty);
+      if(S.difficulty!=='challenge')P.setStars(S.st.id, Math.max(1, stars));
       const rw = S.st.rewards || {};
       const items = [];
       for (const id of rw.chars || []) items.push({ kind: 'char', id, isNew: P.unlock('char', id) });
@@ -910,26 +962,165 @@
       const idx = YY.STAGES.indexOf(S.st);
       this.clearNextId = YY.STAGES[idx + 1] ? YY.STAGES[idx + 1].id : null;
       $('btnClearNext').classList.toggle('hidden', !this.clearNextId);
-      if (this.clearNextId) this.storyChap = YY.STAGES[idx + 1].chapter.id;
+      if (this.clearNextId) { this.storyChap = YY.STAGES[idx + 1].chapter.id;this.storyStagePick=this.clearNextId; }
       this.show('clear');
     },
 
 
     // ---------- 角色与装备 ----------
     renderLoadout() {
-      const sel = YY.Profile.sel, id = YY.Profile.has('char', sel.char) ? sel.char : 'lingfeng';
-      const c = YY.char(id), sk = YY.SKILLS[c.skill];
+      const opp = $('aiOpponent'), selected = this.aiSetup?.opp || opp.value || 'random';
+      opp.innerHTML = '<option value="random">随机对手</option>' + YY.CHARS.map(c => `<option value="${c.id}">${esc(YY.charName(c.id))}</option>`).join('');
+      opp.value = YY.CHARS.some(c => c.id === selected) ? selected : 'random';
+      const sel = YY.Profile.sel, id = YY.CHARS.some(c=>c.id===sel.char) ? sel.char : 'dingding';
+      const c = YY.char(id), sk = YY.SKILLS[c.skill], carried = YY.kitNames(YY.Profile.kit(id),true);
       const gear = [sel.racket, sel.string, sel.shoe].map((g) => YY.gear(g) ? YY.gear(g).name : '').join(' · ');
-      $('loMe').innerHTML = `<img src="${this.charURL(id)}" alt=""><span><b>${YY.charName(id)} <em style="color:${sk.color}">${sk.name}</em></b><small>${gear} · ${YY.Profile.canTune() ? sel.tension : 24} 磅</small></span>`;
+      $('loMe').innerHTML = `<img src="${this.charURL(id)}" alt=""><span><b>${YY.charName(id)} <em style="color:${sk.color}">${carried}</em></b><small>${gear} · ${sel.tension} 磅</small></span>`;
+    },
+    renderSkillCodex(char) {
+      const panel = $('teamSkills');
+      const ids = [char.passive, ...char.acts];
+      const id = ids.includes(this.teamSkill) ? this.teamSkill : char.passive;
+      const mode = YY.cleanCourtMode(this.skillInfoMode ?? this.settings.courtMode);
+      const skill = YY.skillDescription(id, mode);
+      const view = this.teamReplayView ||= new YY.SkillReplayView();
+      const replay = view.load(id, mode);
+      replay.seek(0);
+      panel.innerHTML = `
+        <div class="skill-codex-head">
+          <h3>技能图鉴</h3>
+          <div class="skill-mode-tabs" role="group" aria-label="技能说明模式">
+            <button type="button" data-skill-mode="2d" aria-pressed="${mode==='2d'}">2D 横版</button>
+            <button type="button" data-skill-mode="3d" aria-pressed="${mode==='3d'}">3D 纵深</button>
+          </div>
+        </div>
+        <div class="skill-seals" role="group" aria-label="选择技能">
+          ${ids.map(key => {
+            const sk = YY.SKILLS[key];
+            return `<button type="button" data-skill-entry="${key}" aria-controls="teamSkillEntry" aria-pressed="${key===id}"
+              aria-label="${esc(sk.name)}" title="${esc(sk.name)}" style="--sk:${sk.color}">
+              ${YY.SkillIcons.svg(key)}<span>${esc(sk.short)}</span></button>`;
+          }).join('')}
+        </div>
+        <article id="teamSkillEntry" class="skill-entry" style="--sk:${skill.color}" aria-labelledby="teamSkillName">
+          <header><h4 id="teamSkillName">${esc(skill.name)}</h4><span>${skill.passive?'被动技能 · 常驻':'主动技能 · '+skill.cost+' 能量'+(skill.preServePlacement?' · 发球前可布置':'')+(skill.recast?' · 可二段触发':'')}</span></header>
+          <figure class="skill-demo">
+            <div class="skill-demo-score">
+              <span>${esc(replay.m.names[0])}</span><b data-demo-score aria-label="比分">0 : 0</b><span>${esc(replay.m.names[1])}</span>
+            </div>
+            <div class="skill-demo-field">
+              <canvas class="skill-mode-preview" data-skill-preview="${id}" role="img" aria-label="${esc(skill.name)}的实战回放" width="640" height="320"></canvas>
+              <span data-demo-cut hidden></span>
+            </div>
+            <figcaption class="skill-demo-caption">
+              <strong data-demo-caption>${esc(replay.labels[0])}</strong>
+              <small data-demo-resources></small>
+            </figcaption>
+            <div class="skill-demo-stages" role="group" aria-label="跳到回放片段">
+              ${['准备', skill.passive?'触发':'发动', '效果'].map((label, stage) => `
+                <button type="button" data-demo-stage="${stage}" aria-label="${esc(replay.labels[stage])}" aria-pressed="${stage===0}">${label}</button>
+              `).join('')}
+            </div>
+            <div class="skill-demo-controls" role="group" aria-label="实战回放控制">
+              <button type="button" class="skill-demo-toggle">暂停</button>
+              <button type="button" data-demo-restart>重播</button>
+              <button type="button" data-demo-speed aria-pressed="false">0.5× 慢放</button>
+            </div>
+          </figure>
+          ${skillProseHTML(skill.prose)}
+        </article>`;
+
+      const select = (attr, update) => panel.querySelectorAll('['+attr+']').forEach(button => {
+        const value = button.getAttribute(attr);
+        button.addEventListener('click', () => {
+          A.click();
+          update(value);
+          this.renderSkillCodex(char);
+          panel.querySelector('['+attr+'="'+value+'"]').focus({preventScroll:true});
+        });
+      });
+      select('data-skill-entry', value => { this.teamSkill = value; });
+      select('data-skill-mode', value => { this.skillInfoMode = value; });
+
+      const canvas = panel.querySelector('canvas');
+      const paused = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      const stages = [...panel.querySelectorAll('[data-demo-stage]')];
+      const demo = { canvas, g: canvas.getContext('2d'), replay, view, time: 0, speed: 1, paused, visible: true, stages,
+        caption: panel.querySelector('[data-demo-caption]'), cut: panel.querySelector('[data-demo-cut]'),
+        score: panel.querySelector('[data-demo-score]'), resources: panel.querySelector('[data-demo-resources]') };
+      this.teamSkillDemo = demo;
+      this.teamReplayObserver?.disconnect();
+      if (G.IntersectionObserver) {
+        this.teamReplayObserver = new IntersectionObserver(([entry]) => { demo.visible = entry.isIntersecting; });
+        this.teamReplayObserver.observe(canvas);
+      }
+      const toggle = panel.querySelector('.skill-demo-toggle');
+      const showPlaybackState = () => {
+        toggle.textContent = demo.paused ? '播放' : '暂停';
+        toggle.setAttribute('aria-label', demo.paused ? '播放实战回放' : '暂停实战回放');
+      };
+      toggle.addEventListener('click', () => {
+        demo.paused = !demo.paused;
+        showPlaybackState();
+      });
+      stages.forEach((button, stage) => button.addEventListener('click', () => {
+        demo.time = replay.cueTime(stage);
+        demo.paused = true;
+        demo.drawn = false;
+        showPlaybackState();
+        this.drawTeamSkillDemo(0);
+      }));
+      panel.querySelector('[data-demo-restart]').addEventListener('click', () => {
+        demo.time = 0;
+        demo.paused = false;
+        showPlaybackState();
+        this.drawTeamSkillDemo(0);
+      });
+      const speed = panel.querySelector('[data-demo-speed]');
+      speed.addEventListener('click', () => {
+        demo.speed = demo.speed === 1 ? .5 : 1;
+        speed.setAttribute('aria-pressed', demo.speed === .5);
+      });
+      showPlaybackState();
+      this.drawTeamSkillDemo(0);
+    },
+    drawTeamSkillDemo(dt) {
+      const demo = this.teamSkillDemo;
+      if (!demo?.g) return;
+      const { canvas, g, replay } = demo, w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const scale = Math.min(2, G.devicePixelRatio || 1);
+      const pxW = Math.round(w * scale), pxH = Math.round(h * scale);
+      const resized = canvas.width !== pxW || canvas.height !== pxH;
+      if (demo.paused && demo.drawn && !resized) return;
+      if (resized) {
+        canvas.width = pxW;
+        canvas.height = pxH;
+        g.setTransform(pxW / w, 0, 0, pxH / h, 0, 0);
+      }
+      if (!demo.paused) demo.time += dt * demo.speed;
+      demo.view.draw(g, 0, 0, w, h, demo.time, scale);
+      const { score, resources, note } = YY.skillReplayReadout(replay);
+      const update = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+      update(demo.score, score);
+      update(demo.resources, resources);
+      update(demo.cut, note);
+      demo.cut.hidden = !note;
+      if (demo.stage !== replay.stage) {
+        demo.stage = replay.stage;
+        update(demo.caption, replay.labels[replay.stage]);
+        demo.stages.forEach((button, stage) => button.setAttribute('aria-pressed', stage === replay.stage));
+      }
+      demo.drawn = true;
     },
     renderTeam() {
       const P = YY.Profile, sel = P.sel;
-      if (!P.has('char', sel.char)) P.choose('char', 'lingfeng');
+      if (!YY.CHARS.some(c=>c.id===sel.char)) P.choose('char', 'dingding');
       this.gearTab = this.gearTab || 'racket';
       const cl = $('charList');
       cl.innerHTML = '';
       for (const c of YY.CHARS) {
-        const own = P.has('char', c.id);
+        const own = true; // 全角色开放用于练习和自由对战
         const b = document.createElement('button');
         b.className = 'char-btn' + (c.id === sel.char ? ' on' : '') + (own ? '' : ' locked');
         b.innerHTML = `<img src="${this.charURL(c.id)}" alt=""><span>${own ? YY.charName(c.id) : '？？？'}</span>` + (own ? '' : '<svg class="lk"><use href="#i-lock"/></svg>');
@@ -937,13 +1128,31 @@
         b.addEventListener('click', () => { A.click(); this.teamPeek = c.id; if (own) P.choose('char', c.id); this.renderTeam(); });
         cl.appendChild(b);
       }
-      const peek = this.teamPeek && !P.has('char', this.teamPeek) ? this.teamPeek : sel.char;
-      const c = YY.char(peek), own = P.has('char', peek), sk = YY.SKILLS[c.skill], lk = YY.lookOf(peek);
-      $('charDetail').innerHTML = own
-        ? `<div class="cd-head" style="--cc:${lk.shirt}"><b>${lk.name}</b><span>${c.title}</span></div><p>${c.bio}</p>` +
-          [c.passive,...c.acts].map(id=>{const skill=YY.SKILLS[id];return `<div class="skill-box" style="--sk:${skill.color}"><b>${YY.SkillIcons.svg(id)}${skill.passive?'被动 · ':''}${skill.name}</b><span>${richHTML(skill.desc)}</span></div>`;}).join('') +
-          `<div class="cd-tags">${YY.fxTags(c.fx).map((t) => `<i class="${t.good ? 'g' : 'b'}">${t.text}</i>`).join('') || '<i>各项均衡</i>'}</div>`
-        : `<div class="cd-head locked"><b>未解锁角色</b><span>${YY.lockText(c.lock)}</span></div><p>继续推进故事，认识更多伙伴。</p>`;
+      const peek = sel.char;
+      const c = YY.char(peek), lk = YY.lookOf(peek);
+      const kit=P.kit(peek);
+      if(this.webKitSwap?.char!==peek)this.webKitSwap=null;
+      const swap=this.webKitSwap?.id;
+      $('charDetail').innerHTML =
+          `<canvas class="character-keyart" data-char="${peek}" width="264" height="340" role="img" aria-label="${lk.name}的动态立绘"></canvas><div class="cd-head" style="--cc:${lk.shirt}"><b>${lk.name}</b><span>${c.title}</span></div><p>${c.bio}</p>` +
+          '<section class="skill-codex" id="teamSkills" aria-label="技能图鉴"></section>' +
+          `<fieldset class="kit-pairs"><legend>${swap?'选择要替换的槽位':'技能搭配'}</legend><div class="web-equipped">${kit.map((id,i)=>`<button type="button" data-equipped="${i}" aria-label="${swap?'替换':'卸下'}槽位 ${i+1}"><kbd>${i+1}</kbd>${id?YY.SKILLS[id].name:'空槽'}</button>`).join('')}</div>
+          <div class="web-skill-grid">${c.acts.map(id=>`<button type="button" data-skill-toggle="${id}" aria-pressed="${kit.includes(id)}">${YY.SkillIcons.svg(id)}<span>${YY.SKILLS[id].name}</span><b>${kit.includes(id)?'卸下':'装配'}</b></button>`).join('')}</div></fieldset>` +
+          `<div class="cd-tags">${YY.fxTags(c.fx).map((t) => `<i class="${t.good ? 'g' : 'b'}">${t.text}</i>`).join('') || '<i>各项均衡</i>'}</div>`;
+      this.renderSkillCodex(c);
+      const detail=$('charDetail');this.teamPortrait=detail.querySelector('.character-keyart');
+      detail.querySelectorAll('[data-skill-toggle]').forEach(button=>button.addEventListener('click',()=>{
+        const id=button.dataset.skillToggle;
+        if(!kit.includes(id)&&!kit.includes(null))this.webKitSwap={char:peek,id};
+        else {P.toggleKit(peek,id);this.webKitSwap=null;}
+        this.renderTeam();detail.querySelector('[data-skill-toggle="'+id+'"]').focus({preventScroll:true});
+      }));
+      detail.querySelectorAll('[data-equipped]').forEach(button=>button.addEventListener('click',()=>{
+        const slot=Number(button.dataset.equipped);
+        if(swap)P.toggleKit(peek,swap,slot);
+        else if(kit[slot])P.toggleKit(peek,kit[slot]);
+        this.webKitSwap=null;this.renderTeam();detail.querySelector('[data-equipped="'+slot+'"]').focus({preventScroll:true});
+      }));
       // 装备
       const tabs = $('gearTabs');
       tabs.innerHTML = '';
@@ -957,7 +1166,7 @@
       const list = $('gearList');
       list.innerHTML = '';
       if (this.gearTab === 'tension') {
-        const can = P.canTune(), v = can ? sel.tension : 24;
+        const can = true, v = sel.tension;
         list.innerHTML = `<div class="tension ${can ? '' : 'locked'}">
           <div class="tn-top"><b id="tnVal">${v}</b><small>磅（lbs）</small></div>
           <input type="range" id="tnRange" min="${YY.TENSION.min}" max="${YY.TENSION.max}" step="1" value="${v}" ${can ? '' : 'disabled'}>
@@ -973,7 +1182,7 @@
         });
       } else {
         for (const g of YY.GEAR[this.gearTab]) {
-          const own = P.has('gear', g.id), on = sel[this.gearTab] === g.id;
+          const own = true, on = sel[this.gearTab] === g.id; // 自由搭配；故事仍由 storyGear 按解锁替换
           const b = document.createElement('button');
           b.className = 'gear-item' + (on ? ' on' : '') + (own ? '' : ' locked');
           b.innerHTML = `<span class="gi-top"><b>${own ? g.name : '？？？'}</b><small>${own ? g.spec : YY.lockText(g.lock)}</small></span>` +
@@ -1017,52 +1226,101 @@
       if (c) {
         P.d.seen['card:' + c.id] = 1; P.save();
         const cat = YY.CARD_CATS[c.cat];
-        $('codexDetail').innerHTML = `<div class="cx-cat" style="--cc:${cat[1]}">${cat[0]}</div><h3>${c.title}</h3><p>${c.text}</p><div class="cx-mm"><img src="${this.maomaoURL()}" alt=""><span>毛毛说：知道得越多，打得越聪明！</span></div>`;
+        $('codexDetail').innerHTML = `<div class="cx-cat" style="--cc:${cat[1]}">${cat[0]}</div><h3>${c.title}</h3><p>${c.text}</p><p class="note">鹅湾周六课 · 羽球笔记 ${c.num}</p>`;
         const source=YY.KNOWLEDGE_SOURCES[c.source];
         if(source){const ref=document.createElement(source.url?'a':'p');ref.className='note';ref.textContent='知识来源：'+source.name;if(source.url){ref.href=source.url;ref.target='_blank';ref.rel='noopener noreferrer';}$('codexDetail').appendChild(ref);}
-      } else $('codexDetail').innerHTML = '<p class="note">还没有知识卡。去故事模式里，和毛毛一起冒险吧！</p>';
+      } else $('codexDetail').innerHTML = '<p class="note">还没有知识卡。翻开《十六根羽毛》，收集这个夏天的羽球笔记。</p>';
     },
     updateSkillBtn(m) {
-      const b = this._skBtn && this._skBtn.isConnected ? this._skBtn : (this._skBtn = document.querySelector('#touch .t-skill'));
-      if (!b || !m || !m.players) return;
-      const e = Math.round(m.players[0].energy || 0);
-      if (e === this._skE) return;
-      this._skE = e;
-      const kit = this._kit || [];
-      document.querySelectorAll('#touch .t-skill, #touch .t-skill2').forEach((el, i) => {
-        const cost = (YY.SKILLS[kit[i]] || {}).cost || 100;
-        el.style.setProperty('--e', Math.min(100, e / cost * 100) + '%');
-        el.classList.toggle('ready', e >= cost);
+      if (!m?.players) return;
+      const i=this.mode==='online'?this.playerIndex:this.mode==='guest'?1:0,ctrl=this.ctrlFor?.[i],painter=m.players[i];
+      if(ctrl?.sketchbook&&painter?.passive==='suxieben'){
+        const ids=painter.kit?.act?.length?painter.kit.act:this._kit;
+        if(ids&&ctrl.skillIds.join()!==ids.join()){
+          ctrl.skillIds=ids.slice();
+          if(YY.isTouch()){
+            if(ctrl.court3D)YY.buildTouch3D($('touch'),[ctrl],false,ids);
+            else YY.buildTouch($('touch'),[ctrl],'solo',{skill:YY.SKILLS[ids[0]]?.short,skillId:ids[0],color:YY.SKILLS[ids[0]]?.color,skill2:YY.SKILLS[ids[1]]?.short,skillId2:ids[1],color2:YY.SKILLS[ids[1]]?.color});
+          }
+        }
+        const book=document.querySelector('#touch .t-sketch');
+        if(book){const wait=Math.ceil((painter.cnt.drawReady||0)-m.time);book.querySelector('b').textContent=wait>0?wait+'秒':'写生';book.classList.toggle('ready',!YY.captureReason(m,painter));}
+      }
+      document.querySelectorAll('#touch .t-skill, #touch .t-skill2').forEach(el => {
+        const player = this.mode === 'online' ? this.playerIndex : this.mode === 'guest' || el.closest('.mini-arc.right') ? 1 : 0;
+        const p = m.players[player], slot = el.classList.contains('t-skill2') ? 1 : 0;
+        const kit = p?.kit?.act?.length?p.kit.act:(this.mode === 'local' ? this._kit?.[player] : this._kit) || [];
+        const id = kit[slot], cost = YY.skillEnergyCost(p,id), energy = p?.energy || 0;
+        const board = id === 'fanshe' && YY.skillState(m,p,id);
+        const detail = (p?.cnt?.garden||['tianan','jiaoyan','fanlun','nuoxiang','gaifeng','jiebi','yueliang'].includes(id)) && YY.skillState(m,p,id);
+        if(id==='luchao'){
+          const recipe=YY.botanyButtonRecipe(m,p),icon=recipe?.species||id;
+          if(el.dataset.plantIcon!==icon){
+            el.dataset.plantIcon=icon;el.querySelector('svg').outerHTML=YY.SkillIcons.svg(icon,recipe?.color);
+            const name=recipe?.name||'育种';el.querySelector('b').textContent=name;
+            el.setAttribute('aria-label',name);el.style.setProperty('--sk',recipe?.color||YY.SKILLS[id].color);
+          }
+        }else delete el.dataset.plantIcon;
+        const again = p && YY.skillRecastReady?.(m,p,id), prepared=p&&YY.skillPrepared?.(m,p,id), short = !again && !prepared && energy < cost;
+        const ready = detail ? detail.canAct : board ? board.canAct : !prepared && !short && (p?.skillCd || 0) <= (again ? .1 : 0);
+        const followUp=id==='xingyin'&&again||(again||board)&&YY.skillFollowUpAvailable(m,p,id,detail||board);
+        const key=[id,!!followUp,Math.floor(energy),cost,!!again,!!prepared,YY.skillRecastText?.(m,p,id),short,ready,board?.label,board?.charges,detail?.label,detail?.charges].join(':');
+        if(id==='xingyin'&&followUp)el.style.setProperty('--vine-sweep',Math.round((detail?.ratio??1)*360)+'deg');
+        if(id==='yueliang'&&m.shuttle.ctl?.k==='orbit'&&m.shuttle.ctl.o===p.idx)el.dataset.tangentRelease='1';
+        else delete el.dataset.tangentRelease;
+        el.classList.toggle('vine-window',id==='xingyin'&&!!followUp);
+        if(el._energyState===key)return;el._energyState=key;
+        el.style.setProperty('--e', (board ? board.ratio * 100 : again||prepared||!cost ? 100 : Math.min(100, energy / cost * 100)) + '%');
+        if(board)el.dataset.reflectorCharges=String(board.charges);
+        else delete el.dataset.reflectorCharges;
+        el.classList.toggle('recast-ready',!!followUp);el.classList.toggle('ready', ready); el.classList.toggle('energy-low', short);
+        el.classList.toggle('portrait-ready',!!YY.SKILLS[id]?.portraitSkill&&ready);
+        const state=YY.skillRecastText?.(m,p,id);
+        el.dataset.energy = detail ? detail.label+(detail.maxCharges?' '+detail.charges+'/'+detail.maxCharges:'') : board ? board.label : (prepared||again)&&state ? state : Math.floor(energy) + '/' + cost;
+        el.removeAttribute('aria-disabled'); // The button remains enabled to explain why the cast is unavailable.
+        el.setAttribute('aria-description', board ? '充能 '+board.charges+'/'+board.maxCharges : prepared?'已准备，使用普通击球键回球':short ? '能量不足，点击查看所需能量' : again ? '可再次释放，无需能量' : '能量充足');
+        el.title = board ? YY.SKILLS[id].name : prepared ? '已准备 · '+state : again ? (id==='yueliang'?'再按沿切线出球':id==='yipai'?'再按切换近剪或深剪':'再次释放') : short ? '能量不足 · ' + Math.floor(energy) + '/' + cost : '点按释放';
       });
     },
 
+    queueGuestResult(v) {
+      if(this.mode!=='guest'||this.view!==v||v.phase!=='over'||!v.stats||this.resultShown)return;
+      this.resultShown=true;
+      this.guestResultTimer=setTimeout(()=>{
+        this.guestResultTimer=null;
+        if(this.mode!=='guest'||this.view!==v||v.phase!=='over')return;
+        this.resultShown=false;this.showResult(v);
+      },900);
+    },
     render(dt) {
       const R = this.R;
+      if (this.screen === 'team' && this.teamSkillDemo?.visible) this.drawTeamSkillDemo(dt);
       if (this.screen === 'dialog' && this.dlg && this.dlg.i >= 0) {
-        const view = this.storyView(this.dlg, !!this.dlg.typing);
-        if (view) { R.drawStory(view, dt); return; }
+        const view = this.storyView(this.dlg);
+        if (view) { R.drawStory({ ...view,reducedMotion:this.storyReducedMotion },dt); return; }
       }
       if (this.mode === 'guest') {
         const v = this.view;
-        v.update();
+        v.update(); this.updateSkillBtn(v);
         for (const e of v.events.splice(0)) this.handleEvent(e, v);
         R.draw(v, {
           rawDt: this.rawDt,
           padLeft: 46,
           labels: [null, '你'],
           meterFor: [1],
+          skillAims: [...YY.Input.skillAims.values()].map(a=>({...a,player:1})),
           serveLabel: YY.isTouch() ? '点「高远」或「吊球」发球' : 'J 发高远球 · K 发网前球',
           landHint: this.settings.hint ? [1] : null,
           waitText: this.netWait,
         }, dt);
-        if (v.phase === 'over' && !this.resultShown && v.stats) { this.resultShown = true; setTimeout(() => { this.resultShown = false; this.showResult(v); }, 900); }
+        this.queueGuestResult(v);
         $('netInfo').textContent = YY.Net.statusText(this.guestRtt, this.view.delay);
         $('netInfo').title = YY.Net.diagnostics();
         return;
       }
       const m = this.match;
       const o = { padLeft: 46 };
-      const touch = YY.isTouch();
+      const touch = YY.isTouch(); this.updateSkillBtn(m);
       if (this.mode === 'attract') o.noHud = true;
       else if (this.mode === 'story') {
         const k = this.storyKind;
@@ -1082,12 +1340,13 @@
           else if (k === 'footwork') o.marks = this.practice.marks;
           else if (k === 'serve') { o.zone = this.practice.def.zone; o.meterFor = [0]; o.serveLabel = touch ? '点「吊球」发网前球' : 'K 发网前球（J 为高远）'; }
         }
-        this.updateSkillBtn(m);
       } else if (this.mode === 'practice') {
         o.practice = this.practice;
         o.hintIdx = 0;
         o.zone = this.practice.def.zone;
         o.labels = ['你', this.practice.tutorial ? '战术陪练' : null];
+        if(m.sparring&&m.players[0].passive==='suxieben')o.meterFor=[0];
+        if (m.courtMode === '3d' && this.practice.cfg?.hint) o.landHint = [0];
         o.overlayText = touch ? '' : 'A/D 移动 · W 跳 · J 高远 · K 吊球 · L 扣杀 · Esc 暂停';
       } else {
         const solo = touch ? '点「高远」或「吊球」发球' : 'J 发高远球 · K 发网前球';
@@ -1103,7 +1362,6 @@
           o.landHint = this.settings.hint ? [0] : null;
         }
         if (this.mode === 'host') { $('netInfo').textContent = YY.Net.statusText(); $('netInfo').title = YY.Net.diagnostics(); }
-        if (this.mode === 'ai') this.updateSkillBtn(m);
         if (!touch && m.score[0] + m.score[1] === 0 && m.phase !== 'over' && this.mode !== 'local') o.overlayText = 'A/D 移动 · W 跳 · J 高远 · K 吊球 · L 扣杀 · Esc 暂停';
       }
       if (this.mode === 'host') o.waitText = this.netWait;
@@ -1112,6 +1370,8 @@
       if (this.paused) { if (this.pausedDrawn) return; this.pausedDrawn = true; }
       else this.pausedDrawn = false;
       o.alpha = this.paused || this.netWait ? 1 : (this.acc || 0) / C.DT;
+      o.skillAims = !this.paused && YY.Input.skillAims ? [...YY.Input.skillAims.values()] : [];
+      o.shotAims = this.paused ? [] : [...(YY.Input.shotAims?.values() || [])].filter(a => a.aim && !a.cancelled);
       R.draw(m, o, this.paused ? 0 : dt);
     },
   };

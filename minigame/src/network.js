@@ -5,12 +5,18 @@
 class Network {
   constructor(platform, config) {
     this.P = platform; this.config = config; this.generation = 0; this.active = true;
-    this.status = 'closed'; this.seq = 0; this.action = 0; this.rtt = .08;
+    this.status = 'closed'; this.seq = 0; this.action = 0; this.rtt = .08; this.latencyMs = null;
     this.code = null; this.token = null; this.queue = []; this.inFlight = false;
   }
   connect(request) {
     this.close(); this.request = request; this.manual = false; this.active = true;
-    return new Promise((resolve, reject) => { this.resolve = resolve; this.reject = reject; this.open(); });
+    return new Promise((resolve, reject) => {
+      this.resolve = resolve; this.reject = reject;
+      const generation = this.generation;
+      if (!this.getSession) return this.open();
+      this.status = 'connecting'; this.openedAt = this.P.now();
+      Promise.resolve().then(() => this.getSession()).then(token => { if (generation !== this.generation || this.manual) return; this.session = token; this.open(); }).catch(e => { if (generation === this.generation && !this.manual) this.fail(e.message || '微信登录失败'); });
+    });
   }
   configured() {
     if (this.config.networkTransport === 'off') return false;
@@ -21,9 +27,9 @@ class Network {
     if (this.manual) return;
     if (!this.configured()) return this.fail('在线对战暂未开放，可选择同屏对战');
     const generation = ++this.generation; this.queue = []; this.inFlight = false;
-    this.opening = true;
+    this.opening = true; this.latencyMs = null;
     this.awaitingWelcome = true;
-    this.status = this.token ? 'reconnecting' : 'connecting'; this.openedAt = this.P.now(); this.lastReceived = this.openedAt;
+    this.status = this.token || this.queueToken ? 'reconnecting' : 'connecting'; this.openedAt = this.P.now(); this.lastReceived = this.openedAt;
     const failed = e => { if (generation === this.generation && !this.manual) this.disconnected(e?.errMsg || e?.message || '网络连接失败'); };
     if (this.config.networkTransport === 'cloud') {
       this.openCloud(generation).catch(failed); return;
@@ -36,7 +42,7 @@ class Network {
   async openCloud(generation) {
     const cloud = this.P.wx.cloud, config = this.config.cloud;
     if (typeof cloud?.init !== 'function' || typeof cloud?.connectContainer !== 'function') {
-      throw new Error('当前微信版本不支持在线对战，请更新微信后重试');
+      throw new Error('当前环境暂不支持在线对战，请在微信中重新进入');
     }
     if (!this.cloudInit) {
       this.cloudInit = Promise.resolve(cloud.init({ env: config.env, traceUser: false })).catch(e => { this.cloudInit = null; throw e; });
@@ -58,7 +64,8 @@ class Network {
     socket.onOpen(() => {
       if (!current()) return;
       this.status = 'connected'; this.lastReceived = this.P.now();
-      this.send({ ...(this.token ? { t: 'resume', room: this.code, token: this.token } : this.request), roomProtocol: 2 });
+      const request = this.token ? { t: 'resume', room: this.code, token: this.token } : this.queueToken ? { t: 'queue_resume', ticket: this.queueToken } : this.request;
+      this.send({ ...request, ...(this.session ? { session: this.session } : {}), ...(['queue_join', 'queue_resume'].includes(request.t) ? { active: this.active && !this.P.hidden() } : {}), roomProtocol: 2 });
       this.ping();
     });
     socket.onMessage(event => {
@@ -66,15 +73,25 @@ class Network {
       let d; try { d = JSON.parse(event.data); } catch (_) { return; }
       this.lastReceived = this.P.now();
       if (d.t === 'welcome') {
+        this.queueToken = null; this.queueState = null; this.roomKind = d.kind || 'friend';
         this.code = d.room; this.player = d.player; this.token = d.token; this.matchId = d.matchId;
         this.seq = d.seq; this.action = d.action; this.retrySince = null;
         this.features = Array.isArray(d.features) ? d.features : [];
         this.awaitingWelcome = false;
         this.resolve?.(d.room); this.resolve = this.reject = null;
-      } else if (d.t === 'start') { this.matchId = d.matchId; this.onStart?.(d); }
+      } else if (d.t === 'queue') {
+        this.code = this.token = this.matchId = null; this.seq = this.action = 0;
+        this.queueToken = d.ticket; this.queueState = d; this.queueReceivedAt = this.P.now(); this.roomKind = 'matchmaking';
+        this.features = Array.isArray(d.features) ? d.features : []; this.awaitingWelcome = false; this.retrySince = null;
+        this.resolve?.(null); this.resolve = this.reject = null; this.onMessage?.(d);
+      } else if (d.t === 'queue_left') this.fail('已取消匹配');
+      else if (d.t === 'start') { this.matchId = d.matchId; this.onStart?.(d); }
       else if (d.t === 'pong') {
         const rtt = (this.P.now() - d.ts) / 1000;
-        if (Number.isFinite(rtt) && rtt >= 0 && rtt < 10) { this.rtt = .6 * this.rtt + .4 * rtt; this.clockOffset = d.nt - (this.P.now() / 1000 - rtt / 2); }
+        if (Number.isFinite(rtt) && rtt >= 0 && rtt < 10) {
+          this.latencyMs = Math.round(rtt * 1000);
+          this.rtt = .6 * this.rtt + .4 * rtt; this.clockOffset = d.nt - (this.P.now() / 1000 - rtt / 2);
+        }
       } else if (d.t === 'error' || d.t === 'ended') this.fail(d.message || '连接已结束');
       else this.onMessage?.(d);
     });
@@ -116,14 +133,14 @@ class Network {
     if (this.manual || (!this.socket && !this.opening)) return;
     const socket = this.socket; this.socket = null; this.opening = false; this.generation++; this.inFlight = false; this.queue = [];
     try { socket?.close({ code: 1000 }); } catch (_) {}
-    if (!this.token) return this.fail(message || '无法连接比赛服务器，请稍后重试');
+    if (!this.token && !this.queueToken) return this.fail(message || '无法连接比赛服务器，请稍后重试');
     this.status = 'reconnecting'; this.retrySince = this.retrySince ?? this.P.now(); this.retryAt = this.P.now() + 750;
     this.onStatus?.('连接中断，正在重新连接…');
   }
   update() {
     if (this.manual || this.P.hidden()) return;
     const now = this.P.now();
-    if (this.retrySince != null && now - this.retrySince >= 20000) return this.fail('重连超时，请重新创建房间');
+    if (this.retrySince != null && now - this.retrySince >= 20000) return this.fail('重连超时，请重新进入在线对战');
     if (!this.socket && !this.opening && this.status === 'reconnecting' && now >= this.retryAt) return this.open();
     if (this.awaitingWelcome && (this.socket || this.opening) && now - this.openedAt > 8000) return this.disconnected('连接超时');
     if (this.status === 'connected') {
@@ -141,8 +158,9 @@ class Network {
     const socket = this.socket, reject = this.reject;
     this.manual = true; this.generation++; this.socket = null; this.opening = false;
     this.code = this.token = this.matchId = null; this.seq = this.action = 0;
+    this.queueToken = this.queueState = this.roomKind = null;
     this.queue = []; this.inFlight = false; this.status = 'closed'; this.retrySince = null;
-    this.clockOffset = null;
+    this.clockOffset = null; this.latencyMs = null;
     this.features = []; this.awaitingWelcome = false;
     this.resolve = this.reject = null;
     if (socket) {
@@ -152,4 +170,5 @@ class Network {
     reject?.(new Error('连接已取消'));
   }
 }
-module.exports = Network;
+if (typeof module !== 'undefined' && module.exports) module.exports = Network;
+else globalThis.YY.SocketNetwork = Network;

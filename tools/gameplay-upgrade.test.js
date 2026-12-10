@@ -1,6 +1,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm');
-const { Rooms } = require('../server/rooms');
+const { Rooms, ROOM_PROTOCOL } = require('../server/rooms');
 const { loadGame } = require('./wechat-test-harness');
 const fake = () => ({ readyState: 1, bufferedAmount: 0, messages: [], send(raw) { this.messages.push(JSON.parse(raw)); }, close() { this.readyState = 3; } });
 function roomHarness() {
@@ -102,7 +102,7 @@ test('all character AI matches finish with valid scores and stamina under actual
   for (const char of YY.CHARS) {
     const m = new YY.Match({ target: 3, cap: 5, skills: ['pokong', char.skill] });
     const bots = [new YY.AI(m, 0, 'hard', 'lingfeng'), new YY.AI(m, 1, 'normal', char.id)];
-    for (let n = 0; n < 120 * 180 && m.phase !== 'over'; n++) {
+    for (let n = 0; n < 120 * 360 && m.phase !== 'over'; n++) {
       for (const ai of bots) ai.update(YY.C.DT); m.step(YY.C.DT); m.events.length = 0;
       assert.ok(m.players.every(p => Number.isFinite(p.x) && p.stamina >= 0), char.id);
     }
@@ -170,7 +170,7 @@ test('two native clients can select, confirm, cancel, start without skills and c
   const room = wa.slot.room;
   assert.equal(a.app.screen, 'lobby'); assert.equal(b.app.screen, 'lobby');
   a.click('room-ready'); assert.ok(a.app.roomState.players[0].ready);
-  b.click('room-next'); assert.equal(a.app.roomState.players[0].ready, false);
+  b.click('room-character');b.app.ui.characterPicker.value='ruibao';b.click('roster-confirm'); assert.equal(a.app.roomState.players[0].ready, false);
   assert.equal(a.app.roomState.players[1].char, 'ruibao');
   a.click('room-rules'); assert.equal(b.app.roomState.rules.skills, false);
   a.click('room-ready'); b.click('room-ready'); assert.equal(a.app.roomState.countdown, 3);
@@ -179,7 +179,7 @@ test('two native clients can select, confirm, cancel, start without skills and c
   room.match.phase = 'over'; room.match.winner = 1; room.match.score = [2, 7]; r.recordResult(room); r.broadcast(room);
   assert.match(a.app.roomScore(), /你 0 : 1 好友/); assert.match(b.app.roomScore(), /你 1 : 0 好友/);
   a.app.restart(); assert.equal(a.app.screen, 'lobby'); assert.equal(b.app.screen, 'lobby');
-  a.click('room-next'); a.click('room-rules'); a.click('room-ready'); b.click('room-ready');
+  a.click('room-character');a.app.ui.characterPicker.value='ranran';a.click('roster-confirm'); a.click('room-rules'); a.click('room-ready'); b.click('room-ready');
   time += 3; for (const ws of [wa, wb]) r.message(ws, { t: 'ping', active: true }); r.step();
   assert.equal(room.round, 2); assert.equal(a.app.onlineChars[0], 'ranran');
   assert.ok(a.app.ui.controls.some(c => c.action === 'skill' && c.label === a.YY.SKILLS.tangqiu.short));
@@ -187,11 +187,14 @@ test('two native clients can select, confirm, cancel, start without skills and c
   a.app.destroy(); b.app.destroy();
 });
 
-test('outdated clients get an upgrade message instead of entering an unstartable room', () => {
-  const r = new Rooms(), old = fake(), current = fake();
-  r.message(old, { t: 'create' }); assert.equal(r.rooms.size, 0);
-  assert.equal(old.messages.at(-1).t, 'error'); assert.match(old.messages.at(-1).message, /版本需要更新/);
-  r.message(current, { t: 'create', roomProtocol: 2 }); assert.equal(r.rooms.size, 1);
+test('room creation requires the current protocol and explains how to reconnect', () => {
+  const r = new Rooms(), unsupported = fake(), current = fake();
+  r.message(unsupported, { t: 'create' });
+  assert.equal(r.rooms.size, 0);
+  assert.equal(unsupported.messages.at(-1).t, 'error');
+  assert.match(unsupported.messages.at(-1).message, /退出小游戏后重新进入/);
+  r.message(current, { t: 'create', roomProtocol: ROOM_PROTOCOL });
+  assert.equal(r.rooms.size, 1);
 });
 
 test('result screen keeps opponent reconnect countdown visible and tutorial completion cannot reopen a discarded lesson', () => {

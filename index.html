@@ -2,417 +2,50 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#070a1f">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1520">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="description" content="羽跃对决：打开网页即可游玩的侧视羽毛球对战游戏，支持 AI 对战、好友对战与自由练习。">
-  <title>羽跃对决 · 网页羽毛球对战</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff4b55'/%3E%3Cpath d='M22 40 L46 14 L52 20 L28 46Z' fill='%23fff'/%3E%3Ccircle cx='22' cy='44' r='8' fill='%23ffd23f'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <meta name="description" content="羽跃对决。2D 与 3D 羽毛球对战、羽球课堂、十六根羽毛和好友联机。">
+  <base href="./minigame/">
+  <title>羽跃对决</title>
+  <link rel="icon" href="assets/images/icon.png">
+  <link rel="stylesheet" href="../css/web-game.css">
+  <script src="../js/online-config.js" defer></script>
+  <script src="../js/web-game.bundle.js" defer></script>
 </head>
 <body>
-  <!-- 图标 -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-shuttle" viewBox="0 0 48 48"><path d="M30 6 L44 20 L24 34 L14 24 Z" fill="currentColor" opacity=".25"/><path d="M30 6 L44 20 M36 8 L40 12 M24 34 L14 24 M30 6 L14 24 M44 20 L24 34 M34 14 L20 28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="12" cy="36" r="7" fill="currentColor"/></symbol>
-    <symbol id="i-racket" viewBox="0 0 48 48"><ellipse cx="30" cy="16" rx="11" ry="13" transform="rotate(40 30 16)" fill="none" stroke="currentColor" stroke-width="3"/><path d="M23 24 L8 40" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M24 10 L36 22 M21 15 L33 27 M28 6 L40 18" stroke="currentColor" stroke-width="1.4" opacity=".7"/></symbol>
-    <symbol id="i-duo" viewBox="0 0 48 48"><circle cx="17" cy="15" r="6" fill="currentColor"/><circle cx="33" cy="17" r="5" fill="currentColor" opacity=".7"/><path d="M5 40 C5 28 29 28 29 40 Z" fill="currentColor"/><path d="M27 40 C27 31 45 30 45 40 Z" fill="currentColor" opacity=".7"/></symbol>
-    <symbol id="i-target" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="24" r="10" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="24" r="3.5" fill="currentColor"/></symbol>
-    <symbol id="i-book" viewBox="0 0 48 48"><path d="M8 10 Q16 6 24 11 Q32 6 40 10 V38 Q32 34 24 39 Q16 34 8 38 Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M24 11 V39" stroke="currentColor" stroke-width="2.5"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-wifi" viewBox="0 0 48 48"><path d="M6 18 Q24 2 42 18 M12 25 Q24 14 36 25 M18 32 Q24 27 30 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="24" cy="39" r="3.5" fill="currentColor"/></symbol>
-    <symbol id="i-device" viewBox="0 0 48 48"><rect x="4" y="12" width="40" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="14" cy="24" r="4" fill="currentColor"/><circle cx="34" cy="24" r="4" fill="currentColor"/></symbol>
-    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 L4 14 H11 L10 22 L20 9 H13 Z" fill="currentColor"/></symbol>
-    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.5 L14.9 8.6 L21.5 9.3 L16.6 13.8 L18 20.4 L12 17 L6 20.4 L7.4 13.8 L2.5 9.3 L9.1 8.6 Z" fill="currentColor"/></symbol>
-    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
- <symbol id="i-story" viewBox="0 0 48 48"><path d="M10 6h20l8 8v28H10z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M30 6v8h8" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M24 20l2.4 5 5.4.5-4.1 3.6 1.2 5.3-4.9-2.9-4.9 2.9 1.2-5.3-4.1-3.6 5.4-.5z" fill="currentColor"/></symbol>
-    <symbol id="i-bag" viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M17 14v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4M6 24h36" fill="none" stroke="currentColor" stroke-width="3"/><rect x="20" y="21" width="8" height="6" rx="2" fill="currentColor"/></symbol>
-    <symbol id="i-cards" viewBox="0 0 48 48"><rect x="6" y="10" width="22" height="30" rx="4" transform="rotate(-10 17 25)" fill="none" stroke="currentColor" stroke-width="3"/><rect x="20" y="8" width="22" height="30" rx="4" transform="rotate(8 31 23)" fill="currentColor" opacity=".9"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
-    <symbol id="i-dice" viewBox="0 0 48 48"><rect x="7" y="7" width="34" height="34" rx="8" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="17" cy="17" r="3.2" fill="currentColor"/><circle cx="31" cy="31" r="3.2" fill="currentColor"/><circle cx="24" cy="24" r="3.2" fill="currentColor"/><circle cx="31" cy="17" r="3.2" fill="currentColor"/><circle cx="17" cy="31" r="3.2" fill="currentColor"/></symbol>
-  </svg>
-
-  <div id="app">
-  <canvas id="game"></canvas>
-  <div id="touch"></div>
-  <button id="btnPause" class="hidden" aria-label="暂停"><i></i><i></i></button>
-  <button id="btnFull" class="hidden" aria-label="横屏全屏"><svg><use href="#i-full"/></svg></button>
-  <div id="netInfo" class="hidden"></div>
-  <div id="landNotice" class="hidden" role="status"></div>
-
-  <div id="ui">
-    <!-- 主菜单 -->
-    <section id="scr-menu" class="screen menu-screen">
-      <div class="menu-left">
-        <div class="brand">
-          <div class="brand-mark"><svg><use href="#i-shuttle"/></svg></div>
-          <div>
-            <h1 class="logo">羽跃对决</h1>
-            <div class="logo-en">YUYUE&nbsp;DUEL</div>
-          </div>
-        </div>
-        <p class="tagline">调动对手 · 制造空当 · 抓住机会</p>
-        <nav class="main-nav">
-          <button class="nav-item hot" data-go="story">
-            <span class="ni-icon"><svg><use href="#i-story"/></svg></span>
-            <span class="ni-text"><b>故事模式</b><small id="menuStoryNote">守护星光体育馆 · 解锁角色与装备</small></span>
-            <span class="ni-arrow">›</span>
-          </button>
-          <button class="nav-item" data-go="ai">
-            <span class="ni-icon"><svg><use href="#i-racket"/></svg></span>
-            <span class="ni-text"><b>快速对战</b><small>选好角色，挑战三档 AI</small></span>
-            <span class="ni-arrow">›</span>
-          </button>
-          <button class="nav-item" data-go="friend">
-            <span class="ni-icon"><svg><use href="#i-duo"/></svg></span>
-            <span class="ni-text"><b>好友对战</b><small>在线房间 · 同屏双人</small></span>
-            <span class="ni-arrow">›</span>
-          </button>
-          <button class="nav-item" data-go="practice">
-            <span class="ni-icon"><svg><use href="#i-target"/></svg></span>
-            <span class="ni-text"><b>自由练习</b><small>发球机陪练 · 落点与时机提示</small></span>
-            <span class="ni-arrow">›</span>
-          </button>
-        </nav>
-        <div class="sub-nav">
-          <button class="chip-btn" data-go="team"><svg><use href="#i-bag"/></svg><span>角色与装备</span></button>
-          <button class="chip-btn" data-go="codex"><svg><use href="#i-cards"/></svg><span>羽球图鉴</span><em id="codexBadge" class="badge hidden"></em></button>
-          <button class="chip-btn" data-go="help"><svg><use href="#i-book"/></svg><span>操作</span></button>
-        </div>
-        <div class="settings">
-          <label class="switch"><input type="checkbox" id="optSound" checked><span></span>音效</label>
-          <label class="switch"><input type="checkbox" id="optHint" checked><span></span>落点提示</label>
-          <button class="pill touch-only" id="btnLand"><svg><use href="#i-full"/></svg><span>横屏全屏</span></button>
+  <main id="web-court" aria-label="羽跃对决">
+    <div id="court-shell">
+      <div id="court-frame">
+        <canvas id="game" aria-label="羽跃对决球场"></canvas>
+        <div id="court-focus" aria-label="游戏操作" role="group"></div>
+        <div id="court-safe" aria-hidden="true"></div>
+        <div id="loading" role="status">
+          <img src="assets/images/icon.png" width="56" height="56" alt="">
+          <strong>正在进入球馆</strong>
         </div>
       </div>
-      <div class="menu-right">
-        <div class="now-venue"><small>NOW PLAYING</small><b id="menuVenue">星光体育馆</b></div>
+      <div id="court-tools">
+        <button id="fullscreen" type="button" hidden>全屏</button>
+        <button id="portrait-return" type="button" hidden>回到竖屏</button>
       </div>
+    </div>
+    <section id="orientation-panel" aria-labelledby="orientation-title" hidden>
+      <div class="orientation-court">
+        <img src="assets/images/icon.png" width="64" height="64" alt="">
+      </div>
+      <h1 id="orientation-title">羽跃对决</h1>
+      <p>横握手机，使用双手走位与击球。</p>
+      <button id="landscape" class="court-primary" type="button">进入横屏球馆</button>
     </section>
-
-    <!-- 快速对战 -->
-    <section id="scr-ai" class="screen panel-screen hidden">
-      <div class="panel wide">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>快速对战</h2><small>选择场馆与对手</small></div></header>
-        <div class="loadout-row">
-          <div class="lo-me" id="loMe"></div>
-          <label class="switch"><input type="checkbox" id="optSkill" checked><span></span>角色技能</label>
-          <button class="btn" id="btnLoEdit">更换角色 / 装备</button>
-        </div>
-        <div class="sect-title">场馆</div>
-        <div class="venue-pick"></div>
-        <div class="sect-title">对手难度</div>
-        <div class="cards">
-          <button class="card diff" data-level="easy">
-            <span class="ai-face" data-look="1"></span>
-            <span class="stars"><svg><use href="#i-star"/></svg></span>
-            <b>简单</b><span>反应慢、回位慢，常打高远球。适合熟悉操作、练出连续回合。</span>
-          </button>
-          <button class="card diff" data-level="normal">
-            <span class="ai-face" data-look="1"></span>
-            <span class="stars"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></span>
-            <b>普通</b><span>会前后调动你，看到高球就起跳扣杀。</span>
-          </button>
-          <button class="card diff" data-level="hard">
-            <span class="ai-face" data-look="1"></span>
-            <span class="stars"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></span>
-            <b>困难</b><span>预判快、回位及时，会针对你反复使用的球路提前站位。</span>
-          </button>
-        </div>
-        <p class="note">对手从全部角色中随机抽取，使用标准装备；难度只影响 AI 的反应、判断、回位与球路选择。</p>
-      </div>
-    </section>
-
-    <!-- 好友对战 -->
-    <section id="scr-friend" class="screen panel-screen hidden">
-      <div class="panel wide">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>好友对战</h2></div></header>
-        <div class="sect-title">场馆</div>
-        <div class="venue-pick"></div>
-        <div class="cards">
-          <div class="card static">
-            <span class="card-icon"><svg><use href="#i-wifi"/></svg></span>
-            <b>在线对战</b>
-            <span>创建房间后把房间码或邀请链接发给好友，好友打开链接即可加入。</span>
-            <div class="row"><button class="btn primary" id="btnHost">创建房间</button></div>
-            <div class="row join">
-              <input id="joinCode" maxlength="4" placeholder="房间码" autocomplete="off" autocapitalize="characters" spellcheck="false">
-              <button class="btn" id="btnJoin">加入</button>
-            </div>
-          </div>
-          <button class="card" id="btnLocal">
-            <span class="card-icon"><svg><use href="#i-device"/></svg></span>
-            <b>同屏对战</b><span>两人共用一台设备：键盘左右分区，或手机横屏两侧各一套按键。</span>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 在线大厅 -->
-    <section id="scr-lobby" class="screen panel-screen hidden">
-      <div class="panel">
-        <header class="ph center"><h2 id="lobbyTitle">在线房间</h2></header>
-        <div class="code-label">房间码</div>
-        <div id="lobbyCode" class="code">····</div>
-        <div class="spinner"></div>
-        <p id="lobbyStatus">正在连接…</p>
-        <div class="row"><button class="btn primary hidden" id="btnCopy">复制邀请链接</button><button class="btn" id="btnLobbyBack">取消</button></div>
-      </div>
-    </section>
-
-    <!-- 练习 -->
-    <section id="scr-practice" class="screen panel-screen hidden">
-      <div class="panel wide">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>自由练习</h2><small>发球机陪练 · 落点与挥拍提示</small></div></header>
-        <div class="cards four">
-          <button class="card drill" data-drill="receive"><span class="drill-no">01</span><b>接球</b><span>发球机随机喂高远、吊球、扣杀和平抽，练判断与移动。</span></button>
-          <button class="card drill" data-drill="clear"><span class="drill-no">02</span><b>高远球</b><span>头顶高点击球，把球送进对方后场目标区。</span></button>
-          <button class="card drill" data-drill="drop"><span class="drill-no">03</span><b>吊球</b><span>后场轻吊，让球刚过网落在前场目标区。</span></button>
-          <button class="card drill" data-drill="smash"><span class="drill-no">04</span><b>跳杀</b><span>按提示起跳，在空中高点扣杀。</span></button>
-          <button class="card drill" data-drill="net"><span class="drill-no">05</span><b>网前</b><span>搓放、推挑与扑球，练会网前的不同选择。</span></button>
-          <button class="card drill" data-drill="tactics"><span class="drill-no">06</span><b>三拍战术教学</b><span>高远压后场 → 吊球调网前 → 抓高球跳杀。失误只重练当前一步。</span></button>
-        </div>
-        <div class="legend">
-          <span><i style="background:#ffd23f"></i>预计落点</span>
-          <span><i style="background:#50e6ff"></i>理想站位</span>
-          <span><i style="background:#5cff9d"></i>挥拍倒计时</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="scr-tacticsComplete" class="screen panel-screen hidden">
-      <div class="panel wide">
-        <header class="ph"><div><h2>三拍战术 · 已掌握</h2></div></header>
-        <div class="cards three">
-          <div class="card"><b>01 高远压后场</b><p>把对手压到底线，为自己争取回位时间。</p></div>
-          <div class="card"><b>02 吊球调网前</b><p>趁对手还在后场，把球轻轻放到网前。</p></div>
-          <div class="card"><b>03 抓高球跳杀</b><p>对手被调动后回出半场高球，起跳终结；没有机会就重新组织。</p></div>
-        </div>
-        <div class="actions"><button class="btn" data-tactics-back>返回训练</button><button class="btn" data-drill="tactics">再练一遍</button><button class="btn primary" data-level="easy">实战试一试</button></div>
-      </div>
-    </section>
-
-    <!-- 帮助 -->
-    <section id="scr-help" class="screen panel-screen hidden">
-      <div class="panel wide scroll">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>操作与技巧</h2></div></header>
-        <div class="help">
-          <div class="col">
-            <h3>电脑键盘</h3>
-            <table>
-              <tr><td>前后移动</td><td><kbd>A</kbd><kbd>D</kbd> 或 <kbd>←</kbd><kbd>→</kbd></td></tr>
-              <tr><td>起跳</td><td><kbd>W</kbd> <kbd>↑</kbd> <kbd>空格</kbd></td></tr>
-              <tr><td>高远球 / 挑球</td><td><kbd>J</kbd> 或 <kbd>Z</kbd></td></tr>
-              <tr><td>吊球 / 网前轻放</td><td><kbd>K</kbd> 或 <kbd>X</kbd></td></tr>
-              <tr><td>扣杀</td><td><kbd>L</kbd> 或 <kbd>C</kbd></td></tr>
-              <tr><td>角色技能</td><td><kbd>I</kbd> / <kbd>O</kbd>（能量够技能消耗时；再按一次＝释放 / 取消）</td></tr>
-              <tr><td>暂停</td><td><kbd>Esc</kbd> 或 <kbd>P</kbd></td></tr>
-            </table>
-            <h3>同屏双人</h3>
-            <p>左方：<kbd>A</kbd><kbd>D</kbd> 移动、<kbd>W</kbd> 跳、<kbd>F</kbd> 高远、<kbd>G</kbd> 吊球、<kbd>H</kbd> 扣杀<br>
-               右方：<kbd>←</kbd><kbd>→</kbd> 移动、<kbd>↑</kbd> 跳、<kbd>,</kbd>/<kbd>1</kbd> 高远、<kbd>.</kbd>/<kbd>2</kbd> 吊球、<kbd>/</kbd>/<kbd>3</kbd> 扣杀</p>
-            <h3>手机触屏</h3>
-            <p>左侧「←」「→」箭头按住移动、松开停止，两键同时按住时以后按方向为准；右下角金色大键起跳，高远、吊球、扣杀沿左上方环绕排列。可同时移动、起跳和击球。点左上角全屏键进入横屏；不支持原生全屏时自动适配横屏。</p>
-            <h3>发球</h3>
-            <p>发球方头顶出现力度条，白色指针在绿色区域时按「高远」发高远球，按「吊球」发网前球。指针越偏离中间，发球越不稳，可能下网或出界。</p>
-          </div>
-          <div class="col">
-            <h3>击球时机</h3>
-            <p>按下击球键后约 0.1 秒是最佳击球瞬间。球需要进入球拍可触及的范围：太早会挥空，太晚球已经过身。站位合适、时机准确时回球又快又稳；勉强够到或跑动中击球，回球质量下降。</p>
-            <h3>三种球路</h3>
-            <p><b>高远球</b>：把对手压到后场，为自己争取回位时间。低位按高远键会变成<b>挑球</b>。<br>
-               <b>吊球</b>：轻放对方网前，惩罚站位靠后的对手。近网按吊球键是<b>网前轻放</b>。击球点太低容易下网。<br>
-               <b>扣杀</b>：先起跳，在空中高点按扣杀。离网越近越凶。高度、起跳或体力不足时会变成普通平抽。</p>
-            <h3>进阶</h3>
-            <p>击球瞬间按住「向网」方向：高远变平高、吊球变劈吊、扣杀打近；按住「向后」：扣杀打深。扣杀自动瞄向对手站位的空当，击球质量越高越刁钻。</p>
-            <h3>角色技能</h3>
-            <p>每名角色有 1 个被动和 3 个主动技能，赛前选 2 个主动携带，分别对应 <kbd>I</kbd> 和 <kbd>O</kbd>（手机点两个技能键）。击球、救球和失分会给能量环充能，能量够该技能的消耗就能发动；部分技能再按一次同一个键可以释放或取消。场上只有一只真球计分：分身、假球、投影都没有拖尾，只是干扰；技能装置都有可见的提示和应对方式。</p>
-            <h3>装备</h3>
-            <p>球拍、球线、磅数、球鞋会改变力量、控制、网前、甜区、移动与体力等数值。在故事模式中逐步解锁。</p>
-            <h3>体力</h3>
-            <p>起跳与扣杀消耗体力，移动和普通回球不消耗。停止高消耗动作一会儿后体力恢复，每分结束回满。体力条上的白线是一次跳杀所需体力。</p>
-            <h3>规则</h3>
-            <p>球落在对方场内得分；出界、下网、未过网或发球失误时对方得分；压线算界内。得分方发下一球。7 分制，需领先 2 分；10:10 后先得 11 分者胜。</p>
-            <h3>战术</h3>
-            <p>先高远把对手压后场 → 吊网前逼他上前 → 等他勉强挑起高球 → 起跳扣杀！连续打同一种球路，困难 AI 会提前站位针对你。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 故事地图 -->
-    <section id="scr-story" class="screen panel-screen hidden">
-      <div class="panel wide story">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button>
-          <div><h2>故事模式</h2><small>星光回响 · 找到让球馆继续亮灯的答案</small></div>
-          <div class="ph-right"><span class="star-total" id="storyStars"></span></div>
-        </header>
-        <div class="story-wrap">
-          <div class="chap-list" id="chapList"></div>
-          <div class="chap-main">
-            <div class="chap-head"><b id="chapTitle"></b><span id="chapBlurb"></span></div>
-            <div class="stage-list" id="stageList"></div>
-          </div>
-        </div>
-        <div class="story-foot"><button class="btn ghost small" id="btnStoryReset">重置故事进度</button></div>
-      </div>
-    </section>
-
-    <!-- 剧情对话 -->
-    <section id="scr-dialog" class="screen dialog-screen hidden">
-      <button class="dlg-skip" id="btnDlgSkip">跳过 ››</button>
-      <div class="dlg-box" id="dlgBox">
-        <div class="dlg-av"><img id="dlgAv" alt=""></div>
-        <div class="dlg-body">
-          <div class="dlg-name" id="dlgName"></div>
-          <p id="dlgText"></p>
-          <span class="dlg-next">点击继续 ▼</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 问答 -->
-    <section id="scr-quiz" class="screen panel-screen hidden">
-      <div class="panel quiz">
-        <header class="ph"><div class="quiz-av"><img id="quizAv" alt=""></div><div><h2 id="quizTitle">毛毛的小测验</h2><small id="quizProg"></small></div></header>
-        <p class="quiz-q" id="quizQ"></p>
-        <div class="quiz-opts" id="quizOpts"></div>
-        <div class="quiz-exp hidden" id="quizExp"></div>
-        <div class="row"><button class="btn primary hidden" id="btnQuizNext">下一题</button></div>
-      </div>
-    </section>
-
-    <!-- 关卡步骤结算 -->
-    <section id="scr-step" class="screen panel-screen dim hidden">
-      <div class="panel narrow step">
-        <header class="ph center"><h2 id="stepTitle">挑战成功</h2></header>
-        <div class="step-stars" id="stepStars"></div>
-        <p class="step-main" id="stepMain"></p>
-        <ul class="goal-list" id="stepGoals"></ul>
-        <div class="stack">
-          <button class="btn primary big" id="btnStepNext">继续</button>
-          <button class="btn" id="btnStepRetry">再来一次</button>
-          <button class="btn ghost" id="btnStepQuit">返回故事地图</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 关卡通关 -->
-    <section id="scr-clear" class="screen panel-screen dim hidden">
-      <div class="panel clear">
-        <div class="res-ribbon"><span id="clearTitle">关卡完成</span></div>
-        <div class="step-stars big" id="clearStars"></div>
-        <div class="sect-title center">获得奖励</div>
-        <div class="reward-list" id="clearRewards"></div>
-        <div class="row">
-          <button class="btn primary big" id="btnClearNext">下一关</button>
-          <button class="btn" id="btnClearMap">故事地图</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 角色与装备 -->
-    <section id="scr-team" class="screen panel-screen hidden">
-      <div class="panel wide team">
-        <header class="ph"><button class="icon-btn" id="btnTeamBack" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>角色与装备</h2><small>角色决定技能，装备改变击球与移动</small></div></header>
-        <div class="team-wrap">
-          <div class="team-col">
-            <div class="sect-title">出战角色</div>
-            <div class="char-list" id="charList"></div>
-            <div class="char-detail" id="charDetail"></div>
-          </div>
-          <div class="team-col">
-            <div class="gear-tabs" id="gearTabs"></div>
-            <div class="gear-list" id="gearList"></div>
-            <div class="sect-title">综合能力 <small>（100 = 标准，绿色为装备加成）</small></div>
-            <div class="stat-box" id="statBox"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 图鉴 -->
-    <section id="scr-codex" class="screen panel-screen hidden">
-      <div class="panel wide codex">
-        <header class="ph"><button class="icon-btn" data-go="menu" aria-label="返回"><svg><use href="#i-back"/></svg></button><div><h2>羽球图鉴</h2><small id="codexProg">在故事中收集羽毛球知识</small></div></header>
-        <div class="codex-wrap">
-          <div class="codex-grid" id="codexGrid"></div>
-          <div class="codex-detail" id="codexDetail"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 暂停 -->
-    <section id="scr-pause" class="screen panel-screen dim hidden">
-      <div class="panel narrow">
-        <header class="ph center"><h2>暂停</h2></header>
-        <div class="stack">
-          <button class="btn primary big" id="btnResume">继续比赛</button>
-          <button class="btn" id="btnRestart">重新开始</button>
-          <button class="btn" id="btnHelp2">操作说明</button>
-          <button class="btn ghost" id="btnQuit">返回主菜单</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 结算 -->
-    <section id="scr-result" class="screen panel-screen dim hidden">
-      <div class="panel result">
-        <div class="res-ribbon"><span id="resTitle">胜利！</span></div>
-        <div class="res-versus">
-          <div class="res-player"><img id="resAvA" alt=""><span id="resNameA"></span></div>
-          <div id="resScore" class="res-score">7 : 4</div>
-          <div class="res-player"><img id="resAvB" alt=""><span id="resNameB"></span></div>
-        </div>
-        <div id="resStats" class="res-stats"></div>
-        <p id="resTip" class="note"></p>
-        <div class="row">
-          <button class="btn primary big" id="btnAgain">再来一局</button>
-          <button class="btn" id="btnResMenu">返回菜单</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 提示框 -->
-    <section id="scr-msg" class="screen panel-screen dim hidden">
-      <div class="panel narrow">
-        <header class="ph center"><h2 id="msgTitle">提示</h2></header>
-        <p id="msgText"></p>
-        <div class="row"><button class="btn primary big" id="btnMsgOk">确定</button></div>
-      </div>
-    </section>
-  </div>
-  </div>
-
-  <div id="rotate" class="hidden">
-    <div class="phone"></div>
-    <p>横屏游玩体验更佳</p>
-    <button class="btn primary big" id="btnRotateLand">一键横屏全屏</button>
-    <button class="btn ghost" id="btnRotateOk">继续竖屏</button>
-  </div>
-
-  <script src="js/core.js?v=21"></script>
-  <script src="js/roster.js?v=21"></script>
-  <script src="js/skill-icons.js?v=21"></script>
-  <script src="js/match.js?v=21"></script>
-  <script src="js/ai.js?v=21"></script>
-  <script src="js/practice.js?v=21"></script>
-  <script src="js/char.js?v=21"></script>
-  <script src="js/venues.js?v=21"></script>
-  <script src="js/render.js?v=21"></script>
-  <script src="js/skillfx.js?v=21"></script>
-  <script src="js/scenes.js?v=21"></script>
-  <script src="js/audio.js?v=21"></script>
-  <script src="js/input.js?v=21"></script>
-  <script src="js/net.js?v=21"></script>
-  <script src="js/campaign.js"></script>
-  <script src="js/knowledge.js"></script>
-  <script src="js/story.js?v=21"></script>
-  <script src="js/story-play.js?v=21"></script>
-  <script src="js/story-art.js"></script>
-  <script src="js/gameplay.js?v=21"></script>
-  <script src="js/main.js?v=21"></script>
-  <script src="js/story-web.js?v=21"></script>
+    <output id="court-toast" aria-live="polite" hidden></output>
+    <dialog id="court-dialog" aria-labelledby="dialog-title">
+      <form method="dialog">
+        <header><h2 id="dialog-title"></h2><button value="cancel" aria-label="关闭">×</button></header>
+        <div id="dialog-body"></div>
+        <footer id="dialog-actions"></footer>
+      </form>
+    </dialog>
+  </main>
 </body>
 </html>

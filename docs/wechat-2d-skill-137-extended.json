@@ -1,0 +1,158 @@
+{
+  "version": "1.37.0",
+  "physics": 38,
+  "cases": 6,
+  "finite": true,
+  "seeds": [
+    261116,
+    137021
+  ],
+  "warnings": [],
+  "results": [
+    {
+      "char": "zhu",
+      "acts": [
+        "tingyixia",
+        "biaozhi"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "miaomiao",
+      "seconds": 151.3,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 77,
+      "casts": {
+        "tingyixia": 5,
+        "biaozhi": 10
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "mage",
+      "acts": [
+        "tongqin",
+        "gongwei"
+      ],
+      "seat": 1,
+      "seed": 261116,
+      "opponent": "nan",
+      "seconds": 160.38,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 108,
+      "casts": {
+        "tongqin": 9,
+        "gongwei": 5
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "lu",
+      "acts": [
+        "fuzhi",
+        "jieli"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "laochen",
+      "seconds": 158.23,
+      "score": [
+        1,
+        2
+      ],
+      "finite": true,
+      "maxRally": 90,
+      "casts": {
+        "jieli": 4,
+        "fuzhi": 7
+      },
+      "recasts": {},
+      "limited": false
+    },
+    {
+      "char": "miaomiao",
+      "acts": [
+        "dianbu",
+        "bianpai"
+      ],
+      "seat": 0,
+      "seed": 137021,
+      "opponent": "mage",
+      "seconds": 211.83,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 166,
+      "casts": {
+        "bianpai": 11,
+        "dianbu": 6
+      },
+      "recasts": {
+        "bianpai": 15,
+        "dianbu": 5
+      },
+      "limited": false
+    },
+    {
+      "char": "canglan",
+      "acts": [
+        "tongyin",
+        "huichao"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "ranran",
+      "seconds": 160.07,
+      "score": [
+        0,
+        3
+      ],
+      "finite": true,
+      "maxRally": 70,
+      "casts": {
+        "huichao": 7
+      },
+      "recasts": {
+        "huichao": 1
+      },
+      "limited": false
+    },
+    {
+      "char": "dingding",
+      "acts": [
+        "xuanpai",
+        "youyou"
+      ],
+      "seat": 1,
+      "seed": 137021,
+      "opponent": "lu",
+      "seconds": 203.34,
+      "score": [
+        2,
+        1
+      ],
+      "finite": true,
+      "maxRally": 137,
+      "casts": {
+        "xuanpai": 5,
+        "youyou": 13
+      },
+      "recasts": {
+        "youyou": 13,
+        "xuanpai": 7
+      },
+      "limited": false
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 'use strict';
 const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+const { KEY: ONBOARDING_KEY } = require('../minigame/src/onboarding');
 const root = path.resolve(__dirname, '../minigame');
-function loadGame({ width = 844, height = 390, storage = new Map(), safe = false, performanceScale = 1, windowInfo } = {}) {
+function loadGame({ width = 844, height = 390, storage = new Map(), firstVisit = false, showAnnouncement = false, timeOrigin = 1700000000000, safe = false, performanceScale = 1, windowInfo, wxOverrides, productionPreview } = {}) {
   let now = 100, nextRAF = 0;
   const raf = new Map(), events = {}, texts = [], canvases = [];
   const gradient = { addColorStop() {} };
@@ -11,19 +12,26 @@ function loadGame({ width = 844, height = 390, storage = new Map(), safe = false
     c.getContext = () => g; canvases.push(c); return c;
   }
   const wx = {
+    getAccountInfoSync: () => ({ miniProgram: { envVersion: 'release' } }),
     createCanvas: canvas, getPerformance: () => ({ now: () => now * performanceScale }),
     getWindowInfo: () => ({ windowWidth: width, windowHeight: height, pixelRatio: 3, safeArea: { left: safe ? 32 : 0, right: width - (safe ? 24 : 0), top: 0, bottom: height - (safe ? 12 : 0) }, ...(typeof windowInfo === 'function' ? windowInfo(width, height) : windowInfo) }),
     getMenuButtonBoundingClientRect: () => ({ left: width - 102, right: width - 12, top: 12, bottom: 40 }),
-    getStorageSync: key => storage.get(key) || '', setStorageSync: (key, value) => storage.set(key, value),
+    // Tests of other game flows start after today's announcement has been dismissed.
+    getStorageSync: key => storage.get(key) ?? (key === 'yuyue.announcement.mutedDay' && !showAnnouncement
+      ? new Date(timeOrigin + now + 8 * 3600000).toISOString().slice(0, 10)
+      : !firstVisit && key === ONBOARDING_KEY ? '{"seen":true,"steps":{}}' : ''),
+    setStorageSync: (key, value) => storage.set(key, value),
     getLaunchOptionsSync: () => ({ query: {} }), showToast() {}, showShareMenu() {}, onShareAppMessage() {}, shareAppMessage() {}, vibrateShort() {},
     showModal: options => options.success({ confirm: true }),
   };
   for (const name of ['TouchStart', 'TouchMove', 'TouchEnd', 'TouchCancel', 'Hide', 'Show', 'WindowResize', 'MemoryWarning', 'NetworkStatusChange']) wx['on' + name] = fn => { events[name] = fn; };
-  class TestDate extends Date { static now() { return Math.floor(1700000000000 + now); } }
+  Object.assign(wx, wxOverrides);
+  class TestDate extends Date { static now() { return Math.floor(timeOrigin + now); } }
   const context = vm.createContext({ GameGlobal: {}, wx, console, Date: TestDate, setTimeout, clearTimeout, requestAnimationFrame(fn) { const id = ++nextRAF; raf.set(id, fn); return id; }, cancelAnimationFrame: id => raf.delete(id) });
   const cache = new Map();
   function load(name) {
     name = path.resolve(root, name); if (!name.endsWith('.js')) name += '.js';
+    if (productionPreview !== undefined && name === path.join(root, 'production-preview.js')) return productionPreview;
     if (cache.has(name)) return cache.get(name).exports;
     const module = { exports: {} }; cache.set(name, module);
     const fn = vm.runInContext(`(function(require,module,exports){${fs.readFileSync(name, 'utf8')}\n})`, context, { filename: name });
@@ -36,8 +44,13 @@ function loadGame({ width = 844, height = 390, storage = new Map(), safe = false
     events['Touch' + type]({ changedTouches: touches.map(([identifier, x, y]) => ({ identifier, clientX: app.ui.originX + x * app.ui.scale, clientY: app.ui.originY + y * app.ui.scale })) });
   }
   function click(id) {
-    app.ui.draw(); const b = app.ui.buttons.find(b => b.id === id && !b.disabled); if (!b) throw Error('Button unavailable: ' + id);
-    const x = b.x + b.w / 2, y = b.y + b.h / 2; touch('Start', [[99, x, y]]); touch('End', [[99, x, y]]); frames();
+    app.ui.draw();
+    const button = app.ui.buttons.find(b => b.id === id && !b.disabled);
+    const control = !button && !app.screen && app.ui.controls.find(b => b.id === id && b.r && app.courtActionAllowed(b.player, b.action));
+    if (!button && !control) throw Error('Button unavailable: ' + id);
+    const x = button ? button.x + button.w / 2 : control.x;
+    const y = button ? button.y + button.h / 2 : control.y;
+    touch('Start', [[99, x, y]]); touch('End', [[99, x, y]]); frames();
   }
   return { app, YY, wx, events, frames, click, touch, storage, context, canvases, texts, resize(w, h) { width = w; height = h; events.WindowResize({}); }, advance(ms) { now += ms; } };
 }

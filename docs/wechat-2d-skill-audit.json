@@ -1,0 +1,3302 @@
+{
+  "seed": 261116,
+  "mode": "2d",
+  "roles": 21,
+  "results": [
+    {
+      "id": "lingfeng",
+      "name": "凌风",
+      "skills": [
+        {
+          "id": "yihan",
+          "name": "差一点，也算一步",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "极限救球",
+            "失败留下脚印",
+            "下一分拾取补能"
+          ],
+          "motion": true
+        },
+        {
+          "id": "yuyue",
+          "name": "鱼跃追球",
+          "passive": false,
+          "recast": false,
+          "moveAim": true,
+          "guide": [
+            "选方向追低球",
+            "拍头自动救起",
+            "救起后回位"
+          ],
+          "motion": true
+        },
+        {
+          "id": "tafeng",
+          "name": "空中踏风",
+          "passive": false,
+          "recast": false,
+          "moveAim": true,
+          "guide": [
+            "先起跳",
+            "空踏再跃",
+            "高点击球"
+          ],
+          "motion": true
+        },
+        {
+          "id": "fengkou",
+          "name": "风口急转",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "布置风道",
+            "首球转向",
+            "借风回位"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "yuyue",
+            "tafeng"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 8868,
+          "finite": true,
+          "maxRally": 49,
+          "casts": {
+            "yuyue": 2,
+            "tafeng": 3
+          },
+          "procs": {
+            "tafeng": 6,
+            "yuyue": 2,
+            "yihan": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 9,
+            "net": 1,
+            "smash": 3,
+            "lserve": 1,
+            "flatclear": 1,
+            "kill": 1,
+            "clear": 11,
+            "block": 2,
+            "drive": 1,
+            "halfsmash": 1
+          }
+        },
+        {
+          "kit": [
+            "tafeng",
+            "fengkou"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2836,
+          "finite": true,
+          "maxRally": 9,
+          "casts": {
+            "fengkou": 2,
+            "tafeng": 3
+          },
+          "procs": {
+            "fengkou": 2,
+            "tafeng": 4,
+            "yihan": 3
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "lift": 3,
+            "smash": 3,
+            "kill": 1,
+            "sserve": 1
+          }
+        },
+        {
+          "kit": [
+            "fengkou",
+            "yuyue"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 4821,
+          "finite": true,
+          "maxRally": 17,
+          "casts": {
+            "yuyue": 4
+          },
+          "procs": {
+            "tafeng": 2,
+            "yihan": 2,
+            "yuyue": 4
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 3,
+            "tumble": 4,
+            "lift": 8,
+            "clear": 2,
+            "block": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "canglan",
+      "name": "沧澜",
+      "skills": [
+        {
+          "id": "dishui",
+          "name": "滴水回澜",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "完成回球",
+            "水滴留场",
+            "拾取回复体力"
+          ],
+          "motion": true
+        },
+        {
+          "id": "chaolai",
+          "name": "潮来",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "积水展开",
+            "首次落水弹起",
+            "补拍续球"
+          ],
+          "motion": true
+        },
+        {
+          "id": "tongyin",
+          "name": "同饮一潮",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "比较体力",
+            "吸取或省耗",
+            "保留进攻余力"
+          ],
+          "motion": true
+        },
+        {
+          "id": "huichao",
+          "name": "回潮",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "等来球过网",
+            "沿原轨迹倒退",
+            "再按低速放开"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "chaolai",
+            "tongyin"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 5261,
+          "finite": true,
+          "maxRally": 25,
+          "casts": {
+            "tongyin": 1,
+            "chaolai": 2
+          },
+          "procs": {
+            "dishui": 15,
+            "tongyin": 1,
+            "chaolai": 3,
+            "tafeng": 3
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 6,
+            "lserve": 1,
+            "push": 1,
+            "net": 1,
+            "clear": 2,
+            "lift": 5,
+            "drop": 1
+          }
+        },
+        {
+          "kit": [
+            "tongyin",
+            "huichao"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 2699,
+          "finite": true,
+          "maxRally": 9,
+          "casts": {},
+          "procs": {
+            "dishui": 5,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 1,
+            "lift": 4,
+            "tumble": 1,
+            "clear": 1
+          }
+        },
+        {
+          "kit": [
+            "huichao",
+            "chaolai"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 7806,
+          "finite": true,
+          "maxRally": 32,
+          "casts": {
+            "chaolai": 5,
+            "huichao": 1
+          },
+          "procs": {
+            "tafeng": 4,
+            "dishui": 25,
+            "chaolai": 7,
+            "huichao": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "lift": 8,
+            "block": 3,
+            "clear": 5,
+            "smash": 4,
+            "net": 3,
+            "halfsmash": 1,
+            "drop": 2,
+            "flatclear": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "xiaohong",
+      "name": "小红",
+      "skills": [
+        {
+          "id": "biaochi",
+          "name": "角度标尺",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "完美或两次稳定回球",
+            "校准回能与体力",
+            "强化任一主动技能"
+          ],
+          "motion": true
+        },
+        {
+          "id": "fanshe",
+          "name": "几何反射板",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "放板与校准",
+            "短暂准备后拦球",
+            "接力到固定落区"
+          ],
+          "motion": true
+        },
+        {
+          "id": "zipao",
+          "name": "自抛自扣",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "提前准备四秒",
+            "近身自抛垫高",
+            "亲手精准补拍"
+          ],
+          "motion": true
+        },
+        {
+          "id": "pingyi",
+          "name": "辅助线",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "开启辅助线",
+            "两次稳拍 / 校准三次",
+            "快速收拍衔接"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "fanshe",
+            "zipao"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 5518,
+          "finite": true,
+          "maxRally": 18,
+          "casts": {
+            "fanshe": 5
+          },
+          "procs": {
+            "fanshe": 11,
+            "tafeng": 4,
+            "biaochi": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 12,
+            "smash": 2,
+            "clear": 1,
+            "tumble": 1,
+            "lserve": 1,
+            "block": 1
+          }
+        },
+        {
+          "kit": [
+            "zipao",
+            "pingyi"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2550,
+          "finite": true,
+          "maxRally": 6,
+          "casts": {
+            "zipao": 2,
+            "pingyi": 1
+          },
+          "procs": {
+            "tafeng": 3,
+            "zipao": 3,
+            "pingyi": 2,
+            "biaochi": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "lift": 4,
+            "net": 1,
+            "sserve": 1,
+            "smash": 1
+          }
+        },
+        {
+          "kit": [
+            "pingyi",
+            "fanshe"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2863,
+          "finite": true,
+          "maxRally": 6,
+          "casts": {
+            "fanshe": 2,
+            "pingyi": 2
+          },
+          "procs": {
+            "fanshe": 4,
+            "tafeng": 3,
+            "pingyi": 4,
+            "biaochi": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 3,
+            "lift": 4,
+            "net": 1,
+            "tumble": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "ranran",
+      "name": "冉冉",
+      "skills": [
+        {
+          "id": "hudie",
+          "name": "蝶结巧手",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "到位手动搓放",
+            "贴网落点约0.95米",
+            "织结回能再抢拍"
+          ],
+          "motion": true
+        },
+        {
+          "id": "tangqiu",
+          "name": "穿花步",
+          "passive": false,
+          "recast": true,
+          "moveAim": true,
+          "guide": [
+            "穿花抢位",
+            "接续细搓0.70米",
+            "免费折返"
+          ],
+          "motion": true
+        },
+        {
+          "id": "hongxian",
+          "name": "牵丝回旋",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "牵住来球",
+            "观察站位",
+            "二段选长短"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jiewang",
+          "name": "蝶域织网",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "展开固定蝶域",
+            "截流后亲手回击",
+            "两拍放短或挑深"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "tangqiu",
+            "hongxian"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 6444,
+          "finite": true,
+          "maxRally": 35,
+          "casts": {
+            "tangqiu": 4,
+            "hongxian": 3
+          },
+          "procs": {
+            "tangqiu": 7,
+            "hongxian": 3,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "lift": 2,
+            "drop": 8,
+            "push": 2,
+            "flatclear": 2,
+            "clear": 1,
+            "slice": 2,
+            "halfsmash": 1,
+            "smash": 1
+          }
+        },
+        {
+          "kit": [
+            "hongxian",
+            "jiewang"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 3534,
+          "finite": true,
+          "maxRally": 8,
+          "casts": {
+            "jiewang": 3,
+            "hongxian": 2
+          },
+          "procs": {
+            "jiewang": 7,
+            "hongxian": 1,
+            "tafeng": 1,
+            "hudie": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "drop": 4,
+            "clear": 2,
+            "lift": 1,
+            "smash": 1
+          }
+        },
+        {
+          "kit": [
+            "jiewang",
+            "tangqiu"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 2814,
+          "finite": true,
+          "maxRally": 8,
+          "casts": {
+            "jiewang": 2,
+            "tangqiu": 3
+          },
+          "procs": {
+            "jiewang": 5,
+            "tangqiu": 5,
+            "tafeng": 1,
+            "hudie": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "clear": 1,
+            "block": 1,
+            "tumble": 1,
+            "flatclear": 1,
+            "net": 1,
+            "lift": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "ruibao",
+      "name": "磐岩",
+      "skills": [
+        {
+          "id": "zheteng",
+          "name": "越折腾，越来劲",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "完成一招 · 回能回体",
+            "8秒内换另一招",
+            "旺火 · 强化下一拍"
+          ],
+          "motion": true
+        },
+        {
+          "id": "diban",
+          "name": "地板开球",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "备锅 / 拍前砸地",
+            "反弹蓄力",
+            "再按出锅选长短"
+          ],
+          "motion": true
+        },
+        {
+          "id": "huiguo",
+          "name": "回锅再炒",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "下一拍挂回旋",
+            "收回保留馅料",
+            "旺火补拍 / 再包球"
+          ],
+          "motion": true
+        },
+        {
+          "id": "baozi",
+          "name": "超大肉包球",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "上拍 / 投包减速",
+            "回球保留蓄力",
+            "爆馅选长短"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "diban",
+            "huiguo"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 2647,
+          "finite": true,
+          "maxRally": 7,
+          "casts": {
+            "huiguo": 2,
+            "diban": 3
+          },
+          "procs": {
+            "huiguo": 5,
+            "diban": 5,
+            "zheteng": 5,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 2,
+            "lserve": 1,
+            "lift": 3,
+            "halfsmash": 1,
+            "clear": 1
+          }
+        },
+        {
+          "kit": [
+            "huiguo",
+            "baozi"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 3702,
+          "finite": true,
+          "maxRally": 6,
+          "casts": {
+            "huiguo": 2,
+            "baozi": 4
+          },
+          "procs": {
+            "huiguo": 5,
+            "baozi": 9,
+            "zheteng": 6,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "clear": 3,
+            "lift": 1,
+            "kill": 2,
+            "smash": 1,
+            "flatclear": 1,
+            "tumble": 1
+          }
+        },
+        {
+          "kit": [
+            "baozi",
+            "diban"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 2686,
+          "finite": true,
+          "maxRally": 7,
+          "casts": {
+            "baozi": 2,
+            "diban": 3
+          },
+          "procs": {
+            "baozi": 5,
+            "diban": 5,
+            "tafeng": 1,
+            "zheteng": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "smash": 2,
+            "clear": 1,
+            "lift": 3,
+            "block": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "xingxing",
+      "name": "星星",
+      "skills": [
+        {
+          "id": "yekong",
+          "name": "夜空记事",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "手动回球",
+            "累计两次",
+            "额外回复能量"
+          ],
+          "motion": true
+        },
+        {
+          "id": "yueliang",
+          "name": "月亮抓住了球",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "月亮捕球",
+            "绕月旋转",
+            "二段切线出球"
+          ],
+          "motion": true
+        },
+        {
+          "id": "xingmen",
+          "name": "星门对望",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "选定出口",
+            "球穿越星门",
+            "出口延迟后飞出"
+          ],
+          "motion": true
+        },
+        {
+          "id": "zhongli",
+          "name": "重力换班",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "自己回球留标记",
+            "开启使标记球上飘",
+            "关闭恢复下落"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "yueliang",
+            "xingmen"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 3433,
+          "finite": true,
+          "maxRally": 8,
+          "casts": {
+            "yueliang": 2,
+            "xingmen": 1
+          },
+          "procs": {
+            "yueliang": 3,
+            "yekong": 3,
+            "xingmen": 1,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "net": 1,
+            "kill": 1,
+            "drop": 2,
+            "drive": 1,
+            "tumble": 1,
+            "lift": 2
+          }
+        },
+        {
+          "kit": [
+            "xingmen",
+            "zhongli"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 5537,
+          "finite": true,
+          "maxRally": 13,
+          "casts": {
+            "xingmen": 4,
+            "zhongli": 2
+          },
+          "procs": {
+            "tafeng": 3,
+            "yekong": 8,
+            "xingmen": 4,
+            "zhongli": 4
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "net": 2,
+            "smash": 2,
+            "drop": 2,
+            "clear": 2,
+            "push": 1,
+            "lift": 3,
+            "tumble": 4,
+            "halfsmash": 1
+          }
+        },
+        {
+          "kit": [
+            "zhongli",
+            "yueliang"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 2651,
+          "finite": true,
+          "maxRally": 6,
+          "casts": {
+            "yueliang": 1,
+            "zhongli": 1
+          },
+          "procs": {
+            "yueliang": 2,
+            "zhongli": 2,
+            "tafeng": 2,
+            "yekong": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 1,
+            "lserve": 1,
+            "block": 1,
+            "clear": 1,
+            "lift": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "dingding",
+      "name": "丁丁",
+      "skills": [
+        {
+          "id": "jixie",
+          "name": "机械回收",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "装置命中球",
+            "进入3秒过载",
+            "收招再按回收"
+          ],
+          "motion": true
+        },
+        {
+          "id": "shensuo",
+          "name": "伸缩长拍",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "向所选方向伸拍",
+            "拍头自动接球",
+            "提前扫击或快速回收"
+          ],
+          "motion": true
+        },
+        {
+          "id": "xuanpai",
+          "name": "双头旋拍",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "绕身扫球",
+            "未中可追加短扫",
+            "命中后快速回收"
+          ],
+          "motion": true
+        },
+        {
+          "id": "youyou",
+          "name": "棘轮悠悠",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "飞轮截球",
+            "等待合齿窗口",
+            "弹射或带回"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "shensuo",
+            "xuanpai"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 1915,
+          "finite": true,
+          "maxRally": 5,
+          "casts": {
+            "shensuo": 1
+          },
+          "procs": {
+            "tafeng": 1,
+            "shensuo": 1,
+            "jixie": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 3,
+            "smash": 1,
+            "lserve": 1
+          }
+        },
+        {
+          "kit": [
+            "xuanpai",
+            "youyou"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 5002,
+          "finite": true,
+          "maxRally": 16,
+          "casts": {
+            "xuanpai": 2,
+            "youyou": 4
+          },
+          "procs": {
+            "xuanpai": 3,
+            "jixie": 6,
+            "youyou": 12,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "halfsmash": 1,
+            "lift": 6,
+            "flatclear": 5,
+            "drive": 1,
+            "push": 1,
+            "net": 1,
+            "smash": 2,
+            "tumble": 1,
+            "lserve": 2,
+            "block": 1,
+            "drop": 1
+          }
+        },
+        {
+          "kit": [
+            "youyou",
+            "shensuo"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 4128,
+          "finite": true,
+          "maxRally": 13,
+          "casts": {
+            "youyou": 3,
+            "shensuo": 3
+          },
+          "procs": {
+            "youyou": 6,
+            "jixie": 6,
+            "shensuo": 3,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 3,
+            "lift": 4,
+            "drive": 2,
+            "drop": 1,
+            "smash": 5,
+            "kill": 1,
+            "net": 1,
+            "flatclear": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "houzi",
+      "name": "猴子",
+      "skills": [
+        {
+          "id": "liansha",
+          "name": "连杀播报",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "连续得分",
+            "连胜奖励增加",
+            "被终结时对手得能量"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jindou",
+          "name": "筋斗云",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "驾云追高",
+            "短暂悬停",
+            "高点扣杀"
+          ],
+          "motion": true
+        },
+        {
+          "id": "dangteng",
+          "name": "荡藤飞跃",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "选向荡起",
+            "二段跃出",
+            "空中接续"
+          ],
+          "motion": true
+        },
+        {
+          "id": "haomao",
+          "name": "毫毛小猴",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "召唤并等待准备",
+            "巡逻接一球",
+            "未接球时可丢香蕉皮"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "jindou",
+            "dangteng"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 7087,
+          "finite": true,
+          "maxRally": 31,
+          "casts": {
+            "dangteng": 2
+          },
+          "procs": {
+            "dangteng": 2,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 6,
+            "kill": 3,
+            "lserve": 1,
+            "block": 1,
+            "net": 2,
+            "clear": 5,
+            "lift": 4,
+            "tumble": 1,
+            "push": 1,
+            "slice": 1
+          }
+        },
+        {
+          "kit": [
+            "dangteng",
+            "haomao"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 4074,
+          "finite": true,
+          "maxRally": 18,
+          "casts": {
+            "haomao": 3,
+            "dangteng": 1
+          },
+          "procs": {
+            "haomao": 4,
+            "tafeng": 1,
+            "dangteng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "drop": 3,
+            "smash": 5,
+            "flatclear": 1,
+            "clear": 1,
+            "lift": 1,
+            "net": 1,
+            "halfsmash": 1
+          }
+        },
+        {
+          "kit": [
+            "haomao",
+            "jindou"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 4238,
+          "finite": true,
+          "maxRally": 17,
+          "casts": {
+            "haomao": 3
+          },
+          "procs": {
+            "haomao": 3,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "halfsmash": 3,
+            "drop": 1,
+            "lserve": 1,
+            "block": 1,
+            "smash": 2,
+            "net": 1,
+            "clear": 1,
+            "lift": 2,
+            "tumble": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "lu",
+      "name": "路先森",
+      "skills": [
+        {
+          "id": "rizhi",
+          "name": "错误日志",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "记录挥空原因",
+            "接回两类来球或记录球路",
+            "获得编译标记"
+          ],
+          "motion": true
+        },
+        {
+          "id": "fuzhi",
+          "name": "复制体",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "留下复制体",
+            "本体跑位",
+            "同步挥拍"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jieli",
+          "name": "接力协议",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "垫向另一端",
+            "本体或复制体接应",
+            "手动完成接力"
+          ],
+          "motion": true
+        },
+        {
+          "id": "zangshu",
+          "name": "脏数据",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "放出脏数据",
+            "真假球并行",
+            "脏球落地乱弹"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "fuzhi",
+            "jieli"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 2626,
+          "finite": true,
+          "maxRally": 4,
+          "casts": {
+            "fuzhi": 1,
+            "jieli": 2
+          },
+          "procs": {
+            "fuzhi": 2,
+            "tafeng": 3,
+            "jieli": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 3,
+            "lift": 4,
+            "smash": 1,
+            "kill": 1
+          }
+        },
+        {
+          "kit": [
+            "jieli",
+            "zangshu"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 6707,
+          "finite": true,
+          "maxRally": 18,
+          "casts": {
+            "zangshu": 2,
+            "jieli": 3
+          },
+          "procs": {
+            "tafeng": 5,
+            "zangshu": 2,
+            "jieli": 3,
+            "rizhi": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "block": 1,
+            "smash": 5,
+            "lift": 6,
+            "clear": 6,
+            "slice": 2,
+            "tumble": 1,
+            "sserve": 1
+          }
+        },
+        {
+          "kit": [
+            "zangshu",
+            "fuzhi"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2991,
+          "finite": true,
+          "maxRally": 9,
+          "casts": {
+            "zangshu": 2,
+            "fuzhi": 1
+          },
+          "procs": {
+            "zangshu": 3,
+            "tafeng": 2,
+            "fuzhi": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 3,
+            "clear": 1,
+            "lift": 2,
+            "kill": 1,
+            "lserve": 1,
+            "block": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "laochen",
+      "name": "老陈",
+      "skills": [
+        {
+          "id": "qiandao",
+          "name": "签到表",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "记录对手3次击球位置",
+            "同区出现2次",
+            "形成习惯区"
+          ],
+          "motion": true
+        },
+        {
+          "id": "yati",
+          "name": "查找替换",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "选择高球或网前球",
+            "等待0.18秒生效",
+            "改写对手两次手动回球"
+          ],
+          "motion": true
+        },
+        {
+          "id": "yueqiu",
+          "name": "预约击球",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "选择前后预约区",
+            "投影向来球移动",
+            "自动回击一球后退场"
+          ],
+          "motion": true
+        },
+        {
+          "id": "shuangji",
+          "name": "冻结窗格",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "地面结霜",
+            "急停转向打滑",
+            "调动到冰区两侧"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "yati",
+            "yueqiu"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 6640,
+          "finite": true,
+          "maxRally": 22,
+          "casts": {
+            "yueqiu": 2,
+            "yati": 4
+          },
+          "procs": {
+            "tafeng": 2,
+            "yati": 12
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 7,
+            "lift": 4,
+            "clear": 5,
+            "flatclear": 1,
+            "block": 1,
+            "drop": 2
+          }
+        },
+        {
+          "kit": [
+            "yueqiu",
+            "shuangji"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 3422,
+          "finite": true,
+          "maxRally": 12,
+          "casts": {
+            "yueqiu": 1,
+            "shuangji": 2
+          },
+          "procs": {
+            "shuangji": 2,
+            "tafeng": 3
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "lift": 5,
+            "lserve": 1,
+            "tumble": 2,
+            "kill": 1,
+            "smash": 1,
+            "drop": 1
+          }
+        },
+        {
+          "kit": [
+            "shuangji",
+            "yati"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 3673,
+          "finite": true,
+          "maxRally": 10,
+          "casts": {
+            "shuangji": 2,
+            "yati": 2
+          },
+          "procs": {
+            "shuangji": 2,
+            "yati": 5,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "clear": 3,
+            "lift": 2,
+            "tumble": 1,
+            "net": 1,
+            "block": 1,
+            "drop": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "guoge",
+      "name": "果哥",
+      "skills": [
+        {
+          "id": "jihui",
+          "name": "装备交易所",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "开局500金币",
+            "回球与得失分",
+            "装备随资产升级"
+          ],
+          "motion": true
+        },
+        {
+          "id": "ganggan",
+          "name": "押这一分",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "支付押注",
+            "争夺本分",
+            "胜负结算"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jiepan",
+          "name": "红包雨",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "支付金币",
+            "三个红包落地",
+            "踩中短暂停留"
+          ],
+          "motion": true
+        },
+        {
+          "id": "qiquan",
+          "name": "一掷千金",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "支付金币",
+            "下一拍附金砖",
+            "接球者受压"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "ganggan",
+            "jiepan"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 3743,
+          "finite": true,
+          "maxRally": 10,
+          "casts": {
+            "ganggan": 1,
+            "jiepan": 3
+          },
+          "procs": {
+            "jihui": 8,
+            "ganggan": 2,
+            "jiepan": 3,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 3,
+            "halfsmash": 1,
+            "clear": 2,
+            "lift": 1,
+            "kill": 1,
+            "drop": 2
+          }
+        },
+        {
+          "kit": [
+            "jiepan",
+            "qiquan"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2003,
+          "finite": true,
+          "maxRally": 5,
+          "casts": {
+            "jiepan": 1
+          },
+          "procs": {
+            "jihui": 6,
+            "tafeng": 1,
+            "jiepan": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "lift": 2,
+            "slice": 1
+          }
+        },
+        {
+          "kit": [
+            "qiquan",
+            "ganggan"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 5008,
+          "finite": true,
+          "maxRally": 19,
+          "casts": {
+            "ganggan": 2,
+            "qiquan": 3
+          },
+          "procs": {
+            "jihui": 9,
+            "ganggan": 4,
+            "qiquan": 6,
+            "tafeng": 3
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 3,
+            "lift": 6,
+            "net": 1,
+            "drop": 1,
+            "clear": 1,
+            "block": 1,
+            "halfsmash": 1,
+            "flatclear": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "tianchu",
+      "name": "田楚",
+      "skills": [
+        {
+          "id": "canying",
+          "name": "折影游身",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "快速跑位至少0.8米",
+            "急停转向 · 间隔1.8秒",
+            "亲手接球兑现折影"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jingxiang",
+          "name": "镜花水月",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "选真球落区",
+            "一真两假分化",
+            "观察滞速与追落"
+          ],
+          "motion": true
+        },
+        {
+          "id": "meida",
+          "name": "虚拍藏真",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "准备0.18秒",
+            "近身1.3米垫真放假",
+            "正常收拍后亲手补球"
+          ],
+          "motion": true
+        },
+        {
+          "id": "shuizhong",
+          "name": "水中月",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "准备下一拍水月",
+            "过网后主动换线",
+            "原线路留下假球"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "jingxiang",
+            "meida"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2415,
+          "finite": true,
+          "maxRally": 7,
+          "casts": {
+            "jingxiang": 3,
+            "meida": 1
+          },
+          "procs": {
+            "jingxiang": 9,
+            "canying": 5,
+            "tafeng": 3,
+            "meida": 3
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "clear": 3,
+            "sserve": 1,
+            "lift": 2,
+            "smash": 1
+          }
+        },
+        {
+          "kit": [
+            "meida",
+            "shuizhong"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 5319,
+          "finite": true,
+          "maxRally": 23,
+          "casts": {
+            "shuizhong": 3,
+            "meida": 2
+          },
+          "procs": {
+            "shuizhong": 7,
+            "canying": 17,
+            "meida": 6,
+            "tafeng": 2,
+            "jingxiang": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "block": 3,
+            "lift": 4,
+            "smash": 4,
+            "sserve": 1,
+            "tumble": 1,
+            "net": 1,
+            "clear": 4,
+            "halfsmash": 1
+          }
+        },
+        {
+          "kit": [
+            "shuizhong",
+            "jingxiang"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 3656,
+          "finite": true,
+          "maxRally": 15,
+          "casts": {
+            "shuizhong": 3,
+            "jingxiang": 2
+          },
+          "procs": {
+            "shuizhong": 8,
+            "jingxiang": 6,
+            "canying": 12,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 2,
+            "block": 2,
+            "smash": 3,
+            "clear": 1,
+            "tumble": 2,
+            "kill": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "zhu",
+      "name": "静川",
+      "skills": [
+        {
+          "id": "kandong",
+          "name": "长短有章",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "手动长短球交替",
+            "积满2层布局",
+            "下一拍轻巧回球精准"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jiezou",
+          "name": "老谋深算",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "隐身留下幻象",
+            "幻象追球 · 本体跑位",
+            "击球显形"
+          ],
+          "motion": true
+        },
+        {
+          "id": "tingyixia",
+          "name": "请君入瓮",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "点按准备",
+            "过网读站位",
+            "压前挑后 · 守后放前"
+          ],
+          "motion": true
+        },
+        {
+          "id": "biaozhi",
+          "name": "标志桶",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "选择前后位置",
+            "标志桶挡路",
+            "调动打空当"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "jiezou",
+            "tingyixia"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 7840,
+          "finite": true,
+          "maxRally": 30,
+          "casts": {
+            "tingyixia": 5,
+            "jiezou": 2
+          },
+          "procs": {
+            "tingyixia": 25,
+            "tafeng": 3,
+            "kandong": 10,
+            "jiezou": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "lift": 14,
+            "drop": 2,
+            "sserve": 1,
+            "smash": 3,
+            "tumble": 1,
+            "kill": 1,
+            "clear": 1
+          }
+        },
+        {
+          "kit": [
+            "tingyixia",
+            "biaozhi"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2471,
+          "finite": true,
+          "maxRally": 3,
+          "casts": {
+            "tingyixia": 1,
+            "biaozhi": 1
+          },
+          "procs": {
+            "tingyixia": 5,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "lift": 3,
+            "sserve": 2
+          }
+        },
+        {
+          "kit": [
+            "biaozhi",
+            "jiezou"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 3978,
+          "finite": true,
+          "maxRally": 10,
+          "casts": {
+            "biaozhi": 2,
+            "jiezou": 2
+          },
+          "procs": {
+            "tafeng": 3,
+            "kandong": 7,
+            "jiezou": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "lift": 5,
+            "block": 1,
+            "drop": 2,
+            "smash": 2,
+            "clear": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "bobo",
+      "name": "波波",
+      "skills": [
+        {
+          "id": "shihua",
+          "name": "化石采样",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "手动回球记录高度",
+            "集齐低/中/高",
+            "回复体力与能量"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jibei",
+          "name": "脊骨高台",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "升起骨台",
+            "站上高台",
+            "高点回击或展翼"
+          ],
+          "motion": true
+        },
+        {
+          "id": "yimo",
+          "name": "始祖鸟猎航",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "展翼猎航",
+            "追球调整高度",
+            "两次回球后收翼"
+          ],
+          "motion": true
+        },
+        {
+          "id": "weichui",
+          "name": "骨尾甩击",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "准备骨尾",
+            "手动回球",
+            "骨尾接续"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "jibei",
+            "yimo"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 2469,
+          "finite": true,
+          "maxRally": 9,
+          "casts": {
+            "jibei": 2,
+            "yimo": 2
+          },
+          "procs": {
+            "jibei": 6,
+            "yimo": 6
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "block": 1,
+            "lift": 1,
+            "smash": 3,
+            "kill": 3
+          }
+        },
+        {
+          "kit": [
+            "yimo",
+            "weichui"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 2877,
+          "finite": true,
+          "maxRally": 9,
+          "casts": {
+            "weichui": 1,
+            "yimo": 2
+          },
+          "procs": {
+            "weichui": 1,
+            "yimo": 4
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "net": 1,
+            "smash": 2,
+            "lserve": 1,
+            "kill": 1,
+            "halfsmash": 1,
+            "tumble": 1,
+            "flatclear": 1
+          }
+        },
+        {
+          "kit": [
+            "weichui",
+            "jibei"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 3411,
+          "finite": true,
+          "maxRally": 15,
+          "casts": {
+            "weichui": 3,
+            "jibei": 1
+          },
+          "procs": {
+            "weichui": 3,
+            "shihua": 1,
+            "jibei": 6,
+            "tafeng": 3
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 3,
+            "smash": 2,
+            "block": 1,
+            "slice": 1,
+            "clear": 1,
+            "net": 1,
+            "tumble": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "miaomiao",
+      "name": "苗苗",
+      "skills": [
+        {
+          "id": "dingzhou",
+          "name": "顺势旋力",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "移动 / 位移积旋（最多3层）",
+            "窗口内精准手动回球",
+            "流转 · 快收 / 回复 / 追击"
+          ],
+          "motion": true
+        },
+        {
+          "id": "dianbu",
+          "name": "回旋滑步",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "第一段滑行积旋",
+            "第二段换向手动接球",
+            "流转后返还一段"
+          ],
+          "motion": true
+        },
+        {
+          "id": "bianpai",
+          "name": "燕尾双旋",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "准备两拍长短模式",
+            "位移积旋 · 精准触球",
+            "青金双燕过网变线"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jieli_jump",
+          "name": "腾身转体",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "地面转体或空中补起",
+            "顶点手动接球",
+            "再按选方向俯冲"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "dianbu",
+            "bianpai"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 4499,
+          "finite": true,
+          "maxRally": 15,
+          "casts": {
+            "bianpai": 2,
+            "dianbu": 3
+          },
+          "procs": {
+            "bianpai": 8,
+            "dianbu": 3,
+            "tafeng": 1,
+            "dingzhou": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 7,
+            "kill": 1,
+            "drop": 3,
+            "clear": 1,
+            "lift": 2
+          }
+        },
+        {
+          "kit": [
+            "bianpai",
+            "jieli_jump"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 5079,
+          "finite": true,
+          "maxRally": 19,
+          "casts": {
+            "bianpai": 4
+          },
+          "procs": {
+            "bianpai": 13,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "block": 2,
+            "push": 1,
+            "smash": 4,
+            "halfsmash": 1,
+            "clear": 3,
+            "lift": 2,
+            "drop": 1,
+            "sserve": 1
+          }
+        },
+        {
+          "kit": [
+            "jieli_jump",
+            "dianbu"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 7214,
+          "finite": true,
+          "maxRally": 34,
+          "casts": {
+            "jieli_jump": 5,
+            "dianbu": 3
+          },
+          "procs": {
+            "tafeng": 2,
+            "jieli_jump": 7,
+            "dianbu": 3
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "block": 2,
+            "smash": 3,
+            "lift": 8,
+            "tumble": 1,
+            "clear": 8,
+            "net": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "mage",
+      "name": "逐晨",
+      "skills": [
+        {
+          "id": "gongxiu",
+          "name": "压力转接",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "手动接回对手球",
+            "选择进攻借速或吊短",
+            "收拍更快并回体力"
+          ],
+          "motion": true
+        },
+        {
+          "id": "tongqin",
+          "name": "当场退回",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "准备两次回球",
+            "手动选进攻或吊球",
+            "进攻借速或吊球压短"
+          ],
+          "motion": true
+        },
+        {
+          "id": "gongwei",
+          "name": "纸镖加急",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "折成纸镖",
+            "手动回球",
+            "低阻穿越"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jiaban",
+          "name": "周报滑翔",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "折纸准备",
+            "过网展翼滑行",
+            "收翼下坠"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "tongqin",
+            "gongwei"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 8877,
+          "finite": true,
+          "maxRally": 51,
+          "casts": {
+            "tongqin": 6,
+            "gongwei": 3
+          },
+          "procs": {
+            "tongqin": 6,
+            "gongwei": 3,
+            "tafeng": 5
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 7,
+            "block": 3,
+            "smash": 6,
+            "clear": 11,
+            "kill": 1,
+            "net": 2,
+            "drop": 1,
+            "slice": 1,
+            "halfsmash": 1
+          }
+        },
+        {
+          "kit": [
+            "gongwei",
+            "jiaban"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 4157,
+          "finite": true,
+          "maxRally": 19,
+          "casts": {
+            "gongwei": 3,
+            "jiaban": 1
+          },
+          "procs": {
+            "gongwei": 3,
+            "jiaban": 1,
+            "tafeng": 4
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "lift": 4,
+            "smash": 5,
+            "sserve": 1,
+            "block": 1,
+            "halfsmash": 1,
+            "drop": 1,
+            "clear": 1
+          }
+        },
+        {
+          "kit": [
+            "jiaban",
+            "tongqin"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 4792,
+          "finite": true,
+          "maxRally": 11,
+          "casts": {
+            "jiaban": 3,
+            "tongqin": 2
+          },
+          "procs": {
+            "jiaban": 3,
+            "tafeng": 4,
+            "tongqin": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "lift": 4,
+            "block": 2,
+            "smash": 4,
+            "clear": 2,
+            "flatclear": 1,
+            "tumble": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "nan",
+      "name": "老南",
+      "skills": [
+        {
+          "id": "lvyue",
+          "name": "读羽留影",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "切换短球/进攻/深球",
+            "积1格底片",
+            "镜头回球回复"
+          ],
+          "motion": true
+        },
+        {
+          "id": "sanbu",
+          "name": "慢镜取景",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "布置慢镜",
+            "网前取景减速",
+            "追到球后回击"
+          ],
+          "motion": true
+        },
+        {
+          "id": "yipai",
+          "name": "轨迹复映",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "选择近或深落点",
+            "手动回击对手球",
+            "保持球类并调整落点"
+          ],
+          "motion": true
+        },
+        {
+          "id": "jingmo",
+          "name": "快进一拍",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "准备快进",
+            "正常速度起飞",
+            "沿原路加速"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "sanbu",
+            "yipai"
+          ],
+          "score": [
+            0,
+            2
+          ],
+          "ticks": 18000,
+          "finite": true,
+          "maxRally": 114,
+          "casts": {
+            "sanbu": 7,
+            "yipai": 4
+          },
+          "procs": {
+            "sanbu": 21,
+            "yipai": 7,
+            "tafeng": 7
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 8,
+            "drop": 4,
+            "clear": 26,
+            "tumble": 2,
+            "lift": 13,
+            "block": 4,
+            "slice": 1,
+            "net": 2
+          }
+        },
+        {
+          "kit": [
+            "yipai",
+            "jingmo"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 3934,
+          "finite": true,
+          "maxRally": 9,
+          "casts": {
+            "yipai": 3,
+            "jingmo": 3
+          },
+          "procs": {
+            "yipai": 4,
+            "jingmo": 3,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "lift": 2,
+            "drop": 1,
+            "smash": 5,
+            "clear": 1,
+            "kill": 2,
+            "sserve": 1,
+            "net": 1
+          }
+        },
+        {
+          "kit": [
+            "jingmo",
+            "sanbu"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 8137,
+          "finite": true,
+          "maxRally": 36,
+          "casts": {
+            "jingmo": 3,
+            "sanbu": 3
+          },
+          "procs": {
+            "jingmo": 3,
+            "sanbu": 9,
+            "tafeng": 5
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 6,
+            "lserve": 2,
+            "block": 2,
+            "lift": 8,
+            "kill": 2,
+            "clear": 5,
+            "drop": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "zhuzhu",
+      "name": "朱朱",
+      "skills": [
+        {
+          "id": "moyun",
+          "name": "墨涌",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "累计2次完美击球",
+            "球拍滴墨预告",
+            "对手触球爆墨"
+          ],
+          "motion": true
+        },
+        {
+          "id": "feibai",
+          "name": "飞白藏羽",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "先打出球",
+            "短暂隐去",
+            "近身或低位显形"
+          ],
+          "motion": true
+        },
+        {
+          "id": "liubai",
+          "name": "妩媚回眸",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "侧身留香影",
+            "手动回球",
+            "反向假球飞出"
+          ],
+          "motion": true
+        },
+        {
+          "id": "luokuan",
+          "name": "朱砂险线",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "选择压线或贴网",
+            "手动触球",
+            "达到质量后校准"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "feibai",
+            "liubai"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 8057,
+          "finite": true,
+          "maxRally": 34,
+          "casts": {
+            "feibai": 4,
+            "liubai": 4
+          },
+          "procs": {
+            "tafeng": 5,
+            "liubai": 3,
+            "moyun": 3
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "lift": 7,
+            "block": 1,
+            "smash": 3,
+            "kill": 1,
+            "halfsmash": 1,
+            "clear": 6,
+            "drop": 5,
+            "net": 2,
+            "slice": 1
+          }
+        },
+        {
+          "kit": [
+            "liubai",
+            "luokuan"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 4455,
+          "finite": true,
+          "maxRally": 15,
+          "casts": {
+            "luokuan": 4,
+            "liubai": 1
+          },
+          "procs": {
+            "luokuan": 4,
+            "tafeng": 3,
+            "liubai": 1,
+            "moyun": 3
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "block": 2,
+            "flatclear": 1,
+            "lift": 5,
+            "smash": 2,
+            "kill": 2,
+            "clear": 2,
+            "net": 1
+          }
+        },
+        {
+          "kit": [
+            "luokuan",
+            "feibai"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 3404,
+          "finite": true,
+          "maxRally": 11,
+          "casts": {
+            "luokuan": 1,
+            "feibai": 3
+          },
+          "procs": {
+            "luokuan": 1,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "tumble": 1,
+            "smash": 3,
+            "lift": 4,
+            "net": 1,
+            "clear": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sun",
+      "name": "腾岳",
+      "skills": [
+        {
+          "id": "qiuyou",
+          "name": "三威胁热手",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "两种花式或三次回球",
+            "回能回体蓄热手",
+            "下一招强化"
+          ],
+          "motion": true
+        },
+        {
+          "id": "ouzhou",
+          "name": "欧洲步换手",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "切入抢接球点",
+            "换向二段突破",
+            "手动精准出手"
+          ],
+          "motion": true
+        },
+        {
+          "id": "gongdan",
+          "name": "篮板空接",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "预测来球布篮板",
+            "托高并获得补拍强化",
+            "自己起跳加速进攻"
+          ],
+          "motion": true
+        },
+        {
+          "id": "kongjie",
+          "name": "压哨绝杀",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "五秒进攻窗口",
+            "提前出手也强化",
+            "最后窗口压哨绝杀"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "ouzhou",
+            "gongdan"
+          ],
+          "score": [
+            3,
+            0
+          ],
+          "ticks": 4441,
+          "finite": true,
+          "maxRally": 18,
+          "casts": {
+            "ouzhou": 6,
+            "gongdan": 1
+          },
+          "procs": {
+            "tafeng": 4,
+            "ouzhou": 11,
+            "qiuyou": 12,
+            "gongdan": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 3,
+            "block": 2,
+            "smash": 5,
+            "lift": 4,
+            "drive": 1,
+            "clear": 1,
+            "kill": 1
+          }
+        },
+        {
+          "kit": [
+            "gongdan",
+            "kongjie"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 2528,
+          "finite": true,
+          "maxRally": 6,
+          "casts": {
+            "gongdan": 2,
+            "kongjie": 1
+          },
+          "procs": {
+            "gongdan": 4,
+            "tafeng": 2,
+            "qiuyou": 4,
+            "kongjie": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "lift": 4,
+            "smash": 4,
+            "lserve": 1
+          }
+        },
+        {
+          "kit": [
+            "kongjie",
+            "ouzhou"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 5904,
+          "finite": true,
+          "maxRally": 24,
+          "casts": {
+            "ouzhou": 3,
+            "kongjie": 4
+          },
+          "procs": {
+            "kongjie": 4,
+            "qiuyou": 10,
+            "ouzhou": 2,
+            "tafeng": 2
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "smash": 5,
+            "clear": 3,
+            "lift": 7,
+            "tumble": 1,
+            "net": 1,
+            "lserve": 1,
+            "block": 1,
+            "kill": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "dong",
+      "name": "云衡",
+      "skills": [
+        {
+          "id": "guance",
+          "name": "负载回收",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "接回高点或高速球",
+            "积1格缓存",
+            "用于迷雾下沉或反压"
+          ],
+          "motion": true
+        },
+        {
+          "id": "lingxin",
+          "name": "过载投递",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "准备并手动回球",
+            "对手接球额外耗体力",
+            "后续两拍更慢更弱"
+          ],
+          "motion": true
+        },
+        {
+          "id": "kuorong",
+          "name": "天空迷雾",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "高于雾线隐藏出球",
+            "再按下沉一次",
+            "低于雾线重新显形"
+          ],
+          "motion": true
+        },
+        {
+          "id": "rongzai",
+          "name": "熔断反压",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "结束收招与净化",
+            "准备反压",
+            "手动接球反击"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "lingxin",
+            "kuorong"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 5082,
+          "finite": true,
+          "maxRally": 15,
+          "casts": {
+            "kuorong": 3,
+            "lingxin": 1
+          },
+          "procs": {
+            "kuorong": 3,
+            "tafeng": 2,
+            "guance": 3
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 2,
+            "clear": 2,
+            "lift": 4,
+            "tumble": 1,
+            "net": 1,
+            "block": 1,
+            "drop": 1,
+            "smash": 2
+          }
+        },
+        {
+          "kit": [
+            "kuorong",
+            "rongzai"
+          ],
+          "score": [
+            2,
+            1
+          ],
+          "ticks": 8585,
+          "finite": true,
+          "maxRally": 47,
+          "casts": {
+            "kuorong": 4,
+            "rongzai": 2
+          },
+          "procs": {
+            "kuorong": 4,
+            "guance": 6,
+            "tafeng": 4,
+            "rongzai": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "smash": 3,
+            "clear": 11,
+            "kill": 1,
+            "block": 1,
+            "lift": 7,
+            "net": 1,
+            "sserve": 1,
+            "flatclear": 1
+          }
+        },
+        {
+          "kit": [
+            "rongzai",
+            "lingxin"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 3356,
+          "finite": true,
+          "maxRally": 16,
+          "casts": {
+            "rongzai": 2,
+            "lingxin": 2
+          },
+          "procs": {
+            "tafeng": 2,
+            "rongzai": 2,
+            "guance": 2
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "lift": 2,
+            "clear": 2,
+            "block": 1,
+            "smash": 2,
+            "kill": 1,
+            "sserve": 1,
+            "flatclear": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "pupil",
+      "name": "小学生",
+      "skills": [
+        {
+          "id": "kejian",
+          "name": "课间十分钟",
+          "passive": true,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "成功完成一招",
+            "10秒内完成不同招式",
+            "回复与快速收拍"
+          ],
+          "motion": true
+        },
+        {
+          "id": "dixia",
+          "name": "从下面过去",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "手动接低球",
+            "贴地钻网",
+            "再按选弹起位置"
+          ],
+          "motion": true
+        },
+        {
+          "id": "chuanmen",
+          "name": "我去你那边打！",
+          "passive": false,
+          "recast": true,
+          "moveAim": false,
+          "guide": [
+            "网前钻过去",
+            "等对手先触球",
+            "手动抢一拍后回家"
+          ],
+          "motion": true
+        },
+        {
+          "id": "huanzuo",
+          "name": "老师让你换座位",
+          "passive": false,
+          "recast": false,
+          "moveAim": false,
+          "guide": [
+            "旧框与新座位",
+            "走出或起跳躲避",
+            "滑向新座位仍可挥拍"
+          ],
+          "motion": true
+        }
+      ],
+      "runs": [
+        {
+          "kit": [
+            "dixia",
+            "chuanmen"
+          ],
+          "score": [
+            1,
+            2
+          ],
+          "ticks": 2400,
+          "finite": true,
+          "maxRally": 10,
+          "casts": {
+            "chuanmen": 3
+          },
+          "procs": {
+            "chuanmen": 4
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 2,
+            "drive": 1,
+            "smash": 1,
+            "drop": 2,
+            "push": 1,
+            "net": 1
+          }
+        },
+        {
+          "kit": [
+            "chuanmen",
+            "huanzuo"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 2360,
+          "finite": true,
+          "maxRally": 8,
+          "casts": {
+            "huanzuo": 1,
+            "chuanmen": 3
+          },
+          "procs": {
+            "huanzuo": 2,
+            "chuanmen": 3,
+            "tafeng": 1
+          },
+          "fails": {},
+          "shots": {
+            "sserve": 1,
+            "drive": 1,
+            "drop": 1,
+            "lift": 3,
+            "tumble": 1
+          }
+        },
+        {
+          "kit": [
+            "huanzuo",
+            "dixia"
+          ],
+          "score": [
+            0,
+            3
+          ],
+          "ticks": 12160,
+          "finite": true,
+          "maxRally": 77,
+          "casts": {
+            "huanzuo": 3,
+            "dixia": 6
+          },
+          "procs": {
+            "huanzuo": 6,
+            "tafeng": 5,
+            "dixia": 10
+          },
+          "fails": {},
+          "shots": {
+            "lserve": 1,
+            "lift": 9,
+            "drop": 6,
+            "smash": 2,
+            "push": 1,
+            "clear": 16,
+            "net": 3,
+            "halfsmash": 1,
+            "kill": 1,
+            "tumble": 2,
+            "flatclear": 1
+          }
+        }
+      ]
+    }
+  ]
+}

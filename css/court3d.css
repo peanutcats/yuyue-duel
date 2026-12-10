@@ -1,0 +1,22 @@
+/* 和原有红金转播界面一致的纵深模式选择与双轴操作 */
+.court-mode-picker{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 14px}.court-mode-picker button{position:relative;display:flex;align-items:center;gap:13px;padding:12px 14px;text-align:left;border:1px solid #ffffff23;border-radius:13px;background:linear-gradient(130deg,#26365399,#0c152a99);transition:border-color .2s,background .2s}.court-mode-picker button.on{border-color:var(--gold);background:linear-gradient(120deg,#6a572d80,#15233a);box-shadow:inset 0 0 24px #ffd23f0b}.court-mode-picker svg{width:68px;height:42px;stroke:#8ea3bd;fill:none;stroke-width:1.5}.court-mode-picker .on svg{stroke:#ffe2a0}.court-mode-picker b{display:block;font-size:16px}.court-mode-picker small{display:block;margin-top:4px;font-size:11px;color:#afbed0}.court-mode-picker em{position:absolute;top:6px;right:8px;font:800 9px var(--num);font-style:normal;color:#ffd23f;letter-spacing:.12em}.court3d-note{margin:-4px 0 14px;color:#a7becb;font-size:12px;line-height:1.6}.short .court-mode-picker{margin-bottom:8px}.short .court-mode-picker button{padding:8px 12px}.short .court-mode-picker svg{width:47px;height:30px}.short .court3d-note{font-size:10px;margin-bottom:8px}
+
+.move-pad.court3d-stick {
+  display: block; width: calc(var(--move) * 1.35); aspect-ratio: 1;
+  border: 2px solid #a6e3eb55; border-radius: 50%;
+  background: radial-gradient(circle,#6597b81a,#061b3170);
+  box-shadow: inset 0 0 0 8px #c6ffff07, 0 8px 35px #0003;
+  pointer-events: auto; touch-action: none;
+}
+.move-pad.court3d-stick.duo { width: calc(var(--move) * 1.50); }
+.court3d-stick::before, .court3d-stick::after {
+  content: ''; position: absolute; background: #b9eaff22;
+  left: 15%; top: 50%; width: 70%; height: 1px; pointer-events: none;
+}
+.court3d-stick::after { transform: rotate(90deg); }
+.court3d-stick i {
+  position: absolute; inset: 33%; border-radius: 50%; border: 1px solid #d6ffffa3;
+  background: radial-gradient(circle at 35% 25%,#d6faffb5,#68adcc55);
+  box-shadow: 0 3px 13px #001d37aa; pointer-events: none;
+}
+.court3d-stick.steering { border-color: #ffdd86; box-shadow: 0 0 22px #ffcf4a22, inset 0 0 0 8px #ffe8af08; }

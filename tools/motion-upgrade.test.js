@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const YY = require('../js/core');
-require('../js/match'); require('../js/char'); require('../js/venues'); require('../js/render');
+require('../js/roster'); require('../js/match'); require('../js/char'); require('../js/venues'); require('../js/render');
 global.window = globalThis; global.location = { search: '' }; require('../js/net');
 const C = YY.C;
 const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -47,6 +47,50 @@ test('fatigue lengthens recovery without turning drives and net shots into overh
   for(const style of ['drive','net','block','lift']) {
     const p=player(style,.08,.62), pose=YY.charPose(p,0,{});
     assert.equal(pose.smash,false);assert.equal(pose.style,style);
+  }
+});
+
+test('side-view support shoes stay planted walking, sprinting and retreating on either half',()=>{
+  for(const seat of [0,1])for(const direction of [.22,1,-.45,-1]){
+    const m=new YY.Match(),p=m.players[seat];m.phase='rally';m.shuttle.live=false;
+    p.x=p.side*(direction>0?6.7:.5);m.inputs[seat].move=direction;
+    let previous,planted=0,slide=0;
+    for(let i=0;i<110;i++){
+      m.step(C.DT);
+      const f=YY.charPose(p,m.time),feet=[f.F1,f.F2].map(([x,y])=>[p.x+p.dir*x,y]);
+      if(i>48&&Math.abs(p.vx)>.5)for(let j=0;j<2;j++){
+        if(feet[j][1]<.001&&previous[j][1]<.001){slide+=Math.abs(feet[j][0]-previous[j][0]);planted+=C.DT;}
+      }
+      previous=feet;
+    }
+    assert.ok(planted>.25&&slide/planted<.09,'planted speed '+slide/planted);
+  }
+});
+
+test('early and apex jump smashes keep the exchanged legs through recovery and landing, locally and on a guest',()=>{
+  for(const seat of [0,1])for(const height of [3.72,4.1]){
+    const m=new YY.Match({random:()=>.52}),p=m.players[seat];m.phase='rally';p.x=p.side*4;
+    Object.assign(m.shuttle,{x:p.x+p.dir*(height<4?1.25:1.75),y:height,vx:-p.dir*2.7,vy:-.2,lastHitter:1-seat,live:true,held:false,crossedNet:true});
+    m.inputs[seat].presses.push({btn:'jump'});
+    let recovery,landing,previous;
+    for(let i=0;i<156;i++){
+      if(i===39)m.inputs[seat].presses.push({btn:'smash'});
+      m.step(C.DT);const f=YY.charPose(p,m.time);
+      if(previous&&p.swing?.contact)for(const key of ['F1','F2'])
+        assert.ok(dist(f[key],previous[key])<.20,'scissors snap on '+key);
+      if(p.motion.scissor===1&&!p.onGround&&!p.swing&&!recovery){
+        recovery=f;const snap=YY.snapshot(m,[]);snap.nt=m.time;
+        const guest=new YY.GuestView();guest.push(snap,m.time);guest.update(m.time+.2);
+        const remote=guest.players[seat],pose=YY.charPose(remote,m.time);
+        assert.equal(remote.motion.scissor,1);assert.ok(pose.F1[0]>pose.F2[0]);
+      }
+      if(p.motion.land===.2)landing=f;
+      previous=f;
+    }
+    assert.equal(m.events.filter(e=>e.type==='hit'&&e.shot==='smash').length,1);
+    assert.ok(recovery.F1[0]-recovery.F2[0]>.4);
+    assert.ok(landing.F1[1]>.07&&landing.F2[1]<.005);
+    assert.equal(p.motion.scissor,undefined);
   }
 });
 

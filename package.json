@@ -3,8 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "description": "羽跃对决：Web 与微信小游戏共享核心、可部署的权威比赛服务器",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "audit:music": "node tools/score-audit.js",
+    "test:music": "node --test tools/music-upgrade.test.js tools/audio.test.js tools/feel-117.test.js tools/story-voice.test.js tools/wechat-package.test.js",
+    "build:story": "node tools/build-story-v3.js",
+    "art:story": "node tools/export-story-art.js",
+    "build": "npm run build:web",
+    "build:web": "node tools/build-web.js",
     "build:wechat": "node tools/build-wechat.js",
     "icons:skills": "node tools/gen-skill-icons.js",
     "doc:skills": "node tools/gen-skill-doc.js",
@@ -12,7 +20,16 @@
     "check:cloudrun": "node tools/check-cloudrun.js",
     "start": "node server/index.js",
     "preview:wechat": "node tools/preview-wechat.js",
+    "preview:online": "node tools/preview-wechat.js",
+    "test:matchmaking": "node --test tools/matchmaking.test.js tools/matchmaking-web.test.js tools/matchmaking-network.test.js",
     "test": "node --test tools/*.test.js"
   },
-  "dependencies": { "ws": "^8.18.3" }
+  "dependencies": {
+    "mysql2": "^3.24.6",
+    "pg": "^8.23.1",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "terser": "5.44.1"
+  }
 }

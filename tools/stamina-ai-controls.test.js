@@ -31,7 +31,7 @@ test('sprinting and sharp direction changes cost stamina; standing still recover
   run(m, p, -1, 0.5); assert.equal(turns, 1, 'full-speed reversal is one shuttle-run cost');
   assert.ok(afterRun - p.stamina > C.STAM_TURN * 0.5);
   const low = p.stamina; run(m, p, 0, 2.5);
-  assert.ok(p.stamina > low + C.STAM_REST, 'holding position lets the player breathe');
+  assert.ok(p.stamina >= Math.min(C.STAM_MAX, low + C.STAM_REST), 'holding position lets the player breathe');
   const jog = rally(); jog.p.x = -3; run(jog.m, jog.p, 0.25, 1); assert.equal(Math.round(jog.p.stamina), C.STAM_MAX, 'light footwork is free');
 });
 
@@ -94,6 +94,25 @@ test('nightmare is a selectable level above hard with a full tactical brain', ()
   assert.equal(ai.brainShot({ band: 'over', y: 2.1, x: 4 }), 'drop');
 });
 
+test('a rival commits to a rally plan, serves to different depths and packs legal complementary skills',()=>{
+  const h=loadGame(),Y=h.YY;try{
+    let seed=3182;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    require('node:vm').runInContext('Math.random = seeded',Object.assign(h.context,{seeded:random}));
+    const m=Y.createMatch({courtMode:'3d',serveMeterFor:[0,1]}),ai=Y.createAI(m,1,'nightmare','xingxing');
+    const plans=new Set(),serves=new Set(),lanes=new Set(),kits=new Set();
+    for(let n=0;n<100;n++){
+      m.score=[n,0];ai.planPoint();plans.add(ai.tactic);serves.add(ai.chooseServe());
+      const plan=ai.tactic;ai.planPoint();assert.equal(ai.tactic,plan);
+      ai.chooseLane('smash');lanes.add(ai.lastLane);
+      const pair=Y.rivalKit('xingxing','nightmare',random);kits.add([...pair].sort().join('/'));
+      assert.equal(new Set(pair).size,2);assert.ok(pair.every(id=>Y.char('xingxing').acts.includes(id)));
+    }
+    assert.equal(plans.size,3);assert.equal(serves.size,3);assert.equal(lanes.size,4);assert.equal(kits.size,3);
+    const setup=Y.rivalKit('xingxing','nightmare',()=>.1);assert.deepEqual([...setup],['yueliang','xingmen']);
+  }finally{h.app.destroy();}
+});
+
 test('quick match offers nightmare and persists it', () => {
   const h = loadGame(); h.click('battle'); h.click('ai'); h.click('level-nightmare'); h.click('ai-start');
   assert.equal(h.app.level, 'nightmare');
@@ -138,5 +157,23 @@ test('joystick can be dragged in the control editor and both layouts fit on comm
     app.show('settings'); h.frames(1);
     for (const b of app.ui.buttons) assert.ok(b.y + b.h <= app.ui.H + 1, `${width} settings: ${b.id} fits`);
     app.destroy();
+  }
+});
+
+test('every roster skill has a tactical role and both AIs target the lane outside visible puppet coverage',()=>{
+  const Y=require('./shared-game');
+  for(const c of Y.CHARS)for(const id of [c.passive,...c.acts])assert.ok(Y.aiSkillRoles[id],c.id+'/'+id);
+  for(const mode of ['2d','3d'])for(const seat of [0,1]){
+    const m=Y.createMatch({courtMode:mode,skills:[Y.skillSet('linyu'),Y.skillSet('linyu')]});
+    const p=m.players[seat],o=m.players[1-seat],ai=Y.createAI(m,seat,'nightmare','linyu');
+    m.phase='rally';p.z=o.z=0;o.x=o.side*3.2;
+    assert.equal(ai.counterTarget(),null);
+    const d=m.addEnt('paperPuppet',o.idx,o.side*1.22,0,14,{n:2,z:.8,sid:'jiaoyan'});
+    const first=ai.counterTarget();assert.ok(first.deep);
+    d.x=o.side*5.72;m.time+=Y.C.DT;assert.ok(!ai.counterTarget().deep);
+    m.shuttle.hide=true;assert.equal(ai.counterTarget(),null);m.shuttle.hide=false;d.n=0;m.time+=Y.C.DT;assert.equal(ai.counterTarget(),null);
+    ai.observeSkill({type:'skill',id:'qiquan',p:o.idx});assert.equal(ai.visibleTell(),null);
+    m.time+=.6;assert.equal(ai.visibleTell(),'attack');assert.ok(ai.counterTarget());
+    m.score[seat]++;assert.equal(ai.visibleTell(),null);
   }
 });

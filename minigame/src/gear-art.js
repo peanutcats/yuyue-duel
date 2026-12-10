@@ -5,45 +5,21 @@
  * 全部用 Canvas 矢量绘制：任意尺寸都清晰，无需额外图片包体。
  * 静态图稿缓存到离屏画布；展台动画（浮动、旋转、扫光、性能演示）只做变换与少量叠加，开销很小。
  */
+const UI = require('./ui-theme').colors;
 const TAU = Math.PI * 2;
 const TIERS = {
-  std: { name: '标准', color: '#a9bcd8' },
-  adv: { name: '进阶', color: '#5fd4ff' },
-  pro: { name: '专业', color: '#b59cff' },
-  ltd: { name: '限定', color: '#ffcf4a' },
-  warn: { name: '不推荐', color: '#ff7f8a' },
+  std: { name: '标准', color: UI.sub },
+  adv: { name: '进阶', color: UI.cyan },
+  pro: { name: '专业', color: UI.purple },
+  ltd: { name: '限定', color: UI.gold },
+  warn: { name: '不推荐', color: UI.red },
 };
 const CATS = {
-  racket: { name: '球拍', en: 'RACKET', icon: 'racket', color: '#ffcf4a' },
-  string: { name: '球线', en: 'STRING', icon: 'target', color: '#5fd4ff' },
-  tension: { name: '磅数', en: 'TENSION', icon: 'stats', color: '#ff9a52' },
-  shoe: { name: '球鞋', en: 'SHOES', icon: 'steps', color: '#5fe3a1' },
+  racket: { name: '球拍', icon: 'racket', color: UI.gold },
+  string: { name: '球线', icon: 'target', color: UI.cyan },
+  tension: { name: '磅数', icon: 'stats', color: UI.orange },
+  shoe: { name: '球鞋', icon: 'steps', color: UI.green },
 };
-// ---------- 球拍：拍框渐变、拍头形状（sq 越大越“方圆”）、框厚、中杆、手胶、拍线与贴花 ----------
-const RACKETS = {
-  r_basic: { tier: 'std', tag: '均衡入门', frame: ['#f7fbff', '#a6d9ea'], edge: '#3f7f9c', accent: '#2aa6c9', shaft: ['#e7eef8', '#9fb3c9'], grip: '#2f6fb5', wrap: '#e9f4ff', string: '#f6fbff', thick: 1, sq: .1, decal: 'band' },
-  r_flex: { tier: 'adv', tag: '柔韧省力', frame: ['#d8fff1', '#56c3ea'], edge: '#2b7f8f', accent: '#1fbf8f', shaft: ['#e8fff8', '#7ad7c7'], grip: '#1c8f7a', wrap: '#d8fff1', string: '#eafff8', thick: .86, sq: 0, decal: 'wind', shaftW: .82 },
-  r_silk: { tier: 'pro', tag: '细腻控球', frame: ['#ffe2ec', '#e8709d'], edge: '#9c3a63', accent: '#fff4f8', shaft: ['#fff0f5', '#e29ab7'], grip: '#b8406f', wrap: '#ffd6e4', string: '#fff1f6', thick: 1, sq: .72, decal: 'feather' },
-  r_heavy: { tier: 'pro', tag: '重杀压制', frame: ['#4a4c58', '#121318'], edge: '#000000', accent: '#ff3b46', shaft: ['#3a3c46', '#101116'], grip: '#1a1b20', wrap: '#ff3b46', string: '#ff8a91', thick: 1.28, sq: .3, decal: 'bolt', headW: 1.04 },
-  r_light: { tier: 'pro', tag: '疾速连拍', frame: ['#f2ff7a', '#3fd06c'], edge: '#1f7a3a', accent: '#0e1a12', shaft: ['#f6ffc8', '#9ee36a'], grip: '#16301e', wrap: '#d9ff5a', string: '#f4ffd8', thick: .8, sq: .05, decal: 'speed', shaftW: .9 },
-  r_star: { tier: 'ltd', tag: '冠军限定', frame: ['#3d4fb8', '#0b1036'], edge: '#05081e', accent: '#ffcf4a', shaft: ['#2c3a90', '#0b1036'], grip: '#0b1036', wrap: '#ffcf4a', string: '#ffeaa8', thick: 1.06, sq: .2, decal: 'stars', glow: '#ffcf4a' },
-};
-// ---------- 球线：线盘配色、线色、线径（影响缠绕纹理与拍面网格粗细） ----------
-const STRINGS = {
-  s_dur: { tier: 'std', tag: '耐打耐用', color: '#f2f6fa', shade: '#b9c4d0', reel: ['#3b7bd0', '#1d3f78'], label: '#ffffff', gauge: .70, sheen: .25 },
-  s_ctrl: { tier: 'adv', tag: '咬球控制', color: '#8fb3d6', shade: '#4d7299', reel: ['#26344f', '#121a2b'], label: '#9fd1ff', gauge: .68, sheen: .08, matte: true },
-  s_crisp: { tier: 'pro', tag: '清脆击球', color: '#ffe24a', shade: '#c9a20f', reel: ['#2b2b2b', '#0d0d0d'], label: '#ffe24a', gauge: .62, sheen: .45 },
-  s_rep: { tier: 'pro', tag: '高弹进攻', color: '#ff5fa2', shade: '#b82768', reel: ['#4a1a5a', '#1f0826'], label: '#ffb3d4', gauge: .66, sheen: .4 },
-};
-// ---------- 球鞋：鞋面/中底/大底配色、中底厚度、鞋跟落差、侧面纹样 ----------
-const SHOES = {
-  sh_basic: { tier: 'std', tag: '抓地稳当', upper: ['#ffffff', '#dfe7f2'], accent: '#2f7de1', trim: '#173a6b', mid: ['#ffffff', '#e3e8ef'], out: '#c98a4b', lace: '#f4f7fb', midH: .075, heel: .085, logo: 'arcs' },
-  sh_run: { tier: 'warn', tag: '不适合球场', upper: ['#b7bfcc', '#7f8898'], accent: '#ff8a3d', trim: '#3d4350', mid: ['#ffffff', '#e8e2d8'], out: '#4a4e57', lace: '#2b2f38', midH: .11, heel: .17, logo: 'reflect', mesh: true, toe: .05 },
-  sh_cushion: { tier: 'adv', tag: '落地缓震', upper: ['#f4f9ff', '#cfe3fb'], accent: '#5fb8ff', trim: '#2a5c9a', mid: ['#ffffff', '#dfeaf8'], out: '#c98a4b', lace: '#ffffff', midH: .1, heel: .115, logo: 'cloud', pods: true },
-  sh_stable: { tier: 'pro', tag: '侧向支撑', upper: ['#2b5a4c', '#163229'], accent: '#5fe3a1', trim: '#0b1a15', mid: ['#f1f5f0', '#cdd8cf'], out: '#c98a4b', lace: '#5fe3a1', midH: .08, heel: .09, logo: 'cage', outrigger: true },
-  sh_light: { tier: 'pro', tag: '轻盈迅捷', upper: ['#fbfff0', '#e3f7b8'], accent: '#8fdc1e', trim: '#3d6b0b', mid: ['#ffffff', '#eef6de'], out: '#d39a5c', lace: '#8fdc1e', midH: .05, heel: .055, logo: 'wing', knit: true },
-};
-const ART = { racket: RACKETS, string: STRINGS, shoe: SHOES };
 
 function hex(h, a) {
   if (!/^#[0-9a-f]{6}$/i.test(h)) return h;
@@ -56,13 +32,14 @@ function star4(g, x, y, r) {
 }
 
 module.exports = function createGearArt(YY) {
+  const ART = YY.GEAR_ART, RACKETS = ART.racket, STRINGS = ART.string, SHOES = ART.shoe;
   const rr = (g, x, y, w, h, r) => YY.rr(g, x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
-  const font = (g, size, weight = 700) => { g.font = `${weight} ${size}px ${YY.FONT}`; };
+  const font = (g, size, weight = 700) => { g.font = YY.canvasFont(size, weight); };
 
   // ====================== 球拍 ======================
   /** 拍头轮廓：超椭圆，顶部略宽（等距拍框效果）；sq 越大越接近方圆拍框 */
-  function headPath(g, rx, ry, sq, cy) {
-    const n = 2 + sq * 2.4, N = 80;
+  function headPath(g, rx, ry, sq, cy, N = 80) {
+    const n = 2 + sq * 2.4;
     g.beginPath();
     for (let i = 0; i <= N; i++) {
       const a = i / N * TAU, c = Math.cos(a), s = Math.sin(a);
@@ -86,8 +63,9 @@ module.exports = function createGearArt(YY) {
     const by = cy + ry, sy = by + .085 * L, shW = .015 * L * (a.shaftW || 1), hy0 = .265 * L, hy1 = .5 * L, hw = .042 * L;
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
     // ---- 手柄与中杆 ----
-    g.fillStyle = lin(g, -shW, 0, shW, 0, [[0, a.shaft[1]], [.45, a.shaft[0]], [1, a.shaft[1]]]);
+    g.fillStyle = a.shaftV ? lin(g, 0, sy, 0, hy0, [[0, a.shaft[1]], [1, a.shaft[0]]]) : lin(g, -shW, 0, shW, 0, [[0, a.shaft[1]], [.45, a.shaft[0]], [1, a.shaft[1]]]);
     rr(g, -shW / 2, sy - 2, shW, hy0 - sy + 4, shW / 2); g.fill();
+    if (a.shaftV) { g.fillStyle = lin(g, -shW / 2, 0, shW / 2, 0, [[0, 'rgba(0,0,0,.25)'], [.45, 'rgba(255,255,255,.25)'], [1, 'rgba(0,0,0,.3)']]); g.fillRect(-shW / 2, sy, shW, hy0 - sy); }
     if (a.decal === 'bolt') { // 闪电贴花
       g.fillStyle = a.accent; g.beginPath(); const z = shW * 1.2, y0 = sy + .05 * L;
       g.moveTo(z * .2, y0); g.lineTo(-z * .6, y0 + .05 * L); g.lineTo(z * .1, y0 + .05 * L); g.lineTo(-z * .4, y0 + .11 * L); g.lineTo(z * .6, y0 + .04 * L); g.lineTo(-z * .05, y0 + .04 * L); g.closePath(); g.fill();
@@ -97,7 +75,18 @@ module.exports = function createGearArt(YY) {
     } else if (a.decal === 'wind') {
       g.strokeStyle = hex(a.accent, .9); g.lineWidth = Math.max(1, shW * .25);
       for (let i = 0; i < 2; i++) { const y = sy + .06 * L + i * .05 * L; g.beginPath(); g.moveTo(-shW * .5, y); g.quadraticCurveTo(0, y - .02 * L, shW * .5, y + .01 * L); g.stroke(); }
-    } else { g.fillStyle = a.accent; g.fillRect(-shW / 2, sy + .07 * L, shW, .018 * L); }
+    } else if (a.decal === 'ridge') { // 贯穿到握把的红色脊线
+      g.fillStyle = lin(g, 0, sy, 0, hy0, [[0, hex(a.accent, .7)], [.5, a.accent], [1, '#ff8a52']]); g.fillRect(-Math.max(.6, shW * .16), sy - 2, Math.max(1.2, shW * .32), hy0 - sy + .03 * L);
+    } else if (a.gridShaft) { // 白色中杆上的细网格纹
+      g.strokeStyle = 'rgba(80,90,110,.35)'; g.lineWidth = Math.max(.4, shW * .09);
+      for (let y = sy + .02 * L; y < hy0 - .01 * L; y += .02 * L) { g.beginPath(); g.moveTo(-shW / 2, y); g.lineTo(shW / 2, y); g.stroke(); }
+      g.beginPath(); g.moveTo(0, sy); g.lineTo(0, hy0); g.stroke();
+      g.fillStyle = a.accent; g.fillRect(-shW / 2, sy + .02 * L, shW, .01 * L);
+    } else if (a.orbit) { // 三条长短不一的轨道线
+      g.strokeStyle = a.accent; g.lineWidth = Math.max(.6, shW * .16);
+      [[.04, .1], [.08, .2], [.12, .15]].forEach(([o, l], i) => { const xx = (i - 1) * shW * .3; g.beginPath(); g.moveTo(xx, sy + o * L); g.lineTo(xx, sy + (o + l) * L); g.stroke(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(xx, sy + (o + l) * L, Math.max(.8, shW * .2), 0, TAU); g.fill(); });
+    } else if (a.decal === 'ripple' || a.decal === 'shield' || a.decal === 'petals') { g.fillStyle = hex(a.accent, .85); g.fillRect(-shW / 2, sy + .06 * L, shW, .01 * L); g.fillRect(-shW / 2, sy + .085 * L, shW, .006 * L); }
+    else { g.fillStyle = a.accent; g.fillRect(-shW / 2, sy + .07 * L, shW, .018 * L); }
     // 锥形过渡
     g.fillStyle = lin(g, -hw, 0, hw, 0, [[0, a.shaft[1]], [.5, a.shaft[0]], [1, a.shaft[1]]]);
     g.beginPath(); g.moveTo(-shW / 2, hy0); g.lineTo(shW / 2, hy0); g.lineTo(hw / 2, hy0 + .035 * L); g.lineTo(-hw / 2, hy0 + .035 * L); g.closePath(); g.fill();
@@ -114,10 +103,14 @@ module.exports = function createGearArt(YY) {
     // ---- 拍线 ----
     g.save(); headPath(g, rx - th * .55, ry - th * .55, a.sq, cy); g.clip();
     g.fillStyle = rad(g, -rx * .3, cy - ry * .35, 0, ry * 1.4, [[0, 'rgba(255,255,255,.10)'], [1, 'rgba(255,255,255,0)']]); g.fillRect(-rx, cy - ry, rx * 2, ry * 2);
-    g.strokeStyle = hex(a.string, .78); g.lineWidth = Math.max(.6, .0034 * L);
+    g.strokeStyle = hex(opt.thread?.color || a.string, .88); g.lineWidth = Math.max(.6, .0034 * L * ((opt.thread?.gauge || .7) / .7));
     const step = .0205 * L;
     for (let x = -rx + step / 2; x < rx; x += step) { g.beginPath(); g.moveTo(x, cy - ry); g.lineTo(x, cy + ry); g.stroke(); }
     for (let y = cy - ry + step / 2; y < cy + ry; y += step) { g.beginPath(); g.moveTo(-rx, y); g.lineTo(rx, y); g.stroke(); }
+    if (a.decal === 'ripple') { // 拍面内圈的浅青波纹
+      g.strokeStyle = hex(a.accent, .35); g.lineWidth = Math.max(.6, .005 * L);
+      for (let k = 1; k <= 3; k++) { g.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40 * TAU, r = k / 3.4; const x = Math.cos(t) * rx * r, y = cy + Math.sin(t) * ry * r + Math.sin(t * 6) * .004 * L; if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); }
+    }
     if (opt.logo !== false) { // 拍面印字：品牌羽毛标
       g.globalAlpha = .55; g.fillStyle = a.accent === '#0e1a12' ? '#16301e' : a.accent;
       g.beginPath(); g.ellipse(0, cy, rx * .2, ry * .3, -.5, 0, TAU); g.fill();
@@ -130,9 +123,15 @@ module.exports = function createGearArt(YY) {
     const throat = () => { g.beginPath(); g.moveTo(-rx * .6, by - ry * .2); g.quadraticCurveTo(-rx * .14, by + .01 * L, 0, sy); g.quadraticCurveTo(rx * .14, by + .01 * L, rx * .6, by - ry * .2); };
     throat(); g.stroke(); g.strokeStyle = fr; g.lineWidth = th * .75; throat(); g.stroke();
     // ---- 拍框 ----
-    headPath(g, rx, ry, a.sq, cy); g.strokeStyle = a.edge; g.lineWidth = th + 1.6; g.stroke();
+    const N = a.poly || 80;
+    headPath(g, rx, ry, a.sq, cy, N); g.strokeStyle = a.edge; g.lineWidth = th + 1.6; g.stroke();
     g.strokeStyle = fr; g.lineWidth = th; g.stroke();
-    headPath(g, rx - th * .22, ry - th * .22, a.sq, cy); g.strokeStyle = 'rgba(255,255,255,.38)'; g.lineWidth = Math.max(.7, th * .16); g.stroke();
+    if (a.poly) { // 六棱切面：相邻棱面交替明暗
+      g.lineWidth = th * .5; for (let i = 0; i < N; i++) { arcOnHead(g, rx, ry, a.sq, cy, i / N * TAU, (i + 1) / N * TAU); g.strokeStyle = i % 2 ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.18)'; g.stroke(); }
+    }
+    // 内沿：亮色线（雷霆的熔岩红、潮汐的浅青、磐盾的深绿……）
+    headPath(g, rx - th * .3, ry - th * .3, a.sq, cy, N); g.strokeStyle = a.inner ? hex(a.inner, .85) : 'rgba(255,255,255,.38)'; g.lineWidth = Math.max(.7, th * (a.inner ? .26 : .16)); g.stroke();
+    if (!a.matte) { headPath(g, rx + th * .12, ry + th * .12, a.sq, cy, N); g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = Math.max(.5, th * .1); g.stroke(); }
     // 穿线孔
     g.fillStyle = 'rgba(0,0,0,.28)';
     for (let i = 0; i < 28; i++) { const [x, y] = headPoint(rx, ry, a.sq, cy, i / 28 * TAU); g.beginPath(); g.arc(x, y, Math.max(.5, th * .12), 0, TAU); g.fill(); }
@@ -155,6 +154,45 @@ module.exports = function createGearArt(YY) {
         g.save(); g.translate(x, y); g.rotate(ang + Math.PI / 2);
         g.fillStyle = a.accent; g.beginPath(); g.ellipse(0, 0, th * .34, th * .95, 0, 0, TAU); g.fill();
         g.strokeStyle = a.edge; g.lineWidth = Math.max(.5, th * .08); g.beginPath(); g.moveTo(0, -th * .9); g.lineTo(0, th * .9); g.stroke(); g.restore();
+      }
+    }
+    if (a.decal === 'blade') { // 薄刃拍框外缘的青蓝细线
+      headPath(g, rx + th * .62, ry + th * .62, a.sq, cy); g.strokeStyle = a.accent; g.lineWidth = Math.max(.6, th * .2); g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = th * .4; arcOnHead(g, rx, ry, a.sq, cy, -2.3, -1.9); g.stroke();
+    }
+    if (a.decal === 'ridge') { g.strokeStyle = hex(a.accent, .9); g.lineWidth = th * .3; arcOnHead(g, rx, ry, a.sq, cy, -1.9, -1.24); g.stroke(); }
+    if (a.decal === 'feather1') { // 拍框下沿一片展开的羽毛
+      const [fx0, fy0] = headPoint(rx, ry, a.sq, cy, 1.95), [fx1, fy1] = headPoint(rx, ry, a.sq, cy, 1.0);
+      const mx = (fx0 + fx1) / 2, my = (fy0 + fy1) / 2 + th * .2, len = Math.hypot(fx1 - fx0, fy1 - fy0) * .55, rot = Math.atan2(fy1 - fy0, fx1 - fx0);
+      g.save(); g.translate(mx, my); g.rotate(rot);
+      g.fillStyle = hex(a.accent, .95); g.beginPath(); g.moveTo(-len, 0); g.quadraticCurveTo(-len * .2, -th * 1.5, len, -th * .2); g.quadraticCurveTo(-len * .1, th * .9, -len, 0); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(.5, th * .14); g.beginPath(); g.moveTo(-len * 1.1, th * .1); g.lineTo(len, -th * .2); g.stroke();
+      for (let i = 1; i < 6; i++) { const u = -len + i * len * .32; g.beginPath(); g.moveTo(u, 0); g.lineTo(u + len * .12, -th * .9); g.stroke(); }
+      g.restore();
+    }
+    if (a.decal === 'petals') { // 两侧细小花瓣纹
+      for (const base of [0, Math.PI]) for (let i = -1; i <= 1; i++) {
+        const ang = base + i * .3, [x, y] = headPoint(rx, ry, a.sq, cy, ang), r = th * (i ? .5 : .7);
+        g.save(); g.translate(x, y); g.fillStyle = a.accent;
+        for (let k = 0; k < 5; k++) { g.rotate(TAU / 5); g.beginPath(); g.ellipse(0, -r * .7, r * .38, r * .62, 0, 0, TAU); g.fill(); }
+        g.fillStyle = '#fff6b8'; g.beginPath(); g.arc(0, 0, r * .28, 0, TAU); g.fill(); g.restore();
+      }
+    }
+    if (a.decal === 'ripple') { g.strokeStyle = hex(a.accent, .9); g.lineWidth = th * .28; for (const [s0, s1] of [[-2.6, -2.1], [-1.0, -.5]]) { arcOnHead(g, rx, ry, a.sq, cy, s0, s1); g.stroke(); } }
+    if (a.decal === 'facet') { // 四角荧光橙刻度
+      g.strokeStyle = a.accent; g.lineWidth = Math.max(.7, th * .22);
+      for (const c of [-.8, -2.35, .8, 2.35]) for (let k = -1; k <= 1; k++) {
+        const [x, y] = headPoint(rx, ry, a.sq, cy, c + k * .07), [x2, y2] = headPoint(rx + th * (k ? .5 : .9), ry + th * (k ? .5 : .9), a.sq, cy, c + k * .07);
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+      }
+    }
+    if (a.decal === 'shield') { // 两侧盾形护片纹
+      for (const ang of [0, Math.PI]) {
+        const [x, y] = headPoint(rx, ry, a.sq, cy, ang), s2 = th * 1.25;
+        g.save(); g.translate(x, y); g.rotate(ang ? -Math.PI / 2 : Math.PI / 2);
+        g.fillStyle = a.accent; g.strokeStyle = a.edge; g.lineWidth = Math.max(.5, th * .12);
+        g.beginPath(); g.moveTo(-s2 * .8, -s2 * .7); g.lineTo(s2 * .8, -s2 * .7); g.lineTo(s2 * .8, 0); g.quadraticCurveTo(s2 * .6, s2 * .7, 0, s2); g.quadraticCurveTo(-s2 * .6, s2 * .7, -s2 * .8, 0); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(-s2 * .08, -s2 * .55, s2 * .16, s2 * 1.2); g.restore();
       }
     }
     if (a.decal === 'stars') {
@@ -191,7 +229,7 @@ module.exports = function createGearArt(YY) {
     g.fillStyle = '#05070d'; g.beginPath(); g.ellipse(0, top, R * .2, ry * .2, 0, 0, TAU); g.fill();
     g.fillStyle = a.label; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.save(); g.translate(R * .45, top); g.scale(1, ry / R * 1.5); font(g, s * .075, 900); g.fillText(a.gauge.toFixed(2), 0, 0); g.restore();
-    g.save(); g.translate(-R * .45, top); g.scale(1, ry / R * 1.5); font(g, s * .06, 800); g.fillText('mm', 0, 0); g.restore();
+    g.save(); g.translate(-R * .45, top); g.scale(1, ry / R * 1.5); font(g, s * .06, 800); g.fillText('毫米', 0, 0); g.restore();
     // 线头
     g.strokeStyle = a.color; g.lineWidth = Math.max(1, s * .01 * a.gauge / .66); g.lineCap = 'round';
     g.beginPath(); g.moveTo(cr * .95, bot - h * .2); g.bezierCurveTo(R * 1.2, bot, R * .7, bot + ry * 2.2, R * 1.15, bot + ry * 1.6); g.stroke();
@@ -222,7 +260,7 @@ module.exports = function createGearArt(YY) {
   // ====================== 球鞋（侧视，鞋头朝右） ======================
   function shoe(g, a, s) {
     const X = u => (u - .5) * s, Y = v => -v * s; // v：离地高度
-    const out = .024, toe = a.toe || .035, mid = a.midH, heel = a.heel, collar = .34 + (a.heel - a.midH) * .4;
+    const out = .024, toe = a.toe || .035, mid = a.midH, heel = a.heel, collar = (a.low ? .3 : .34) + (a.heel - a.midH) * .4;
     const soleTop = u => out + heel + (mid - heel) * Math.min(1, Math.max(0, (u - .18) / .5)) + (u > .8 ? (u - .8) / .2 * toe : 0);
     g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
     // ---- 鞋面 ----
@@ -251,6 +289,18 @@ module.exports = function createGearArt(YY) {
     // 后跟稳定片
     g.fillStyle = a.logo === 'cage' ? a.accent : hex(a.accent, .9);
     g.beginPath(); g.moveTo(X(0), Y(collar - .05)); g.quadraticCurveTo(X(.16), Y(collar - .1), X(.2), Y(soleTop(.2))); g.lineTo(X(0), Y(0)); g.closePath(); g.fill();
+    if (a.logo === 'moon') { // 银色月牙后跟
+      g.fillStyle = lin(g, X(0), 0, X(.18), 0, [[0, '#ffffff'], [1, '#aeb9cf']]); g.beginPath(); g.arc(X(.08), Y(soleTop(.08) + .1), s * .085, Math.PI * .5, Math.PI * 1.5); g.arc(X(.105), Y(soleTop(.08) + .1), s * .07, Math.PI * 1.5, Math.PI * .5, true); g.fill();
+    }
+    if (a.hexHeel) { // 鞋跟的六边形稳定标记
+      const hx = X(.085), hy = Y(soleTop(.085) + .09), hr = s * .04; g.strokeStyle = '#ffffff'; g.lineWidth = s * .01; g.beginPath();
+      for (let i = 0; i <= 6; i++) { const t = i / 6 * TAU + Math.PI / 6; if (i) g.lineTo(hx + Math.cos(t) * hr, hy + Math.sin(t) * hr); else g.moveTo(hx + Math.cos(t) * hr, hy + Math.sin(t) * hr); } g.stroke();
+    }
+    if (a.logo === 'cloud') { // 云朵轮廓后跟
+      g.fillStyle = 'rgba(255,255,255,.95)'; g.strokeStyle = hex(a.accent, .9); g.lineWidth = s * .008; const cx2 = X(.09), cy2 = Y(soleTop(.09) + .085);
+      g.beginPath(); g.arc(cx2 - s * .03, cy2 + s * .01, s * .025, Math.PI * .5, Math.PI * 1.5); g.arc(cx2, cy2 - s * .015, s * .032, Math.PI, 0); g.arc(cx2 + s * .035, cy2 + s * .005, s * .022, Math.PI * 1.5, Math.PI * .5); g.closePath(); g.fill(); g.stroke();
+    }
+    if (a.fore) { g.fillStyle = hex(a.fore, .9); g.beginPath(); g.moveTo(X(.66), Y(soleTop(.66))); g.quadraticCurveTo(X(.74), Y(soleTop(.74) + .09), X(.86), Y(soleTop(.86) + .05)); g.lineTo(X(.86), Y(soleTop(.86))); g.closePath(); g.fill(); }
     // 侧面纹样
     g.strokeStyle = a.accent; g.fillStyle = a.accent;
     if (a.logo === 'arcs') {
@@ -268,6 +318,21 @@ module.exports = function createGearArt(YY) {
       g.lineWidth = s * .012; g.strokeStyle = hex(a.accent, .8);
       for (const u of [.3, .46, .62]) { g.beginPath(); g.moveTo(X(u - .06), Y(soleTop(u - .06))); g.quadraticCurveTo(X(u), Y(band(u) + .02), X(u + .06), Y(soleTop(u + .06))); g.stroke(); }
       g.fillStyle = a.trim; for (const u of [.3, .46, .62]) { g.beginPath(); g.arc(X(u), Y(band(u)), s * .011, 0, TAU); g.fill(); }
+    } else if (a.logo === 'butterfly') { // 浅粉蝶翼侧纹
+      const bx = X(.42), by = Y(soleTop(.42) + .1);
+      for (const [dx, dy, rx2, ry2, rot] of [[-.05, -.03, .1, .06, -.5], [.06, -.035, .11, .065, .45], [-.035, .03, .07, .04, .5], [.05, .03, .075, .04, -.4]]) {
+        g.fillStyle = hex(a.accent, .9); g.beginPath(); g.ellipse(bx + dx * s, by + dy * s, rx2 * s * .7, ry2 * s, rot, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(bx + dx * s * 1.1, by + dy * s * 1.1, rx2 * s * .25, ry2 * s * .35, rot, 0, TAU); g.fill();
+      }
+      g.fillStyle = a.trim; g.beginPath(); g.ellipse(bx, by, s * .008, s * .045, 0, 0, TAU); g.fill();
+    } else if (a.logo === 'route') { // 连续起伏的路线纹
+      g.lineWidth = s * .012; g.setLineDash([s * .03, s * .018]); g.beginPath();
+      for (let u = .14; u <= .86; u += .02) { const v = soleTop(u) + .07 + Math.sin((u - .14) * 14) * .025; if (u > .14) g.lineTo(X(u), Y(v)); else g.moveTo(X(u), Y(v)); }
+      g.stroke(); g.setLineDash([]);
+      for (const u of [.14, .5, .86]) { const v = soleTop(u) + .07 + Math.sin((u - .14) * 14) * .025; g.fillStyle = a.trim; g.beginPath(); g.arc(X(u), Y(v), s * .014, 0, TAU); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(u), Y(v), s * .006, 0, TAU); g.fill(); }
+    } else if (a.logo === 'moon') { // 向后延伸的箭形支撑片
+      g.fillStyle = hex(a.accent, .9);
+      for (let i = 0; i < 3; i++) { const u = .62 - i * .14, v = soleTop(u) + .08; g.beginPath(); g.moveTo(X(u), Y(v + .05)); g.lineTo(X(u - .08), Y(v)); g.lineTo(X(u), Y(v - .05)); g.lineTo(X(u - .03), Y(v)); g.closePath(); g.fill(); }
     } else if (a.logo === 'wing') { // 羽翼标
       for (let i = 0; i < 4; i++) {
         g.beginPath(); const x0 = X(.3 + i * .045), y0 = Y(soleTop(.3) + .05);
@@ -306,6 +371,9 @@ module.exports = function createGearArt(YY) {
         g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = s * .005; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(X(u + w * k / 4), y0 + 2); g.lineTo(X(u + w * k / 4), y1 - 2); g.stroke(); }
       }
     }
+    if (a.layered) { // 淡紫色分层中底
+      for (let k = 0; k < 2; k++) { g.fillStyle = hex(a.accent, k ? .55 : .3); g.beginPath(); for (let u = .03; u <= .98; u += .05) { const v = out + (soleTop(u) - out) * (.28 + k * .3); if (u > .03) g.lineTo(X(u), Y(v)); else g.moveTo(X(u), Y(v)); } for (let u = .98; u >= .03; u -= .05) g.lineTo(X(u), Y(out + (soleTop(u) - out) * (.12 + k * .3))); g.closePath(); g.fill(); }
+    }
     if (a.mesh) { g.strokeStyle = 'rgba(0,0,0,.08)'; g.lineWidth = s * .004; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(X(.03), Y(out + heel * k / 4)); g.lineTo(X(.98), Y(out + mid * k / 4)); g.stroke(); } }
     if (a.outrigger) { g.fillStyle = hex(a.accent, .85); g.beginPath(); g.moveTo(X(.7), Y(out)); g.quadraticCurveTo(X(.86), Y(soleTop(.86) + .02), X(.96), Y(out + .01)); g.closePath(); g.fill(); g.beginPath(); g.moveTo(X(.04), Y(out)); g.quadraticCurveTo(X(.1), Y(soleTop(.12) + .02), X(.24), Y(out)); g.closePath(); g.fill(); }
     g.strokeStyle = hex(a.accent, .8); g.lineWidth = s * .006; g.beginPath(); g.moveTo(X(.06), Y(out + heel * .45)); g.lineTo(X(.92), Y(out + mid * .45 + toe * .2)); g.stroke();
@@ -318,7 +386,10 @@ module.exports = function createGearArt(YY) {
     for (let u = .98; u >= .04; u -= .05) g.lineTo(X(u), Y(u > .8 ? (u - .8) / .2 * toe * .7 : 0));
     g.quadraticCurveTo(X(.02), Y(.004), X(.035), Y(out)); g.fill();
     g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = Math.max(.5, s * .004);
-    for (let u = .06; u < .95; u += .03) { g.beginPath(); g.moveTo(X(u), Y(.002 + (u > .8 ? (u - .8) / .2 * toe * .7 : 0))); g.lineTo(X(u + .012), Y(out * .7 + (u > .8 ? (u - .8) / .2 * toe * .7 : 0))); g.stroke(); }
+    const toeY = u => (u > .8 ? (u - .8) / .2 * toe * .7 : 0);
+    if (a.herring) { g.strokeStyle = 'rgba(255,176,46,.55)'; for (let u = .06; u < .95; u += .035) { g.beginPath(); g.moveTo(X(u), Y(.003 + toeY(u))); g.lineTo(X(u + .015), Y(out * .5 + toeY(u))); g.lineTo(X(u), Y(out * .9 + toeY(u))); g.stroke(); } }
+    else if (a.spring) { g.strokeStyle = hex(a.accent, .9); g.lineWidth = Math.max(.6, s * .006); for (let u = .55; u < .95; u += .06) { g.beginPath(); g.arc(X(u), Y(out * .3 + toeY(u)), s * .018, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); } }
+    if (!a.herring) for (let u = .06; u < .95; u += .03) { g.beginPath(); g.moveTo(X(u), Y(.002 + (u > .8 ? (u - .8) / .2 * toe * .7 : 0))); g.lineTo(X(u + .012), Y(out * .7 + (u > .8 ? (u - .8) / .2 * toe * .7 : 0))); g.stroke(); }
     g.restore();
   }
 
@@ -411,7 +482,7 @@ module.exports = function createGearArt(YY) {
   /** 展台背景：聚光、地台光环、上浮微粒 */
   function stageBack(g, x, y, w, h, t, color) {
     g.save();
-    g.fillStyle = lin(g, 0, y, 0, y + h, [[0, '#121c3a'], [.7, '#0a1024'], [1, '#060a18']]); g.fillRect(x, y, w, h);
+    g.fillStyle = lin(g, 0, y, 0, y + h, [[0, UI.panelTop], [.7, UI.panelBot], [1, UI.bg]]); g.fillRect(x, y, w, h);
     g.fillStyle = rad(g, x + w / 2, y - h * .1, 0, h * 1.05, [[0, hex(color, .3)], [.5, hex(color, .08)], [1, hex(color, 0)]]); g.fillRect(x, y, w, h);
     // 光柱
     g.fillStyle = lin(g, 0, y, 0, y + h * .85, [[0, 'rgba(255,255,255,.10)'], [1, 'rgba(255,255,255,0)']]);
@@ -441,7 +512,7 @@ module.exports = function createGearArt(YY) {
   function stage(g, item, x, y, w, h, t, res, info = {}) {
     const cat = item ? item.cat : 'tension', a = item ? ART[cat]?.[item.id] : null;
     const color = info.color || (a ? TIERS[a.tier].color : CATS.tension.color);
-    g.save(); YY.rr(g, x, y, w, h, 16); g.clip();
+    g.save(); YY.rr(g, x, y, w, h, 4); g.clip();
     const fy = stageBack(g, x, y, w, h, t, color), cx = x + w / 2;
     const sheen = ((t % 3.6) / 1.1); // 每 3.6 秒扫一次光
     if (cat === 'racket') {
@@ -462,7 +533,7 @@ module.exports = function createGearArt(YY) {
         g.beginPath(); g.moveTo(Math.max(sx, px - w * .3 * pw), py + (Math.min(dist, w * .3 * pw)) * .22); g.lineTo(px, py); g.stroke();
         g.fillStyle = '#ffffff'; g.beginPath(); g.arc(px, py, 3.2, 0, TAU); g.fill();
       }
-      info.readout = info.readout || `杀球初速 ${Math.round(318 * pw)} km/h`;
+      info.readout = info.readout || `杀球初速 ${Math.round(318 * pw)} 千米/时`;
     } else if (cat === 'string') {
       const s = Math.min(h * .56, w * .5), bob = Math.sin(t * 1.4) * 3;
       const cv = art(item, s, s, res, 'hero');

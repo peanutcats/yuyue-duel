@@ -82,14 +82,16 @@ for (const scale of [1, 1000]) {
     const net = new Network({ wx: f.wx, now: f.clock.now, hidden: () => false }, { serverUrl: 'wss://badminton.example/ws' });
     net.manual = false; net.request = { t: 'create' }; net.open(); handlers.open();
     handlers.message({ data: JSON.stringify({ t: 'welcome', room: 'ABCD', token: 'seat', seq: 0, action: 0, player: 0 }) });
+    assert.equal(net.latencyMs,null);
     f.advance(20); handlers.message({ data: JSON.stringify({ t: 'pong', ts: 0, nt: 50 }) });
+    assert.equal(net.latencyMs,20);
     assert.ok(Math.abs(net.rtt - .056) < 1e-8);
     for (let i = 0; i < 29; i++) { f.advance(1000 / 60); net.update(); }
     assert.equal(sent.filter(d => d.t === 'ping').length, 1);
     assert.equal(net.status, 'connected');
     f.advance(500); net.update(); assert.equal(sent.filter(d => d.t === 'ping').length, 2);
     net.disconnected(); f.advance(100); net.update(); assert.equal(net.socket, null);
-    f.advance(650); net.update(); assert.equal(net.socket, socket); net.close();
+    f.advance(650); net.update(); assert.equal(net.socket, socket); assert.equal(net.latencyMs,null); net.close();
   });
 }
 

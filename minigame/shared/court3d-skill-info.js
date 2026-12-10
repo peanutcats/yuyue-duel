@@ -1,0 +1,2 @@
+!function(){"use strict";const n=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY;n.skillDescription=function(i,e){const a=n.SKILLS[i];return a?"3d"!==e?a:{...a,desc:a.desc3d||a.desc,
+prose:a.prose3d||a.prose,aim:n.spatialSkillDrag(i)?a.aim:null,moveAim:!a.passive&&!["tianan","jiaoyan","fanlun","nuoxiang","gaifeng","jiebi","luchao","qianhua","xingyin","xingmen"].includes(i),mode:"3d"}:null}}();

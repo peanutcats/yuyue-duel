@@ -1,253 +1,46 @@
-/* 羽跃对决 · 核心常量与羽毛球物理
- * 世界坐标（米）：x 沿球场长度，网在 x=0；左方选手 x<0，右方选手 x>0；y 向上，地面 y=0。
- */
-(function (G) {
-  'use strict';
-  const YY = (G.YY = G.YY || {});
-  YY.PHYSICS_VERSION = 4;
-
-  // Host services are supplied by the browser or the WeChat entry point.
-  YY.platform = YY.platform || {
-    createCanvas: () => G.document.createElement('canvas'),
-    viewport: () => ({ W: G.innerWidth, H: G.innerHeight, dpr: G.devicePixelRatio || 1 }),
-    hidden: () => !!G.document?.hidden,
-    getStorage: key => G.localStorage?.getItem(key) ?? null,
-    setStorage: (key, value) => G.localStorage?.setItem(key, value),
-  };
-
-  const C = (YY.C = {
-    HALF: 6.7,          // 半场长度（底线到网）
-    NET_H: 1.55,        // 网高
-    SHUTTLE_R: 0.065,   // 球头半径：碰撞与绘制共用（羽毛裙为装饰）
-    SHORT_LINE: 1.98,   // 前发球线
-    LONG_LINE: 5.94,    // 双打后发球线（仅装饰）
-    LINE_TOL: 0.05,     // 压线容差
-
-    G: 9.8,
-    DRAG: 0.08,         // 二次阻力系数，终端速度约 11 m/s
-    DT: 1 / 120,
-
-    SHOULDER: 1.42,     // 肩高
-    ARM: 0.85,          // 肩到拍面甜区距离
-    REACH: 0.5,         // 甜区容差：|r-ARM| 小于该值才能击中
-    REACH_FAST: 0.72,   // 接杀等快球时的扑救容差
-    ANG_MIN: -88,       // 可击球方位角（以面向球网为 0°，向上为正）
-    ANG_MAX: 132,
-
-    MOVE: 5.2, ACCEL: 34, DECEL: 42, AIR_ACCEL: 9,
-    JUMP_V: 4.4, JUMP_V_LOW: 2.7,
-    X_NEAR: 0.45, X_FAR: 7.3,  // 离网可站位范围
-
-    // 体力：整场比赛持续累积，每分之间只恢复一部分。跑动、急停折返、起跳是主要消耗；
-    // 体力低于 STAM_FRESH 后，移动、加速、挥拍、起跳、发力球的深度与球速连续下降。
-    STAM_MAX: 100, JUMP_COST: 10, SMASH_COST: 16, STAM_REGEN: 16, STAM_DELAY: 0.8,
-    STAM_RUN: 0.9,      // 冲刺跑动：超过慢步速度的部分，每 (m/s) 每秒消耗
-    STAM_JOG: 1.6,      // 慢步速度：低于此速度移动不额外消耗
-    STAM_TURN: 4.5,     // 全速急停折返一次的消耗
-    STAM_LUNGE: 3,      // 跑动中弓步够球 / 下手救低球
-    STAM_POWER: 2,      // 高远、挑球、推后场等发力球（后场再加一点）
-    STAM_REST: 7,       // 回合中站稳（基本不动）每秒恢复
-    STAM_MOVE_REGEN: 1.2, // 回合中移动、发球准备时每秒恢复
-    STAM_POINT: 34,     // 每分结束后恢复量（不是回满）
-    STAM_FRESH: 60,     // 高于此值没有疲劳惩罚
-
-    SW_W0: 0.035,       // 挥拍有效窗口起点
-    SW_W1: 0.205,       // 挥拍有效窗口终点
-    SW_SWEET: 0.11,     // 最佳击球时刻
-    SW_DUR: 0.3,        // 普通挥拍总时长（含收拍）
-    SW_SMASH_DUR: 0.44, // 重杀保留完整随挥，但更快衔接回位
-    SW_BUFFER: 0.13,    // 收拍将结束时，短暂保留最近一次击球按键
-    JUMP_BUFFER: 0.14,  // 即将落地 / 落地缓冲期间保留一次起跳输入
-    SMASH_MIN_Y: 2.45,  // 扣杀最低击球点
-
-    SPEED_DISPLAY: 2.4, // 显示球速的夸张倍率（游戏内速度做了放慢）
-    SERVE_AUTO: 8,      // 超时自动发球
-  });
-  C.NET_CLEAR = C.NET_H + C.SHUTTLE_R; // 球头底部越过网带才算过网
-
-  YY.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  YY.lerp = (a, b, t) => a + (b - a) * t;
-  YY.rand = (a, b) => a + Math.random() * (b - a);
-  YY.gauss = () => {
-    let u = 0, v = 0;
-    while (u === 0) u = Math.random();
-    while (v === 0) v = Math.random();
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-  };
-  YY.pick = (weights) => {
-    // weights: {key: w}
-    let sum = 0;
-    for (const k in weights) sum += Math.max(0, weights[k]);
-    let r = Math.random() * sum;
-    for (const k in weights) {
-      r -= Math.max(0, weights[k]);
-      if (r <= 0) return k;
-    }
-    return Object.keys(weights)[0];
-  };
-
-  // 连续检测圆形球头与球网：先裁剪包围范围，再精确求网带顶端的圆形接触。
-  function netContact(px, py, x, y, netH) {
-    const NH = netH || C.NET_H, NC = NH + C.SHUTTLE_R;
-    const dx = x - px, dy = y - py;
-    let lo = 0, hi = 1;
-    if (dx === 0) {
-      if (Math.abs(px) > C.SHUTTLE_R) return null;
-    } else {
-      const a = (-C.SHUTTLE_R - px) / dx, b = (C.SHUTTLE_R - px) / dx;
-      lo = Math.max(lo, Math.min(a, b));
-      hi = Math.min(hi, Math.max(a, b));
-    }
-    if (dy === 0) {
-      if (py > NC) return null;
-    } else {
-      const f = (NC - py) / dy;
-      if (dy < 0) lo = Math.max(lo, f);
-      else hi = Math.min(hi, f);
-    }
-    if (lo > hi) return null;
-    if (py + dy * lo <= NH) return lo; // 网面侧边
-    const a = dx * dx + dy * dy;
-    const b = 2 * (px * dx + (py - NH) * dy);
-    const c = px * px + (py - NH) ** 2 - C.SHUTTLE_R ** 2;
-    if (c <= 0) return 0;
-    const disc = b * b - 4 * a * c;
-    if (a === 0 || disc < 0) return null;
-    const f = (-b - Math.sqrt(disc)) / (2 * a);
-    return f >= 0 && f <= 1 ? f : null;
-  }
-
-  /** 推进一步羽毛球物理；返回 'net' | 'floor' | null。
-   * env（可选）：{ drag: 阻力系数（高原空气稀薄更小）, wind: 水平风速 m/s（+x 吹向右场） } */
-  YY.stepShuttle = function (s, dt, env) {
-    s.stepTime = 0;
-    if (!Number.isFinite(dt) || dt <= 0) return null;
-    const drag = Math.max(0, env && env.drag != null ? env.drag : C.DRAG);
-    const wind = (env && env.wind) || 0;
-    // 技能环境：netH 临时网高（防火墙），g 重力倍率（重力换班，负值＝向上飘）
-    const netH = (env && env.netH) || C.NET_H, g = C.G * (env && env.g != null ? env.g : 1);
-    let remaining = dt, result = null;
-    while (remaining > 1e-10) {
-      const rx = s.vx - wind, speed = Math.hypot(rx, s.vy);
-      // Midpoint integration preserves ballistic motion without drag and is
-      // substantially less step-size dependent than the previous Euler update.
-      // Small substeps also prevent strong drag from reversing the velocity.
-      const h = Math.min(remaining, C.DT, 0.2 / Math.max(1e-9, drag * speed));
-      const k = drag * speed;
-      const mx = s.vx - k * rx * h / 2, my = s.vy + (-g - k * s.vy) * h / 2;
-      const mk = drag * Math.hypot(mx - wind, my);
-      const vx = s.vx - mk * (mx - wind) * h, vy = s.vy + (-g - mk * my) * h;
-      const px = s.x, py = Math.max(C.SHUTTLE_R, s.y);
-      const x = px + mx * h, y = py + my * h;
-      const floor = y <= C.SHUTTLE_R ? clampFraction((py - C.SHUTTLE_R) / Math.max(1e-12, py - y)) : null;
-      const net = s.netHit ? null : netContact(px, py, x, y, netH);
-      s.vx = vx; s.vy = vy;
-      if (floor !== null && (net === null || floor <= net)) {
-        // Score at the first cork/ground contact, not the far end of a frame.
-        s.x = px + (x - px) * floor; s.y = C.SHUTTLE_R;
-        s.stepTime += h * floor;
-        return 'floor';
-      }
-      if (net !== null) {
-        const side = mx > 0 ? -1 : mx < 0 ? 1 : px < 0 ? -1 : 1;
-        s.x = side * (C.SHUTTLE_R + 0.0001);
-        s.y = py + (y - py) * net;
-        s.vx = -vx * 0.06; s.vy = Math.min(vy, 0) * 0.3 - 0.5;
-        s.netHit = true; s.crossedNet = false; result = 'net';
-      } else {
-        s.x = x; s.y = y;
-        if (!s.netHit && ((px < C.SHUTTLE_R && x >= C.SHUTTLE_R) ||
-            (px > -C.SHUTTLE_R && x <= -C.SHUTTLE_R))) s.crossedNet = true;
-      }
-      s.stepTime += h; remaining -= h;
-    }
-    return result;
-  };
-  const clampFraction = value => Math.max(0, Math.min(1, value));
-
-  /** 从给定状态模拟到落地。record=true 时返回轨迹点（相对时间） */
-  YY.simulate = function (x, y, vx, vy, maxT, record, netHit, env) {
-    const s = { x, y, vx, vy, netHit: !!netHit };
-    const dt = C.DT;
-    let t = 0, netY = null, apex = y;
-    const pts = record ? [{ t: 0, x, y, vx, vy }] : null;
-    maxT = maxT || 6;
-    let i = 0;
-    while (t < maxT - 1e-10) {
-      const px = s.x, py = s.y;
-      const r = YY.stepShuttle(s, Math.min(dt, maxT - t), env);
-      t += s.stepTime;
-      i++;
-      if (netY === null && (px < 0) !== (s.x < 0) && r !== 'net') {
-        const f = px / (px - s.x);
-        netY = py + (s.y - py) * f;
-      }
-      if (s.y > apex) apex = s.y;
-      if (record && (i % 2 === 0 || r || t >= maxT - 1e-10)) pts.push({ t, x: s.x, y: s.y, vx: s.vx, vy: s.vy });
-      if (r === 'floor') break;
-    }
-    return { landX: s.x, t, netHit: s.netHit, netY, apex, pts };
-  };
-
-  /** 固定角度，二分求初速度，使落点距离击球点 dist（沿 dir 方向） */
-  YY.solveSpeed = function (x0, y0, dir, angDeg, dist, env) {
-    const a = (angDeg * Math.PI) / 180;
-    const ca = Math.cos(a) * dir, sa = Math.sin(a);
-    let lo = 0.5, hi = 55;
-    const range = (v) => (YY.simulate(x0, y0, v * ca, v * sa, 6, false, true, env).landX - x0) * dir;
-    let rLo = range(lo), rHi = range(hi);
-    if (rHi < dist) return hi;
-    if (rLo > dist) return lo;
-    for (let i = 0; i < 24; i++) {
-      // Safeguarded interpolation needs fewer full trajectory simulations than
-      // always halving the speed range; stop once landing error is sub-millimetre.
-      const u = YY.clamp((dist - rLo) / (rHi - rLo || 1), 0.1, 0.9);
-      const m = lo + (hi - lo) * u, r = range(m);
-      if (Math.abs(r - dist) < 0.0002) return m;
-      if (r < dist) { lo = m; rLo = r; }
-      else { hi = m; rHi = r; }
-    }
-    return (lo + hi) / 2;
-  };
-
-  /** 固定速度，在 [aLo,aHi] 内二分求角度（落点随角度增大而变远） */
-  YY.solveAngle = function (x0, y0, dir, speed, dist, aLo, aHi, env) {
-    const range = (deg) => {
-      const a = (deg * Math.PI) / 180;
-      return (YY.simulate(x0, y0, speed * Math.cos(a) * dir, speed * Math.sin(a), 6, false, true, env).landX - x0) * dir;
-    };
-    let lo = aLo, hi = aHi;
-    let rLo = range(lo), rHi = range(hi);
-    if (rLo >= dist) return lo;
-    if (rHi <= dist) return hi;
-    for (let i = 0; i < 22; i++) {
-      const u = YY.clamp((dist - rLo) / (rHi - rLo || 1), 0.1, 0.9);
-      const m = lo + (hi - lo) * u, r = range(m);
-      if (Math.abs(r - dist) < 0.0002) return m;
-      if (r < dist) { lo = m; rLo = r; }
-      else { hi = m; rHi = r; }
-    }
-    return (lo + hi) / 2;
-  };
-
-  /** 计算过网高度（不考虑撞网），未到达网返回 -Infinity */
-  YY.netClear = function (x0, y0, vx, vy, env) {
-    const r = YY.simulate(x0, y0, vx, vy, 6, false, true, env);
-    return r.netY === null ? -Infinity : r.netY;
-  };
-
-  YY.SHOT_NAMES = {
-    clear: '高远球', flatclear: '平高球', lift: '挑球', drop: '吊球', slice: '劈吊',
-    net: '网前轻放', block: '放网', smash: '扣杀', drive: '平抽',
-    kill: '网前扑球', halfsmash: '点杀', tumble: '搓球', push: '推后场',
-    lserve: '发高远球', sserve: '发网前球', feed: '发球机',
-  };
-  // 归类：用于“重复球路被针对”的判断
-  YY.SHOT_CAT = {
-    clear: 'clear', flatclear: 'clear', lift: 'clear', lserve: 'clear',
-    drop: 'drop', slice: 'drop', net: 'drop', block: 'drop', sserve: 'drop',
-    smash: 'smash', drive: 'drive', kill: 'smash', halfsmash: 'smash', tumble: 'drop', push: 'clear',
-  };
-
-  if (typeof module !== 'undefined') module.exports = YY;
-})(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);
+!function(e){"use strict";const t=e.YY=e.YY||{};t.PHYSICS_VERSION=78,t.matchFrameRates=Object.freeze([60,90,120]),t.matchFrameRate=e=>t.matchFrameRates.includes(e)?e:120,t.nextFrameDue=(e,t,r)=>{const a=1e3/r
+;return e+(1+Math.floor(Math.max(0,t+1-e)/a))*a},t.starGate=Object.freeze({minSpacing:4,netClearance:1.2,minHeight:1.3,radius:.62,rearmRadius:.76,transitTime:.4,absorbTime:.09,exitSpeed:.88}),t.starGravity=Object.freeze({active:1.5,
+pulse:.65,invert:.7,ceiling:6.6,drain:6}),t.zhuzhuRules=Object.freeze({recall:2,slide:.27,conceal:.5}),t.yunhengRules=Object.freeze({cache:Object.freeze({max:3,energy:3,speed:15,high:2.45,low:.65}),fog:Object.freeze({height:2.35,
+lowered:1.85,shortfall:1}),counter:Object.freeze({cacheLimit:2,stamina:5,perCache:5,absorbEnergy:4})}),t.miniGuard=Object.freeze({life:12,returns:3,warm:.3,reach:1.12,vertical:1.1,lane:1,hop:.72,follow:.44}),t.sketchRules=Object.freeze({
+life:12,cooldown:3.2,window:3,directionTolerance:55,shift:2.7,shiftTime:.4,borrow:10,radius:1.75,borrowShift:2}),t.ranranRules=Object.freeze({forecourt:3.05,step:Object.freeze({length:2.2,secondLength:2.35,duration:.23,window:4}),
+ribbon:Object.freeze({length:4.2,speed:18,radius:.47,netRadius:.64,hold:1.1,netHold:1.45,follow:2.4}),domain:Object.freeze({duration:9,warmup:.22,width:1.35,reinforcedWidth:1.6,near:.1,far:1.85,bottom:.12,height:2.8,follow:1.6}),
+bow:Object.freeze({energy:4,stamina:6})}),t.ribbonInPosition=(e,r,a)=>e.side*e.x>=0&&e.side*e.x<=t.ranranRules.forecourt&&(!a||Math.abs((e.z||0)-r.z)<=r.width),t.siphonVine=Object.freeze({window:4,life:12,radius:2.85,minHeight:.16}),
+t.mouthFlowerBite=Object.freeze({radius:.83,height:.52,bind:.65,slow:1.5,speed:.65,recoil:.18}),t.mouthFlowerLife=Object.freeze({sprout:.28,mature:8,rootDelay:2.5,rootLife:12,bites:3}),
+t.mouthFlowerGrowth=e=>Math.min(1,Math.max(0,(e.age-t.mouthFlowerLife.sprout)/(t.mouthFlowerLife.mature-t.mouthFlowerLife.sprout))),
+t.mouthFlowerRootProgress=e=>e.rooted?1:null==e.rootStart||e.flying?0:Math.min(1,Math.max(0,(e.age-e.rootStart)/t.mouthFlowerLife.rootDelay)),t.SCORE_RULES=Object.freeze({7:11,15:21,21:30}),t.matchFormat=e=>{
+const r=[7,15,21].includes(Number(e))?Number(e):7;return{target:r,cap:t.SCORE_RULES[r]}},t.MATCH_VENUES=["arena","sunset","neon","bamboo","harbor","aurora"],t.HIT_QUALITY=Object.freeze({normal:.4,perfect:.85,positionWeight:.55,
+timingWeight:.45}),t.pointStamina=e=>Math.min(t.C.STAM_MAX,e.stamina+t.C.STAM_POINT*e.st.regen),t.hitTier=e=>e>=t.HIT_QUALITY.perfect?"perfect":e<t.HIT_QUALITY.normal?"strained":"normal",
+t.baseContactQuality=(e,r)=>t.clamp(t.HIT_QUALITY.positionWeight*e+t.HIT_QUALITY.timingWeight*r,0,1),t.staminaState=e=>{
+const r=t.C.STAM_MAX||100,a=t.C.STAM_FRESH||45,n=t.C.STAM_LOW||22,i=Math.max(0,Math.min(r,e.stamina??r)),o=i/r,l=i<r-.5&&e.onGround&&Math.hypot(e.vx||0,e.vz||0)<.6&&!e.swing&&!e.shotQueue3D&&(e.stamDelay||0)<=0;return{value:i,ratio:o,
+recovering:l,low:i<n,tired:i<a,color:i<n?"#ff7e6b":i<a?"#ffd37a":"#79e4bd",label:l?"回气中":i<n?"力竭":i<a?"气喘":"充沛"}},t.platform=t.platform||{createCanvas:()=>e.document.createElement("canvas"),viewport:()=>({W:e.innerWidth,H:e.innerHeight,
+dpr:e.devicePixelRatio||1}),hidden:()=>!!e.document?.hidden,getStorage:t=>e.localStorage?.getItem(t)??null,setStorage:(t,r)=>e.localStorage?.setItem(t,r)};const r=t.C={HALF:6.7,NET_H:1.55,SHUTTLE_R:.065,SHORT_LINE:1.98,LONG_LINE:5.94,
+LINE_TOL:.05,G:9.8,DRAG:.08,DT:1/120,SHOULDER:1.42,ARM:.85,REACH:.5,REACH_FAST:.72,ANG_MIN:-88,ANG_MAX:132,MOVE:5.2,ACCEL:34,DECEL:42,AIR_ACCEL:9,JUMP_V:4.4,JUMP_V_LOW:2.7,X_NEAR:.45,X_FAR:7.3,ENERGY_MAX:100,ENERGY_RETURN:3,
+ENERGY_PERFECT:2,ENERGY_SAVE:3,ENERGY_WIN:4,ENERGY_LOSS:13,STAM_MAX:100,JUMP_COST:6.5,SMASH_COST:10.5,STAM_REGEN:5.5,STAM_DELAY:.65,STAM_RUN:.7,STAM_JOG:1.85,STAM_TURN:2.4,STAM_LUNGE:2,STAM_POWER:1.1,STAM_REST:8.5,STAM_MOVE_REGEN:.9,
+STAM_POINT:14,STAM_FRESH:45,STAM_LOW:22,STAM_PERFECT_EFF:.7,STAM_STRAIN_COST:1.4,SW_W0:.035,SW_W1:.205,SW_SWEET:.11,SW_DUR:.34,SW_SMASH_DUR:.48,SWING_COST:1.5,SWING_POWER_COST:2.2,SWING_MISS_COST:1.6,SW_RECOVER:.05,SW_MISS_RECOVER:.14,
+SW_BUFFER:.09,JUMP_BUFFER:.14,SMASH_MIN_Y:2.45,SPEED_DISPLAY:2.4,SERVE_AUTO:8};function stepFree2D(e,a,n){if(e.stepTime=0,!Number.isFinite(a)||a<=0)return null
+;const i=Math.max(0,n&&null!=n.drag?n.drag:r.DRAG),o=n&&n.wind||0,l=n&&n.netH||r.NET_H,s=r.G*(n&&null!=n.g?n.g:1),c=n&&n.gFar,u=n&&n.ceil;let h=a,m=null;for(;h>1e-10;){
+const a=n?.paper?t.paperAero(e.x+e.vx*Math.min(h,r.DT)*.5,n.paper):null,f=(c&&e.x*c.side>0?s*c.m:s)*(a?.gravity??1),T=e.vx-o,S=Math.hypot(T,e.vy),d=i*(a?.drag??1),M=Math.min(h,r.DT,.2/Math.max(1e-9,d*S)),p=n?.curve?n.curve.lift*n.curve.dir*t.curveWeight(e.x,n.curve):t.clamp(Number(n?.spin)||0,-1.5,1.5),_=d*S,E=e.vx+(-_*T-p*e.vy)*M/2,R=e.vy+(-f-_*e.vy+p*T)*M/2,g=d*Math.hypot(E-o,R),v=e.vx+(-g*(E-o)-p*R)*M,y=e.vy+(-f-g*R+p*(E-o))*M,b=e.x,A=Math.max(r.SHUTTLE_R,e.y),x=b+E*M,H=A+R*M,L=H<=r.SHUTTLE_R?clampFraction((A-r.SHUTTLE_R)/Math.max(1e-12,A-H)):null,O=e.netHit?null:t.netContact(b,A,x,H,l)
+;if(null!==L&&(null===O||L<=O))return e.x=b+(x-b)*L,e.y=r.SHUTTLE_R,e.vx=t.lerp(e.vx,v,L),e.vy=t.lerp(e.vy,y,L),e.stepTime+=M*L,"floor";if(null!==O){const a=Math.sign(E)||(b<0?1:-1),n=t.lerp(e.vx,v,O),i=t.lerp(e.vy,y,O);e.y=A+(H-A)*O
+;const o=e.y>=l-.06,s=t.clamp((e.y-l)/r.SHUTTLE_R,0,1),c=t.clamp(t.lerp(b,x,O)/r.SHUTTLE_R,-1,1),u=(n*s-i*c)*a,f=s>.65&&u*s>1.6,T=t.clamp((Math.abs(n)*(.95-.45*s)+.35*Math.abs(i))/16,0,1);e.netImpact={x:0,y:Math.min(e.y,l),
+surface:o?"tape":"mesh",dir:a,force:T,graze:f},f?(e.x=0,e.y=l+r.SHUTTLE_R+2e-4,e.vx=a*u*s*.54,e.vy=t.clamp(-a*c*u*.32,.55,2.6)):(e.x=-a*(r.SHUTTLE_R+1e-4),e.vx=-a*Math.min(o?2.3:1.35,Math.abs(n)*(o?.18:.085)),
+e.vy=o?t.clamp(.3*i+.45,-2,1.8):t.clamp(.23*i-.45,-3,.35),e.netHit=!0,e.crossedNet=!1,m="net"),e.stepTime+=M*O,h-=M*O;continue}e.vx=v,e.vy=y,e.x=x,e.y=H,u&&e.y>=u-1e-6&&(e.y=Math.min(e.y,u),e.vy>0&&(e.vy=0),e.vx*=Math.max(0,1-3*M)),
+!e.netHit&&(b<r.SHUTTLE_R&&x>=r.SHUTTLE_R||b>-r.SHUTTLE_R&&x<=-r.SHUTTLE_R)&&(e.crossedNet=!0),e.stepTime+=M,h-=M}return m}r.NET_CLEAR=r.NET_H+r.SHUTTLE_R,t.clamp=(e,t,r)=>e<t?t:e>r?r:e,t.lerp=(e,t,r)=>e+(t-e)*r,t.serveCork2D=e=>{
+const r=t.clamp((e||0)/.1,0,1);return{x:.38+.04*r,y:.95-.05*r*r}},t.sideStride=e=>{const t=Math.abs(e);return(.56*Math.min(1,Math.sqrt(t/.75))+.39*t)*(e<0?.83:1)},t.rand=(e,t)=>e+Math.random()*(t-e),t.gauss=(e=Math.random)=>{let t=0,r=0
+;for(;0===t;)t=e();for(;0===r;)r=e();return Math.sqrt(-2*Math.log(t))*Math.cos(2*Math.PI*r)},t.pick=e=>{let t=0;for(const r in e)t+=Math.max(0,e[r]);let r=Math.random()*t;for(const t in e)if(r-=Math.max(0,e[t]),r<=0)return t
+;return Object.keys(e)[0]},t.netContact=function(e,t,a,n,i){const o=i||r.NET_H,l=o+r.SHUTTLE_R,s=a-e,c=n-t;let u=0,h=1;if(0===s){if(Math.abs(e)>r.SHUTTLE_R)return null}else{const t=(-r.SHUTTLE_R-e)/s,a=(r.SHUTTLE_R-e)/s
+;u=Math.max(u,Math.min(t,a)),h=Math.min(h,Math.max(t,a))}if(0===c){if(t>l)return null}else{const e=(l-t)/c;c<0?u=Math.max(u,e):h=Math.min(h,e)}if(u>h)return null;if(t+c*u<=o)return u
+;const m=s*s+c*c,f=2*(e*s+(t-o)*c),T=e*e+(t-o)**2-r.SHUTTLE_R**2;if(T<=0)return 0;const S=f*f-4*m*T;if(0===m||S<0)return null;const d=(-f-Math.sqrt(S))/(2*m);return d>=0&&d<=1?d:null},t.curveWeight=function(e,r){
+const a=t.clamp((e*r.dir+.35)/1.8,0,1);return.12+.88*a*a*(3-2*a)},t.paperAero=function(e,r){if(!r)return{drag:1,gravity:1,wing:0,fold:0};const smooth=(e,r,a)=>{const n=t.clamp((a-e)/(r-e),0,1);return n*n*(3-2*n)
+},a=e*r.dir,n=r.glide?smooth(.08,.62,a):0,i=r.glide?smooth(r.foldAt,r.foldAt+.64,a):0,o=n*(1-i);return{drag:(r.dart?.37:1)*(1-.3*o)+1.65*i,gravity:1-.86*o+.88*i,wing:o,fold:i}},t.stepGravityFlight=function(e,r,a,n){
+if(!(a?.gravityPulse>0&&r>0))return n(e,r,a);const i=Math.min(r,Math.max(0,a.gravityPulse-(e.gravityElapsed||0)));if(!i)return n(e,r,a);const o=t.starGravity,l=n(e,i,{...a,g:-(a.g??1)*o.invert,ceil:o.ceiling}),s=e.stepTime
+;if(e.gravityElapsed=(e.gravityElapsed||0)+s,"floor"===l||i===r)return l;const c=n(e,r-i,a);return e.stepTime+=s,c||l},t.stepShuttle=(e,r,a)=>t.stepGravityFlight(e,r,a,stepFree2D);const clampFraction=e=>Math.max(0,Math.min(1,e))
+;t.simulate=function(e,a,n,i,o,l,s,c){const u={x:e,y:a,vx:n,vy:i,netHit:!!s},h=r.DT;let m=0,f=null,T=a;const S=l?[{t:0,x:e,y:a,vx:n,vy:i}]:null;o=o||6;let d=0;for(;m<o-1e-10;){const e=u.x,r=u.y,a=t.stepShuttle(u,Math.min(h,o-m),c)
+;if(m+=u.stepTime,d++,null===f&&e<0!=u.x<0&&"net"!==a&&(f=r+e/(e-u.x)*(u.y-r)),u.y>T&&(T=u.y),l&&(d%2==0||a||m>=o-1e-10)&&S.push({t:m,x:u.x,y:u.y,vx:u.vx,vy:u.vy}),"floor"===a)break}return{landX:u.x,t:m,netHit:u.netHit,netY:f,apex:T,pts:S,
+...u.netImpact?{netImpact:u.netImpact}:{}}},t.solveSpeed=function(e,r,a,n,i,o){const l=n*Math.PI/180,s=Math.cos(l)*a,c=Math.sin(l);let u=.5,h=o&&o.drag>.12?120:55;const range=n=>(t.simulate(e,r,n*s,n*c,6,!1,!0,o).landX-e)*a
+;let m=range(u),f=range(h);if(f<i)return h;if(m>i)return u;for(let e=0;e<24;e++){const e=u+(h-u)*t.clamp((i-m)/(f-m||1),.1,.9),r=range(e);if(Math.abs(r-i)<2e-4)return e;r<i?(u=e,m=r):(h=e,f=r)}return(u+h)/2},
+t.solveAngle=function(e,r,a,n,i,o,l,s){const range=i=>{const o=i*Math.PI/180;return(t.simulate(e,r,n*Math.cos(o)*a,n*Math.sin(o),6,!1,!0,s).landX-e)*a};let c=o,u=l,h=range(c),m=range(u);if(h>=i)return c;if(m<=i)return u
+;for(let e=0;e<22;e++){const e=c+(u-c)*t.clamp((i-h)/(m-h||1),.1,.9),r=range(e);if(Math.abs(r-i)<2e-4)return e;r<i?(c=e,h=r):(u=e,m=r)}return(c+u)/2},t.netClear=function(e,r,a,n,i){const o=t.simulate(e,r,a,n,6,!1,!0,i)
+;return null===o.netY?-Infinity:o.netY},t.bookSwipe=function(e,r,a,n=!1,i=!1){const o=i?t.courtAxes(e,r,n).along*a:Math.abs(r)>Math.abs(e)?r:e*a;return Math.hypot(e,r)<12||Math.abs(o)<(i?.27:8)?0:{x:Math.sign(o),y:0}},t.SHOT_NAMES={
+clear:"高远球",flatclear:"平高球",lift:"挑球",drop:"吊球",slice:"劈吊",net:"网前轻放",block:"放网",smash:"扣杀",drive:"平抽",kill:"网前扑球",halfsmash:"点杀",tumble:"搓球",push:"推后场",lserve:"发高远球",sserve:"发网前球",feed:"发球机"},t.SHOT_CAT={clear:"clear",flatclear:"clear",
+lift:"clear",lserve:"clear",drop:"drop",slice:"drop",net:"drop",block:"drop",sserve:"drop",smash:"smash",drive:"drive",kill:"smash",halfsmash:"smash",tumble:"drop",push:"clear"},"undefined"!=typeof module&&(module.exports=t)
+}("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis);

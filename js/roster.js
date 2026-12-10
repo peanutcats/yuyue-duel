@@ -4,7 +4,7 @@
  */
 (function (G) {
   'use strict';
-  const YY = G.YY;
+  const YY = G.YY, {sketchRules,ranranRules:ranran} = YY;
 
   // ---------- 技能 ----------
   // 每名角色：1 个被动（常驻）+ 3 个主动，对局前选 2 个主动携带。
@@ -12,126 +12,920 @@
   // mod：持续期间的属性修正（match.js 汇总）；ai：电脑选择发动时机的分类；pop：触发时的飘字。
   const SKILLS = {
     // 字段：passive 被动；cost 能量；recast 可再按一次（第二段 / 回收）；pre 只能在发球前使用；stealth 对手看不到释放特写；
-    // sfx 音效；tip 对手（朱老师被动）看到的应对提示；desc 技能面板说明
+    // sfx 音效；tip 对手（静川被动）看到的应对提示；desc 技能面板说明
     // —— 凌风：空中机动 ——
     yihan: { passive: true, name: '差一点，也算一步', short: '脚印', color: '#ff8a6a',
-      desc: '没够到球丢分时，落点留下脚印；下一回合踩到它{+15 能量}。' },
-    yuyue: { name: '鱼跃追球', short: '鱼跃', color: '#ff6a52', cost: 25, sfx: 'skill-wind', tip: '鱼跃救起的球会急坠：提前上网，并留意场上的风',
-      desc: '朝移动方向飞扑{贴地救球}，救起的球{过网急坠}；场上{顺着扑向刮风} 4 秒；<扑空会趴地>。' },
-    tafeng: { name: '空中踏风', short: '踏风', color: '#ffb199', cost: 20, sfx: 'skill-wind', air: true, tip: '疾风球很重：站稳在中场，接完马上回位',
-      desc: '空中{再跳一次}（[按方向]横移）；之后这一拍带{疾风}：更快，{接球的人被击退}。' },
-    fengkou: { name: '风口急转', short: '风口', color: '#ffd0a8', cost: 25, sfx: 'skill-wind', tip: '风口只吹一次：先打一拍把它耗掉',
-      desc: '身前立风口，{把第一只穿过的球横推一把}。[后退]朝后场吹，否则朝网；<吹错会出界>。' },
+      },
+    yuyue: { name: '鱼跃追球', short: '鱼跃', color: '#ff6a52', cost: 18, sfx: 'skill-wind',
+      },
+    tafeng: { name: '空中踏风', short: '踏风', color: '#ffb199', cost: 20, sfx: 'skill-wind',
+      },
+    fengkou: { name: '风口急转', short: '风口', color: '#ffd0a8', cost: 18, sfx: 'skill-wind',
+      },
     // —— 沧澜：潮水 ——
     dishui: { passive: true, name: '滴水回澜', short: '水滴', color: '#5cc8ff',
-      desc: '每次回球身后留一枚水滴（最多 3 枚），跑回去吸收{+12 体力}。' },
-    chaolai: { name: '潮来', short: '潮来', color: '#4aa8ff', cost: 30, sfx: 'skill-flow', tip: '看清潮水往哪边走，提前起跳；被冲到会减速',
-      desc: '潮水{冲走地上的人并减速}，托起低球。[前进]推对手去底线，[后退]拖到网前；起跳可躲。' },
-    tongyin: { name: '同饮一潮', short: '同饮', color: '#8fdcff', cost: 20, sfx: 'skill-flow', tip: '她体力低时别拉长回合：速战速决',
-      desc: '双方剩余体力{合在一起平分}。你快没力、对手满状态时最赚。' },
-    huichao: { name: '回潮', short: '回潮', color: '#2fe0ff', cost: 35, recast: true, sfx: 'skill-time', tip: '倒流的球随时会被放下：别站死',
-      desc: '来球{沿原路倒流}回对面，[再按]就地松手下坠。<没过网就松手会落在自己场内>。' },
+      },
+    chaolai: { name: '潮来', short: '潮来', color: '#4aa8ff', cost: 25, sfx: 'skill-flow',
+      },
+    tongyin: { name: '涌浪推潮', short: '涌浪', color: '#5ce4ff', cost: 22, sfx: 'skill-flow',
+      },
+    huichao: { name: '回潮', short: '回潮', color: '#2fe0ff', cost: 24, recast: true, sfx: 'skill-time',
+      },
     // —— 小红：几何 ——
-    biaochi: { passive: true, name: '角度标尺', short: '标尺', color: '#ff8a2a',
-      desc: '来球时画出参考线：{红色宜压、蓝色宜推、绿色宜挑}。' },
-    fanshe: { name: '几何反射板', short: '反射', color: '#ff6f3c', cost: 30, sfx: 'skill-power', tip: '反射板只挡一次：吊到板子后面',
-      desc: '身前立反射板，{球碰上按角度反弹}。[前进]出球更平，[后退]更高；<算错会弹回脚下>。' },
-    zipao: { name: '自抛自扣', short: '自抛', color: '#ffb02e', cost: 30, sfx: 'skill-power', tip: '她要自抛自扣：退后防扣杀',
-      desc: '把拍前来球{垫高再自己扣杀}，允许连续触球；<第二拍失手白送一分>。' },
-    pingyi: { name: '坐标平移', short: '平移', color: '#ffd23f', cost: 35, pre: true, sfx: 'skill-time', tip: '场地变短了：少打高远球',
-      desc: '发球前{把网推向对手 0.8 米}（[后退]推向自己），持续这一分。' },
-    // —— 冉冉：球网机关 ——
-    hudie: { passive: true, name: '蝴蝶结', short: '蝴蝶结', color: '#ff8fbf',
-      desc: '网前球过网后在网带留蝴蝶结（最多 2 个），{下一只擦网球会被托起}再落下。' },
-    tangqiu: { name: '糖球挂网', short: '挂网', color: '#ff6fae', cost: 30, sfx: 'skill-time', tip: '看箭头：球会从那一边滑落',
-      desc: '6 秒内{第一只经过网带的球粘在网上}，1 秒后滑向对面（[后退]滑向自己）。' },
-    hongxian: { name: '红线牵球', short: '红线', color: '#ff4d7a', cost: 30, recast: true, sfx: 'skill-flow', tip: '红线不过网：等她放手再判断',
-      desc: '丝带系住拍前来球，{牵着它绕弧线} 1.2 秒，[再按]或挥拍松开。不能拖过网。' },
-    jiewang: { name: '把网借我一下', short: '借网', color: '#ffc2dc', cost: 25, sfx: 'skill-flow', tip: '网被她借走了：别打贴网的低球，挑高过网',
-      desc: '6 秒内网归她：{她的贴网球被弹下压，对手的被弹高}；糖网、红线中的球{立即弹射}。' },
-    // —— 王瑞：花式回球 ——
+    biaochi: { passive: true, name: '落点成图', short: '构图', color: '#ff8a2a',
+      },
+    fanshe: { name: '几何反射板', short: '反射', color: '#ffad64', cost: 22, sfx: 'skill-power',
+      },
+    zipao: { name: '折线回击', short: '折线', color: '#ffdf8e', cost: 16, sfx: 'skill-power',
+      },
+    pingyi: { name: '三角棱镜', short: '棱镜', color: '#70dbc5', cost: 28, sfx: 'skill-power',
+      },
+    // —— 冉冉：抢网、织结与蝶域掌控 ——
+    hudie: { passive: true, name: '蝶结巧手', short: '蝴蝶结', color: '#ff8fbf',
+      },
+    tangqiu: { name: '穿花步', short: '穿花', color: '#ff6fae', cost: 17, recast:true, moveAim:true, sfx: 'skill-flow',
+      },
+    hongxian: { name: '牵丝回旋', short: '牵丝', color: '#ff4d7a', cost: 19, recast: true, sfx: 'skill-flow',
+      },
+    jiewang: { name: '蝶域织网', short: '蝶域', color: '#ffc2dc', cost: 22, recast:true, sfx: 'skill-flow',
+      },
+    // —— 瑞宝：锅台反弹、回锅保馅与火候连携 ——
     zheteng: { passive: true, dependsOn: ['diban','huiguo','baozi'], name: '越折腾，越来劲', short: '折腾', color: '#ffb02e',
-      desc: '地板球弹过网、回锅球再打出、拆包成功时{+6 能量}；每拍最多一次，<光发动不算>。' },
-    diban: { name: '地板开球', short: '地板', color: '#ff9a3d', cost: 25, sfx: 'skill-power', tip: '看到地面震波就起跳，再去接弹起的球',
-      desc: '拍前来球{砸地弹过网}并掀起{震波，地上的对手被定住}；[前进]低平突袭，[后退]又高又深。' },
-    huiguo: { name: '回锅再炒', short: '回锅', color: '#ff6a3d', cost: 30, recast: true, sfx: 'skill-flow', tip: '主动上前截击，逼他提早决定收不收',
-      desc: '给自己的球加回旋，对手碰到前[再按]{沿弧线收回己方}；<收回后得自己再打一拍>。' },
-    baozi: { name: '超大肉包球', short: '肉包', color: '#ffd28a', cost: 25, recast: true, sfx: 'skill', tip: '包子大好接：主动扑，或看裂纹等它拆开',
-      desc: '刚打出或{飞到己方}的球{裹成慢吞吞的大包子}；自己的包子[再按]拆包提速。' },
+      },
+    diban: { name: '地板开球', short: '地板', color: '#ff9a3d', cost: 22, recast:true, sfx: 'skill-power',
+      },
+    huiguo: { name: '回锅再炒', short: '回锅', color: '#ff6a3d', cost: 20, recast: true, sfx: 'skill-flow',
+      },
+    baozi: { name: '超大肉包球', short: '肉包', color: '#ffd28a', cost: 22, recast: true, sfx: 'skill',
+      },
     // —— 星星：星门、月亮、重力 ——
     yekong: { passive: true, name: '夜空记事', short: '星点', color: '#ffe27a',
-      desc: '每两次{亲手回球获得 8 能量}，与携带技能无关；<发球、自抛和装置回球不计>。' },
-    yueliang: { name: '月亮抓住了球', short: '月亮', color: '#fff3a8', cost: 30, recast: true, sfx: 'skill-flow', tip: '月亮只抓一次：别把球送到月亮边',
-      desc: '升起小月亮 6 秒，{靠近的球绕月旋转}，[再按]沿切线甩出。早放晚放轨迹不同。' },
-    xingmen: { name: '星门对望', short: '星门', color: '#c9a8ff', cost: 30, sfx: 'skill-time', tip: '星门出口在你身后：站中场，回头看门',
-      desc: '8 秒内你的下一拍{射进星门，从对手身后的星门飞出}，落在他够不着的地方。' },
-    zhongli: { name: '重力换班', short: '失重', color: '#9fb4ff', cost: 30, recast: true, sfx: 'skill-time', tip: '失重时球会飘远：等它回来',
-      desc: '己方半场{重力翻转} 1.5 秒，人和球一起上飘，[再按]提前恢复；<高球可能被送出界>。' },
+      },
+    yueliang: { name: '月亮抓住了球', short: '月亮', color: '#fff3a8', cost: 22, recast: true, sfx: 'skill-flow',
+      },
+    xingmen: { name: '星门对望', short: '星门', color: '#c9a8ff', cost: 24, dur:12, recast: true, sfx: 'skill-time',
+      },
+    zhongli: { name: '重力换班', short: '重力', color: '#9fb4ff', cost: 10, recast: true, sfx: 'skill-time',
+      },
     // —— 丁丁：机械球拍 ——
     jixie: { passive: true, dependsOn: ['shensuo','xuanpai','youyou'], name: '机械回收', short: '回收', color: '#2fd38a',
-      desc: '球拍技能收招后，0.45 秒内[反向移动]{立即回收、返还 6 能量}；<每次仅一次>。' },
-    shensuo: { name: '伸缩长拍', short: '长拍', color: '#4ff0a0', cost: 25, recast: true, sfx: 'skill-wind', tip: '看拍头的路线，打到它够不着的地方',
-      desc: '球拍越伸越长，{拍头碰到球自动暴扣}，[再按]提前挥；<只有拍头能击球>。' },
-    xuanpai: { name: '双头旋拍', short: '旋拍', color: '#7dffcf', cost: 30, sfx: 'skill-wind', tip: '高吊绕过旋转圈，或打他收招的空当',
-      desc: '大号双头拍绕身转一圈（[前进]先扫身前）：{上升段挑深，下降段重扣}。' },
-    youyou: { name: '悠悠球拍', short: '悠悠', color: '#b8ffde', cost: 25, recast: true, sfx: 'skill-wind', tip: '拍头离手了：打他身边',
-      desc: '甩出拍头（[后退]向后）{悬停守一会}，[再按]拉回；{来回都能重击}，<离手时不能挥拍>。' },
+      },
+    shensuo: { name: '伸缩长拍', short: '长拍', color: '#4ff0a0', cost: 22, recast: true, sfx: 'skill-wind',
+      },
+    xuanpai: { name: '双头旋拍', short: '旋拍', color: '#7dffcf', cost: 25, dur: 2.4, impactTime: .12, recast: true, sfx: 'skill-wind',
+      },
+    youyou: { name: '棘轮悠悠', short: '飞轮', color: '#b8ffde', cost: 25, recast: true, sfx: 'skill-mechanical',
+      },
     // —— 猴子：灵猴 · 游戏梗 ——
     liansha: { passive: true, name: '连杀播报', short: '连杀', color: '#ffb347',
-      desc: '两连胜起额外{+5/+10/+15 能量}，封顶15；<连胜被终结，对手+10>。' },
-    jindou: { name: '筋斗云', short: '筋斗', color: '#ff9f2f', cost: 30, sfx: 'skill-wind', tip: '他会飞到高点等杀：打低平快球或放网',
-      desc: '驾云{飞到来球最高点}悬停，这一拍{质量大增、可空中暴扣}；<云只停 1.4 秒>。' },
-    dangteng: { name: '荡藤飞跃', short: '荡藤', color: '#7dd35a', cost: 25, recast: true, sfx: 'skill-wind', tip: '他在藤上收不住：看他松手的方向，打另一边',
-      desc: '抓藤荡起，顺着摆动[按方向]越荡越高，[再按]{带着速度飞出}；<飞出后不能转向>。' },
-    haomao: { name: '毫毛小猴', short: '小猴', color: '#ffcf5a', cost: 30, sfx: 'skill', tip: '小猴来回巡逻：避开它的位置，看见香蕉皮就跳',
-      desc: '大猴守场 12 秒，{前后巡逻拦球}，回球{藏起落点}；还会{往对面丢香蕉皮}。' },
+      },
+    jindou: { name: '筋斗云', short: '筋斗', color: '#ff9f2f', cost: 28, recast:true, sfx: 'skill-wind',
+      },
+    dangteng: { name: '藤结弹弓', short: '藤弓', color: '#7dd35a', cost: 18, recast: true, sfx: 'skill-wind',
+      },
+    haomao: { name: '毫毛小猴', short: '小猴', color: '#ffcf5a', cost: 30, sfx: 'skill',
+      },
     // —— 路先森：程序指令 ——
     rizhi: { passive: true, name: '错误日志', short: '日志', color: '#7fd6ff',
-      desc: '每次挥空记一条提示，{下次同类来球时弹出}，帮你修正。' },
-    fuzhi: { name: 'Ctrl＋C / V', short: '复制', color: '#5fb8ff', cost: 25, sfx: 'skill-time', tip: '他会原样奉还：别打连自己都接不住的球',
-      desc: '复制来球的球路，8 秒内你的下一拍{原样粘贴回去}：同样的球速和落点深度。' },
-    fanghuo: { name: '防火墙', short: '防火墙', color: '#4fe0ff', cost: 30, sfx: 'skill', tip: '挑高越墙',
-      desc: '网上升起屏障 4 秒，{双方低平球都被拦下}；<自己也得打高>。' },
-    bug: { name: '提交 Bug', short: 'Bug', color: '#bfe8ff', cost: 25, sfx: 'skill-mirage', tip: '跳起来踩扁 Bug，或者跑开别让它碰到',
-      desc: '往对面放一只 Bug 追人，{碰到就卡顿 1.6 秒}；{2 秒没踩扁会复制一只}。' },
+      },
+    fuzhi: { name: '复制体', short: '复制体', color: '#5fb8ff', cost: 30, sfx: 'skill-time',
+      },
+    jieli: { name: '接力协议', short: '接力', color: '#4fe0ff', cost: 18, sfx: 'skill',
+      },
+    zangshu: { name: '脏数据', short: '脏数据', color: '#9dff7a', cost: 22, sfx: 'skill-mirage', stealth: true,
+      },
     // —— 老陈：提前安排 ——
     qiandao: { passive: true, name: '签到表', short: '签到', color: '#6fe3d0',
-      desc: '对手最近三次击球的位置，在地上{标出 1、2、3}。' },
-    yati: { name: '这一球，表里有', short: '押题', color: '#4fd8c0', cost: 20, sfx: 'skill-time', tip: '他在押你的线路：别连续打同一边',
-      desc: '押对手下一拍：[前进]网前，[后退]后场，不按{按签到表押}。{押中冲刺、返能量、这拍更好}。' },
-    yueqiu: { name: '预约击球', short: '预约', color: '#8ff0dc', cost: 25, sfx: 'skill', tip: '投影只守半个场：往另一半打',
-      desc: '预约半场 8 秒（[前进]网前，否则后场）：{对手的球落进去，投影替你接}。' },
-    shuangji: { name: '双机热备', short: '热备', color: '#a8fff0', cost: 30, recast: true, sfx: 'skill', tip: '热备只在原地接球：打它够不着的地方',
-      desc: '原地放一名热备搭档 10 秒，{替你接两次球}，[再按]与它换位。' },
+      },
+    yati: { name: '查找替换', short: '替换', color: '#4fd8c0', cost: 28, sfx: 'skill-time',
+      },
+    yueqiu: { name: '预约击球', short: '预约', color: '#8ff0dc', cost: 28, sfx: 'skill',
+      },
+    shuangji: { name: '冻结窗格', short: '冻结', color: '#a8e8ff', cost: 25, sfx: 'skill',
+      },
     // —— 果哥：投资 ——
-    jihui: { passive: true, name: '机会价', short: '金币', color: '#ff5d8f',
-      desc: '对手回球质量差时，落点出现金币；{跑到那里接到球得 12 能量}。' },
-    ganggan: { name: '加杠杆', short: '杠杆', color: '#ff3f6f', cost: 25, sfx: 'skill-power', tip: '他在加杠杆：别给他能杀、能抽的球，拖到爆仓',
-      desc: '2 秒加到 ×3，下一记{杀球 / 平抽更快更重，对手回球变差}；<4 秒没打就爆仓>。' },
-    jiepan: { name: '谁接盘', short: '接盘', color: '#ff7aa8', cost: 25, sfx: 'skill-power', tip: '仓位快爆了：赶紧把球打回去',
-      desc: '给球挂 3 秒仓位，{归零时球在谁半场谁被套}：{减速 2 秒，掉能量和体力}。' },
-    qiquan: { name: '看涨期权', short: '期权', color: '#ffd23f', cost: 30, sfx: 'skill-power', tip: '他在养期权：速战速决，别陪他拉长回合',
-      desc: '买入本分的期权：他每回一拍{涨一档}，{满 3 档后赢球算 2 分}；输了作废。' },
+    jihui: { passive: true, name: '装备交易所', short: '资产', color: '#ffd23f',
+      },
+    ganggan: { name: '押这一分', short: '押注', color: '#ff3f6f', cost: 18, sfx: 'skill-power',
+      },
+    jiepan: { name: '红包雨', short: '红包', color: '#ff5a4a', cost: 25, sfx: 'skill-flow',
+      },
+    qiquan: { name: '一掷千金', short: '千金', color: '#ffd23f', cost: 25, sfx: 'skill-power',
+      },
     // —— 田楚：心理欺骗 ——
-    canying: { passive: true, name: '影子慢半拍', short: '残影', color: '#9ff0ff',
-      desc: '急停或转向时，身后留下{继续往前跑的残影}，扰乱对手判断。' },
-    jingxiang: { name: '镜花水月', short: '镜像', color: '#7fe8ff', cost: 30, sfx: 'skill-mirage', stealth: true, tip: '三只里只有一只真：等到最后一刻再扑',
-      desc: '球{一分为三}，三只一模一样。[前进]真球走近线，[后退]走远线，不按走原路。' },
-    meida: { name: '这一拍，没打', short: '假拍', color: '#c8f6ff', cost: 25, sfx: 'skill-mirage', stealth: true, tip: '第一只是假的：盯住她拍前那只',
-      desc: '来球时{虚挥一拍}，假球飞向对手，真球垫在身前；<你得再挥一拍打过去>。' },
-    shuizhong: { name: '水中月', short: '变轨', color: '#5fd0ff', cost: 30, recast: true, sfx: 'skill-mirage', stealth: true, tip: '看到水纹先别动：等它拐弯',
-      desc: '球过网后泛起水纹，[再按]{突然变轨}：[前进]收网前，[后退]送后场。原落点留虚影。' },
-    // —— 朱老师：练习规则 ——
-    kandong: { passive: true, name: '三十年，看得懂', short: '看懂', color: '#7dffb0',
-      desc: '对手第一次用某个技能时，{告诉你应对方法}。' },
-    jiezou: { name: '一、二、一', short: '节拍', color: '#5fe89a', cost: 25, sfx: 'whistle', tip: '他在调动你：每拍之后先回中场',
-      desc: '接下来三拍{自动打向对手最远处}、手感细腻；第三拍{再提速}。10 秒内有效。' },
-    biaozhi: { name: '标志桶', short: '标志桶', color: '#ff8f3a', cost: 25, sfx: 'whistle', tip: '跳过标志桶，或提前绕到另一边',
-      desc: '在对手身前摆标志桶 4.5 秒（[后退]摆身后）：{地上跑不过，只能跳}。' },
-    tingyixia: { name: '停一下，看站位', short: '停', color: '#b8ffd0', cost: 25, sfx: 'whistle', tip: '他持球时别乱动：等他出手再起步',
-      desc: '把拍前来球{停在拍面上} 1 秒，可走动；按击球键{精准出手}，{对手看不到落点}。' },
+    canying: { passive: true, name: '折影游身', short: '折影', color: '#9ff0ff',
+      },
+    jingxiang: { name: '镜花水月', short: '镜像', color: '#7fe8ff', cost: 24, dur: 8, recast: true, sfx: 'skill-mirage', stealth: true,
+      },
+    meida: { name: '虚拍藏真', short: '假拍', color: '#c8f6ff', cost: 22, dur: 4.5, sfx: 'skill-mirage', stealth: true,
+      },
+    shuizhong: { name: '水中月', short: '变轨', color: '#5fd0ff', cost: 24, dur: 8, recast: true, sfx: 'skill-mirage', stealth: true,
+      },
+    // —— 静川：长短布局、虚实调动（沿用技能 ID，已保存的搭配直接生效） ——
+    kandong: { passive: true, name: '长短有章', short: '布局', color: '#b4edbe',
+      },
+    jiezou: { name: '老谋深算', short: '虚实', color: '#75d9b8', cost: 30, sfx: 'skill-mirage', stealth: true,
+
+      },
+    biaozhi: { name: '标志桶', short: '标志桶', color: '#ff8f3a', cost: 18, sfx: 'whistle',
+      },
+    tingyixia: { name: '请君入瓮', short: '设局', color: '#ecd18e', cost: 25, sfx: 'whistle',
+
+      },
   };
+  // 详情页的完整说明（{关键效果} [操作] <代价 / 风险>；\n 分段）
+  // 手机优先：先准备再击球；二段提供宽裕窗口，普通击球自动完成连携。
+  SKILLS.shihua = {"name":"化石采样","short":"采样","color":"#e9b866","detail":"","passive":true};
+  SKILLS.jibei = {"name":"脊骨高台","short":"高台","color":"#e9b866","detail":"","cost":20,"sfx":"skill-power","aim":"vector","recast":true};
+  SKILLS.yimo = {"name":"始祖鸟猎航","short":"猎航","color":"#ffc87b","detail":"","cost":24,"sfx":"skill-wind","recast":true};
+  SKILLS.weichui = {"name":"骨尾甩击","short":"骨尾","color":"#d99649","detail":"","cost":22,"sfx":"skill-power","aim":"vector"};
+  SKILLS.dingzhou = {"name":"顺势旋力","short":"旋力","color":"#77ded3","detail":"","passive":true};
+  SKILLS.dianbu = {"name":"回旋滑步","short":"滑步","color":"#64d7c6","detail":"","cost":20,"sfx":"skill-wind","recast":true,"aim":"vector"};
+  SKILLS.bianpai = {"name":"燕尾双旋","short":"燕尾","color":"#a7f4df","detail":"","cost":25,"sfx":"skill-wind","recast":true,"aim":"vector"};
+  SKILLS.jieli_jump = {"name":"腾身转体","short":"转体","color":"#37b6b1","detail":"","cost":22,"recast":true,"aim":"vector","sfx":"skill-wind",};
+  SKILLS.gongxiu = {"name":"压力转接","short":"借力","color":"#dfad76","detail":"","passive":true};
+  SKILLS.tongqin = {"name":"当场退回","short":"退回","color":"#f09881","detail":"","cost":25,"sfx":"office-return",};
+  SKILLS.gongwei = {"name":"纸镖加急","short":"纸镖","color":"#9fdedd","detail":"","cost":23,"sfx":"paper-fold",};
+  SKILLS.jiaban = {"name":"周报滑翔","short":"滑翔","color":"#f0d7a0","detail":"","cost":23,"sfx":"paper-glide",};
+  SKILLS.lvyue = {"name":"读羽留影","short":"留影","color":"#c8d9ef","detail":"","passive":true};
+  SKILLS.sanbu = {"name":"慢镜取景","short":"慢镜","color":"#9bb8e5","detail":"","cost":16,"sfx":"skill-time",};
+  SKILLS.yipai = {"name":"轨迹复映","short":"复映","color":"#d8e3f5","detail":"","cost":20,"sfx":"skill-time","aim":"vector","recast":true};
+  SKILLS.jingmo = {"name":"快进一拍","short":"快进","color":"#7798c5","detail":"","cost":25,"sfx":"skill-time",};
+  // 三位球友重制：保留技能 ID 和已保存搭配，全面更换机制。
+  Object.assign(SKILLS, {
+  "moyun": {
+    "passive": true,
+    "name": "墨涌",
+    "short": "墨涌",
+    "color": "#bec5df",
+    "sfx": "skill-flow",
+
+    "detail": ""
+  },
+  "feibai": {
+    "name": "飞白藏羽",
+    "short": "藏羽",
+    "color": "#e1ced4",
+    "cost": 22,
+    "club": true,
+    "dur": 8,
+    "charges": 2,
+    "sfx": "skill-mirage",
+
+    "detail": "",
+    },
+  "liubai": {
+    "name": "妩媚回眸",
+    "short": "回眸",
+    "color": "#dc91ad",
+    "cost": 20,
+    "club": true,
+    "dur": 4,
+    "charges": 1,
+    "recast": true,
+    "sfx": "skill-mirage",
+
+    "detail": "",
+    },
+  "luokuan": {
+    "name": "朱砂险线",
+    "short": "险线",
+    "color": "#e36777",
+    "cost": 18,
+    "club": true,
+    "dur": 8,
+    "charges": 1,
+    "recast": true,
+    "sfx": "skill-flow",
+
+    "detail": "",
+    },
+  "qiuyou": {
+    "passive": true,
+    "name": "三威胁热手",
+    "short": "热手",
+    "color": "#ffc078",
+
+    "detail": ""
+  },
+  "ouzhou": {
+    "name": "欧洲步换手",
+    "short": "换手",
+    "color": "#f0a055",
+    "cost": 18,
+    "club": true,
+    "dur": 1.8,
+    "recast": true,
+    "sfx": "skill-wind",
+
+    "detail": "",
+    },
+  "gongdan": {
+    "name": "篮板空接",
+    "short": "篮板",
+    "color": "#f3bc74",
+    "cost": 24,
+    "club": true,
+    "dur": 7,
+    "sfx": "skill-power",
+
+    "detail": "",
+    },
+  "kongjie": {
+    "name": "压哨绝杀",
+    "short": "压哨",
+    "color": "#ffd76e",
+    "cost": 16,
+    "club": true,
+    "dur": 5,
+    "charges": 1,
+    "sfx": "skill-time",
+
+    "detail": "",
+    },
+  "guance": {
+    "passive": true,
+    "name": "负载回收",
+    "short": "缓存",
+    "color": "#8de0cf",
+
+    "detail": ""
+  },
+  "lingxin": {
+    "name": "过载投递",
+    "short": "过载",
+    "color": "#efa568",
+    "cost": 16,
+    "club": true,
+    "dur": 10,
+    "charges": 2,
+    "sfx": "skill-power",
+
+    "detail": "",
+    },
+  "kuorong": {
+    "name": "天空迷雾",
+    "short": "迷雾",
+    "color": "#9fc7db",
+    "cost": 20,
+    "club": true,
+    "dur": 8,
+    "recast": true,
+    "sfx": "skill-flow",
+
+    "detail": "",
+    },
+  "rongzai": {
+    "name": "熔断反压",
+    "short": "反压",
+    "color": "#9ee0cf",
+    "cost": 16,
+    "club": true,
+    "dur": 6,
+    "sfx": "skill-power",
+
+    "detail": "",
+
+    "charges": 1
+  }
+});
+  Object.assign(SKILLS, {
+    suxieben:{passive:true,name:'写生本',short:'写生',color:'#dab985'},
+    nuoxiang:{name:'挪像',short:'挪像',aim:'vector',color:'#ecaa65',cost:16,portraitSkill:true,sfx:'paper-fold'},
+    gaifeng:{name:'改锋',short:'改锋',color:'#7abfc9',cost:12,aim:'vector',portraitSkill:true,sfx:'skill-ink'},
+    jiebi:{name:'借笔',short:'借笔',aim:'vector',color:'#a5a5e5',cost:11,portraitSkill:true,sfx:'office-return'},
+    jiyao:{passive:true,dependsOn:['tianan','fanlun'],name:'谢幕',short:'谢幕',color:'#ffce82'},
+    tianan:{name:'巡台纸车',short:'纸车',color:'#65d1b3',aim:'vector',recast:true,cost:18,sfx:'paper-glide'},
+    jiaoyan:{name:'武生纸偶',short:'武生',color:'#ef987c',aim:'vector',recast:true,cost:24,sfx:'paper-fold'},
+    fanlun:{name:'翻板戏台',short:'翻板',color:'#ecc579',aim:'vector',recast:true,cost:16,sfx:'office-return'},
+    wuhou:{passive:true,name:'植物学家',short:'图谱',color:'#9cd281'},
+    luchao:{name:'三拍育种',short:'育种',color:'#80dcc8',recast:true,cost:22,sfx:'skill-flow'},
+    qianhua:{name:'击鼓传花',short:'传花',color:'#e78e84',recast:false,cost:22,sfx:'skill-wind'},
+    xingyin:{name:'藤蔓吸取',short:'垂藤',color:'#e8bd65',recast:true,cost:22,sfx:'skill-wind'},
+    kejian:{passive:true,dependsOn:['dixia','chuanmen','huanzuo'],name:'课间十分钟',short:'课间',color:'#ffd367',},
+    dixia:{name:'从下面过去',short:'网底球',color:'#ffcf62',cost:20,recast:true,sfx:'skill-flow',},
+    chuanmen:{name:'我去你那边打！',short:'串门',color:'#69dfd2',cost:24,recast:true,sfx:'skill-wind',},
+    huanzuo:{name:'老师让你换座位',short:'换座位',color:'#ff9c89',cost:22,aim:true,sfx:'whistle',},
+  });
+  // The recipe is unordered; the notebook itself always stays in stroke order.
+  YY.BOTANY_NOTES = {
+    D:{name:'吊',color:'#ffb8d2',effect:'束腕',detail:'束腕 · 击球力量 −30%'},
+    C:{name:'高',color:'#84d9ff',effect:'坠足',detail:'坠足 · 跳跃降低'},
+    F:{name:'抽',color:'#ffc766',effect:'汲力',detail:'汲力 · 体力 −18'},
+  };
+  YY.botanyGrowth={sprout:.8,mature:2.6};
+  YY.BOTANY_RECIPES = {
+    DDD:{name:'含羞绒毯', species:'carpet',color:'#ed8eaf',away:true, radius:1.85,text:'在对方场地铺开半径{1.85米}的绒毯。对手地面{移速减半}，走出后花粉再{减速20%}持续0.45秒。<起跳即可越过绒毯>。'},
+    CCC:{name:'伞冠蒲',species:'glider',color:'#84d8ed',radius:2.5,text:'在伞冠{2.5米内}[再按技能键]可借叶起跳（空中也可展翼）。滑翔最多{2.3秒}，空中{移速提升50%}且保留完整击球力量，[再按]可提前收翼。'},
+    FFF:{name:'连珠凤仙',species:'cannon',color:'#ff987c',uses:3,text:'成熟后[连续点按技能键]发射3枚高速贴地弹荚。每枚命中扣对手{12体力}，并使其地面{加速度减半}0.55秒；击中落地的大嘴花会将其向前推1.6米。<对手起跳可避开>。'},
+    CDD:{name:'并蒂地莲',species:'gate',color:'#b69df0',radius:1.3,uses:2,text:'两朵莲连通己方前后场。走入任一端{1.3米内}[再按技能键]瞬间换位，出莲后0.8秒内{触球范围+20%}，可立刻补拍。<共可用2次>。'},
+    CCD:{name:'风箱竹',species:'bellows',color:'#94dfb6',radius:1.95,uses:2,text:'[再按技能键]打开{0.65秒风口}提前等球。风柱会{托高首颗进入范围的下降来球}，也能托起大嘴花。<也可托起下降的发球，共可用2次，仍须亲手补拍>。'},
+    DDF:{name:'走马苔',species:'belt',color:'#cbd764',away:true,radius:1.65,text:'苔带以{1.55米/秒}推移地面对手，也能带走落地的大嘴花。[再按技能键]可反转方向，前0.8秒对选手的推速提升至{2.4米/秒}。<对手可逆向跑动或起跳避开>。'},
+    CCF:{name:'瓶囊草',species:'pitcher',color:'#61cac4',radius:1.25,uses:2,text:'每株最多吞下{2次}进入{1.25米内}的低空下降来球。[再按技能键]向沐秋的站位抛球，等满0.65秒则在瓶口向上吐球。<接发球也计入次数，吐球后须亲手补拍>。'},
+    DFF:{name:'追影刺果',species:'burr',color:'#d09464',away:true,radius:2.0,text:'对手跑过或横移时在脚后掉刺，0.35秒后张开。对手踩中后{减速45%且起跳初速降低20%}，持续1.6秒。<起跳即可跳过刺果>。'},
+    CFF:{name:'轱辘卷柏',species:'roller',color:'#81b66a',radius:2.2,text:'在植株{2.2米内}[再按技能键]，卷成草团高速追球，最多1.6秒。滚动时[按任一击球键]可刹停出拍，随后{0.35秒内触球范围+15%}。也可[按技能键]仅作刹停。'},
+    CDF:{name:'嫁接昙兰',species:'graft',color:'#efd9fc',text:'[再按技能键]按播种时的第一拍化为成熟的绒毯、伞冠蒲或凤仙，并{返还6点能量}。若场上另有植株，它会{立即成熟、延长4秒}（上限18秒），同时沐秋{恢复8点体力}。'}
+  };
+  YY.botanySpecies=Object.fromEntries(Object.values(YY.BOTANY_RECIPES).map(r=>[r.species,r]));
+  YY.botanyRecipe = notes => notes?.length===3 ? YY.BOTANY_RECIPES[[...notes].sort().join('')] : null;
+  YY.botanyNotation = notes => (notes||[]).map(note=>YY.BOTANY_NOTES[note]?.name||'·').join('·');
   YY.SKILLS = SKILLS;
+  // These first casts place a lasting object or area on the court.
+  for (const id of ['fanshe','pingyi','fengkou','chaolai','yueliang','shuangji','biaozhi','jibei',
+    'jiewang','dangteng','haomao','fuzhi','yueqiu','gongdan','kuorong','luchao','qianhua','xingyin','xingmen','tianan','jiaoyan','fanlun']) {
+    SKILLS[id].preServePlacement = true;
+  }
+  // 技能瞄准使用独立坐标：x 正数向网，y 正数向上；与移动输入无关。
+  // 鱼跃、踏风不拖动：按住移动方向再按技能（moveAim），不按方向时自动判断。
+  for (const id of ['jieli','fengkou','fanshe','zipao','pingyi','tangqiu','hongxian','jiewang','diban','baozi','yueliang','xingmen','shensuo','xuanpai','youyou','dangteng','haomao','yati','yueqiu','shuangji','jingxiang','shuizhong','biaozhi']) SKILLS[id].aim = ['jieli','fengkou','xuanpai','fanshe','zipao','pingyi','hongxian','diban','baozi','yueliang','shensuo','youyou','dangteng','shuangji'].includes(id) ? 'vector' : 'choice';
+  SKILLS.luokuan.aim='choice';
+  SKILLS.xingyin.aim=SKILLS.xingmen.aim='vector';
+  const placementSkills = ['fanshe','fengkou','yueliang','xingmen','xingyin','tianan','jiaoyan','fanlun',
+    'dangteng','shuangji','haomao','yueqiu','biaozhi','huanzuo','jibei','luchao'];
+  YY.positionedSkills = new Set(placementSkills);
+  YY.deviceGhost = id => YY.positionedSkills.has(id) || id === 'shensuo' || id === 'youyou';
+  YY.spatialSkillDrag = id => YY.positionedSkills.has(id) || !!SKILLS[id]?.portraitSkill;
+  for (const id of placementSkills) SKILLS[id].aim ||= 'vector';
+  SKILLS.yuyue.moveAim = true;
+  const SKILL_COUNTERS = {
+    suxieben:'看见小管画画，就换走位或出拍。',nuoxiang:`大幅改变移动方向，留意挪像仍有${sketchRules.window}秒可用。`,gaifeng:'交替使用长短球，避开写真记录的拍法。',jiebi:'用短球与前后场调动阻止他走到影点。',
+    jiyao:'调开霖余的位置，让他赶不上机关垫起的一球。',tianan:'看车轮行进方向，打车身后的空位。',fanlun:'两次翻板之间有空隙，打向板外或相邻球道。',jiaoyan:'避开武生守区，或用两拍消耗它的冠珠，再进攻空位。',
+    wuhou:'留意她最近三次出拍，能预判她能种什么。',luchao:'看清花冠，趁幼苗还未长成调整站位。',qianhua:'看到扎根进度条，可以抢在读满前把花拍走。扎根后绕开花头。',xingyin:'在藤蔓范围外起跳，或站在地上回球。',
+    "yuyue": "挑高球可越过飞扑范围；扑空后他会趴地，及时打向空当。",
+    "tafeng": "踏风持续10秒，可用低位变线逼他落地，再压另一侧。",
+    "fengkou": "两片风翼分别代表一次变向。留意亮着的风翼，绕开风道落球。",
+    "chaolai": "托球机会最多两次；球弹起来后继续防守，不要提前停手。",
+    "tongyin": "看准涌浪推过来的时机起跳越过即可避免湿身减速；别让她的水滴攒满3颗。",
+    "huichao": "盯住倒退球的位置，准备接放开后的慢球，别按原到达时间挥拍。",
+    "fanshe": "绕开最先接球的那一块。看到连弹后，盯住最后一块板的出球方向。",
+    "zipao": "折线的转角与落区都会亮出，盯住折点重新判断击球时机；它不能连续转角。",
+    "pingyi": "绕开棱镜，或用高球越过上沿。彩虹球按触球时的颜色结算，可提前抢接或稍等一拍。",
+    "tangqiu": "免费折返只有一次；用深球逼退她，再调动两侧空当。",
+    "hongxian": `网前牵球最多持有${ranran.ribbon.netHold}秒。观察出球方向，守住长短转换。`,
+    "jiewang": "蝶域固定且截流次数有限；高远球压退她，边线球绕开粉色范围。",
+    "diban": "反弹后他能选长短；守住中场，并跳过地面的震波。",
+    "huiguo": "在回收前尽早接近球；球进入你的拍前范围后就无法收回。",
+    "baozi": "包球减速时仍要正常接球；他亲手回球后才可释放储能变线。",
+    "yueliang": "看清月晕的抓球范围，改打另一条球路。球被抓住后，看它绕月的方向，准备接沿切线飞出的一拍。",
+    "xingmen": "出口会亮起并停球0.4秒，利用这段时间向出口附近移动。",
+    "zhongli": "只有带她标记的球受翻转影响；看关闭时机，准备恢复下落后的接球。",
+    "shensuo": "打向拍头覆盖以外的位置；等长拍收回时再加快进攻。",
+    "xuanpai": "旋拍持续期间可连续接球，用高远球或变线调开丁丁。",
+    "youyou": "抓球后可能直接弹射，也可能带回补拍；别把带回过程当成球已出手。",
+    "jindou": "他仍须手动击球，低球和前后变线能减少驾云高点优势。",
+    "dangteng": "观察松藤后的真实飞行方向，把下一球送向另一边。",
+    "haomao": "小猴最多接三拍。留意它的起跳和藤弓位置，调动空出的球道，香蕉皮可以跳过。",
+    "fuzhi": "复制体不会移动追球，把球打到本体和复制体都够不到的位置。",
+    "jieli": "接力后还要手动补拍，盯住接应端的触球位置和击球动作。",
+    "zangshu": "假球可以骗走一次挥拍，但不计分；优先追踪原本的真实球路。",
+    "yati": "看头顶显示的高球或网前标记；尽量用慢调或装置代接避开被老陈借机重反击。",
+    "yueqiu": "投影紧盯预约半场最多接2球，优先把球打向未预约的另一半场。",
+    "shuangji": "提前减速或起跳离开冰区；3D可从侧面绕开。",
+    "ganggan": "押注只影响金币，稳住这一分；他输分就拿不回押金。",
+    "jiepan": "看红包落地位置，跳过或绕行；腾空经过不会停下来捡钱。",
+    "qiquan": "提前站稳准备接重球，接完被震退后尽快回位。",
+    "jingxiang": "观察球的减速是否连续：假球会明显滞速、短暂悬停再追落，真球沿正常物理弧线继续飞行。",
+    "meida": "假拍有0.18秒准备，只接近身1.3米来球；可调动远处空当，观察假球滞速与真球补拍。",
+    "shuizhong": "原线路假球会滞速后追落；观察正常连续飞行的新球路。提前近身可压缩水月改线机会。",
+    "jiezou": "幻象不会跳或扣杀，快球和连续变线能逼本体现身接球。",
+    "biaozhi": "标志桶只挡地面，起跳越过；3D也可横向绕开。",
+    "tingyixia": "球过网时才选长短，保持中场观察；也可抢在变线前合法截击。",
+    "jibei": "高台固定，打低球或两边空当，迫使他降台或离开。",
+    "yimo": "猎航有时间和次数限制，调动落点并在收翼后继续进攻。",
+    "weichui": "高点进攻更强，低球能减少骨尾下压的优势。",
+    "dianbu": "观察剩余滑步，迫使她交完位移再打远处；滑步本身不会接球。",
+    "bianpai": "看漂长或急坠标记，尽早截击，减少过网后弯线带来的跑动。",
+    "jieli_jump": "她落地前只能转体和俯冲各一次，诱使她提前用掉，再打落地空当。",
+    "tongqin": "慢吊减少借速收益；仍需防她主动选择短球回击。",
+    "gongwei": "纸镖减速较慢，提前回位，不要等球明显慢下来才启动。",
+    "jiaban": "看纸翼展开和收起，尽量在收翼急落前抢到触球位置。",
+    "sanbu": "慢镜不改变落点；利用减速时间回位，准备迎接下一拍。",
+    "yipai": "看近或深的准备标记，别太早押前后场。",
+    "jingmo": "快进沿原线路加速，提前向预计落区移动。",
+    "feibai": "记住隐去前的方向；接近身体或降到低位时球会重新显形。",
+    "liubai": "长短两球只有一只计分，别只看侧滑和人影就提前起跑。",
+    "luokuan": "调动她勉强够球会降低质量，使压线或贴网校准更难成功。",
+    "ouzhou": "先观察是否还有第二段或热手第三段，再把球送向其身后。",
+    "gongdan": "绕开篮板的局部范围；球被托起后仍需防本体手动补拍。",
+    "kongjie": "提前出手也有强化；快球逼他早交，或拖过倒计时避开最后的压哨校准。",
+    "lingxin": "注意对手还剩几拍过载。受影响后用短球降低额外体力消耗，装置代接也可避开负担。",
+    "kuorong": "按入雾前的方向移动，球降到雾线下或贴近身体时会显形。",
+    "rongzai": "用较慢的吊球减少反击借速收益，拉开落点并观察护罩是否消失。",
+    "dixia": "贴地滑行时不能击球，留心他弹起前的前后拉动，防短弹也防深窜。",
+    "chuanmen": "串门后仍须等你新触球；挑高远或打向他身后，避免送到他的抢扑范围。",
+    "huanzuo": "看旧框和新座位，0.6秒内起跳或大步走出旧框即可躲开。"
+};
+  YY.REFLECTOR={charges:2,recharge:6,maxBoards:3,duration:16,warmup:.28,radius:.65};
+  YY.VINE_REFLECT=Object.freeze({slowSpeed:4,fullSpeed:20,maxBoost:.4});
+  YY.PRISM_INTERVAL=.16;
+  YY.PRISM_SPECTRUM=[
+    {name:'红',color:'#ff685e',effect:'灼烧',notice:'灼烧 · 体力 −26 / 减速',detail:'失去26点体力，移动速度降低30%，持续1.4秒',duration:1.4,loss:26},
+    {name:'橙',color:'#ffa044',effect:'眩晕',notice:'眩晕 · 左右反转',detail:'左右移动方向反转1.2秒',duration:1.2},
+    {name:'黄',color:'#ffe55d',effect:'耀眼',notice:'耀眼 · 暂时看不见球',detail:'强光遮住球场，1.6秒内看不见球和落点提示',duration:1.6},
+    {name:'绿',color:'#75e781',effect:'荆棘',notice:'荆棘 · 禁跳 / 挥拍变慢',detail:'被藤刺缠住2.2秒，无法起跳，挥拍速度降低40%',duration:2.2},
+    {name:'青',color:'#58dfdc',effect:'错乱',notice:'错乱 · 击球键换位',detail:'高远球、吊球、扣球三键随机换位，2.8秒后复原',duration:2.8},
+    {name:'蓝',color:'#639bff',effect:'冰冻',notice:'冰冻 · 移速 −70%',detail:'移动速度降低70%，持续1.8秒',duration:1.8},
+    {name:'紫',color:'#c78afa',effect:'除魔',notice:'除魔 · 能量 −20',detail:'失去20点能量，最低降至0',loss:20}
+  ];
+  YY.prismIndex=(start,now)=>Math.floor(Math.max(0,now-start)/YY.PRISM_INTERVAL+1e-8)%YY.PRISM_SPECTRUM.length;
+  // 首句也会用于赛前预览（须 ≤70 字且包含 {关键效果}）。使用【释放方式】【触发方式】【具体效果】【说明事项】分段呈现。
+  const SKILL_COPY = {
+    // 凌风
+    yihan: '漏接身边3米内的球后会在原地留下{脚印}，下分拾取可回18点能量。' +
+      '【触发方式】对手来球在你身边3米内落地得分时自动留下脚印；下一分开始后，[在地面走近脚印]即可拾取。此外，每分首次极限救险或用「鱼跃追球」救球成功时，也会立即触发额外回复。' +
+      '【具体效果】拾取脚印可恢复{18点能量}；每分首次亲手救险或鱼跃救球可额外恢复{8点能量}与{6点体力}。' +
+      '【说明事项】<场上最多只保留1个脚印>，生成新脚印会替换旧脚印；<必须在地面走近才能拾取>，空中掠过不会触发。',
+    yuyue: '低位飞扑救球，拍头触及低球会{自动救球}并在过网后急坠。' +
+      '【释放方式】在地面时，[按住移动方向再点按技能键]即可朝该方向飞扑；[不按方向直接点按]则会朝来球落区扑救。' +
+      '【具体效果】可扑救{1.48米以下}的来球，救起的球过网后会迅速下坠；出招同时会吹起一阵{顺风}，可供后续「空中踏风」借力。' +
+      '【说明事项】<仅限地面落地状态下释放>；成功救球仅需{0.2秒}即可起身，<若扑空则需0.68秒才能起身>，扑倒期间可衔接「空中踏风」立刻翻身。',
+    tafeng: '开启{10秒踏风}，移动速度提高{25%}。' +
+      '【释放方式】[点按技能键]后照常移动和起跳。腾空时[再按跳跃键]可二段跳，每次落地后重新获得一次空中起跳。' +
+      '【具体效果】挥拍期间踏风继续计时。可从鱼跃扑倒中翻身，并借附近的风口或顺风返还能量、延长风势。',
+    fengkou: d => `在场上布置持续8秒的{风道}，使穿过的来球变向并加速自身跑动。` +
+      `【释放方式】${d ? '[推住摇杆再点按技能键]或[拖动技能键并松手]' : '[拖动技能键并松手]'}看准位置放置，[直接点按]则自动选位；<发球前即可提前布置>。` +
+      `【具体效果】风道持续{8秒}，最多可使{2拍}穿过的球产生变向；凌风自己穿过风道时，{起步与跑动速度均会加快}。` +
+      `【说明事项】完成{2次}变向后风道提前消散；穿过风道时衔接「空中踏风」可刷新风势。`,
+
+    // 沧澜
+    dishui: '亲手回球后在身后留下一滴{水珠}，走近拾取可恢复12点体力。' +
+      '【触发方式】每次亲手回球过网后，会在击球点身后留下一滴水珠；[在地面走近水珠]即可自动拾取。' +
+      '【具体效果】每拾取一滴水珠可恢复{12点体力}；水珠还可被「涌浪推潮」卷走，为浪头增势并额外回复体力与能量。' +
+      '【说明事项】<场上最多同时保留3滴水珠>，产生第4滴时会替换最早的一滴；<空中掠过无法拾取>。',
+    chaolai: '让己方半场积水8秒，{托起落在界内的对方来球}争取补拍。' +
+      '【释放方式】[直接点按技能键]即可在己方地面铺开积水；<发球前即可提前布置>。' +
+      '【具体效果】积水持续{8秒}，最多可托起{2次}落入己方界内的对方来球，为你创造再补一拍的救球机会。' +
+      '【说明事项】<同一拍球第二次落地仍会正常判分>；<已经撞网或界外的球不会被托起>，仍照常判分。',
+    tongyin: '向球网推出一道{涌浪}，托高来球、加速出球并击退减速对手。' +
+      '【释放方式】回合中[点按技能键]，立即由己方向球网推出一道涌浪。' +
+      '【具体效果】涌浪经过时能{托高对方来球}、为{己方出球提速}，卷走场上的水滴会增强浪势并回复体力和能量；穿过「潮来」积水还会延长其持续时间。对手留在浪内会被持续推向底线，最多{0.7秒}，每层潮势加强推力。' +
+      '【说明事项】<对手起跳即可越过浪头>，避开推退与减速效果。',
+    huichao: '使已过网的来球{沿原轨迹倒流}，再按放球打出低速补拍。' +
+      '【释放方式】等对方来球过网后[点按技能键]开启倒流；倒退到理想位置时[再按一次技能键]放开（退至起点会自动放开）。' +
+      '【具体效果】倒流后的球在松开时会{明显减速}，若留在己方半场可亲手补拍进攻；来球若刚被「潮来」托起，倒流更快，送回对面也会让对手更难抓准时机。' +
+      '【说明事项】<必须等对方来球过网后才能发动>；若在己方半场放开，<仍须亲手补拍，避免球直接落地>。',
+
+    // 小红
+    biaochi: '亲手稳稳回球时在触球处留下{顶点}，贴近顶点接球更准。' +
+      '【触发方式】亲手将对方来球稳稳接回时，自动在触球位置生成一个几何顶点。' +
+      '【具体效果】靠着顶点站稳击球可{更容易打准}；在不同位置铺开顶点，还能为「折线回击」和「三角棱镜」提供折转与强化节点。' +
+      '【说明事项】<场上最多同时保留3个顶点>，超出后新顶点会替换最早的一颗。',
+    fanshe: d => `布置一块{反射板}，击球触板后按顺序连弹提速并留下顶点。` +
+      `【释放方式】[直接点按技能键]自动布板，${d ? '[推住摇杆再点按]或[拖动技能键并松手]' : '[拖动技能键并松手]'}可看准虚影位置放置；<发球前即可提前布置>。` +
+      `【具体效果】首块花22能量，[再按]可免费布第二块（每块持续{16秒}）。回球触板后按布置顺序依次连弹，{每块板提速16%，弹射路程越长越快，距离最多再加32%}并留下顶点；途经棱镜还会转角染色。` +
+      `【说明事项】<反射板展开后也可拦截过网的发球>；每次布板消耗1格充能（回合中每6秒恢复1格），<场上最多同时存在3块板>。`,
+    zipao: d => `准备{几何折线}，借场上顶点让下一记回球折向目标落区。` +
+      `【释放方式】[点按技能键]进入准备，6秒内[亲手挥拍]或让反射板接球即可触发${d ? '（亲手挥拍时可用[摇杆]选长短与左右）' : ''}。` +
+      `【具体效果】回球时最多消耗{2个顶点}作为折点转角飞向落区（附近无点会自动补1个临时折点）；最后一折靠近「三角棱镜」时还会借镜转角，带色出球并{提速15%}，另按弹射路程加速。` +
+      `【说明事项】<6秒内未击球则准备失效>；折向后的最终落区仍由本次挥拍类型决定。`,
+    pingyi: d => `在脚下架起持续7秒的{三角棱镜}，把入镜来球折成彩虹球。` +
+      `【释放方式】[点按技能键]在当前脚下位置架起棱镜；<发球前即可提前布置>。` +
+      `【具体效果】出球随弹射路程加快，距离加成最高32%。拦截入镜来球${d ? '（含镜面上方3.8米内）' : ''}折成彩虹球并串联反射板；己方回球、连弹和折线回击借镜染色时保留拦截次数。普通棱镜可拦{1球}，借2个顶点架镜可拦{2球}（镜旁显示余量）。` +
+      `【七色效果】球尾{每0.16秒换色}，按对手亲手接球瞬间的颜色结算：<红色>扣26体力并减速30%（1.4秒）；<橙色>反转左右1.2秒；<黄色>遮住球和落点1.6秒；<绿色>禁跳且挥拍慢40%（2.2秒）；<青色>打乱三击球键2.8秒；<蓝色>减速70%（1.8秒）；<紫色>扣20能量。` +
+      `【说明事项】<己方发球可染色，对方发球可拦截>。次数用尽仍可染色，7秒后消散。`,
+
+    // 冉冉
+    hudie: d => `上网接球更远、收拍更快，搓出贴网短球还会织出{蝴蝶结}。` +
+      `【触发方式】上网亲手接球时自动获得手感和范围加成；每次打出过网短球都会在网前织出一个蝴蝶结。` +
+      `【具体效果】短球成功过网织出蝴蝶结，每分前4次各回{${ranran.bow.energy}点能量}和{${ranran.bow.stamina}点体力}。${d ? '贴网低球难以原路越网时，会尝试搓高过带落向所选球道的近网区。' : ''}结既能救起己方轻擦网球，也能强化「蝶域织网」。` +
+      `【说明事项】<场上最多同时保留3个蝴蝶结>，超出后自动替换最早的一个。`,
+    tangqiu: `落地时快速{轻跃抢位}，${ranran.step.window}秒内可免费再折返一步。` +
+      `【释放方式】在地面落地时，[按住移动方向并点按技能键]向该方向轻跃；{${ranran.step.window}秒内}[再按一次]即可免费折返（提前按下会在落地后接上）。` +
+      `【具体效果】每次轻跃抢位后，亲手接球的手感会更稳，顺势在网前搓放会让落点{更加贴网}。` +
+      `【说明事项】<仅限地面落地时发动>；每轮免费折返只有1次机会，超时未按则窗口关闭。`,
+    hongxian: d => `朝选定方向{甩出丝带}把球拉到拍前，随后再选放短或挑深。` +
+      `【释放方式】${d ? '[推住摇杆再点按技能键]向选定球道甩出丝带' : '[拖动技能键并松手]朝选定方向甩出丝带'}，[直接点按]自动预判来球。拉到拍前后[再点按]放短、${d ? '[前推摇杆再按]挑深（[左右推杆]选球道）' : '[向网拖动技能键]挑深'}，也可直接挥拍。` +
+      `【具体效果】丝带碰到球即拉至身前，网前最多牵球{${ranran.ribbon.netHold}秒}；接续搓放会让回球更贴网。` +
+      `【说明事项】<牵球超过${ranran.ribbon.netHold}秒未出手会自动放球>，仍须留意球不要直接落地。`,
+    jiewang: d => `在网前展开{${ranran.domain.duration}秒蝶域}，可托起低来球并改线随后两拍轻球。` +
+      `【释放方式】在网前[点按技能键]展开蝶域；<发球前即可提前布置>。后续改线时，${d ? '[向网推杆再按]选挑深、[向后推]选放短（触球时可选左右）' : '[向网拖技能键]选挑深、[向后拖]选放短'}，[直接再按]也可切换。` +
+      `【具体效果】守在粉色站位区，对手的球过网后进入网丝范围就会被{托起1次}，贴网下沉的低平球也能接住。趁球上升亲手补拍，接下来{2次网前轻球可改线}。消耗场上1个蝴蝶结可扩大蝶域，升级为{可托2次、改线3拍}。` +
+      `【说明事项】<蝶域织成后也可托起过网的低发球>；托球后仍须亲手补拍过网。`,
+
+    // 瑞宝
+    zheteng: '成功打出锅台连招可{恢复6点能量与8点体力}，8秒内衔接还能点起旺火。' +
+      '【触发方式】地板球过网、回锅后补拍，或成功拆包出球时触发回复；8秒内接上另一道锅台招式即点燃旺火。' +
+      '【具体效果】每次成功触发恢复{6点能量}与{8点体力}；旺火点燃后，下一次亲手回球将{更稳且收拍更快}。' +
+      '【说明事项】<每分最多触发4次回复奖励>；旺火只强化下一次亲手回球。',
+    diban: d => `在拍前{砸球反弹}并产生震波，球弹起后可再按选长短出球。` +
+      `【释放方式】[点按技能键]在拍前砸地反弹（来球较远时则准备下一拍砸地）。球在己方地面弹起后[再按技能键]出球：${d ? '[向网推杆]打深、[向后推]打短、[左右推]选球道' : '[向网拖技能键]打深、[向后拖]打短'}。` +
+      `【具体效果】落地震波会{绊住地面上的对手}；若球身上包着「肉包」，反弹后的弹射威力更强。` +
+      `【说明事项】<地板只替这只球抵消1次己方落地>，弹起后若未及时击出仍会失分。`,
+    huiguo: '标记刚打出的球，在对手接球前可{将其收回拍前}重新补拍。' +
+      '【释放方式】[点按技能键]标记刚打出的球（也可提前为下一拍准备）；球飞到对手拍前之前[再按一次技能键]即可收回，随后[亲手挥拍]补球。' +
+      '【具体效果】收回的球回到拍前供你打出更稳的补拍；回收「地板球」可直接点燃旺火，回收「肉包球」还会{保留原本的蓄力}。' +
+      '【说明事项】<球一旦进入对手拍前范围就无法收回>；收回后须亲手挥拍击出。',
+    baozi: d => `打出{减速包球}诱导对手走位，飞出后可再按拆包释放蓄力。` +
+      `【释放方式】[点按技能键]准备下一拍包球，近处有来球时直接投包（${d ? '[推杆再点按]自动瞄准投包' : '[拖动技能键]可手动投包'}）。亲手把包球打出后[再按技能键]拆包：${d ? '[向网推杆]打深、[向后推]打短、[左右推]选球道' : '[向网拖技能键]打深、[向后拖]打短'}。` +
+      `【具体效果】拆包瞬间会{释放蓄住的速度并产生变线}；也可把蓄力送进「地板开球」弹射，或用「回锅再炒」保馅后再次发动。` +
+      `【说明事项】<球已飞过网前目标区时便来不及放短>；拆包前对手仍可直接击回。`,
+
+    // 星星
+    yekong: '每亲手接回两次对手来球，即可稳定{回补6点能量}。' +
+      '【触发方式】用正常亲手回球接回对手来球即可累计星点，每攒满2点自动结算。' +
+      '【具体效果】每次结算立即恢复{6点能量}，在多拍对拉中持续补充能量。' +
+      '【说明事项】<自动代打、自垫及回锅补拍不计入星点>；每分通过该被动最多回复{18点能量}（3次）。',
+    yueliang: d => `放下持续8秒的{月亮}捕获来球，看准轨迹再按沿切线高速弹出。` +
+      `【释放方式】[点按技能键]在来球路线上放下月亮，[拖动技能键]可看虚影选位（<发球前即可提前布置>）；锁球后3.2秒内，看准绿色切线方向[再按一次技能键]弹出。` +
+      `【具体效果】月亮抓住{1.12米内}已过网的来球${d ? '（纵深、高度与球道均计入距离）' : ''}并返还{4点能量}；场上有星门或月亮受重力强化时，捕球半径为{1.4米}。绕月圈数越多转速越快，出球最多{提速24%}。` +
+      `【说明事项】球若还在己方半场可亲手补拍；<锁球超过3.2秒未按，月亮会等合适切线自动挑球解围>。`,
+    xingmen: '布置可互通的{星门}，吸入经过门心的球并在0.4秒后减速送出。' +
+      '【释放方式】[拖动技能键]选择星门位置并松手放置，[直接点按]放在默认位置（<发球前即可提前布置>）；首门耗24能量，[再按]免费放第二扇。' +
+      '【具体效果】单门原地吐球，双门从另一扇吐出。球进入门心{0.62米内}被吸入，{0.4秒后}按原方向减速飞出；若出口球路预计出界或下网会自动收力修正。' +
+      '【说明事项】<发球也能从任一扇星门进入>。两门可放任一半场，须满足<门心相距≥4米、离网≥1.2米、离地≥1.3米>；每扇持续{12秒}，放下第二扇刷新首门时间。出口半场双方均可接这一拍。',
+    zhongli: '开启重力反转，使带{重力标记}的球过网后短暂上飘并扩大捕月范围。' +
+      '【释放方式】[点按技能键]开启重力反转；开启期间[再按一次]可提前关闭。' +
+      '【具体效果】星星打出的发球和回球都会附上重力标记（对手打回同一球依然有效）；开启时带标记的球过网后会{短暂上飘}，同时「月亮」可从更远处抓球。' +
+      '【说明事项】开启消耗10点能量，持续期间<每秒另耗6点能量，单次最多开启1.5秒>；关闭后<需等待1秒才能重新开启>。球近边/底线会缩短上飘，已预计出界的球照常下落。',
+
+    // 丁丁
+    jixie: '机械装置接中球后会触发{3秒过载}，提速并强化新招式拦截范围。' +
+      '【触发方式】机械装置成功接中来球后自动进入过载；装置旁出现回收提示时，[再按刚才的技能键]即可提前收回。' +
+      '【具体效果】过载持续{3秒}，期间起步加快且新开的机械招式拦得更远；主动提前收回装置还可恢复{6点能量}。' +
+      '【说明事项】<伸出「伸缩长拍」后须先收回，才能切换施放另一种机械招式>。',
+    shensuo: d => `朝选定方向伸出{机械长拍}拦球，伸拍中可再按扫击或收回。` +
+      `【释放方式】${d ? '[推住摇杆再点按技能键]朝所选方向伸拍，[直接点按]朝来球伸拍' : '[拖动技能键并松手]朝选定方向伸拍，[直接点按]朝斜上方伸拍'}；伸拍中[再按]可在拍头扫击，看到回收提示[再按]即可收回。` +
+      `【具体效果】延伸机械长拍覆盖远处球路，替本体拦下原本够不到的边线与高远来球。` +
+      `【说明事项】<收拍后才能切换另一种机械招式>，看准回收提示及时收拍还能触发被动回能。`,
+    xuanpai: d => `双头拍{绕身环扫}2.4秒并提速，可连续迎击过网的对方来球。` +
+      `【释放方式】[点按技能键]开启环扫。若第一圈没碰到球，${d ? '[带方向再按]可补一次短扫并按摇杆方向出球' : '[再拖一次技能键]可选方向补扫一次'}；接到球后[再按]可快速回收。` +
+      `【具体效果】持续{${SKILLS.xuanpai.dur}秒}，环扫半径{1.7米}，期间自身{移速提高20%}，每次对方回球过网都可再次拦截；处于「过载」时环扫范围更大。` +
+      `【说明事项】接到球后主动回收可返还能量；未回收则持续满${SKILLS.xuanpai.dur}秒后结束。`,
+    youyou: d => `投出{飞轮截球}，抓球后卡准金色合齿再按可打出快速弹射。` +
+      `【释放方式】${d ? '[推住摇杆再点按技能键]' : '[拖动技能键并松手]'}投出飞轮，[直接点按]自动瞄准来球。抓球后[再按技能键]弹射出球（${d ? '[向网推杆]打深、[直接点按]打浅、[左右推]选球道' : '[向网拖技能键]打深、[直接点按]打浅'}）；也可等飞轮带回身前亲手补拍。` +
+      `【具体效果】卡准金色合齿窗口弹射时，{出球更快且落点更稳}。` +
+      `【说明事项】尚未抓到球时，[再按技能键]会提前收回飞轮。`,
+
+    // 猴子
+    liansha: '连续赢下小分可获得递增的{连杀能量奖励}，最高每分额外加8点。' +
+      '【触发方式】对局中连续赢下小分自动播报并立即发放能量。' +
+      '【具体效果】连得第2分加{3点能量}，第3分加{5点能量}，第4分起每分均加{8点能量}。' +
+      '【说明事项】<连赢至少2分后若被对手终结，对手将立即获得10点能量奖励>。',
+    jindou: d => `驾云高速追向来球{合适击球点}，首段回球后4秒内可免费再驾一次。` +
+      `【释放方式】[点按技能键]驾云追向合适击球点${d ? '（也可[推摇杆]选移动方向）' : ''}，追上后[亲手挥拍]回球。第一段成功回球并落地后，4秒内[再按技能键]可免费再驾一次云。` +
+      `【具体效果】每段驾云最多持续{1.7秒}，适合第一段抢高点进攻、第二段高速追防对手放短。` +
+      `【说明事项】<驾云后仍须自己挥拍击球>；<第二段免费机会需在第一段回球落地后的4秒内使用>。`,
+    dangteng: d => `布下持续6秒的{藤结弹弓}拦截来球，来球越快弹回速度越猛。` +
+      `【释放方式】[拖动技能键]选择位置放置（[直接点按]自动放）${d ? '，也可[推杆再点按]选位' : ''}；<发球前即可提前布置>。抓球后[点按]放短，[朝底线拖技能键]挑深${d ? '（[左右拖]选球道，也可[推杆再按]）' : ''}。` +
+      `【具体效果】拦回已过网来球时依来球速度给予最高{40%弹射提速}；若己方「毫毛小猴」在附近，还会拉藤借弓飞身扣杀。` +
+      `【说明事项】<对手的发球过网后也能被藤弓兜住>；抓球后<0.65秒内未出手会自动挑向后场>；弹弓最多留{6秒}。`,
+    haomao: d => `召出巡逻12秒的{毫毛小猴}，最多替你回击三拍并丢出香蕉皮。` +
+      `【释放方式】[点按技能键]默认从前场出发，${d ? '[后推摇杆再按]选后场、[横推摇杆]选球道' : '[向后拖动技能键]选后场出发'}；<发球前即可提前布置>。` +
+      `【具体效果】在己方半场巡逻{12秒}，最多代接{3拍}（地面挑高远，跳击可变平抽、轻吊或高球）。当「藤结弹弓」接到附近来球时，小猴会{拉藤攀高借弓扣杀}（耗1拍与1张藤弓）。巡逻期间还会丢出1次{香蕉皮}绊倒对手。` +
+      `【说明事项】<小猴就位后也能接过网的发球>；接满3拍或12秒后消失。`,
+
+    // 路先森
+    rizhi: '记录漏接或接住的不同球型，攒成{编译标记}强化后续复制与接力。' +
+      '【触发方式】漏接时自动记下对手球型，后续亲手接回此类球，或稳稳接住两种不同来球，即可获得编译标记。' +
+      '【具体效果】持有编译标记时，下一次「复制体」将{多留3秒}（共11秒），或使「接力协议」垫球后的{亲手补拍更稳}。' +
+      '【说明事项】<身上一次最多存1枚编译标记>，<每分最多获得2次>。',
+    fuzhi: d => `留下同步跳跃与挥拍的{复制体}协同守场，打出的球落己方界内可弹一次。` +
+      `【释放方式】${d ? '[左右推杆再点按]在身侧球道放下复制体，[直接点按]留在原地' : '[点按技能键]在原地留下复制体'}；<发球前即可提前布置>。` +
+      `【具体效果】复制体持续{8秒}（消耗编译标记延长至{11秒}），会留在原位跟着你同步跳跃与挥拍；它打出的球落在己方界内时可{弹起1次}，留给你补拍。` +
+      `【说明事项】<接发球时复制体也会跟随本体挥拍>；<复制体不会自行移动追球>，须靠站位分担覆盖范围。`,
+    jieli: d => `让靠近来球的一端{垫球传给另一端}，无复制体时垫给自己准备进攻。` +
+      `【释放方式】来球靠近本体或复制体时，${d ? '[点按技能键]默认高传，[前后推杆再按]可快传' : '[点按或向上拖技能键]高传，[横向拖技能键]快传'}；球到拍前后[亲手挥拍]补拍。` +
+      `【具体效果】离球更近的一端自动把球垫给另一端实现二打一联动；带着「编译标记」接力时{补拍更稳}。` +
+      `【说明事项】<垫球本身不会直接过网>，传到拍前后务必亲手出拍完成回击。`,
+    zangshu: '放出一只{落地反弹的假球}干扰对手判断，真球照常按物理飞行。' +
+      '【释放方式】回合中[点按技能键]即可释放；适合在真球刚飞出时释放，隐蔽诱使对手挥空。' +
+      '【具体效果】从本体（有复制体时也会同步从其位置）放出一只会落地弹跳的假球；无全屏提示，具隐蔽性。' +
+      '【说明事项】<打中假球会消耗对手该次挥拍，但假球不计分>，分数永远按真球结算。',
+
+    // 老陈
+    qiandao: '记录对手最近三次击球位置，两次同区即标为{习惯区}并强化后续技能。' +
+      '【触发方式】自动记录对手最近3次击球位置，当其中2次落在同一前场或同一后场时，将该区域标为习惯区。' +
+      '【具体效果】针对习惯区使用技能时：「预约击球」投影{跑得更快、守得更久}；「冻结窗格」铺出的冰面{前后更宽}；「查找替换」则{多改写1拍}。' +
+      '【说明事项】习惯区会随对手最近3次击球位置实时动态更新。',
+    yati: d => `挂上{替换规则}，将对手接下来的两次回球强行改写为机会球。` +
+      `【释放方式】[点按技能键]为对手挂上替换规则：${d ? '[向后推杆再按]改为网前机会球，[向前推杆再按]改为后场高球' : '[向底线拖技能键]改为网前机会球，[点按]默认改为中后场甜点高球'}。` +
+      `【具体效果】改写接下来{2次亲手回球}（已有习惯区时{多改写1拍}）。改写普通回球返还{6点能量}，改写进攻球返还{10点能量}；亲手反击替换球还会{提速、回12点体力并降低扣杀体耗}。` +
+      `【说明事项】仅对对手的亲手回球生效，发球与装置代接不触发改写。`,
+    yueqiu: d => `指定半场放出{投影代打}，自动追球回击最多两拍并返还能量。` +
+      `【释放方式】${d ? '[向网推杆再点按]预约前场，[直接点按]预约后场（[左右推杆]可指定投影所在球道）' : '[向网拖技能键并松手]预约前场，[直接点按]预约后场'}；<发球前即可提前布置>。` +
+      `【具体效果】投影在指定半场追击落点并智能扣杀、放短或推深，每次代打返还{5点能量}，最多接{2球}。常规持续{10秒}，预约「习惯区」延至{12秒}且跑动更快。` +
+      `【说明事项】<落入预约区域的发球也可由投影接回>；投影只守所预约的半场，另一半场须本体照顾。`,
+    shuangji: d => `在对方场地铺开持续10秒的{冰面}，让对手急停或转向时打滑失衡。` +
+      `【释放方式】[点按技能键]从对手脚下开始结冰，${d ? '[向网推杆再按]铺到后场、[向后推]选网前（[左右推]也可调整位置）' : '[拖动技能键]可调整前后位置'}；<发球前即可提前布置>。` +
+      `【具体效果】冰面铺开后持续{10秒}，对手在冰上急停或转向时会打滑；在「习惯区」铺冰时，冰面{前后覆盖更宽}。` +
+      `【说明事项】<对手起跳离地或走出冰面即可恢复>，冰面不影响空中球员。`,
+
+    // 果哥
+    jihui: '开局自带500金币，回球赢分攒钱依次购入{四大进阶装备升级形态}。' +
+      '【触发方式】亲手回球赚15金（完美共30金）、赢分赚100金、丢分扣120金；余额达600/900/1200/1600金时自动升档换装。' +
+      '【具体效果】依次购入{喷射跑鞋}（折返免体耗且起跳加速）、{动力战衣}（护盾抗控回体且减扣杀体耗）、{火箭球拍}（蓄满点火提速震退）、{火箭喷射器}（空中二段喷射升空）。' +
+      '【说明事项】<跌破当前档位门槛超过60金会降档变卖>；<余额降至0或以下立即负债入狱>，全属性大幅下降直至重回正数才会出狱。',
+    ganggan: '花费100金币{押注这一分}，赢分最高可按发球前300金标准返还。' +
+      '【释放方式】在发球前或回合中[点按技能键]，立即投入100金币完成押注。' +
+      '【具体效果】赢下这一分时：发球前押注返还{300金币}，开打后押注返还{200金币}。' +
+      '【说明事项】<每分最多押注1次，输掉该分则扣掉本金不退>；押注返还与金砖球奖金<每分合计最多350金币>。',
+    jiepan: '花费60金币向对手跑动路线撒出{三个红包}，踩中会停下弯腰捡钱。' +
+      '【释放方式】回合中[点按技能键]，扣除60金币朝对手移动路径撒出三个红包。' +
+      '【具体效果】红包持续{5秒}，对手在地面跑动踩中红包会被迫{停下来弯腰捡钱}，暴露出防守空当。' +
+      '【说明事项】<起跳飞过或绕行可避开红包>；<需等当前这批红包全被捡走或消失后，才可再撒一批>。',
+    qiquan: '花费50金币打出一记{金砖球}，震退接球者并在直接得分时多赚200金。' +
+      '【释放方式】[点按技能键]花费50金币进入准备，6秒内[亲手挥拍]将金砖球击出。' +
+      '【具体效果】对手接球时更难控制落点且会被{向后震退}；靠这只金砖球直接得分可额外赚取{200金币}。' +
+      '【说明事项】<6秒内未出拍则准备失效>；金砖球奖金与押注返还<每分合计最多350金币>。',
+
+    // 田楚
+    canying: '快速跑动至少0.8米后急停或转向攒{折影}，强化接球并回能回体。' +
+      '【触发方式】快速跑动至少{0.8米}后立即急停或反向转向，即可积攒1层折影（上限2层）。' +
+      '【具体效果】亲手接回对方来球时消耗折影，使{回球更稳}，并回复少量能量和体力（1层各回2点，2层各回3点）；满2层出球还会{带出假球}迷惑对手。' +
+      '【说明事项】「虚拍藏真」引接后的补拍过程会{暂时保留折影}，留给后续回球使用。',
+    jingxiang: d => `准备两拍{镜像球}，每次亲手回球都会同步飞出一真两假三只球。` +
+      `【释放方式】[点按技能键]准备镜像球，己方发球刚离拍时也可直接分出假球。准备期间[再按]可选线（${d ? '[向网推杆]选真球打深、[向后推]打短、[左右推]选球道' : '[向网拖技能键]选真球打深、[向后拖]打短'}，直接点按则沿正常击球方向）。` +
+      `【具体效果】接下来{2次}亲手回球时每拍分出{一真两假}；假球与真球外观完全相同，会先滞速短暂停住再追向落点，极大扰乱对手节奏。` +
+      `【说明事项】释放时对对手隐蔽无特写；<假球不计分，比赛得分只由真球决定>。`,
+    meida: '蓄势做{虚拍}引接来球，先送出假球并把真球轻垫在身前补拍。' +
+      '【释放方式】[点按技能键]准备虚拍，0.18秒后可引接一次拍前1.3米内的对方来球；待正常收拍结束后，[再按击球键]亲手补拍真球。' +
+      '【具体效果】引接瞬间先送出高速假球，同时将真球轻垫身前，短时间内亲手补拍会{明显更稳}，且已存的「折影」留给后续回球。' +
+      '【说明事项】释放对对手隐蔽；<引接不取消正常收拍动作>，若垫在身前的真球<未及时补拍落地仍会判失分>。',
+    shuizhong: d => `让过网飞行中的球{中途变线}，同时在原线路留下一只假球掩护。` +
+      `【释放方式】[点按技能键]准备下一拍水月球，也可标记刚打出的发球或回球；球过网后[再按一次技能键]变线，${d ? '[向网推杆再按]打深、[向后推]打短、[左右推]选球道' : '[向网拖技能键]打深、[向后拖]打短'}，[直接点按]自动挑向空当。` +
+      `【具体效果】变线瞬间真球改往新落区，原路留下一只先滞速再追落的假球迷惑对手。` +
+      `【说明事项】释放对对手隐蔽；<每球仅改线1次>，<球太低、快落地或已到对手拍前时会保留原线路>。`,
+
+    // 静川
+    kandong: '交替打出过网的长球与短球攒满两层{布局}，强化下拍高远吊球并回复。' +
+      '【触发方式】亲手交替打出过网的长球和短球（例如高远→吊球→高远），积满2层后在下一拍使用高远或吊球时自动兑现。' +
+      '【具体效果】兑现布局使该拍高远球或吊球{落点更加精准}，同时恢复{6点能量}与{5点体力}。' +
+      '【说明事项】<期间使用扣杀会把已积的布局层数留给后续>，不会白白浪费。',
+    jiezou: '留下帮忙回球的幻象，本体进入{6秒隐身}趁机悄悄跑位。' +
+      '【释放方式】在地面落地时[点按技能键]，立即在原地留下幻象并隐身，释放时无全屏提示。' +
+      '【具体效果】本体在地面跑动时{保持隐身6秒}；留下的幻象能帮忙打出普通回球，协助你掩护真实站位。' +
+      '【说明事项】<仅限地面释放>；本体亲手击球会<显形0.8秒>，<起跳至落地期间始终可见>（落地且显形结束后恢复剩余隐身）。<幻象不能起跳或扣杀>。',
+    tingyixia: '设下两拍战术陷阱，高远或吊球过网时会{按对手站位反方向变线}。' +
+      '【释放方式】[点按技能键]开启设局，随后亲手打出高远球或吊球即可在过网时自动触发。' +
+      '【具体效果】接下来{2次}亲手打出的高远或吊球在过网时识别对手：对手压网则{挑向底线}，退守后场则{直接放短}。' +
+      '【说明事项】<发球和扣杀会照常按原路线飞行>，同时保留剩余设局次数。',
+    biaozhi: d => `在对手场地上放下{标志桶}，挡住其地面跑动迫使绕行或起跳。` +
+      `【释放方式】[点按技能键]放在对手身前，${d ? '[向网推杆再按]可放到对手身后（[向后推]放得更靠网前）' : '[向网拖技能键]可放到对手身后'}；<发球前即可提前布置>。` +
+      `【具体效果】标志桶直接阻挡对手的地面奔跑路径，配合长短球调度打乱其回位节奏。` +
+      `【说明事项】<标志桶只挡地面跑动，羽毛球会照常飞过>；对手可${d ? '从侧面绕过或' : ''}起跳越过。`,
+
+    // 波波
+    shihua: '在低、中、高三个高度各接回一次球，完成{化石采样}即可回能回体。' +
+      '【触发方式】回合中分别在低、中、高三个高度亲手将球接回过网，集齐三层即完成一轮采样。' +
+      '【具体效果】每完成一轮采样，立即恢复{8点能量}与{10点体力}，鼓励立体抢点。' +
+      '【说明事项】<采样按实际触球点的高度记录>；<每分最多领取2轮奖励>。',
+    jibei: d => `在脚下升起持续12秒的{骨台}，站台击球更稳更远且强化猎航。` +
+      `【释放方式】[点按技能键]在脚下升起骨台，${d ? '[推杆再按]或[拖动技能键]' : '[拖动技能键]'}可选位置（<发球前即可提前布置>）；布置后[再按技能键]可控制升降。` +
+      `【具体效果】骨台持续{12秒}，最高升至{1.25米}；站台挥拍时{够球更远、接球更稳}，高点击球可打出俯冲。站在升起的骨台上发动「始祖鸟猎航」，飞行延至{4.2秒}且可{多接1拍}。` +
+      `【说明事项】骨台固定在原地，需注意及时降台防网前低球。`,
+    yimo: '展开双翼{腾空猎航}追球，翅膀自动调整高度以抢占高点挥拍。' +
+      '【释放方式】[点按技能键]展翼起飞，用[移动方向]追球，到位后[亲手挥拍]回击；飞行中[再按一次]可提前收翼降落。' +
+      '【具体效果】普通起飞持续{3.2秒}，最多接{2拍}；从升起的「脊骨高台」起飞可在{4.2秒内}最多接{3拍}，空中机动与击球宽容度同步增强。' +
+      '【说明事项】<收翼或结束后需1.6秒恢复期才可再次起飞>；飞行中仍须自己挥拍。',
+    weichui: d => `准备{骨尾甩击}，8秒内为接下来的两次亲手回球附上上挑或下压。` +
+      `【释放方式】[点按技能键]开启准备，默认随击球类型决定上挑或下压；也可${d ? '[向网推杆再按]选上挑、[向后推]选下压' : '[向网拖技能键]选上挑、[向后拖]选下压'}。随后正常[亲手挥拍]即可。` +
+      `【具体效果】{8秒内}强化两次亲手回球：上挑送向更深底线，下压让高点扣杀{凌厉俯冲}，较难够到的来球也更容易打稳。` +
+      `【说明事项】用尽{2次}强化机会或8秒结束后准备消散。`,
+
+    // 苗苗
+    dingzhou: '回球后移动或滑步攒{旋力}，打准下拍触发「流转」快收并回复。' +
+      '【触发方式】亲手回球后跑动、滑步或转体可积攒旋力（上限3层）；用2层或满3层旋力打准下一拍即可触发「流转」。' +
+      '【具体效果】触发「流转」会{加快收拍并恢复能量与体力}；在「回旋滑步」期间触发还会{返还1段滑步}（每次起势最多返还1次）。' +
+      '【说明事项】<旋力最多叠加3层>，击球时机偏差较大时无法触发「流转」。',
+    dianbu: '在地面或空中{滑步抢位}并积旋力，可换向连滑并借流转追加步数。' +
+      '【释放方式】地面或空中时，[按住方向点按技能键]滑出一步；上段结束后可换方向[再按]继续滑步，滑到位后[亲手挥拍]接球。' +
+      '【具体效果】滑步同时积攒「旋力」；若随后亲手打出「流转」回球，还能{免费追加1段滑步}用于快速回位或追击。' +
+      '【说明事项】<每次起势最多滑3段>；<滑步本身不会接球>，必须到位后自己挥拍。',
+    bianpai: d => `准备{两拍燕尾旋转}，过网后产生剧烈的漂向底线或急坠网前变线。` +
+      `【释放方式】[点按技能键]准备两拍旋转，准备期间[再按]切换长短（也可${d ? '[向网推杆再按]选漂长、[向后推]选急坠，[左右推杆]选侧旋方向' : '[向网拖技能键]选漂长、[向后拖]选急坠'}）；随后[亲手挥拍]触发。` +
+      `【具体效果】回球过网后突然漂长或急坠；携带的「旋力」越足、触球越准，{过网后的变线就越明显}。` +
+      `【说明事项】最多强化接下来{2次}亲手回球，高旋力配合精准触球收益最大。`,
+    jieli_jump: '转体腾身{大幅拔高空中够球范围}，空中还可再按俯冲抢点。' +
+      '【释放方式】[点按技能键]从地面转体起跳（也可在普通起跳后空中补升1次）；转体后[按住方向再按同键]俯冲抢点，到位后[亲手挥拍]。' +
+      '【具体效果】空中够球范围显著扩大，并能顺势积攒「旋力」与衔接滑步。' +
+      '【说明事项】<单次腾空期间转体和俯冲各限用1次>；<普通起跳后再用转体补升会多耗5点体力>。',
+
+    // 逐晨
+    gongxiu: '亲手接回对手快球时会{借力反击}，来球越快反击越猛并回复体力。' +
+      '【触发方式】亲手接回对手的高速来球或重扣时自动触发借力反击。' +
+      '【具体效果】来球越快，进攻回球{球速越猛、收拍越快}，并恢复少量体力（每分最多回复6次）。' +
+      '【说明事项】借力时仍可自由选择拍法，可用[吊球]借势放短，或按[扣杀]把力量顶回去。',
+    tongqin: d => `准备两次{高容错借力回球}，扩大够球范围并保证极高出球质量。` +
+      `【释放方式】[点按技能键]开启两次准备，随后[亲手挥拍]接回对方来球即可触发。` +
+      `【具体效果】够球范围增加{${d ? '25%' : '18%'}}、时机宽容度增加{${d ? '30%' : '20%'}}，回球质量保底{${d ? '95%' : '90%'}}；可用扣杀反抽或吊球收短，且可{同时附上纸镖或纸翼}。` +
+      `【说明事项】最多生效{2拍}；<不会按来球类型自动替你选拍>，请自行决定进攻或放短。`,
+    gongwei: '将接下来两拍折成{纸镖}，大幅减缓空中减速并保留过网冲劲。' +
+      '【释放方式】[点按技能键]进入准备，随后2次[亲手挥拍]将球击出即可折成纸镖。' +
+      '【具体效果】纸镖在空中减速较慢，{过网后仍保有凌厉冲劲}（平快球尤为明显），大幅缩短对手准备时间。' +
+      '【说明事项】最多强化{2拍}；可与「当场退回」「周报滑翔」同时生效，纸镖仍受球网物理判定。',
+    jiaban: '为接下来两拍加上{纸翼}，过网后先滑翔一段再收翼下坠改变时机。' +
+      '【释放方式】[点按技能键]进入准备，随后2次[亲手挥拍]击出即可附上纸翼。' +
+      '【具体效果】球过网后先平缓滑翔再突然收翼下坠，有效{欺骗对手提前起拍}；若同时附上「纸镖」，初速更快且节奏反差更明显。' +
+      '【说明事项】最多强化{2拍}；不改变击球本身的长短类别，需注意观察对手起拍时机。',
+
+    // 老南
+    lvyue: '交替打出短、攻、深球落界内可攒{底片}，借镜头招式稳回界内可回复。' +
+      '【触发方式】亲手交替打出短球、进攻球或深场球且落在界内，即可积累底片；借镜头主动技稳稳回球界内时消耗1格底片结算。' +
+      '【具体效果】消耗底片时{恢复能量与体力}，且在镜头招式生效期间提升移速、启动与甜区。' +
+      '【说明事项】<出界球不攒底片>；<每分最多通过消耗底片回复3次>。',
+    sanbu: d => `开启{慢镜取景}，对方界内来球接近时大幅降速以便从容到位回击。` +
+      `【释放方式】[点按技能键]开启取景状态；当对方界内球接近时自动触发慢镜，走位到位后[亲手挥拍]接回。` +
+      `【具体效果】飞行节奏降至{${d ? '54%，持续1.45秒' : '62%，持续1.25秒'}}，便于看清来球并选好最佳击球点。` +
+      `【说明事项】最多取景{2次}，<每段来球仅触发1次>；<球原本的落区不会改变>，对界外球不生效。`,
+    yipai: d => `准备{两拍复映}，保留高远、吊球或扣杀特点的同时将落区改近或改深。` +
+      `【释放方式】[点按技能键]准备两拍复映，准备期间[再按]可切换近/深（也可${d ? '[向网推杆再按]打深、[向后推]打近' : '[向网拖技能键]打深、[向后拖]打近'}）；随后[亲手挥拍]即可改线。` +
+      `【具体效果】在保持原本拍法特点的同时，将落点强制改为{更近或更深的目标区}，打对手一个措手不及。` +
+      `【说明事项】最多生效{2次}；<只有改向后能形成界内合法球路才会改线并消耗次数>，否则沿原路飞出。`,
+    jingmo: '准备{两拍快进}，球按原节奏起飞并在临近过网时沿原路陡然加速。' +
+      '【释放方式】[点按技能键]开启准备，随后2次[亲手挥拍]击出即可触发快进。' +
+      '【具体效果】球起飞阶段按常规节奏飞行，临过网时突然沿原路加速；可搭配「慢镜取景」或叠加「轨迹复映」实现变速变线。' +
+      '【说明事项】最多生效{2拍}；<球不会瞬移，仍沿原轨道加速>；<对方慢镜取景生效时，优先按慢镜速度飞行>。',
+
+    // 朱朱
+    moyun: '放技、回眸闪回或累计两次完美回球可积{墨涌}，命中后爆墨遮蔽对手。' +
+      '【触发方式】释放主动技能、触发「妩媚回眸」闪回，或累计2次完美回球均可积1层墨涌；每次成功回球过网消耗1层。' +
+      '【具体效果】对手接中带墨的球时，墨团会在其触球瞬间爆开，{短暂遮蔽附近对手的视野}。' +
+      '【说明事项】墨涌强化可以叠加，每次成功过网回球消耗1层。',
+    feibai: `准备两拍{藏羽隐球}，回球途中最长隐身${YY.zhuzhuRules.conceal}秒扰乱对手时机。` +
+      `【释放方式】[点按技能键]进入准备，随后2次[亲手挥拍]击出即可让球隐身。` +
+      `【具体效果】回球飞向对面途中最多隐身{${YY.zhuzhuRules.conceal}秒}，且自己仍能看见淡淡的球影；可叠加「妩媚回眸」的假球同步迷惑对手。` +
+      `【说明事项】最多生效{2拍}；<靠近对手或降到低位时会提前显形>；隐身不影响球的真实轨迹与触球时机。`,
+    liubai: `滑步换位并留下残影，接球分出{长短相反的假球}且可免费闪回。` +
+      `【释放方式】落地后[按住方向点按技能键]滑步并留残影（够得到来球时自动回击，也可亲手回球触发）；{${YY.zhuzhuRules.recall}秒内}[再按技能键]可免费闪回残影处。` +
+      `【具体效果】滑步接球或亲手回球时会分出{长短相反的一真一假两球}；闪回残影位置不耗能量且额外{积1层墨涌}。` +
+      `【说明事项】<仅限地面落地时滑步>；<长短两球中只有真球计分>，闪回窗口为${YY.zhuzhuRules.recall}秒。`,
+    luokuan: d => `准备{朱砂压线}，下次亲手稳接可将球精准校准到边线或极致贴网。` +
+      `【释放方式】[点按技能键]准备压线模式，[再按]切换到贴网模式（也可${d ? '[向网推杆再按]直接选压线、[向后推]选贴网' : '[向网拖技能键]直接选压线、[向后拖]选贴网'}）。${d ? '压线时触球[左右推杆]可选侧边线，松开则压底线。' : ''}` +
+      `【具体效果】在稳稳接住来球时，将球极限校准到{边线或贴网近点}，压迫对手防守边界。` +
+      `【说明事项】<勉强够到的球会沿原路飞出，且仍会消耗此次准备并多耗体力>，疲劳时请谨慎使用。`,
+
+    // 孙大帅
+    qiuyou: '交替打出两种花式或连回三球攒满{热手}，回能回体并强化下一次花式。' +
+      '【触发方式】交替完成两种不同主动花式，或连续亲手接回3球即可攒满热手。' +
+      '【具体效果】攒满立即恢复{6点能量}与{6点体力}；热手保留至下次主动花式发动，使「欧洲步换手」{多跨1步}、「篮板空接」{多托1球}，或「压哨绝杀」{威力更强}。' +
+      '【说明事项】热手效果在发动任意一次主动花式时消耗。',
+    ouzhou: '落地后{大步连续切入}，每一步均刷新突破回球的稳定性与空当威胁。' +
+      '【释放方式】地面落地后[按住方向点按技能键]跨出第一步，[再按同键]可换方向跨第二步（带着「热手」还能跨第三步）；随后[亲手挥拍]完成突破回球。' +
+      '【具体效果】每一步切入都会刷新下一次突破回球的强化，让回击{更稳且更容易攻向空当}。' +
+      '【说明事项】<仅限地面落地时切入>；跨步本身不自动接球，仍须自己出拍兑现。',
+    gongdan: '布下持续7秒的{篮板}，把落入范围的下降来球高高托起方便补拍。' +
+      '【释放方式】[点按技能键]在己方场地布下篮板；<发球前即可提前布置>。球被托起后走到球旁[亲手挥拍]或起跳抢点。' +
+      '【具体效果】将落入覆盖区的对手下降球托向高处，走到球旁补拍更准；带着「热手」时篮板{拦得更宽且能多托1只新来球}。' +
+      '【说明事项】<过网后下降的发球也可触发篮板>；球被托起后仍须亲手补拍过网。',
+    kongjie: '开启5秒{进攻倒计时}，越接近压哨时刻挥拍，球速与校准越强。' +
+      '【释放方式】[点按技能键]开启5秒倒计时，在倒计时结束前[亲手挥拍]击出下一拍。' +
+      '【具体效果】倒计时内提前出手也有稳快强化；越接近最后压哨时机出手，{球速与落点校准越接近极限}（携带「热手」时更加致命）。' +
+      '【说明事项】<5秒倒计时结束后准备自动消失>，务必在读秒结束前出手。',
+
+    // 云衡
+    guance: '接回快球、高点球或救低球，以及对手亲手接到{过载球}时，可回收缓存和能量。' +
+      '【触发方式】亲手接回快球、在高点击球或救低球，或让对手亲手接回你的过载球。' +
+      '【具体效果】每次回收{1格缓存和3点能量}，最多存{3格}。缓存用于保住下沉迷雾的剩余时间，或提高熔断反压的收益。' +
+      '【说明事项】<每拍最多回收一次，有空余缓存格时才能回收>。',
+    lingxin: '接下来两次亲手回球附上{过载}，消耗对手的体力，拖慢其后续回球。' +
+      '【释放方式】[点按技能键]准备10秒，在此期间[亲手挥拍回球]可连续附加两拍过载。' +
+      '【具体效果】对手亲手接球会额外消耗{14点基础体力}，其之后{2次回球更慢、更弱}，并为你触发一次负载回收。' +
+      '【说明事项】<准备和负担只在有效回球时扣除>。<装置代接可避开负担，熔断反压可吸收或解除过载>。',
+    kuorong: '在对面布下持续8秒的{天空迷雾}，遮住自己打过网的高球。' +
+      '【释放方式】[点按技能键]布雾，<发球前即可提前布置>。回合中[再按一次技能键]可免费下沉雾线。' +
+      '【具体效果】雾线从{2.35米}降至{1.85米}，可遮住更低的球。球降到雾线下或贴近接球者时会显形。' +
+      '【说明事项】<下沉消耗1格缓存；缓存为空时少1秒剩余时间>。',
+    rongzai: '立即解除收拍硬直和部分负面状态，扩大下一次{手动回球}的接球判定。' +
+      '【释放方式】回球前或收拍中[点按技能键]，在6秒内[亲手挥拍]打出快回球。' +
+      '【具体效果】清除过载、墨盲、耀眼和部分减速，回球恢复{5点体力}，最多用2格缓存提速，每格额外回5点体力。' +
+      '【说明事项】<吸收来球过载另回4点能量>。<倒地或被固定时，恢复站姿后即可发动>。',
+
+    // 小学生
+    kejian: '放招后进入{课间兴奋}并提速，10秒内接另一招即回复并强化下拍。' +
+      '【触发方式】完成一招主动技能后进入10秒兴奋状态；10秒内紧接着施放另一招不同技能即可触发。' +
+      '【具体效果】触发连招时恢复{6点能量}与{8点体力}，并让下一拍{打得更稳更远、收拍更快}。' +
+      '【说明事项】<每分最多触发3次奖励>；<重复释放同一招会沿用原计时，不触发奖励>。',
+    dixia: '让低空接到的来球{贴地钻过球网下方}，滑行中再按可依方向弹出。' +
+      '【释放方式】[点按技能键]准备，亲手接到2.25米以下的来球即可触发贴地钻网；球滑行时[再按同键]弹起：[按住前进]弹向后场、[按住后退]网前短弹、[松开方向]微旋弹。' +
+      '【具体效果】用罕见的网底贴地轨迹穿越防线，再用弹起节奏变化打乱对手站位。' +
+      '【说明事项】<高球、发球与串门抢拍会自动保留这次准备>，仅在接到2.25米以下常规来球时消耗。',
+    chuanmen: '距网3米内落地时{钻进对方半场}抢位，抢拍一记后自动回家并回复。' +
+      '【释放方式】在距网3米内落地状态下[点按技能键]钻进对方半场；等对手打出新的一拍后，按[扣杀]截杀、按[吊球]放短，或按[高远]快推（也可[再按技能键]提前回来）。' +
+      '【具体效果】成功抢拍后自动跑回己方半场，并立即{恢复能量与体力}。' +
+      '【说明事项】<必须距网3米内且在地面时才可钻过去>；<抢完1拍立即自动返回>。',
+    huanzuo: d => `在对手脚下画出{粉笔框}，0.6秒后将未离开框内的人搬到新座位。` +
+      `【释放方式】[点按技能键]自动挑选座位，${d ? '[向网推杆再按]选对方深场、[向后推]选浅场（[左右推]调整横向）' : '[拖动技能键]可自选新座位的深浅'}。` +
+      `【具体效果】0.6秒后仍落地站在框内的对手会被强行搬到新座位并{短暂失衡}，制造大面积空当。` +
+      `【说明事项】<对手若在0.6秒内起跳离地或跑出框则搬运落空>，但会{返还你6点能量}。`,
+
+    // 小管
+    suxieben: `趁对手跑动、腾空或击球时按写生，将这一刻{存成写真}供技能参照。` +
+      `【触发方式】发球后趁对手跑动、腾空、挥拍或刚回球时，图标亮黄即可按[写生]（键盘按 [U] 键）留影。` +
+      `【具体效果】记下对手位置、高度与移动方向；挥拍时或回球后{${sketchRules.window}秒内}趁球在飞写生，还会记下高远、吊球或扣杀拍法。顶部缩略图保留画面（仅自己可见），同一张画可反复用于出招。` +
+      `【说明事项】写生免费，写真保留{${sketchRules.life}秒}（得分暂停计时，下次发球继续）；成功写生{${sketchRules.cooldown}秒}后可重画覆盖旧画。`,
+    nuoxiang: `趁对手朝写真方向移动时{拉回画中位置}，也可拖动技能键直接挪动对手。` +
+      `【释放方式】写真有效且对手朝画中方向移动时，[点按挪像]将他拉回画中位置与高度；也可[拖动技能键]沿拖动方向直接挪动对手。` +
+      `【具体效果】3D 中偏离画中走向不超过{${sketchRules.directionTolerance}°}仍算同向，匹配后{${sketchRules.window}秒内}均可出招；拖动挪动可在{${sketchRules.shiftTime}秒内}最多移动{${sketchRules.shift}米}。` +
+      `【说明事项】画下原地起跳时，须等对手再次起跳至对应的「上升」「腾空」或「下落」阶段再按；<需有效写真才可使用>。`,
+    gaifeng: `写生记下拍法后，可预写或在飞行中{强行改写对手回球的拍法与球路}。` +
+      `【释放方式】[点按]将高远或扣杀改为{吊球}、吊球改为{高远}；[向己方底线拖动]将高远或吊球改为{扣杀}、扣杀改为{高远}。可提前[预写]等待，或在对手起拍/球飞行后{${sketchRules.window}秒内}补按改写。` +
+      `【具体效果】只要球仍在飞，便从当前位置直接变线；低球会依高度自动调整合法出球。` +
+      `【说明事项】预写需持有{${SKILLS.gaifeng.cost}点能量}，命中同类回球时才实际扣费；<预写在本回合写真有效期间持续等待>。`,
+    jiebi: `走进己方紫色影点再点按，即可{变成对手}并借用其装备的主动技能。` +
+      `【释放方式】写真有效时，走到己方紫色「借笔影点」[点按借笔]即可变身；也可[拖动技能键并松手]顺便沿拖动方向挪开对手（最多{${sketchRules.borrowShift}米}）。` +
+      `【具体效果】变身持续{${sketchRules.borrow}秒}，技能键换成对手此刻携带的两个主动技能，可用自己的能量按原条件施放；紫圈半径{${sketchRules.radius}米}，离圈后仍有{${sketchRules.window}秒}可借笔。` +
+      `【说明事项】画下他时若已在你这侧，紫圈落在画里原位；<变身到期后外观与原技能键恢复>。`,
+
+    // 霖余
+    jiyao: '纸车或戏台垫起来球后，{亲手补回同一球}可恢复9能量和8体力。' +
+      '【触发方式】「巡台纸车」或「翻板戏台」垫起对方来球后，走近并[亲手挥拍]将同一球成功打回过网。' +
+      '【具体效果】每次成功补拍过网，立即恢复{9点能量}与{8点体力}。' +
+      '【说明事项】<每次垫球最多触发1次奖励>，须亲手完成补拍。',
+    tianan: d => (d ? '拖动技能键选球道和前后深度，松手确定{纸车巡线终点}并驶出垫球。' : '沿球场前后拖动技能键，松手确定{纸车巡线终点}并驶出垫球。') +
+      `【释放方式】${d ? '[拖动技能键选球道和前后深度并松手]' : '[沿球场前后拖动技能键并松手]'}定终点（<发球前即可提前布置>）。行驶中[点按]刹车，[再拖]可免费改道，停稳后也可重新发车。` +
+      `【具体效果】纸车留场{14秒}，车头最多接{2拍}：地面将球垫向你，借戏台腾空则直接打过网；仍有次数时落地继续巡航。` +
+      `【说明事项】<纸车也可接过网的发球>；地面垫起后仍须自己补拍。`,
+    jiaoyan: '部署最多拦截两拍的{武生纸偶}，可搭纸车扩守区或借戏台自动截高。' +
+      '【释放方式】[拖动技能键]选武生落位（[直接点按]放身前），<发球前即可提前布置>。落地[再按]可主动跳起守高球；乘车[点按或向底线拖键]下车分守。' +
+      '【具体效果】持续{16秒}，自动截击附近过网来球（最多{2拍}，冠珠显示余次）。纸车经过会载它扩大守区并依站位打深或放短；戏台弹高时守区最大并自动下压高球；分开后纸车折返还能再接它。' +
+      '【说明事项】<武生也可截击过网的发球>；2拍次数耗尽即结束。',
+    fanlun: '布置可翻板两次的{翻板戏台}，弹起己方地面人员或机关并把低球垫向本人。' +
+      '【释放方式】[拖动技能键]布置位置，[直接点按]放脚边；<发球前即可提前布置>。14秒内可[再按技能键]免费翻板2次（间隔0.75秒）。' +
+      '【具体效果】每次翻板可弹起1.5米内己方地面的人或纸机关，也能把板前1只低球垫向你；纸车腾空直接反击，武生腾空自动截高。' +
+      '【说明事项】<翻板时也能垫起过网的低发球>；<同一只武生腾空仍共用其总计2拍次数>。',
+
+    // 沐秋
+    wuhou: '记录最近三次亲手回球按下的拍法，为自身叠加{移速、力量或回能}。' +
+      '【触发方式】亲手将球击出时按按键记录：按[吊球]、[高远]或[抽杀]分别填入一格（同类可叠加）。' +
+      '【具体效果】每格[吊球]使{移速+6%}，每格[高远]使{力量+6%}，每格[抽杀]使亲手回球{多回2能量}；集满三格即可用于育种或放藤。' +
+      '【说明事项】<挥空、发球、代打及拍打大嘴花均不计入>；花谱记录换分保留。',
+    luchao: '集满三拍后依花谱{种出十种功能植物之一}，同样的三拍换顺序仍为同种。' +
+      '【释放方式】集满三拍后，[点按技能键]播种（[拖动技能键]可选点），<发球前即可提前布置>。需再按的植株从播种起占用育种键，[黄圈亮起时再按]即可操作（回球换谱时仍操作原株）。' +
+      '【具体效果】种子{0.8秒}出苗、{2.6秒}成熟，持续{18秒}，最多同时留2株；相同三拍调换顺序种出同种植物。' +
+      '【说明事项】<需要操作的植株次数用尽、操作结束或消失后>，新配方才接回按键。' +
+      Object.entries(YY.BOTANY_RECIPES).map(([key, r]) => '【' + YY.botanyNotation([...key]) + '】' + r.name + '：' + r.text).join(''),
+    qianhua: '种下一株能用球拍{打过球网、落地扎根并咬人}的大嘴花。' +
+      '【释放方式】[点按技能键]种下大嘴花（<发球前即可提前布置>）；双方都能挑起地上的花或空中拍击它。' +
+      '【具体效果】花头随回合长大变重（{8秒成熟}），[高远键]打高、[抽杀键]打快（沐秋拍花更有力）。成熟后落地停留{2.5秒}扎根（持续12秒），咬住靠近的人{0.65秒}并使其{减速35%持续1.5秒}。' +
+      '【说明事项】<扎根前拍走花头可打断读条，仅扎根后会咬人>，且<双方都有可能被咬>；扎根满12秒或咬人3次后消失。',
+    xingyin: '集满三拍后在对方半场{依序放置三根吸取藤}，专捉腾空进入范围的对手。' +
+      '【释放方式】集满三拍后，[拖动技能键]选点或[点按]依次放前、中、后场（<发球前即可提前布置>）。首根耗22能量，后两根免费；每放一根，4秒黄圈重新计时。' +
+      '【具体效果】每根藤守场{12秒}，对手{腾空进入藤下2.85米内}立即被捕：<蓝藤>削弱起跳2.6秒；<粉藤>力量降30%持续2.3秒；<金藤>抽走18体力。' +
+      '【说明事项】<每次腾空最多触发1根藤>（重合时先放优先）；<超时4秒未放完则失去剩余次数并解锁花谱>，已放下的藤继续守场。',
+  };
+
+  const firstSentence = text => text.slice(0, text.indexOf('。') + 1);
+  for (const [id, copy] of Object.entries(SKILL_COPY)) {
+    const skill = SKILLS[id];
+    skill.prose = typeof copy === 'function' ? copy(false) : copy;
+    skill.desc = firstSentence(skill.prose);
+    if (typeof copy === 'function') {
+      skill.prose3d = copy(true);
+      skill.desc3d = firstSentence(skill.prose3d);
+    }
+    if (SKILL_COUNTERS[id]) skill.tip = SKILL_COUNTERS[id];
+  }
+  SKILLS.fanshe.tip='击球时避开反射板。遇到连弹，盯住最后一次转角，尽早往出球方向移动。';
+  SKILLS.dangteng.tip='重杀被藤弓接住会更快弹回。试着用轻球绕过藤弓，再判断对手会放短还是挑长。';
+  SKILLS.jindou.tip='第一拍后还可再追一次，先看余云是否还在；两次起落结束后再调动远端。';
+  SKILLS.jiezou.tip='施法没有提示；本体一起跳就会显形，提前看起跳位置防扣杀，别只盯着地面幻象。';
+  SKILLS.yimo.tip='普通起飞可接两拍，高台起飞可接三拍。看剩余羽片，趁收翼回击。';
+  YY.DEPTH_SKILLS=new Set(['jingxiang','shuizhong','diban','baozi','hongxian','jiewang','youyou','yati','bianpai','yipai','huanzuo','luokuan','biaozhi']);
+  YY.cleanSkillAim = function (a) {
+    if (typeof a === 'number') return Number.isFinite(a) ? Math.max(-1, Math.min(1, a)) : 0;
+    if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return 0;
+    const n = Math.hypot(a.x, a.y), k = Math.max(1, n);
+    return { x: a.x / k, y: a.y / k };
+  };
+  YY.skillVector = function (id, raw) {
+    const a = YY.cleanSkillAim(raw), manual = typeof a === 'object' && Math.hypot(a.x, a.y) > .08;
+    const angle = id === 'fanshe' ? (a > .3 ? 18 : a < -.3 ? 55 : 35) * Math.PI / 180 : id === 'shensuo' ? .72 : id === 'yueliang' ? .72 : id === 'dangteng' ? .55 : .12;
+    const n = manual ? Math.hypot(a.x, a.y) : 1;
+    return { x: manual ? a.x / n : (a < -.3 && id !== 'fanshe' ? -1 : 1) * Math.cos(angle), y: manual ? a.y / n : Math.sin(angle), r: manual ? Math.min(1, n) : .62, manual, ...(typeof a==='number'&&a?{scalar:a}:{}) };
+  };
+  YY.MARKET_TIERS = [
+    { max:99, name:'破产求生', racket:'破烂木拍', shoe:'光脚', color:'#b79072', move:.9, power:.82, reach:.94, jump:.92 },
+    { max:299, name:'变卖装备', racket:'木拍', shoe:'拖鞋', color:'#d6ad75', move:.95, power:.92, reach:.96, jump:.95 },
+    { max:599, name:'标准装备', racket:'合金球拍', shoe:'运动鞋', color:'#ffcf5a', move:1, power:1, reach:1, jump:1 },
+    { max:899, name:'喷射跑鞋', racket:'合金球拍', shoe:'喷射跑鞋', color:'#4ecbff', move:1.05, power:1.04, reach:1.02, jump:1.04 },
+    { max:1199, name:'动力战衣', racket:'合金球拍', shoe:'喷射跑鞋', color:'#52e3a8', move:1.08, power:1.09, reach:1.04, jump:1.06 },
+    { max:1599, name:'火箭球拍', racket:'火箭球拍', shoe:'喷射跑鞋', color:'#ff9e44', move:1.11, power:1.15, reach:1.07, jump:1.08 },
+    { max:9999, name:'火箭喷射器', racket:'火箭球拍', shoe:'喷射跑鞋', color:'#ff6e48', move:1.14, power:1.22, reach:1.1, jump:1.12 },
+  ];
+  [{accel:.86},{accel:.92},{accel:1},{accel:1.28},{accel:1.32,smashCost:.85},
+   {accel:1.36,swing:.92,smashCost:.85,timing:1.1},{accel:1.4,swing:.9,smashCost:.82,timing:1.12}]
+    .forEach((v,i)=>Object.assign(YY.MARKET_TIERS[i],v));
+  // 比赛与形态图鉴共用同一组档位。
+  ['赤脚持破木拍，移动变慢、起跳和扣杀变弱，救边线球时需要更早到位。',
+   '换上拖鞋和木拍，跑动与扣杀比赤脚时有所恢复，触球范围仍小于标准装备。',
+   '开局携带500金币，以常规移动、起跳和击球能力出场。亲手接回对方来球就能攒钱升档。',
+   '高速折返免除急停体耗。喷口就绪时，折返加速0.45秒，或在起跳时加速0.35秒。两种动作共用冷却，分别为1.8秒和1.6秒。',
+   '入档和每分开始时获得护盾。可抵消一次击退、打滑、捡红包等控制，并恢复10点体力。盾破后亲手回球4次可补盾。接杀和救低球更稳，扣杀体耗降低15%。',
+   '亲手回球蓄1格，完美回球蓄2格，满3格后点火就绪。扣杀、平抽或推球会消耗点火，球速提高24%并震退接球者。吊球或网前球会过网急坠。高远和挑球保留点火，可留到下一分。',
+   '火箭球拍改为2格点火。腾空后再按一次起跳，可二段喷射并滞空0.36秒，每次腾空限用一次。喷射滞空期间扣杀提速12%，点火就绪时提高到32%。'].forEach((perk, i) => { YY.MARKET_TIERS[i].perk = perk; YY.MARKET_TIERS[i].min = i ? YY.MARKET_TIERS[i - 1].max + 1 : 1; });
+  // 负债（金币 ≤ 0）：囚服、手铐、脚镣，整体变慢
+  YY.MARKET_DEBT = { name:'负债入狱', racket:'铐着手的旧木拍', shoe:'脚镣布鞋', color:'#ff7a45', move:.9, power:.76, reach:.9, jump:.85, max:0, min:-999,
+    perk:'余额降到0金或以下立即入狱。脚镣限制移动、起跳和触球范围，扣杀也会变弱。余额恢复为正数后立即出狱，按当时余额重新配装。' };
+  YY.MARKET_MIN = -999;
+  YY.marketValue = value => typeof value === 'object' ? (value.equipCoins ?? value.coins) : value;
+  YY.marketTier = value => Math.max(0, YY.MARKET_TIERS.findIndex(t => YY.marketValue(value) <= t.max));
+  YY.marketDebt = value => YY.marketValue(value) <= 0;
+  YY.marketRocketCapacity = market => {
+    const tier = YY.marketTier(market);
+    return tier >= 6 ? 2 : tier === 5 ? 3 : 0;
+  };
+  /** 金币对应的装备档：负债时返回 MARKET_DEBT */
+  YY.marketStyle = coins => YY.marketDebt(coins) ? YY.MARKET_DEBT : YY.MARKET_TIERS[YY.marketTier(coins)];
   // 技能说明里的标记：{关键效果}  [操作 / 方向键]  <代价 / 风险>
   const RICH = { '{': ['key', '}'], '[': ['op', ']'], '<': ['risk', '>'] };
   /** 拆成带类型的文字段：[{ t, k: null | 'key' | 'op' | 'risk' }] */
@@ -155,9 +949,14 @@
     panel: '#ffffff', shorts: '#1c1f33', shorts2: '#0f111e', sock: '#ffffff', shoe: '#ffffff', grip: '#222',
     skin: '#f3c9a5', skin2: '#d9a37d', outline: '#1a0f19', eye: '#2b1a12', band: '#ffffff', wrist: '#ffffff',
   }, o);
+  delete SKILLS.tangqiu.aim;
   const NEW_LOOKS = {
+    xiaoguan:L({name:'小管',identity:'painter',gender:'male',ageYears:28,shortHair:true,hair:'part',glasses:'round',frame:'#58402d',shirt:'#f5e8c7',shirt2:'#d46739',panel:'#344d9b',trim:'#d77d40',stripe:'#4359a9',hairC:'#29252a',hairHi:'#51444a',shorts:'#354b98',shorts2:'#233261',sole:'#bc6336',racket:'#34498a',racket2:'#ffc17d',wrist:'#d7974d',num:'',swoosh:'117,168,227'}),
+    linyu:L({name:'霖余',identity:'analyst',gender:'male',shortHair:true,hair:'side',glasses:'rect',frame:'#996428',shirt:'#226c72',shirt2:'#134549',panel:'#faf0cf',trim:'#df9251',stripe:'#e8c278',hairC:'#37282a',hairHi:'#755047',shorts:'#1a434a',shorts2:'#163238',sole:'#ca7748',racket:'#6bcdc0',racket2:'#fed9a4',wrist:'#d58d55',num:'',swoosh:'103,215,195'}),
+    muqiu:L({name:'沐秋',identity:'botanist',gender:'female',hair:'bun',hairpin:'ginkgo',skirt:true,stockings:'#f0f0eb',sock:'#f0f0eb',shoe:'#f4f4ea',shirt:'#ece9cc',shirt2:'#64775a',panel:'#427557',trim:'#d9ae56',stripe:'#a5bb75',hairC:'#56382d',hairHi:'#9b6a4b',shorts:'#457256',shorts2:'#284e3e',sole:'#52795f',racket:'#759969',racket2:'#f4cf79',wrist:'#dfa955',num:'',swoosh:'170,216,125'}),
+    pupil:L({name:'小学生',identity:'pupil',hair:'bowl',shirt:'#f4e9c8',shirt2:'#b8c5b9',panel:'#2f667e',trim:'#ef614e',stripe:'#39798c',shorts:'#245064',shorts2:'#153345',skin:'#f5ceab',skin2:'#d69f79',hairC:'#292025',hairHi:'#685344',shoe:'#fff0cb',sole:'#e7aa47',racket:'#f5ca60',racket2:'#68cfc6',wrist:'#f2c766',num:'',swoosh:'255,207,98',headScale:1.12}),
     xiaohong: L({
-      name: '小红', hair: 'side', glasses: 'rect', shirt: '#e8364f', shirt2: '#9c1630', panel: '#1d2a4d', trim: '#ffd23f', stripe: '#e8364f',
+      name: '小红', hair: 'side', shortHair: true, gender: 'male', glasses: 'rect', shirt: '#e8364f', shirt2: '#9c1630', panel: '#1d2a4d', trim: '#ffd23f', stripe: '#e8364f',
       shorts: '#1d2a4d', shorts2: '#111a33', skin: '#f2c6a0', skin2: '#d49d77',
       hairC: '#1b1418', hairHi: '#4b3640', band: '#ffd23f', sole: '#e8364f', racket: '#ff3d6b', racket2: '#ffd23f',
       wrist: '#1d2a4d', num: '1', swoosh: '255,120,140',
@@ -169,7 +968,7 @@
       eye: '#3a2020', wrist: '#ffd6e8', num: '3', swoosh: '255,160,200', blush: 0.4,
     }),
     ruibao: L({
-      name: '王瑞', hair: 'buzz', shirt: '#ffb02e', shirt2: '#cc7a0a', panel: '#fff3d6', trim: '#ff6a3d', stripe: '#ffb02e',
+      name: '瑞宝', hair: 'buzz', shirt: '#ffb02e', shirt2: '#cc7a0a', panel: '#fff3d6', trim: '#ff6a3d', stripe: '#ffb02e',
       shorts: '#2b3a67', shorts2: '#1a2546', skin: '#f1c39b', skin2: '#d39b72', chubby: true,
       hairC: '#2a1a10', hairHi: '#5a3a24', sole: '#ff6a3d', racket: '#ff8c1a', racket2: '#fff3d6',
       wrist: '#ff6a3d', num: '8', swoosh: '255,200,90',
@@ -180,9 +979,9 @@
       racket: '#22e28f', racket2: '#c6ff5c', shoe: '#e9fff4', num: '5', swoosh: '120,255,180',
     }),
     tianchu: L({
-      name: '田楚', hair: 'bangs', shirt: '#1d2236', shirt2: '#0b0e1a', panel: '#9ff0ff', trim: '#9ff0ff', stripe: '#9ff0ff',
+      name: '田楚', hair: 'part', glasses: 'rect', gender: 'male', ageYears: 29, shirt: '#263d58', shirt2: '#142439', panel: '#b4e3e8', trim: '#9fd9df', stripe: '#9fd9df',
       shorts: '#0d0f19', shorts2: '#05060c', skin: '#efc6a3', skin2: '#cf9a76',
-      hairC: '#e9eef8', hairHi: '#ffffff', band: '#9ff0ff', shoe: '#11131f', sole: '#9ff0ff', grip: '#9ff0ff',
+      hairC: '#242a32', hairHi: '#505e6b', band: '#9fd9df', shoe: '#172633', sole: '#9fd9df', grip: '#9fd9df',
       racket: '#c9f6ff', racket2: '#5b6cff', wrist: '#9ff0ff', outline: '#05060c', eye: '#3a6a88', num: '0', swoosh: '160,240,255',
     }),
     xingxing: L({
@@ -202,10 +1001,10 @@
       shirt: '#d9822b', shirt2: '#9c5416', panel: '#2b1d14', trim: '#ffcf5a', stripe: '#d9822b',
       shorts: '#3b2a1f', shorts2: '#24180f', skin: '#e8b78e', skin2: '#c98f65',
       hairC: '#22170f', hairHi: '#4a3524', band: '#ffcf5a', sole: '#ffcf5a', racket: '#ff9d2e', racket2: '#2b1d14',
-      eye: '#24160c', wrist: '#ffcf5a', num: 'GG', swoosh: '255,180,90',
+      eye: '#24160c', wrist: '#ffcf5a', num: '果', swoosh: '255,180,90',
     }),
     laochen: L({
-      name: '老陈', hair: 'part', glasses: 'round', slim: true,
+      name: '老陈', hair: 'part', glasses: 'round', mature: true, slim: true,
       shirt: '#2fb5a8', shirt2: '#17786f', panel: '#e9fbf7', trim: '#ffffff', stripe: '#2fb5a8',
       shorts: '#2b3340', shorts2: '#1a2029', skin: '#f2cfae', skin2: '#d6a882',
       hairC: '#1c1a1a', hairHi: '#4a4444', sole: '#6fe3d0', racket: '#6fe3d0', racket2: '#ffffff',
@@ -219,79 +1018,145 @@
       wrist: '#ff3d6b', num: '99', swoosh: '255,90,140',
     }),
     zhu: L({
-      name: '朱老师', hair: 'gray', glasses: 'round', age: true, whistle: true, shirt: '#1f8a5b', shirt2: '#0f5c3b', panel: '#ffffff', trim: '#ffffff', stripe: '#ffffff',
+      name: '静川', hair: 'gray', glasses: 'round', age: true, whistle: true, shirt: '#1f8a5b', shirt2: '#0f5c3b', panel: '#ffffff', trim: '#ffffff', stripe: '#ffffff',
       shorts: '#173b2c', shorts2: '#0c2419', skin: '#ecc19b', skin2: '#c99670',
       hairC: '#b9bec8', hairHi: '#eef1f6', band: '#ffffff', sole: '#1f8a5b', racket: '#2fd38a', racket2: '#ffffff',
       eye: '#2a2018', wrist: '#ffffff', num: '50', swoosh: '140,255,190',
     }),
+    bobo: L({name:'波波',hair:'mess',glasses:'round',shirt:'#c5a166',shirt2:'#745238',panel:'#eee0b7',trim:'#5b7256',stripe:'#9d7548',shorts:'#485543',shorts2:'#2a382a',hairC:'#45382c',hairHi:'#80694d',num:'',racket:'#e3b764',racket2:'#f5e7bd',sole:'#ab8050',swoosh:'233,184,102',identity:'fossil'}),
+    miaomiao: L({name:'苗苗',hair:'ponytail',buff:true,shirt:'#277f7d',shirt2:'#13534f',panel:'#e9f3e8',trim:'#9cdec7',stripe:'#eaf2dd',shorts:'#1f4d4c',shorts2:'#123738',hairC:'#142f37',hairHi:'#33535b',num:'16',racket:'#75d7c5',racket2:'#f3f2d7',sole:'#c0e4ce',swoosh:'100,215,198',identity:'athlete'}),
+    mage: L({name:'逐晨',hair:'part',glasses:'rect',shirt:'#e1ddd1',shirt2:'#9c9b93',panel:'#faf3dd',trim:'#d68d52',stripe:'#ded7c7',shorts:'#353e4a',shorts2:'#202831',hairC:'#272a2d',hairHi:'#52575b',num:'',racket:'#dfae68',racket2:'#f7dfb4',sole:'#81979f',swoosh:'245,185,87',identity:'office'}),
+    nan: L({name:'老南',hair:'gray',age:true,shirt:'#263e64',shirt2:'#12243e',panel:'#39587f',trim:'#c6d5df',stripe:'#718ea9',shorts:'#1c2c45',shorts2:'#0e1b2c',hairC:'#c2c8ce',hairHi:'#f3efdf',num:'',racket:'#a4c3da',racket2:'#e8e5cf',sole:'#91a7bd',swoosh:'155,184,229',identity:'contract'}),
+    zhuzhu: L({name:'朱朱',hair:'long',tank:true,dress:true,stockings:'#34303c',lip:'#a83955',hairpin:true,shirt:'#28232f',shirt2:'#15131d',panel:'#38303e',trim:'#d4b27e',stripe:'#d4b27e',shorts:'#27212d',shorts2:'#17141f',sock:'#34303c',shoe:'#80364e',sole:'#bd7990',skin:'#f1c8b4',skin2:'#ce9d8c',hairC:'#171420',hairHi:'#55404c',num:'',racket:'#c4899a',racket2:'#e8c88d',wrist:'#25202e',swoosh:'221,179,190',identity:'calligraphy'}),
+    sun: L({name:'孙大帅',hair:'crew',chubby:true,belly:1.03,tank:true,headband:true,shirt:'#de8543',shirt2:'#9c482c',panel:'#293e4e',trim:'#ffe0a5',stripe:'#ffe0a5',shorts:'#283e50',shorts2:'#192b3b',hairC:'#211c1b',hairHi:'#675047',band:'#f5dbb2',num:'23',racket:'#edac62',racket2:'#fff0cd',sole:'#e5a055',shoe:'#f3e4ca',wrist:'#f4d9b1',swoosh:'255,183,105',identity:'basketball'}),
+    dong: L({name:'云衡',hair:'receding',age:true,glasses:'rect',brow:true,shirt:'#173d43',shirt2:'#10272f',panel:'#234d51',trim:'#83dcc3',stripe:'#75b2b9',shorts:'#1b2b39',shorts2:'#111e2c',hairC:'#62656a',hairHi:'#afb1ad',num:'',racket:'#76d9bc',racket2:'#cbefdf',shoe:'#263b49',sole:'#8ed6c7',wrist:'#172b35',swoosh:'127,225,200',identity:'architect'}),
+
+
   };
 
   // ---------- 角色 ----------
   // fx：基础属性偏移；lock：解锁说明（故事关卡 id）
   const CHARS = [
-    { id: 'lingfeng', look: 0, title: '追风少年', skill: 'yuyue', passive: 'yihan', acts: ['yuyue', 'tafeng', 'fengkou'], fx: {},
-      bio: '刚转学到星光城的新生，捡到一只会说话的羽毛球后，被卷进了拯救老球馆的大冒险。没有短板，也没有绝活——但成长最快。' },
-    { id: 'canglan', look: 1, title: '潮汐守望者', skill: 'chaolai', passive: 'dishui', acts: ['chaolai', 'tongyin', 'huichao'], fx: { regen: 0.08, stamCost: -0.05, control: 0.04, power: -0.03 },
-      bio: '羽跃社的老社员，习惯第一个到、最后一个关灯。体能与防守可靠，却总把维护球馆的事揽在自己身上。她正在学习：让别人一起承担，也是一种信任。' },
-    { id: 'xiaohong', look: 'xiaohong', title: '理科社长', skill: 'fanshe', passive: 'biaochi', acts: ['fanshe', 'zipao', 'pingyi'], fx: { power: 0.1, jump: 0.03, control: -0.05, stamCost: 0.04 }, lock: '0-3',
-      bio: '羽跃社社长，喜欢把训练写成公式的理科生。重杀犀利，却容易急着一拍结束；他开始明白，计划也要为失误和伙伴留出位置。与星星一起走过的十二盏路灯，是一天最慢的路。' },
-    { id: 'ranran', look: 'ranran', title: '甜心网前手', skill: 'tangqiu', passive: 'hudie', acts: ['tangqiu', 'hongxian', 'jiewang'], fx: { touch: 0.12, control: 0.05, power: -0.07, stamCost: 0.03 }, lock: '2-1',
-      bio: '被星星拉来参观后，迷上网前轻轻一放的细腻手感。她擅长用小动作改变局面，也敢提醒社长安排休息。开放日里，她希望让新手接住自己的第一个球。' },
+    { id: 'lingfeng', look: 0, title: '追风少年', skill: 'yuyue', passive: 'yihan', acts: ['yuyue', 'tafeng', 'fengkou'], fx: {}, lock: '4-3',
+      bio: '15 岁，周六课最小的学生。膝盖贴满创可贴，什么球都扑。南岸画像说他“低价值”，他却一次次从脚印上爬起来：扑空了，也算一步。' },
+    { id: 'canglan', look: 1, title: '潮汐守望者', skill: 'chaolai', passive: 'dishui', acts: ['chaolai', 'tongyin', 'huichao'], fx: { regen: 0.08, stamCost: -0.05, control: 0.04, power: -0.03 }, lock: '4-2',
+      bio: '22 岁，鹅湾渡口的撑船人，田楚当年的混双搭档。四年没问出口的告别，和一只密封保存的决赛旧球，被她一起带在身边。' },
+    { id: 'xiaohong', look: 'xiaohong', title: '三十七页计划', skill: 'fanshe', passive: 'biaochi', acts: ['fanshe', 'zipao', 'pingyi'], fx: { power: 0.1, jump: 0.03, control: -0.05, stamCost: 0.04 }, lock: '2-3',
+      bio: '18 岁的男生，丁丁高中三年的同桌，理科第一。侧分黑发、方框眼镜和红色球衣，随身带着计划板。喜欢把角度都算好，也喜欢星星。37 页的计划书里，有一页始终不知道怎么写。' },
+    { id: 'ranran', look: 'ranran', title: '甜心网前手', skill: 'tangqiu', passive: 'hudie', acts: ['tangqiu', 'hongxian', 'jiewang'], fx: { touch: 0.12, control: 0.05, power: -0.07, stamCost: 0.03 }, lock: '2-2',
+      bio: '18 岁，在鹅湾夜市做蝴蝶结发饰。网前手感极好，说话直接，爱笑。她的球、她的去向和她喜欢的人，都要由她自己选择。' },
     { id: 'ruibao', look: 'ruibao', title: '移动城墙', skill: 'diban', passive: 'zheteng', acts: ['diban', 'huiguo', 'baozi'], fx: { reach: 0.08, defense: 0.1, move: -0.06, regen: 0.06 }, lock: '1-2',
-      bio: '王瑞，朋友们叫他瑞宝。热爱包子，也珍惜每一个回合。和小红、丁丁、猴子从初中起就是一伙的。稳定防守是他的拿手好戏，可他最不想听到的一句话是“你就负责挡着”。' },
+      bio: '18 岁，王记包子铺的儿子，丁丁从小的兄弟。嗓门比蒸笼汽还响，最爱说“挺好的”。他心里的两面墙，藏着一张没交的志愿确认单。' },
     { id: 'xingxing', look: 'xingxing', title: '追光的星星', skill: 'yueliang', passive: 'yekong', acts: ['yueliang', 'xingmen', 'zhongli'], fx: { touch: 0.08, move: 0.05, accel: 0.04, power: -0.04 }, lock: '2-4',
-      bio: '文艺委员，天文社社长，笑起来眼睛弯成月牙。网前球又快又刁，像流星划过。和小红是从小学起的同桌，晚自习后总是一起走那段有路灯的小路。' },
-    { id: 'dingding', look: 'dingding', title: '穿线机之子', skill: 'shensuo', passive: 'jixie', acts: ['shensuo', 'xuanpai', 'youyou'], fx: { move: 0.08, accel: 0.1, power: -0.08, handling: -0.05 }, lock: '3-2',
-      bio: '家里开穿线铺，背得出每支球拍的平衡点和中杆硬度。个子小、跑得快，像只装了弹簧的松鼠。和猴子是多年的 Dota2 开黑搭档，打球和打游戏一样急：总想一波推完。' },
-    { id: 'houzi', look: 'houzi', title: '乐天猿人', skill: 'jindou', passive: 'liansha', acts: ['jindou', 'dangteng', 'haomao'], fx: { handling: -0.1, defense: 0.1, reach: 0.06, touch: 0.04, power: 0.04, move: -0.03, jump: -0.06, stamCost: 0.03 }, lock: '1-4',
-      bio: '肚子圆、脸小、眉骨高，长得像课本里的北京猿人，于是从初中起就叫“猴子”。性格随和，天塌下来也先说“问题不大”。手机不离手，和丁丁是 Dota2 的老搭档。跑动不多，却会驾云抢高点、荡藤换位，还能叫小猴帮忙守场。' },
-    { id: 'lu', look: 'lu', title: '气氛担当', skill: 'fuzhi', passive: 'rizhi', acts: ['fuzhi', 'fanghuo', 'bug'], fx: { power: 0.06, reach: 0.06, regen: 0.04, move: -0.07, jump: -0.05 }, lock: '4-2',
-      bio: '电脑社社长，随身带着胜率模型和冷笑话。和老陈好到连上厕所都要结伴。起初只相信模型，后来发现：不能被一个数字说清的人，才值得继续了解。' },
-    { id: 'laochen', look: 'laochen', title: '表格里的温度', skill: 'yati', passive: 'qiandao', acts: ['yati', 'yueqiu', 'shuangji'], fx: { move: 0.06, jump: 0.06, control: 0.08, stamCost: -0.06, power: -0.1, defense: -0.04 }, lock: '4-5',
-      bio: '路先森形影不离的密友，热情得像一杯随时续满的热水。最爱整理数据，签到表到他手里都会变得干干净净。瘦得像根竹竿，一顿能吃四碗饭也不长肉。他一直觉得自己只配坐在场边记数据。' },
-    { id: 'guoge', look: 'guoge', title: '健身房投资人', skill: 'ganggan', passive: 'jihui', acts: ['ganggan', 'jiepan', 'qiquan'], fx: { power: 0.09, jump: 0.04, stamCost: 0.14, regen: -0.08, control: -0.08, move: -0.03 }, lock: '5-5',
-      bio: '健身房常驻会员，胸肌比课本厚，能躺着绝不坐着。典型的投机主义者：哪边要赢就往哪边站，“分散投资”是口头禅。爆发力惊人，耐力却经不起三个回合的拉锯。' },
-    { id: 'tianchu', look: 'tianchu', title: '镜花水月', skill: 'jingxiang', passive: 'canying', acts: ['jingxiang', 'meida', 'shuizhong'], fx: { power: 0.05, control: 0.05, jump: 0.06, touch: 0.04, stamCost: 0.05 }, lock: '7-5',
-      bio: '寒星中学的王牌，冷静而神秘。同一个引拍动作能打出三种球——“你看到的，未必是真的。”' },
-    { id: 'zhu', look: 'zhu', title: '球馆的老朱', skill: 'jiezou', passive: 'kandong', acts: ['jiezou', 'biaozhi', 'tingyixia'], fx: { control: 0.1, touch: 0.06, defense: 0.05, move: -0.08, jump: -0.08, regen: -0.04 }, lock: '6-5',
-      bio: '教了三十年物理的朱老师，打了三十五年羽毛球。保温杯里泡着枸杞，口袋里装着哨子，每天傍晚准时出现在球馆，和学生们“切磋两拍”。跑得不快，但球总能落在你最难受的地方。' },
+      bio: '18 岁，天文爱好者，冉冉最好的朋友。考去了两千三百公里外的高原，怕让别人等。她的计划只有一行：如果下雨，就算了，直接说。' },
+    { id: 'dingding', look: 'dingding', title: '听球机的制造者', skill: 'shensuo', passive: 'jixie', acts: ['shensuo', 'xuanpai', 'youyou'], fx: { move: 0.08, accel: 0.1, power: -0.08, handling: -0.05 }, lock: '0-4',
+      bio: '18 岁，丁记穿线铺的儿子。四年没打球，却修好了和师兄小时候画过的听球机。他什么都想够到、修好，只差一句不再等以后的话。' },
+    { id: 'houzi', look: 'houzi', title: '乐天猿人', skill: 'jindou', passive: 'liansha', acts: ['jindou', 'dangteng', 'haomao'], fx: { handling: -0.1, defense: 0.1, reach: 0.06, touch: 0.04, power: 0.04, move: -0.03, jump: -0.06, stamCost: 0.03 }, lock: '1-3',
+      bio: '18 岁，丁丁的 Dota2 搭档。飞鹅网吧二楼的主播，常驻观众七个。口头禅“问题不大”，全剧最没有秘密的人，只是怕大家都走了。' },
+    { id: 'lu', look: 'lu', title: '气氛担当', skill: 'fuzhi', passive: 'rizhi', acts: ['fuzhi', 'jieli', 'zangshu'], fx: { power: 0.06, reach: 0.06, regen: 0.04, move: -0.07, jump: -0.05 }, lock: '5-2',
+      bio: '20 岁，南岸暑期实习生，鹅湾杯胜率模型的作者。格子衫、眼镜和冷笑话。预测被打破时，嘴上说不可能，心里却在笑。' },
+    { id: 'laochen', look: 'laochen', title: '表格里的温度', skill: 'yati', passive: 'qiandao', acts: ['yati', 'yueqiu', 'shuangji'], fx: { move: 0.06, jump: 0.06, control: 0.08, stamCost: -0.06, power: -0.1, defense: -0.04 }, lock: '5-3',
+      bio: '20 岁，南岸暑期实习生，负责给旧球贴标签、填签到表。看到十五岁的凌风被写成“低价值”，他决定不再只替别人记分。' },
+    { id: 'guoge', look: 'guoge', title: '健身房投资人', skill: 'ganggan', passive: 'jihui', acts: ['ganggan', 'jiepan', 'qiquan'], fx: { power: 0.09, jump: 0.04, stamCost: 0.14, regen: -0.08, control: -0.08, move: -0.03 }, lock: '6-2',
+      bio: '31 岁，“果然健身”老板，鹅湾杯本地赞助人。竞猜的单位是王记包子。哪边要赢就站哪边，直到这一次，押了小概率。' },
+    { id: 'tianchu', look: 'tianchu', title: '镜花水月', skill: 'jingxiang', passive: 'canying', acts: ['jingxiang', 'meida', 'shuizhong'], fx: { power: 0.04, control: 0.09, jump: 0.06, touch: 0.07, move: 0.04, accel: 0.06 }, lock: '9-5',
+      bio: '29 岁，戴眼镜的青年教练，丁丁的师兄，南岸青训总监兼首席读羽师。短黑发、深蓝运动外套，神情沉静。替师弟扛了一次断线，恨了四年，也累了四年。他从不撒谎，只是不说全部。' },
+    { id: 'zhu', look: 'zhu', title: '周六课的守望者', skill: 'jiezou', passive: 'kandong', acts: ['jiezou', 'tingyixia', 'biaozhi'], fx: { control: 0.1, touch: 0.06, defense: 0.05, move: -0.08, jump: -0.08, regen: -0.04 }, lock: '3-2',
+      bio: '60 岁，教物理三十年，周六免费课也开了三十年。1996 年省赛冠军。擦网得分总举手道歉，唯独自己的最后一球，他一直没敢看。' },
+    {"id": "bobo", "look": "bobo", "title": "古生物研究学者", "skill": "jibei", "passive": "shihua", "acts": ["jibei", "yimo", "weichui"], "lock": "1-4", "fx": {"jump": 0.04, "reach": 0.03, "move": -0.04}, "bio": "随身带着野外笔记与化石刷。他相信羽毛的故事远早于飞翔，用骨骼、翼膜和地层重新理解每一次起跳。"},
+    {"id": "miaomiao", "look": "miaomiao", "title": "踏风流转的双燕", "skill": "dianbu", "passive": "dingzhou", "acts": ["dianbu", "bianpai", "jieli_jump"], "lock": "8-2", "fx": {"control": 0.06, "defense": 0.05, "power": 0.02, "move": 0.03, "accel": 0.06}, "bio": "鹅场长大的南岸王牌。六年训练化成空地折返与腾身转体，青金双燕掠过球网。真正的自由，是在最短的窗口里，亲手接住下一拍。"},
+    {"id": "mage", "look": "mage", "title": "都市牛马", "skill": "tongqin", "passive": "gongxiu", "acts": ["tongqin", "gongwei", "jiaban"], "lock": "5-4", "fx": {"regen": 0.07, "accel": 0.05, "power": 0.02, "control": 0.03}, "bio": "挎着电脑包赶最后一班地铁的球友。白天处理工单，晚上处理来球。周报折成纸飞机，压力在拍上当场退回。"},
+    {"id": "nan", "look": "nan", "title": "回羽剪辑师", "skill": "sanbu", "passive": "lvyue", "acts": ["sanbu", "yipai", "jingmo"], "lock": "11-1", "fx": {"control": 0.07, "touch": 0.04, "move": -0.05, "jump": -0.03}, "bio": "南振，南岸体育创始人。看过太多人的意图之后，他学着把慢镜、留影和快进交还给球场，让每个人亲手接住自己的下一拍。"},
+    {id:'zhuzhu',look:'zhuzhu',title:'墨韵御姐',skill:'feibai',passive:'moyun',acts:['feibai','liubai','luokuan'],fx:{control:.09,touch:.08,power:-.06,move:.02},bio:'28 岁，艺术策展人与书法爱好者。黑色吊带短裙、黑丝与一枚金色发簪，气场从容而明艳。爱看展，也爱临帖；她说挥拍如运笔，留白要有分寸，落款要有态度。'},
+    {id:'sun',look:'sun',title:'篮板节奏王',skill:'ouzhou',passive:'qiuyou',acts:['ouzhou','gongdan','kongjie'],fx:{reach:.08,power:.09,jump:.08,move:-.01,control:.02},bio:'30 岁，笑起来很亲切的小胖子，篮球场上的灵活内线。深研 OA 流程引擎，从会签、回退到并发节点都讲得明白；和工程师一起排障、加班，也一起约球。把每一次配合都当作最顺畅的流程。'},
+    {id:'dong',look:'dong',title:'球场架构师',skill:'lingxin',passive:'guance',acts:['lingxin','kuorong','rongzai'],fx:{defense:.10,control:.07,regen:.04,power:-.05,move:-.03},bio:'52 岁，资深系统架构师。头顶稀疏、两鬓花白，戴细框眼镜；在球场上总能把危机接成反击。让对手背上负载，再把高远球送进云雾，关键时刻按下熔断。'},
+    {id:'pupil',look:'pupil',title:'课间规则发明家',skill:'dixia',passive:'kejian',acts:['dixia','chuanmen','huanzuo'],fx:{power:-.18,reach:-.06,jump:-.08,move:.08,accel:.14,touch:.06},bio:'九岁，背着大书包来球馆等放学的捣蛋鬼。扣杀没什么力气，鬼点子却用不完：球网下面也能过，去对面也能打，粉笔一画还能给大人换座位。“老师没说这样不行！”'},
+    {id:'linyu',look:'linyu',title:'球场研讨员',skill:'tianan',passive:'jiyao',acts:['tianan','jiaoyan','fanlun'],fx:{control:.07,handling:-.03,power:-.04},bio:'做金融研究的霖余，最爱笑着问一句：“换个角度呢？”他把研讨笔记折成巡台纸车，让武生搭车截高，自己守住下一拍。'},
+    {id:'muqiu',look:'muqiu',title:'球场物候观察员',skill:'luchao',passive:'wuhou',acts:['luchao','qianhua','xingyin'],fx:{touch:.08,regen:.05,power:-.07},bio:'沐秋总说花也能当双打搭档。她用三次挥拍配种，把一朵会咬人的花拍过球网。'},
+    {id:'xiaoguan',look:'xiaoguan',title:'球馆写生人',skill:'nuoxiang',passive:'suxieben',acts:['nuoxiang','jiebi','gaifeng'],fx:{control:.08,touch:.05,power:-.05},bio:'28 岁的水粉画家。小管戴着圆眼镜，背上画箱就去球馆写生。他画的是对手后撤的那一步、起跳的那个瞬间。等这一幕再现，他只改一笔。'},
   ];
-  const CHAR_BY = {};
+  const CHAR_BY = Object.create(null);
   for (const c of CHARS) CHAR_BY[c.id] = c;
   YY.CHARS = CHARS;
-  YY.char = (id) => CHAR_BY[id] || CHARS[0];
+  YY.char = (id) => CHAR_BY[id] || (Object.prototype.hasOwnProperty.call(YY.STORY_NPCS || {}, id) ? YY.STORY_NPCS[id] : null) || CHARS[0];
+  // The opener creates a ball, prop or movement window for its partner.
+  YY.aiSkillPartner = Object.freeze({fuzhi:'jieli',fanshe:'pingyi',yueliang:'xingmen',baozi:'diban',
+    jibei:'yimo',dianbu:'jieli_jump',gongwei:'jiaban',tianan:'fanlun',jiaoyan:'fanlun',tangqiu:'jiewang',
+    gongdan:'kongjie',lingxin:'rongzai',luchao:'qianhua',sanbu:'yipai'});
+  YY.rivalKit = function (id, level, random = Math.random) {
+    const acts = YY.char(id).acts.slice();
+    if(level==='hard'||level==='nightmare'){
+      const openers=acts.filter(skill=>acts.includes(YY.aiSkillPartner[skill]));
+      if(openers.length && random()<(level==='nightmare'?.58:.34)){
+        const first=openers[Math.floor(random()*openers.length)];
+        return [first,YY.aiSkillPartner[first]];
+      }
+    }
+    if (acts.length > 2) acts.splice(Math.floor(random() * acts.length), 1);
+    return acts.slice(0, 2);
+  };
   /** 角色的技能组：被动 + 选中的 2 个主动（pick 不合法时用前两个） */
   YY.skillSet = function (id, pick) {
     const c = YY.char(id), acts = c.acts || [c.skill];
-    const ok = Array.isArray(pick) ? [...new Set(pick.filter((k) => acts.includes(k)))] : [];
+    if(id==='xiaoguan'&&Array.isArray(pick))pick=pick.map(k=>({tiaose:'nuoxiang',huajia:'jiebi',tuobi:'gaifeng'})[k]||k);
+    // Old saves and unspecified lineups receive the usual defaults. Only an
+    // explicit null means that the player deliberately removed this slot.
+    if (Array.isArray(pick) && pick.length === 2 && pick.includes(null) &&
+        pick.every(k => k === null || acts.includes(k))) {
+      return {passive:c.passive || null, act:pick.slice()};
+    }
+    const ok = Array.isArray(pick) ? [...new Set(pick.filter(k => acts.includes(k)))] : [];
     for (const k of acts) if (ok.length < 2 && !ok.includes(k)) ok.push(k);
-    return { passive: c.passive || null, act: ok.slice(0, 2) };
+    return {passive:c.passive || null, act:ok.slice(0, 2)};
   };
+  YY.kitNames = (kit,short=false) => kit.map(id => id ? (short ? SKILLS[id]?.short : SKILLS[id]?.name) : null).filter(Boolean).join(' / ') || '未装配主动技能';
   /** 某个主动技能属于哪个角色 */
   YY.skillOwner = (sk) => CHARS.find((c) => (c.acts || []).includes(sk) || c.passive === sk) || null;
   /** 角色外观对象 */
   YY.lookOf = function (id) {
     const c = YY.char(id);
-    return typeof c.look === 'number' ? YY.LOOKS[c.look] : NEW_LOOKS[c.look];
+    return c.portrait || (typeof c.look === 'number' ? YY.LOOKS[c.look] : NEW_LOOKS[c.look]);
   };
   YY.charName = (id) => YY.lookOf(id).name;
-  YY.NARRATOR = { id: 'maomao', name: '毛毛', color: '#fff3c4' };
+  YY.NARRATOR = { id: 'narrator', name: '旁白', color: '#e9ddbd' };
 
   // ---------- 装备 ----------
   const GEAR = {
     racket: [
-      { id: 'r_basic', name: '青训均衡拍', spec: '4U · 均衡 · 中杆适中', fx: {},
-        desc: '社团公用拍。平衡点在中间，进攻防守都不偏科——新手最该先用的一支。' },
-      { id: 'r_flex', name: '柔风入门拍', spec: '5U · 均衡 · 中杆偏软', fx: { reach: 0.06, control: 0.03, power: -0.04 }, lock: '0-3',
-        desc: '中杆软，挥拍慢也能“弹”出去，甜区感觉更大；但用力抽打时拍框会“软”掉一点力量。' },
-      { id: 'r_silk', name: '绣羽控球拍', spec: '4U · 均衡 · 方圆拍框', fx: { touch: 0.12, control: 0.06, power: -0.03 }, lock: '2-1',
-        desc: '冉冉的同款。拍框稳定、反馈细腻，搓放和推吊的落点更准。' },
-      { id: 'r_heavy', name: '雷霆进攻拍', spec: '3U · 头重 · 中杆硬', fx: { power: 0.12, handling: 0.1, control: -0.04, defense: -0.06 }, lock: '3-1',
-        desc: '头重让挥拍惯性更大，杀球更沉更快；代价是挥拍偏慢，被动防守时容易来不及。' },
-      { id: 'r_light', name: '疾风速度拍', spec: '5U · 头轻 · 中杆适中', fx: { handling: -0.12, defense: 0.1, power: -0.06 }, lock: '3-1',
-        desc: '头轻拍挥动灵活，连续平抽、接杀反应快；但扣杀的“分量”不如头重拍。' },
-      { id: 'r_star', name: '星光限定拍', spec: '4U · 微头重 · 高模量碳纤维', fx: { power: 0.07, control: 0.05, handling: -0.03 }, lock: '7-5',
-        desc: '星光杯冠军奖品。高模量碳纤维让拍框又轻又硬，力量和控制兼得。' },
+      { id: 'r_basic', name: '青训均衡拍', spec: '4U · 均衡 · 中杆适中', fx: {}, style: '标准',
+        desc: '社团公用拍。平衡点在中间，进攻防守都不偏科——各项数值都以它为基准。' },
+      { id: 'r_flex', name: '柔风·初晴', style: '容错型', spec: '轻量 · 均衡 · 中杆偏软', fx: { reach: 0.08, control: 0.05, power: -0.06 }, lock: '0-3',
+        trait: { k: 'steady', name: '稳稳接住', v: 0.2, desc: '成功碰到球时，因击球过早或过晚造成的质量损失减少 20%。' },
+        cost: '直接终结能力较弱：力量 −6%。', fits: ['lingfeng', 'canglan'],
+        desc: '奶白色圆润拍框、薄荷绿中杆，拍框下沿绘着一片展开的羽毛。适合学习击球时机，也适合把回合打长。' },
+      { id: 'r_heavy', name: '雷霆·赤脊', style: '后场强攻', spec: '头重 · 中杆硬', fx: { power: 0.10, handling: 0.06, touch: -0.05 }, lock: '3-1',
+        trait: { k: 'press', name: '压后再杀', v: 0.06, desc: '高远球被对手在后场接到后，下一次回球若为跳杀，出球速度额外 +6%；改打其他球路则消耗这次机会。' },
+        cost: '挥拍耗时 +6%，被贴身快球追打时较难转拍；网前控制 −5%。', fits: ['xiaohong', 'guoge', 'houzi'],
+        desc: '哑光黑拍框配熔岩红内沿，中杆有一道贯穿到握把的红色脊线。“高远压底线—等短球—跳杀”的进攻顺序。' },
+      { id: 'r_light', name: '疾风·切羽', style: '快速衔接', spec: '头轻 · 中杆适中 · 薄刃拍框', fx: { handling: -0.10, defense: 0.05, power: -0.08 }, lock: '3-1',
+        trait: { k: 'quick', name: '接杀快收', v: 0.12, desc: '亲手接住对手扣杀并成功过网后，本次剩余收拍时间缩短 12%，方便立即回位。' },
+        cost: '后场一拍制胜能力偏弱：力量 −8%。', fits: ['dingding', 'lingfeng', 'tianchu', 'guoge'],
+        desc: '银白色薄刃拍框，青蓝色细线沿外缘延伸。触发接杀快收时，两道青色刃光沿出球方向收拢。' },
+      { id: 'r_silk', name: '绣羽·细雨', style: '网前控制', spec: '均衡 · 反馈细腻 · 方圆拍框', fx: { touch: 0.10, control: 0.06, power: -0.08 }, lock: '2-2',
+        trait: { k: 'needle', name: '细针落点', v: 0.2, desc: '在网前用甜区完成搓球或轻放时，落点随机误差额外减少 20%。' },
+        cost: '力量 −8%：被压到底线后，需要更主动地寻找回位机会。', fits: ['ranran', 'xingxing', 'zhu'],
+        desc: '珍珠白方圆拍框，淡粉色包边，两侧点缀细小花瓣纹。甜区搓放触发细针落点时，触球处掠过一缕粉白丝光。' },
+      { id: 'r_tide', name: '潮汐·长歌', style: '持续拉吊', spec: '均衡 · 击球稳定', fx: { defense: 0.08, control: 0.05, power: -0.07 }, lock: '1-5',
+        trait: { k: 'tide', name: '长回合呼吸', v: 3, desc: '同一回合内，每完成 3 次亲手回球并成功过网，恢复 3 点体力；每回合最多恢复 9 点。' },
+        cost: '爆发收益较低：力量 −7%。', fits: ['canglan', 'ruibao', 'zhu', 'guoge'],
+        desc: '深海蓝拍框，内圈浅青色波纹，中杆由蓝渐变为银白。适合耐心调动、拉长回合。' },
+      { id: 'r_prism', name: '棱镜·定点', style: '精准击球', spec: '微头重 · 中杆偏硬 · 六棱拍框', fx: { control: 0.08, power: 0.05, reach: -0.08 }, lock: '4-2',
+        trait: { k: 'precise', name: '精确解', v: 0.25, desc: '同时满足甜区命中和最佳击球时机时，本拍落点随机误差额外减少 25%。' },
+        cost: '甜区 −8%：被调动到极限位置时会放大失误风险。', fits: ['xiaohong', 'laochen', 'zhu'],
+        desc: '石墨灰六棱切面拍框，荧光橙刻度分布在四角，白色中杆带细网格纹。准确命中时闪现一个极小的十字光点。' },
+      { id: 'r_star', name: '星轨·变奏', style: '球路变化', spec: '均衡 · 中杆适中', fx: { control: 0.05, touch: 0.04, power: -0.05 }, lock: '9-1',
+        trait: { k: 'third', name: '第三种答案', v: 0.2, desc: '回球分为高远／挑球、吊球／网前球、平抽／扣杀三类。本拍与前两次回球分属三个不同类别时，落点误差减少 20%。' },
+        cost: '反复使用同一种球路时收益较少；力量 −5%。', fits: ['xingxing', 'tianchu', 'laochen'],
+        desc: '深紫色拍框嵌着金色星点，银色中杆饰有三条长短不一的轨道线。连续变换深浅与速度时，三颗星依次点亮。' },
+      { id: 'r_shield', name: '磐盾·折返', style: '防守反击', spec: '拍面稳定 · 略厚重 · 宽肩拍框', fx: { defense: 0.10, reach: 0.05, power: -0.06, handling: 0.04 }, lock: '6-2',
+        trait: { k: 'counter', name: '借势反抽', v: 0.08, desc: '站稳后以甜区接住对手扣杀，并选择平抽回击时，该次反抽球速额外 +8%。' },
+        cost: '主动进攻和连续抢网相对吃力：力量 −6%、挥拍耗时 +4%。', fits: ['ruibao', 'lu', 'canglan'],
+        desc: '枪灰色宽肩拍框，深绿色内沿，两侧有盾形护片纹。擅长把对手的强攻转成反击机会。' },
     ],
     string: [
       { id: 's_dur', name: '耐打线', spec: '0.70 mm · 单芯尼龙', fx: { control: 0.02, power: -0.02 },
@@ -304,23 +1169,75 @@
         desc: '弹性好、回弹快，同样的挥速能把球打得更快更远，适合进攻型打法。' },
     ],
     shoe: [
-      { id: 'sh_basic', name: '入门训练鞋', spec: '生胶底 · 低帮', fx: {},
-        desc: '专业羽毛球鞋的基础款：生胶鞋底在木地板上抓地好，低帮方便脚踝灵活转动。' },
-      { id: 'sh_run', name: '你的旧跑鞋', spec: '厚泡棉 · 高鞋跟', fx: { move: 0.02, accel: -0.12, lunge: 0.3, land: 0.2 },
+      { id: 'sh_basic', name: '入门训练鞋', spec: '生胶底 · 低帮', fx: {}, style: '标准',
+        desc: '专业羽毛球鞋的基础款：生胶鞋底在木地板上抓地好，低帮方便脚踝灵活转动。各项数值以它为基准。' },
+      { id: 'sh_run', name: '你的旧跑鞋', style: '不适合球场', spec: '厚泡棉 · 高鞋跟', fx: { move: 0.02, accel: -0.12, lunge: 0.3, land: 0.2 },
+        cost: '侧向支撑弱：急停变向容易打滑。',
         desc: '跑鞋为直线前进设计：鞋底厚而软、侧向支撑弱。在球场急停变向容易打滑甚至崴脚——试试就知道了。' },
-      { id: 'sh_cushion', name: '云垫缓震鞋', spec: '全掌缓震 · 足跟稳定片', fx: { land: -0.5, stamCost: -0.08, jump: 0.03 }, lock: '1-2',
-        desc: '起跳落地的冲击被吸收，落地后能更快再次启动，连续跳杀也更省力。' },
-      { id: 'sh_stable', name: '磐石防侧翻鞋', spec: '宽底盘 · 侧向支撑', fx: { accel: 0.1, lunge: -0.4 }, lock: '5-3',
-        desc: '宽鞋底和侧面支撑片让急停、蹬转更稳；跑动中勉强击球时，回球也不容易变形。' },
-      { id: 'sh_light', name: '羽翼轻量鞋', spec: '轻量鞋面 · 薄底', fx: { move: 0.06, accel: 0.04, land: 0.2 }, lock: '6-3',
-        desc: '每只轻了 40 克，脚步更快；但鞋底薄、缓震少，落地后要多缓一下。' },
+      { id: 'sh_light', name: '羽翼·流步', style: '全场移动', spec: '轻薄鞋面 · 生胶前掌', fx: { move: 0.06, accel: 0.06, land: 0.10 }, lock: '1-2',
+        trait: { k: 'home', name: '归位第一步', v: 0.10, t: 0.35, cd: 3, desc: '亲手回球后，首次朝己方半场中心移动时，前 0.35 秒启动能力额外 +10%（冷却 3 秒）。' },
+        cost: '落地恢复耗时 +10%：连续跳杀后的衔接较弱。', fits: ['lingfeng', 'dingding', 'xingxing', 'ruibao', 'lu'],
+        desc: '象牙白轻薄鞋面，青色羽翼状侧片，浅蓝生胶前掌。触发归位第一步时，蹬地处会掠起三缕浅青风痕。' },
+      { id: 'sh_stable', name: '磐石·定轴', style: '急停转向', spec: '宽底盘 · 侧向支撑片 · 人字纹底', fx: { accel: 0.08, lunge: -0.18, move: -0.04 }, lock: '3-2',
+        trait: { k: 'pivot', name: '刹停转身', v: 0.15, t: 0.2, cd: 1.5, desc: '持续跑动至少 0.3 秒后反向移动，反向启动能力在 0.2 秒内额外 +15%（冷却 1.5 秒）。' },
+        cost: '最高移动速度 −4%：长距离追球稍慢。', fits: ['tianchu', 'ruibao', 'zhu'],
+        desc: '深灰鞋面配橙黄色侧向支撑片，宽底盘深色人字纹鞋底，鞋跟一个清晰的六边形稳定标记。应对假动作和前后调动。' },
+      { id: 'sh_cushion', name: '云垫·回弹', style: '跳杀衔接', spec: '分层中底 · 云朵后跟 · 弹簧纹前掌', fx: { land: -0.20, jump: 0.04, move: -0.03 }, lock: '6-3',
+        trait: { k: 'rebound', name: '落地再起', v: 0.15, t: 2, cd: 6, desc: '普通起跳落地后 2 秒内再次起跳，该次起跳体力消耗减少 15%（冷却 6 秒）。' },
+        cost: '移动速度 −3%：平地追逐能力一般。', fits: ['xiaohong', 'guoge', 'houzi', 'lingfeng'],
+        desc: '白色鞋面搭配淡紫色分层中底，后跟是云朵轮廓，前掌鞋底有弹簧状弧线纹。跳杀后继续压迫。' },
+      { id: 'sh_butterfly', name: '蝶步·探网', style: '上网回收', spec: '低帮 · 前掌支撑片 · 上扬鞋头', fx: { accel: 0.06, lunge: -0.20, jump: -0.05 }, lock: '2-4',
+        trait: { k: 'retreat', name: '探身即回', v: 0.15, t: 0.3, cd: 3, desc: '在己方前场亲手回球并成功过网后，首次后撤的前 0.3 秒启动能力额外 +15%（冷却 3 秒）。' },
+        cost: '弹跳 −5%：高点强攻能力稍弱。', fits: ['ranran', 'xingxing', 'zhu'],
+        desc: '白色低帮鞋面，浅粉蝶翼侧纹，薄荷色前掌支撑片，鞋头微微上扬。上网搓放后迅速撤回。' },
+      { id: 'sh_cruise', name: '巡航·悠行', style: '体能管理', spec: '厚实鞋面 · 稳定中底', fx: { regen: 0.10, land: -0.10, move: -0.04 }, lock: '3-5',
+        trait: { k: 'calm', name: '稳住呼吸', v: 0.15, t: 3, desc: '回合进行中连续 3 秒没有起跳或扣杀，体力恢复速度额外 +15%；再次起跳或扣杀后结束。' },
+        cost: '移动速度 −4%：短时间连续爆发的收益有限。', fits: ['canglan', 'zhu', 'ruibao', 'guoge'],
+        desc: '米白色厚实鞋面，海盐蓝鞋带与后跟，侧面绘有连续起伏的路线纹。视觉稳重，不做夸张发光。' },
+      { id: 'sh_moon', name: '逐月·后撤', style: '后场覆盖', spec: '前后分区底 · 箭形支撑片 · 月牙后跟', fx: { move: 0.04, lunge: -0.08, jump: -0.04 }, lock: '4-3',
+        trait: { k: 'moon', name: '退半步看全场', v: 0.15, t: 0.35, w: 0.6, desc: '对手亲手击球后 0.6 秒内，首次向己方底线后撤时，前 0.35 秒启动能力额外 +15%（对手每次回球最多一次）。' },
+        cost: '弹跳 −4%：抢高点扣杀略逊。', fits: ['lu', 'laochen', 'xingxing', 'ranran'],
+        desc: '藏蓝色鞋面，银色月牙后跟，外侧支撑片是向后延伸的箭形。提前退到球后方组织回球。' },
     ],
   };
   YY.GEAR = GEAR;
-  const GEAR_BY = {};
+  const GEAR_BY = Object.create(null);
   for (const k in GEAR) for (const g of GEAR[k]) { g.cat = k; GEAR_BY[g.id] = g; }
   YY.gear = (id) => GEAR_BY[id];
   YY.GEAR_CATS = { racket: '球拍', string: '球线', tension: '磅数', shoe: '球鞋' };
+  /** 每位角色的默认推荐组合（球拍 + 球鞋 + 打法）；玩家可以随时自由更换 */
+  YY.GEAR_RECOMMEND = {
+    xiaoguan:['r_silk','sh_light','先写生留下参照，再用挪像控位或走到己方影点借招。'],
+    linyu:['r_prism','sh_stable','先看回球习惯，在预计接球处画步点，再滑过去抢高点。'],muqiu:['r_silk','sh_light','留意三拍图谱，借成熟的风箱竹挑起大嘴花，再用抽杀键送过网。'],
+    pupil:['r_basic','sh_light','网底球读站位弹起，串门抢拍，换座位逼出空当；不同招式接续回复'],
+    zhuzhu: ['r_silk','sh_moon','回眸真假球，藏羽错节奏，险线争边角'],
+    sun: ['r_heavy','sh_basic','突破接球蓄热手，篮板续攻接压哨'],
+    dong: ['r_shield','sh_run','过载消耗体能，迷雾藏高球，熔断接重球反压'],
+    bobo: ['r_star','sh_cushion','高台建立高点阵地，猎航主动追球接骨尾俯冲'],
+    miaomiao: ['r_prism','sh_stable','空地折返积旋，转体俯冲抢拍；精准流转换来快收与滑步追击'],
+    mage: ['r_shield','sh_stable','接球当拍借力，纸镖穿场，滑翔长短调动'],
+    nan: ['r_silk','sh_moon','慢镜寻找新击球高度，复映球路后快进出手'],
+    lingfeng: ['r_light', 'sh_light', '快速救球、回位，再寻找空中进攻机会'],
+    canglan: ['r_tide', 'sh_cruise', '拉长回合，配合水滴恢复持续调动'],
+    xiaohong: ['r_heavy', 'sh_cushion', '连板加速，沿顶点折向，借棱镜打出彩虹球'],
+    ranran: ['r_silk', 'sh_butterfly', '穿花抢网接细搓，蝶域贴网压短或越顶挑长'],
+    ruibao: ['r_shield', 'sh_light', '保留防守优势，补足移动短板'],
+    xingxing: ['r_star', 'sh_moon', '连续变化球路，稳定完成回球积累星点'],
+    dingding: ['r_light', 'sh_light', '装置收回后迅速接上普通回球与跑位'],
+    houzi: ['r_heavy', 'sh_cushion', '藤弓守住一侧，驾云回球后再追下一拍'],
+    lu: ['r_shield', 'sh_moon', '提前站位防守，抓接杀反抽机会'],
+    laochen: ['r_prism', 'sh_moon', '根据预判到位，以准确落点调动对手'],
+    guoge: ['r_heavy', 'sh_cruise', '保留爆发，通过拉吊间隙恢复体力'],
+    tianchu: ['r_star', 'sh_stable', '球路变化结合急停转向，形成连续迷惑'],
+    zhu: ['r_silk', 'sh_butterfly', '控制前场节奏，用落点弥补运动能力'],
+  };
+  /** 角色的推荐搭配（球线、磅数用标准值） */
+  YY.recommendedGear = function (id) {
+    const r = YY.GEAR_RECOMMEND[id];
+    return r ? { racket: r[0], string: 's_dur', tension: 24, shoe: r[1] } : { racket: 'r_basic', string: 's_dur', tension: 24, shoe: 'sh_basic' };
+  };
+  /** 击球 / 移动特性：球拍、球鞋的 trait.k → 器械 id（比赛逻辑按特性判断） */
+  YY.gearTrait = (id) => (GEAR_BY[id] && GEAR_BY[id].trait) || null;
 
   // 磅数：低磅弹性大、甜区大但控制差；高磅控制准、甜区小、更吃力量
   YY.TENSION = { min: 20, max: 30, def: 24 };
@@ -342,13 +1259,28 @@
   YY.buildStats = function (sel) {
     const d = {};
     for (const k of KEYS) d[k] = 0;
-    addFx(d, YY.char(sel.char).fx);
+    if (sel.char) addFx(d, YY.char(sel.char).fx); // 不带角色时只算器械（好友对决：角色基础能力相同）
     for (const id of [sel.racket, sel.string, sel.shoe]) { const g = GEAR_BY[id]; if (g) addFx(d, g.fx); }
     addFx(d, YY.tensionFx(sel.tension || YY.TENSION.def));
     const st = {};
     for (const k of KEYS) st[k] = Math.max(0.4, 1 + d[k]);
     return st;
   };
+  /** 一套器械搭配：球拍 + 球线 + 磅数 + 球鞋 */
+  YY.GEAR_DEFAULT = { racket: 'r_basic', string: 's_dur', tension: 24, shoe: 'sh_basic' };
+  /** 校验外部传入的器械搭配（存档、联机消息），非法项回落到入门款 */
+  YY.cleanGear = function (g) {
+    const out = Object.assign({}, YY.GEAR_DEFAULT);
+    if (!g || typeof g !== 'object') return out;
+    for (const cat of ['racket', 'string', 'shoe']) { const it = typeof g[cat] === 'string' && GEAR_BY[g[cat]]; if (it && it.cat === cat) out[cat] = it.id; }
+    const t = Number(g.tension);
+    if (Number.isFinite(t)) out.tension = Math.max(YY.TENSION.min, Math.min(YY.TENSION.max, Math.round(t)));
+    return out;
+  };
+  /** 只看器械（不含角色加成）的属性 */
+  YY.gearStats = (g) => YY.buildStats(YY.cleanGear(g));
+  // 传统好友对战保留器械平衡；小学生的低力量/短够球是该角色规则的一部分。
+  YY.duelStats = (id,g) => ['pupil','linyu','muqiu','xiaoguan'].includes(id) ? YY.buildStats({char:id,...(g?YY.cleanGear(g):{})}) : g?YY.gearStats(g):null;
   /** 界面展示的 8 项能力（100 = 标准） */
   YY.STAT_VIEW = [
     ['速度', (s) => (s.move + s.accel) / 2],
@@ -375,30 +1307,77 @@
   };
 
   // ---------- 存档 ----------
-  const KEY = 'yuyue.profile';
+  const KEY = 'yuyue.sixteen.profile';
   // v1 → v2：故事扩写后插入了新章节，旧关卡编号顺延
   const STAGE_V2 = { 2: 3, 3: 5, 4: 6, 5: 7 };
   YY.migrateStageId = (id) => id.replace(/^(\d+)-/, (m, c) => (STAGE_V2[c] || c) + '-');
+  // Personal battle ledger: bounded history plus lifetime totals; travels with cloud saves.
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? Math.min(n, 999999999) : 0;
+  const battleText = (s,n=40) => typeof s==='string'?s.replace(/[\u0000-\u001f\u007f]/g,'').slice(0,n):'';
+  const battleStamp = n => Number.isSafeInteger(n)&&n>0&&n<=8640000000000000?n:0;
+  YY.battleTime = at => {
+    if(!battleStamp(at))return '时间未记录';
+    const d=new Date(at),z=n=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  };
+  YY.battleDuration = seconds => `${Math.floor(count(seconds)/60)}分${String(count(seconds)%60).padStart(2,'0')}秒`;
+  YY.battleMode = r => ({matchmaking:'在线匹配','match-bot':'在线匹配',tournament:'锦标赛',friend:'好友对战',ai:'AI 对战',local:'同屏对战'}[r.kind||r.mode]||'联机对战');
+  // Capture the identities and lineup used in this game, independent of later menu choices.
+  YY.battleRecord = (m,o={}) => {
+    const me=o.me===1?1:0,peer=1-me,mode=o.mode||'ai',identity=o.identities?.[peer]||m.identities?.[peer];
+    const charAt=i=>o.chars?.[i]||m.battleMeta?.chars?.[i]||YY.CHARS.find(c=>YY.lookOf(c.id).name===m.looks?.[i]?.name)?.id;
+    const info=o.info||{},endedAt=info.endedAt||o.at||Date.now(),seconds=Number.isSafeInteger(info.seconds)?info.seconds:count(o.seconds);
+    return {char:charAt(me)||o.char||YY.Profile.sel.char,opponent:identity?.nickname||o.opponent||m.names?.[peer]||'对手',opponentId:identity?.id||'',opponentChar:charAt(peer)||'',
+      opponentAvatar:identity?.avatarUrl||'',mode,kind:info.kind||o.kind||mode,court:m.courtMode||'2d',won:m.winner===me,score:[m.score[me],m.score[peer]],at:endedAt,
+      startedAt:info.startedAt||o.startedAt||endedAt-seconds*1000,endedAt,seconds,target:m.opt?.target||o.target,venue:info.venue||o.venue||'',level:o.kind==='tournament'?'':info.botLevel||m.battleMeta?.level||o.level||'',endReason:o.endReason||'',
+      perfect:m.stats?.[me]?.perfect||0,hits:m.stats?.[me]?.hits||0,longest:m.longest||0};
+  };
+  function cleanBattles(raw) {
+    const out={total:0,wins:0,seconds:0,characters:{},history:[]};
+    for(const id of Object.keys(CHAR_BY)){const v=raw?.characters?.[id];if(v){const total=count(v.total);out.characters[id]={total,wins:Math.min(total,count(v.wins))};}}
+    out.total=Object.values(out.characters).reduce((n,v)=>n+v.total,0);
+    out.wins=Object.values(out.characters).reduce((n,v)=>n+v.wins,0);out.seconds=count(raw?.seconds);
+    for(const r of (Array.isArray(raw?.history)?raw.history:[]).slice(0,80)){
+      if(!r||!CHAR_BY[r.char]||!['ai','online','local'].includes(r.mode)||typeof r.won!=='boolean'||!Array.isArray(r.score)||r.score.length!==2||!r.score.every(n=>Number.isInteger(n)&&n>=0&&n<=999))continue;
+      let opponent=battleText(r.opponent);
+      if(r.kind==='tournament')opponent=opponent.replace(/ · (简单|普通|困难|噩梦|轻松|认真|高手)$/,'');
+      out.history.push({char:r.char,opponent:opponent||'对手',opponentId:battleText(r.opponentId,48),opponentChar:CHAR_BY[r.opponentChar]?r.opponentChar:'',
+        opponentAvatar:typeof r.opponentAvatar==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:qlogo\.cn|qpic\.cn)\//i.test(r.opponentAvatar)?r.opponentAvatar.slice(0,256):'',
+        mode:r.mode,kind:['matchmaking','match-bot','tournament','friend','ai','local','online'].includes(r.kind)?r.kind:r.mode,court:r.court==='3d'?'3d':'2d',won:r.won,score:r.score.slice(),at:battleStamp(r.at),
+        startedAt:battleStamp(r.startedAt),endedAt:battleStamp(r.endedAt)||battleStamp(r.at),seconds:count(r.seconds),target:[7,15,21].includes(r.target)?r.target:0,venue:YY.MATCH_VENUES.includes(r.venue)?r.venue:'',
+        level:r.mode==='ai'&&r.kind!=='tournament'&&['easy','normal','hard','nightmare'].includes(r.level)?r.level:'',endReason:battleText(r.endReason,64),perfect:count(r.perfect),hits:count(r.hits),longest:count(r.longest)});
+    }return out;
+  }
   const DEFAULT = () => ({
-    v: 4,
-    chars: ['lingfeng', 'canglan'],
+    v: 6,
+    battles: cleanBattles(null),
+    tournament: YY.Tournament?.empty(),
+    chars: ['dingding', 'zhuzhu', 'sun', 'dong', 'pupil','linyu','muqiu','xiaoguan'],
     gear: ['r_basic', 's_dur', 'sh_basic', 'sh_run'],
     cards: [],
     feats: [],
     stages: {},
     seen: {},
-    campaign: { choices: {}, clues: [], best: {}, checkpoint: null, difficulty: 'story', challengeStages: {}, challengeBest: {} },
-    sel: { char: 'lingfeng', racket: 'r_basic', string: 's_dur', tension: 24, shoe: 'sh_basic' },
+    campaign: { revision: 'sixteen-v3', choices: {}, clues: [], best: {}, checkpoint: null, difficulty: 'story', challengeStages: {}, challengeBest: {}, feathers: [], gallery: [], failures: {}, relay: [] },
+    sel: { char: 'dingding', racket: 'r_light', string: 's_dur', tension: 24, shoe: 'sh_light' },
     kits: {},
+    aiChallenges: YY.AIChallenge ? YY.AIChallenge.empty() : { wins: {}, unlocked: {}, equipped: null },
+    loadouts: {}, // 每位角色单独的器械搭配；没有记录的角色使用推荐组合
   });
   const Profile = (YY.Profile = {
     d: null,
-    load() {
-      let d = null;
-      try { d = JSON.parse(YY.platform.getStorage(KEY)); } catch (_) {}
+    load(source) {
+      let d = source;
+      if (!arguments.length) try { d = JSON.parse(YY.platform.getStorage(KEY)); } catch (_) {}
       const def = DEFAULT();
+      if(d==null && !arguments.length){
+        // Start the screenplay afresh while retaining independently earned battle records.
+        let battle=null;try{battle=JSON.parse(YY.platform.getStorage('yuyue.profile'));}catch(_){}
+        if(battle&&typeof battle==='object'&&!Array.isArray(battle))d={...def,loadouts:battle.loadouts,kits:battle.kits,aiChallenges:battle.aiChallenges};
+      }
       if (!d || typeof d !== 'object' || Array.isArray(d)) d = def;
       const clean = { ...def };
+      if (YY.Tournament) clean.tournament=YY.Tournament.clean(d.tournament);
       for (const key of ['chars', 'gear', 'cards', 'feats']) {
         const values = Array.isArray(d[key]) ? d[key].filter(v => typeof v === 'string') : [];
         clean[key] = [...new Set([...def[key], ...values])];
@@ -406,21 +1385,36 @@
       clean.chars = clean.chars.filter(id => CHAR_BY[id]);
       clean.gear = clean.gear.filter(id => GEAR_BY[id]);
       clean.stages = {};
-      const legacy = !(d.v >= 2);
+      const legacy = !(d.v >= 6);
       for (const [id, stars] of Object.entries(d.stages && typeof d.stages === 'object' ? d.stages : {})) {
-        if (/^\d+-\d+$/.test(id) && Number.isInteger(stars) && stars >= 1 && stars <= 3) clean.stages[legacy ? YY.migrateStageId(id) : id] = stars;
+        if (/^\d+-\d+$/.test(id) && Number.isInteger(stars) && stars >= 1 && stars <= 3) clean.stages[id] = stars;
       }
+      if(d.v>=6&&d.campaign?.revision==='sixteen-v3')for(const id of ['bobo','miaomiao','mage','nan']){const c=CHAR_BY[id];if(clean.stages[c.lock]&&!clean.chars.includes(id))clean.chars.push(id);}
       clean.seen = {};
       for (const [id, value] of Object.entries(d.seen && typeof d.seen === 'object' ? d.seen : {})) if (/^card:[\w-]+$/.test(id) && value) clean.seen[id] = true;
       clean.sel = { ...def.sel, ...(d.sel && typeof d.sel === 'object' ? d.sel : {}) };
-      if (!clean.chars.includes(clean.sel.char)) clean.sel.char = def.sel.char;
-      for (const key of ['racket', 'string', 'shoe']) if (!clean.gear.includes(clean.sel[key]) || GEAR_BY[clean.sel[key]]?.cat !== key) clean.sel[key] = def.sel[key];
+      if (!CHAR_BY[clean.sel.char]) clean.sel.char = def.sel.char; // 自由训练保留全部合法角色，故事解锁记录独立
+      // 器械可自由搭配（未解锁的也能选，故事模式里由 storyGear 换成入门款），这里只校验 id 与分类
+      for (const key of ['racket', 'string', 'shoe']) if (GEAR_BY[clean.sel[key]]?.cat !== key) clean.sel[key] = def.sel[key];
+      // v5：器械按角色分别保存。旧存档只有一套搭配：若玩家改过（不是入门款），就记到当时的出战角色上
+      clean.loadouts = {};
+      for (const [id, g] of Object.entries(d.loadouts && typeof d.loadouts === 'object' ? d.loadouts : {})) if (CHAR_BY[id]) clean.loadouts[id] = YY.cleanGear(g);
+      if (!(d.v >= 5) && d.sel && typeof d.sel === 'object') {
+        const old = YY.cleanGear(d.sel);
+        if (old.racket !== 'r_basic' || old.shoe !== 'sh_basic' || old.string !== 's_dur' || old.tension !== 24) clean.loadouts[clean.sel.char] = old;
+      }
+      clean.battles = cleanBattles(d.battles);
       clean.kits = {};
+      if (YY.AIChallenge) clean.aiChallenges = YY.AIChallenge.clean(d.aiChallenges);
+      if (YY.Journey && clean.tournament) YY.Journey.syncCups(clean.aiChallenges.journey,clean.tournament.records);
       for (const [id, pick] of Object.entries(d.kits && typeof d.kits === 'object' ? d.kits : {})) if (CHAR_BY[id] && Array.isArray(pick)) clean.kits[id] = YY.skillSet(id, pick).act;
       clean.sel.tension = Number.isFinite(clean.sel.tension) ? Math.max(20, Math.min(30, Math.round(clean.sel.tension))) : 24;
       // v3 重写了剧本：旧版的环节进度与选择不再对应，保留通关星级、角色与装备
-      const cp = d.v >= 3 ? d.campaign : null;
+      const cp = d.v >= 6 && d.campaign?.revision === 'sixteen-v3' ? d.campaign : null;
       if (cp && typeof cp === 'object') {
+        for (const key of ['feathers','gallery','relay']) clean.campaign[key] = [...new Set((Array.isArray(cp[key])?cp[key]:[]).filter(v=>typeof v==='string').slice(0,64))];
+        for (const [id,n] of Object.entries(cp.failures||{})) if (/^\d+-\d+$/.test(id)&&Number.isInteger(n)&&n>=0) clean.campaign.failures[id]=Math.min(n,999);
+        clean.campaign.ending=cp.ending===true;
         clean.campaign.difficulty = cp.difficulty === 'challenge' ? 'challenge' : 'story';
         for (const [id,n] of Object.entries(cp.challengeStages || {})) if (/^\d+-\d+$/.test(id) && Number.isInteger(n) && n>=1 && n<=3) clean.campaign.challengeStages[id]=n;
         for (const [id,n] of Object.entries(cp.challengeBest || {})) if (/^\d+-\d+:\d+$/.test(id) && Number.isInteger(n) && n>=1 && n<=3) clean.campaign.challengeBest[id]=n;
@@ -428,23 +1422,25 @@
         clean.campaign.clues = [...new Set((Array.isArray(cp.clues)?cp.clues:[]).filter(v=>typeof v==='string' && /^[a-z-]{1,32}$/.test(v)))].slice(0,100);
         for (const [key,value] of Object.entries(cp.best || {})) if (/^\d+-\d+:\d+$/.test(key) && Number.isInteger(value) && value>=1 && value<=3) clean.campaign.best[key]=value;
         const c=cp.checkpoint;
-        if(c && c.version===1 && /^\d+-\d+$/.test(c.stage) && Number.isInteger(c.index) && c.index>=0 && c.index<30) {
-          clean.campaign.checkpoint={version:1,stage:c.stage,index:c.index,difficulty:c.difficulty==='challenge'||!(d.v>=4)?'challenge':'story',line:Number.isInteger(c.line)&&c.line>=0?c.line:0,
-            stars:(Array.isArray(c.stars)?c.stars:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=3).slice(0,30),
-            ctx:{pickOk:c.ctx?.pickOk!==false,choices:{...clean.campaign.choices},env:c.ctx?.env && typeof c.ctx.env==='object'?{wind:Math.max(-3,Math.min(3,Number(c.ctx.env.wind)||0)),adapt:Math.max(0,Math.min(1,Number(c.ctx.env.adapt)||0))}:null},
-            activity:{found:(Array.isArray(c.activity?.found)?c.activity.found:[]).filter(v=>typeof v==='string').slice(0,20)}};
+        if(c && c.version===1 && /^\d+-\d+$/.test(c.stage) && Number.isInteger(c.index) && c.index>=0 && c.index<160) {
+          clean.campaign.checkpoint={version:1,stage:c.stage,index:c.index,difficulty:c.difficulty==='challenge'||!(d.v>=6)?'challenge':'story',line:Number.isInteger(c.line)&&c.line>=0?c.line:0,
+            stars:(Array.isArray(c.stars)?c.stars:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=3).slice(0,160),
+            ctx:{lastWin:c.ctx?.lastWin,pickOk:c.ctx?.pickOk!==false,choices:{...clean.campaign.choices},env:c.ctx?.env && typeof c.ctx.env==='object'?{wind:Math.max(-3,Math.min(3,Number(c.ctx.env.wind)||0)),adapt:Math.max(0,Math.min(1,Number(c.ctx.env.adapt)||0))}:null},
+            activity:{game:c.activity?.game&&typeof c.activity.game==='object'?c.activity.game:null,found:(Array.isArray(c.activity?.found)?c.activity.found:[]).filter(v=>typeof v==='string').slice(0,20)}};
         }
       }
       // 旧版已完成的是原强度：保留为挑战记录，同时不重锁任何解锁内容。
-      if (!(d.v>=4)) {
+      if (!(d.v>=6)) {
         clean.campaign.challengeStages = {...clean.stages,...clean.campaign.challengeStages};
         clean.campaign.challengeBest = {...clean.campaign.best,...clean.campaign.challengeBest};
       }
       d = clean;
       this.d = d;
+      Object.assign(d.sel, this.loadout(d.sel.char)); // sel 里的器械字段始终镜像出战角色的搭配（网页版界面直接读 sel）
       return d;
     },
-    save() { try { YY.platform.setStorage(KEY, JSON.stringify(this.d)); } catch (_) {} },
+    clean(source) { return this.load.call({ d: null, loadout: this.loadout }, source); },
+    save() { try { YY.platform.setStorage(KEY, JSON.stringify(this.d)); } catch (_) {} this.onSave?.(this.d); },
     get sel() { return this.d.sel; },
     has(kind, id) {
       const list = { char: this.d.chars, gear: this.d.gear, card: this.d.cards, feat: this.d.feats }[kind];
@@ -461,19 +1457,45 @@
     stars(id) { return this.d.stages[id] || 0; },
     storyStars(id, difficulty=this.d.campaign.difficulty) { return difficulty==='challenge' ? this.d.campaign.challengeStages[id]||0 : this.stars(id); },
     setStars(id, n) { if (n > (this.d.stages[id] || 0)) { this.d.stages[id] = n; this.save(); } },
+    /** 选择出战角色，或为出战角色更换某件器械 */
     choose(field, val) {
-      this.d.sel[field] = val;
+      if (field === 'char') { this.d.sel.char = val; Object.assign(this.d.sel, this.loadout(val)); }
+      else if (YY.GEAR_DEFAULT[field] != null) return this.setGear(this.d.sel.char, field, val);
+      else this.d.sel[field] = val;
+      this.save();
+    },
+    /** 角色 id 的器械搭配（没有单独保存过时为推荐组合） */
+    loadout(id = this.d.sel.char) {
+      const g = this.d.loadouts && this.d.loadouts[id];
+      return YY.cleanGear(g || YY.recommendedGear(id));
+    },
+    /** 为角色 id 更换一件器械（或磅数） */
+    setGear(id, field, val) {
+      if (!CHAR_BY[id] || YY.GEAR_DEFAULT[field] == null) return;
+      const next = YY.cleanGear(Object.assign(this.loadout(id), { [field]: val }));
+      this.d.loadouts = this.d.loadouts || {}; this.d.loadouts[id] = next;
+      if (id === this.d.sel.char) Object.assign(this.d.sel, next);
+      this.save();
+    },
+    /** 恢复角色的推荐组合 */
+    resetGear(id) {
+      if (this.d.loadouts) delete this.d.loadouts[id];
+      if (id === this.d.sel.char) Object.assign(this.d.sel, this.loadout(id));
       this.save();
     },
     /** 当前为该角色携带的 2 个主动技能 */
     kit(id) { return YY.skillSet(id, this.d.kits && this.d.kits[id]).act; },
-    /** 切换携带：已带的点一下换成另一个未带的；未带的点一下替换掉较早选的那个 */
-    toggleKit(id, sk) {
-      const acts = YY.char(id).acts || [], cur = this.kit(id);
-      if (!acts.includes(sk) || cur.includes(sk)) return cur;
-      const next = [cur[1], sk];
-      this.d.kits = this.d.kits || {}; this.d.kits[id] = YY.skillSet(id, next).act; this.save();
-      return this.d.kits[id];
+    /** Tap an equipped skill to remove it; equipping a full kit needs an explicit replacement slot. */
+    toggleKit(id, sk, replaceSlot) {
+      const cur=this.kit(id), equipped=cur.indexOf(sk);
+      if(!YY.char(id).acts.includes(sk))return cur;
+      if(equipped>=0)cur[equipped]=null;
+      else {
+        const empty=cur.indexOf(null),slot=empty>=0?empty:replaceSlot;
+        if(slot!==0&&slot!==1)return cur;
+        cur[slot]=sk;
+      }
+      return this.setKit(id,cur);
     },
     /** 直接设定携带的两个主动技能（选择面板确认时调用），非法输入回落到默认组合 */
     setKit(id, kit) {
@@ -489,13 +1511,26 @@
       this.d.kits = this.d.kits || {}; this.d.kits[id] = next; this.save();
       return next;
     },
-    canTune() { return this.has('feat', 'tension'); },
-    stats() {
-      const s = Object.assign({}, this.d.sel);
-      if (!this.canTune()) s.tension = YY.TENSION.def;
-      return YY.buildStats(s);
+    recordBattle(record) {
+      if(!CHAR_BY[record.char])return;
+      const b=this.d.battles||(this.d.battles=cleanBattles(null)),v=b.characters[record.char]||(b.characters[record.char]={total:0,wins:0});
+      v.total++;if(record.won)v.wins++;b.total++;if(record.won)b.wins++;b.seconds+=count(record.seconds);
+      b.history.unshift(record);b.history=b.history.slice(0,80);this.d.battles=cleanBattles(b);this.save();
     },
+    canTune() { return this.has('feat', 'tension'); },
+    /** 角色的器械搭配（自由对战、训练场、好友对决：全部器械与 20–30 磅都可自由搭配） */
+    gear(id) { return this.loadout(id); },
+    /** 故事模式里实际能用的搭配：未解锁的器械以入门款代替，学会磅数前固定 24 磅 */
+    storyGear(id) {
+      const g = this.gear(id);
+      for (const cat of ['racket', 'string', 'shoe']) if (GEAR_BY[g[cat]].lock && !this.has('gear', g[cat])) g[cat] = YY.GEAR_DEFAULT[cat];
+      if (!this.canTune()) g.tension = YY.TENSION.def;
+      return g;
+    },
+    /** 能力值；free 为真时按自由搭配计算（非故事模式） */
+    stats(free, id = this.d.sel.char) { return YY.buildStats(Object.assign({ char: id }, free ? this.gear(id) : this.storyGear(id))); },
     reset() { this.d = DEFAULT(); this.save(); },
+    resetStory() { const {aiChallenges,battles,tournament}=this.d; this.d={...DEFAULT(),aiChallenges,battles,tournament}; this.save(); },
   });
   Profile.load();
 })(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);

@@ -1,887 +1,195 @@
-/* 羽跃对决 · 角色绘制：骨骼姿态（IK 腿 + 两段手臂）、分层着色、表情、发丝弹簧
- * 局部坐标：单位米，原点在脚底，+x 朝向球网，+y 向上（调用方负责 scale(f*k, -k)）。
- */
-(function (G) {
-  'use strict';
-  const YY = G.YY;
-  const C = YY.C;
-  const { clamp, lerp } = YY;
-  const D2R = Math.PI / 180;
-  const RK_OFF = 0.49; // 手腕到拍面中心
-
-  const LOOKS = [
-    {
-      name: '凌风', hair: 'spiky',
-      shirt: '#ff4b55', shirt2: '#b9202e', panel: '#ffffff', trim: '#ffd23f',
-      shorts: '#1c1f33', shorts2: '#0f111e', stripe: '#ff4b55',
-      skin: '#f3c9a5', skin2: '#d9a37d', hairC: '#1d1418', hairHi: '#4a3238',
-      band: '#ffffff', sock: '#ffffff', shoe: '#ffffff', sole: '#ff4b55',
-      racket: '#ff3046', racket2: '#ffd23f', grip: '#222', wrist: '#ffd23f',
-      outline: '#1a0f19', eye: '#2b1a12', num: '7',
-    },
-    {
-      name: '沧澜', hair: 'ponytail',
-      shirt: '#2f9bff', shirt2: '#1557b8', panel: '#0d1b3d', trim: '#7dfcff',
-      shorts: '#f4f6fb', shorts2: '#c9cfdd', stripe: '#2f9bff',
-      skin: '#eebd96', skin2: '#cf9670', hairC: '#151c3a', hairHi: '#3b4a85',
-      band: '#ffd23f', sock: '#ffffff', shoe: '#1b2140', sole: '#7dfcff',
-      racket: '#19d3ff', racket2: '#ffffff', grip: '#f4f4f4', wrist: '#ffffff',
-      outline: '#0b0f22', eye: '#1b2550', num: '9',
-    },
-  ];
-  YY.LOOKS = LOOKS;
-
-  const smooth = (a, b, t) => { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-  const mixPoint = (a, b, w) => [lerp(a[0], b[0], w), lerp(a[1], b[1], w)];
-  // 每一种球路共用发力顺序，但有独立的引拍、拍头滞后、随挥与步幅。
-  // 角度均为局部坐标：0 朝网，90 朝上。肩→肘→腕→拍分别采样，不再把整条手臂当一根杆。
-  const CLIPS = {
-    clear:     { family: 'over', power: .85, contact: 82, follow: -58, turn: 1, lunge: 0 },
-    flatclear: { family: 'over', power: .75, contact: 67, follow: -42, turn: .9, lunge: 0 },
-    drop:      { family: 'over', power: .34, contact: 84, follow: 38, turn: .72, lunge: 0 },
-    slice:     { family: 'over', power: .53, contact: 74, follow: -8, turn: .9, lunge: 0 },
-    halfsmash: { family: 'over', power: .85, contact: 73, follow: -64, turn: 1, lunge: 0 },
-    smash:     { family: 'over', power: 1, contact: 80, follow: -78, turn: 1.15, lunge: 0 },
-    drive:     { family: 'side', power: .72, contact: 8, follow: -32, turn: .8, lunge: .15 },
-    push:      { family: 'short', power: .4, contact: 15, follow: 5, turn: .25, lunge: .55 },
-    kill:      { family: 'short', power: .85, contact: 28, follow: -28, turn: .4, lunge: .48 },
-    net:       { family: 'short', power: .15, contact: -8, follow: 16, turn: .15, lunge: 1 },
-    tumble:    { family: 'short', power: .18, contact: 4, follow: 20, turn: .2, lunge: .95 },
-    block:     { family: 'short', power: .22, contact: -14, follow: 0, turn: .22, lunge: .7 },
-    lift:      { family: 'under', power: .75, contact: -32, follow: 94, turn: .6, lunge: .85 },
-    lserve:    { family: 'under', power: .65, contact: -32, follow: 72, turn: .65, lunge: .12 },
-    sserve:    { family: 'short', power: .16, contact: -28, follow: 5, turn: .2, lunge: .08 },
-  };
-  YY.SWING_STYLES = Object.keys(CLIPS);
-  YY.MOTION_CLIPS = CLIPS;
-  function channel(keys, t) {
-    if (t <= keys[0][0]) return keys[0][1];
-    for (let i = 1; i < keys.length; i++) if (t <= keys[i][0])
-      return lerp(keys[i - 1][1], keys[i][1], smooth(keys[i - 1][0], keys[i][0], t));
-    return keys[keys.length - 1][1];
-  }
-  function motionFrame(p) {
-    const sw = p.swing;
-    if (!sw) return null;
-    const style = CLIPS[sw.style] ? sw.style : sw.kind === 'under' ? 'lift' : sw.kind === 'side' ? 'drive' : 'clear';
-    const c = CLIPS[style], over = c.family === 'over', under = c.family === 'under', side = c.family === 'side';
-    // 收拍按球拍操控属性伸缩；有效判定窗口和引拍时间始终一致。
-    const t = sw.t <= C.SW_SWEET ? sw.t : C.SW_SWEET + (.3 - C.SW_SWEET) *
-      clamp((sw.t - C.SW_SWEET) / Math.max(C.DT, sw.dur - C.SW_SWEET), 0, 1);
-    const weight = smooth(0, .032, t) * (1 - smooth(.205, .3, t));
-    const hipDrive = smooth(.043, .103, t), chestDrive = smooth(.062, .125, t);
-    const coil = smooth(0, .047, t), release = smooth(.072, .115, t);
-    const ready = [0, 78, 82];
-    const backs = over ? [108, 188, 235] : under ? [-85, -130, -158] : side ? [115, 175, 205]
-      : style === 'kill' ? [42, 85, 108] : style === 'sserve' ? [-44, -63, -85] : [-18, -8, -32];
-    const hit = [c.contact - (over ? 15 : 12), c.contact - 2, c.contact];
-    const follow = [c.follow + 18, c.follow, c.follow - (over ? 12 : -5)];
-    const arm = ready.map((v, i) => channel([[0, v], [.052 + i * .006, backs[i]], [.11 + (i - 2) * .004, hit[i]], [.175 + i * .008, follow[i]], [.3, v]], t));
-    // 肩髋依次释放，拍头最后加速。负手先指球、再收肘帮助转体。
-    const hipYaw = weight * c.turn * lerp(-.72, .5, hipDrive);
-    const chestYaw = weight * c.turn * lerp(-1.06, .72, chestDrive);
-    const lean = weight * (over ? lerp(-.22, .12 + c.power * .19, chestDrive) : under ? .06 : c.lunge * .2);
-    const load = weight * (over ? .075 * (1 - hipDrive) - .018 * release : .025);
-    const lunge = c.lunge * smooth(0, .085, t) * (1 - smooth(.16, .3, t));
-    const off = over ? channel([[0,22],[.045,112],[.085,116],[.15,-46],[.3,22]],t)
-      : channel([[0,22],[.075,-100],[.17,-66],[.3,22]],t);
-    const offBend = over ? channel([[0,.6],[.05,.2],[.1,.45],[.16,1.6],[.3,.6]],t) : .6 + .3 * weight;
-    const frame = { style, family: c.family, overhead: over ? 1 : 0, power: c.power, t, weight, hipYaw, chestYaw, lean, load, lunge, off, offBend,
-      hipX: weight * (over ? lerp(-.065, .11, hipDrive) : .1 * c.lunge), arm, scissor: chestDrive,
-      // 长随挥只属于重杀，疲劳延长普通挥拍不应变成杀球动作。
-      smash: style === 'smash', face: style === 'slice' || style === 'tumble' ? .48 + .52 * Math.abs(Math.cos(t * 32)) : 1 };
-    if (sw.fromStyle && (sw.fromStyle !== style || sw.fromDur !== sw.dur) && sw.contact && sw.t < sw.contact.t + .065) {
-      const from = motionFrame({ ...p, swing: { ...sw, style: sw.fromStyle, fromStyle: null, dur: sw.fromDur || sw.dur } });
-      const blend = smooth(sw.contact.t, sw.contact.t + .065, sw.t);
-      for (const key of ['weight','overhead','hipYaw','chestYaw','lean','load','lunge','off','offBend','hipX','scissor']) frame[key] = lerp(from[key],frame[key],blend);
-      frame.arm = from.arm.map((v,i) => lerp(v,frame.arm[i],blend));
-    }
-    return frame;
-  }
-  YY.motionFrame = motionFrame;
-  // 保留供调试、旧调用方使用的总方向；最后一帧统一回到准备位。
-  YY.swingAngle = p => { const m = motionFrame(p); return m ? lerp(m.arm[2], 45, smooth(.205, .3, m.t)) : null; };
-
-  function ik(ax, ay, bx, by, l1, l2, bend) {
-    let dx = bx - ax, dy = by - ay;
-    let d = Math.max(1e-6, Math.hypot(dx, dy));
-    const maxd = l1 + l2 - 1e-5;
-    if (d > maxd) { dx *= maxd / d; dy *= maxd / d; d = maxd; }
-    const a = Math.atan2(dy, dx), c = clamp((l1*l1 + d*d - l2*l2)/(2*l1*d), -1, 1);
-    return [ax + Math.cos(a + Math.acos(c)*bend)*l1, ay + Math.sin(a + Math.acos(c)*bend)*l1];
-  }
-  const MOOD_LEAN = { sad: 0.28, happy: -0.06, cheer: -0.1, fist: 0.04, surprise: -0.16, shy: 0.16, think: 0.04, angry: 0.14, point: 0.05, tired: 0.34, wave: -0.04, smile: 0, talk: 0.02, rest: -0.02 };
-  const MOOD_HEAD = { sad: 0.45, happy: -0.15, cheer: -0.22, fist: -0.05, surprise: -0.12, shy: 0.38, think: -0.28, angry: 0.12, point: -0.04, tired: 0.4, wave: -0.08, smile: -0.06, talk: 0, rest: -0.04 };
-  YY.MOODS = Object.keys(MOOD_HEAD);
-
-  // 支撑相脚底线性向后，摆动相抬膝前送；位移驱动步频，避免恒速“太空步”。
-  function foot(phase, direction) {
-    const u = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
-    return u < .5 ? [direction * (.604 - 2.416*u), 0]
-      : [direction * lerp(-.604, .604, smooth(.5, 1, u)), .19 * Math.sin((u-.5)*Math.PI*2)];
-  }
-  function pose(p, t, o = {}) {
-    const sw = p.swing, motion = p.motion || {}, shot = motionFrame(p), air = !p.onGround;
-    const speed = motion.speed == null ? p.vx * p.dir : motion.speed;
-    const run = smooth(.05, 3.9, Math.abs(speed)), fwd = Math.sign(speed) || 1;
-    const ph = p.runPhase || 0, mood = o.mood || 'play', play = mood === 'play';
-    const tiredK = p.stamina == null ? 0 : clamp((40 - p.stamina)/40,0,1);
-    const landing = motion.land == null ? clamp((p.land || 0)/.08,0,1) : Math.sin(Math.PI * clamp(1-motion.land/.2,0,1));
-    const split = play && !sw && !air ? Math.sin(Math.PI * clamp(1-(motion.split||0)/.18,0,1)) * (1-run*.7) : 0;
-    const lunge = shot && !air ? shot.lunge * (shot.style==='lift' && Math.abs(p.x)>2.8 ? .55 : 1) : 0;
-    const weight = shot ? shot.weight : 0;
-    const brake = clamp(motion.accel || 0, -1, 1);
-    const breathe = Math.sin(t*(3.2+tiredK*4)+p.idx)*(.008+tiredK*.012)*(1-run);
-    let hipY = .86 + breathe - .13*landing - .055*split - tiredK*.04 - lunge*.17 - (shot ? shot.load : 0);
-    if (mood==='sad') hipY-=.04;
-    if (mood==='tired') hipY-=.1;
-    if (mood==='cheer') hipY+=.025;
-    let F1=[.23,0], F2=[-.21,0];
-    if (!air) {
-      const gait1=foot(ph,fwd),gait2=foot(ph+Math.PI,fwd), stride=run*(1-lunge*.85)*(1-weight*.7);
-      F1=mixPoint(F1,[gait1[0]+.06,gait1[1]],stride);
-      F2=mixPoint(F2,[gait2[0]-.06,gait2[1]],stride);
-      hipY-=.025*Math.sin(ph*2)**2*stride;
-      F1[0]+=.43*lunge+.05*split; F2[0]-=.12*lunge+.05*split;
-      if(shot&&shot.overhead>0) {
-        // 后脚承重 → 脚跟抬起 → 前脚接住重心，不是整个人僵直前倾。
-        F1[0]+=.09*weight*shot.overhead; F2[0]-=.1*weight*shot.overhead;
-        F2[1]+=.1*weight*shot.overhead*shot.scissor;
-      }
-    } else {
-      const age = motion.air == null ? .2 : motion.air;
-      const tuck = smooth(0,.12,age) * (p.vy<0 ? smooth(0,.24,p.y) : 1);
-      const kick = shot ? shot.scissor*shot.overhead*(1-smooth(.205,.3,shot.t)) : 0;
-      F1=mixPoint(F1,[lerp(-.28,.34,kick),.21+.08*(1-kick)],tuck);
-      F2=mixPoint(F2,[lerp(.26,-.32,kick),.14+.13*kick],tuck);
-      hipY+=.025*tuck;
-    }
-    const H=[(shot?shot.hipX:0)+lunge*.09+brake*.025,hipY];
-    const hipYaw=shot?shot.hipYaw:-run*fwd*.15;
-    const chestYaw=shot?shot.chestYaw:-run*fwd*.28;
-    const H1=[H[0]+Math.sin(hipYaw)*.055,H[1]],H2=[H[0]-Math.sin(hipYaw)*.055,H[1]-.012];
-    // 跨步时压低重心，让脚踝和髋部保持在腿长可达范围。
-    const reach=Math.max(Math.hypot(F1[0]-H1[0],F1[1]-H1[1]),Math.hypot(F2[0]-H2[0],F2[1]-H2[1]));
-    if(reach>.925&&!air){const drop=Math.min(.16,reach-.925);H[1]-=drop;H1[1]-=drop;H2[1]-=drop;}
-    const K1=ik(...H1,...F1,.47,.47,1),K2=ik(...H2,...F2,.47,.47,1);
-    let lean=.1+run*.12*fwd+brake*.055+lunge*.24+tiredK*.1+(shot?shot.lean:0);
-    if(air)lean-=.07*(1-weight);
-    if(!sw)lean+=MOOD_LEAN[mood]||0;
-    const ux=Math.sin(lean),uy=Math.cos(lean), shoulderTurn=Math.sin(chestYaw)*.14;
-    const N=[H[0]+ux*.56,H[1]+uy*.56];
-    const S=[H[0]+ux*.5+shoulderTurn*uy,H[1]+uy*.5-shoulderTurn*ux];
-    const S2=[H[0]+ux*.5-shoulderTurn*uy-.025,H[1]+uy*.5+shoulderTurn*ux-.025];
-    const tilt=MOOD_HEAD[mood]!=null?MOOD_HEAD[mood]+Math.sin(t*2.1+p.idx)*.03:-clamp((o.gazeY||0)*.12,-.2,.35);
-    const hd=[N[0]+Math.sin(lean+tilt*.5)*.16,N[1]+Math.cos(lean+tilt*.5)*.16];
-
-    let A=45, bend=1.05, O=22, ob=.6;
-    if(!shot){
-      if(mood==='happy'){A=118+Math.sin(t*9)*12;bend=.25;O=60+Math.sin(t*9+1)*15;ob=1.4;}
-      else if(mood==='sad'){A=-70;bend=.15;O=-80;}
-      else if(mood==='cheer'){A=100+Math.sin(t*10)*10;bend=.1;O=105+Math.sin(t*10+1.5)*10;ob=.15;}
-      else if(mood==='fist'){A=70+Math.sin(t*14)*6;bend=1.9;O=-40;ob=.9;}
-      else if(mood==='surprise'){A=30;bend=.6;O=150;ob=1.8;}
-      else if(mood==='shy'){A=-95;bend=.35;O=-100;ob=.5;}
-      else if(mood==='think'){A=-60;bend=.4;O=70;ob=2.75;}
-      else if(mood==='angry'){A=132+Math.sin(t*7)*4;bend=.2;O=-30;ob=1.6;}
-      else if(mood==='point'){A=8+Math.sin(t*3)*3;bend=.05;O=-50;ob=.8;}
-      else if(mood==='tired'){A=-78;bend=.1;O=-84;ob=.05;}
-      else if(mood==='rest'){A=-82+Math.sin(t*1.6+p.idx)*3;bend=.3;O=-95;ob=2.2;}
-      else if(mood==='wave'||mood==='smile'||mood==='talk'){A=40+Math.sin(t*3+p.idx)*4;O=mood==='wave'?125+Math.sin(t*8)*22:mood==='talk'?20+Math.sin(t*5)*18:22;ob=mood==='wave'?.35:1.3;}
-      else if(air){A=105;bend=1.2;O=90;ob=.25;}
-      else {A+=Math.sin(t*3+p.idx)*2-run*10;O+=Math.sin(ph+Math.PI)*24*run;}
-    } else {O=shot.off;ob=shot.offBend;}
-    let U=shot?shot.arm[0]*D2R:A*D2R-bend*.75;
-    let Fa=shot?shot.arm[1]*D2R:A*D2R+bend*.55;
-    let Rk=shot?shot.arm[2]*D2R:A*D2R+bend*.62;
-    if (shot) {
-      const rest = air ? [105,1.2,90,.25] : [45+Math.sin(t*3+p.idx)*2-run*10,1.05,22+Math.sin(ph+Math.PI)*24*run,.6];
-      const blend = smooth(0,.025,shot.t)*(1-smooth(.205,.3,shot.t));
-      U=lerp(rest[0]*D2R-rest[1]*.75,U,blend);
-      Fa=lerp(rest[0]*D2R+rest[1]*.55,Fa,blend);
-      Rk=lerp(rest[0]*D2R+rest[1]*.62,Rk,blend);
-      O=lerp(rest[2],O,blend); ob=lerp(rest[3],ob,blend);
-    }
-    let rs=1;
-    let E=[S[0]+Math.cos(U)*.29,S[1]+Math.sin(U)*.29];
-    let W=[E[0]+Math.cos(Fa)*.27,E[1]+Math.sin(Fa)*.27];
-    // 触球点为硬约束；收拍立即离开接触点，避免原来 35ms 钉住拍面再拖走的粘滞感。
-    // 来球预瞄只影响显示，不扩大甜区，不改变物理判定。
-    let target=null, lock=0;
-    if(sw&&sw.contact&&sw.t>=sw.contact.t){
-      target=[(sw.contact.x-p.x)*p.dir,sw.contact.y-p.y];
-      lock=1-smooth(0,.085,sw.t-sw.contact.t);
-    } else if(sw&&sw.serve){target=[.42,.9-p.y];lock=smooth(.035,.1,sw.t);}
-    else if(sw&&o.aim){target=[(o.aim.x-p.x)*p.dir,o.aim.y-p.y];lock=.72*smooth(.045,.1,sw.t)*(1-smooth(.14,.205,sw.t));}
-    if(target&&lock>0){
-      const current=[W[0]+Math.cos(Rk)*RK_OFF,W[1]+Math.sin(Rk)*RK_OFF];
-      const T=mixPoint(current,target,lock),dx=T[0]-S[0],dy=T[1]-S[1],r=Math.hypot(dx,dy);
-      // 优先弯肘，只有超出肢体总长的扑救才适度拉伸整条链。
-      rs=Math.max(1,r/(.29+.27+RK_OFF-.006));
-      const angle=Math.atan2(dy,dx);
-      const wrist=[T[0]-Math.cos(angle)*RK_OFF*rs,T[1]-Math.sin(angle)*RK_OFF*rs];
-      E=ik(...S,...wrist,.29*rs,.27*rs,dy>0?-1:1);W=wrist;Rk=angle;
-    }
-    const Or=O*D2R;
-    let E2=[S2[0]+Math.cos(Or-ob*.6)*.27,S2[1]+Math.sin(Or-ob*.6)*.27];
-    let W2=[E2[0]+Math.cos(Or+ob*.5)*.25,E2[1]+Math.sin(Or+ob*.5)*.25];
-    if(sw?.serve) {
-      const hold=smooth(0,.035,sw.t)*(1-smooth(.1,.19,sw.t));
-      W2=mixPoint(W2,[.38,.95-p.y],hold); E2=ik(...S2,...W2,.27,.25,1);
-    }
-    return {H,H1,H2,K1,K2,F1,F2,N,S,S2,E,W,E2,W2,hd,lean,Rk,rs,A:Rk,ux,uy,air,run,
-      smash:!!(shot && shot.smash),mood,ph,style:shot?.style,hipYaw,chestYaw,face:shot?.face||1,motion:shot};
-  }
-  YY.charPose=pose;
-
-  // ---------- 绘制工具 ----------
-  function capsule(ctx, a, b, r1, r2) {
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const L = Math.hypot(dx, dy) || 1e-6;
-    const ang = Math.atan2(dy, dx);
-    const k = (r1 - r2) / L;
-    const off = Math.asin(clamp(k, -0.99, 0.99));
-    ctx.beginPath();
-    ctx.arc(a[0], a[1], r1, ang + Math.PI / 2 + off, ang - Math.PI / 2 - off + Math.PI * 2, false);
-    ctx.arc(b[0], b[1], r2, ang - Math.PI / 2 - off, ang + Math.PI / 2 + off, false);
-    ctx.closePath();
-  }
-  function limb(ctx, a, b, r1, r2, fill, hi, lw, outline) {
-    capsule(ctx, a, b, r1, r2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (outline) { ctx.lineWidth = lw; ctx.strokeStyle = outline; ctx.stroke(); }
-    if (hi) {
-      // 顶部高光：沿肢体偏上方的细线
-      const nx = -(b[1] - a[1]), ny = b[0] - a[0];
-      const L = Math.hypot(nx, ny) || 1;
-      const s = ny > 0 ? 1 : -1;
-      const ox = (nx / L) * s * r1 * 0.45, oy = (ny / L) * s * r1 * 0.45;
-      ctx.strokeStyle = hi;
-      ctx.lineWidth = Math.min(r1, r2) * 0.55;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(a[0] + ox * 0.8 + (b[0] - a[0]) * 0.12, a[1] + oy * 0.8 + (b[1] - a[1]) * 0.12);
-      ctx.lineTo(b[0] + ox * 0.6 - (b[0] - a[0]) * 0.12, b[1] + oy * 0.6 - (b[1] - a[1]) * 0.12);
-      ctx.stroke();
-    }
-  }
-  function shade(hex, f) {
-    const n = parseInt(hex.slice(1), 16);
-    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-    if (f < 1) { r *= f; g *= f; b *= f; }
-    else { r += (255 - r) * (f - 1); g += (255 - g) * (f - 1); b += (255 - b) * (f - 1); }
-    return `rgb(${r | 0},${g | 0},${b | 0})`;
-  }
-  YY.shade = shade;
-
-  function shoe(ctx, F, K, look, lw, flat) {
-    const ang = Math.atan2(F[1] - K[1], F[0] - K[0]);
-    const toe = clamp(ang + Math.PI / 2, -0.5, 0.6); // 脚尖随小腿角度略微翘起
-    ctx.save();
-    ctx.translate(F[0], F[1] + 0.035);
-    ctx.rotate(toe * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(-0.07, -0.035);
-    ctx.lineTo(0.13, -0.035);
-    ctx.quadraticCurveTo(0.17, -0.03, 0.16, 0.0);
-    ctx.quadraticCurveTo(0.12, 0.055, 0.02, 0.06);
-    ctx.lineTo(-0.06, 0.055);
-    ctx.quadraticCurveTo(-0.09, 0.02, -0.07, -0.035);
-    ctx.closePath();
-    ctx.fillStyle = flat || look.shoe;
-    ctx.fill();
-    ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-    if (!flat) {
-      ctx.fillStyle = look.sole;
-      ctx.fillRect(-0.07, -0.04, 0.22, 0.022);
-      ctx.strokeStyle = look.sole;
-      ctx.lineWidth = 0.014;
-      ctx.beginPath(); ctx.moveTo(-0.02, 0.0); ctx.quadraticCurveTo(0.05, 0.03, 0.1, 0.005); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function racket(ctx, P, look, lw, flat, glow) {
-    const k = P.rs || 1;
-    const ax = Math.cos(P.Rk) * k, ay = Math.sin(P.Rk) * k;
-    const W = P.W;
-    const g0 = [W[0] - ax * 0.04, W[1] - ay * 0.04], g1 = [W[0] + ax * 0.12, W[1] + ay * 0.12];
-    const s1 = [W[0] + ax * 0.36, W[1] + ay * 0.36];
-    const hc = YY.racketHead(P);
-    ctx.lineCap = 'round';
-    // 拍柄
-    ctx.strokeStyle = flat || look.grip; ctx.lineWidth = 0.034;
-    ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.stroke();
-    // 拍杆
-    ctx.strokeStyle = flat || '#c9ced8'; ctx.lineWidth = 0.013;
-    ctx.beginPath(); ctx.moveTo(g1[0], g1[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
-    // 拍框
-    ctx.save();
-    ctx.translate(hc[0], hc[1]);
-    ctx.rotate(P.Rk);
-    ctx.scale(1, P.face || 1); // 劈吊、搓球显示拍面转动
-    if (glow > 0 && !flat) {
-      ctx.fillStyle = `rgba(255,250,210,${glow})`;
-      ctx.beginPath(); ctx.ellipse(0, 0, 0.24, 0.2, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.strokeStyle = flat || look.racket;
-    ctx.beginPath(); ctx.ellipse(0, 0, 0.125, 0.098, 0, 0, Math.PI * 2);
-    if (!flat) {
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-      ctx.lineWidth = 0.004;
-      ctx.beginPath();
-      for (let i = -5; i <= 5; i++) { ctx.moveTo(i * 0.022, -0.1); ctx.lineTo(i * 0.022, 0.1); }
-      for (let j = -4; j <= 4; j++) { ctx.moveTo(-0.13, j * 0.022); ctx.lineTo(0.13, j * 0.022); }
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.beginPath(); ctx.ellipse(0, 0, 0.125, 0.098, 0, 0, Math.PI * 2);
-    ctx.lineWidth = 0.026;
-    ctx.strokeStyle = flat || look.outline;
-    ctx.stroke();
-    ctx.lineWidth = 0.016;
-    if (!flat) {
-      const gr = ctx.createLinearGradient(-0.12, 0, 0.12, 0);
-      gr.addColorStop(0, look.racket); gr.addColorStop(0.55, look.racket2); gr.addColorStop(1, look.racket);
-      ctx.strokeStyle = gr;
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function hairBack(ctx, P, look, o, lw) {
-    const hd = P.hd;
-    const sp = o.spring || [0, 0];
-    const tail = (root, len, drop, w, col) => {
-      const tip = [root[0] - len + sp[0], root[1] - drop + sp[1]];
-      const mid = [(root[0] + tip[0]) / 2 - 0.02, (root[1] + tip[1]) / 2 + 0.05];
-      ctx.beginPath();
-      ctx.moveTo(root[0], root[1] + w);
-      ctx.quadraticCurveTo(mid[0], mid[1] + w * 1.5, tip[0], tip[1]);
-      ctx.quadraticCurveTo(mid[0] + 0.02, mid[1] - w * 1.2, root[0] + 0.02, root[1] - w);
-      ctx.closePath();
-      ctx.fillStyle = col || look.hairC; ctx.fill();
-      ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-    };
-    if (look.hair === 'twin') {
-      // 双马尾：两条长度不同的辫子，随弹簧摆动
-      tail([hd[0] - 0.05, hd[1] + 0.13], 0.16, 0.2, 0.035, YY.shade(look.hairC, 0.8));
-      tail([hd[0] - 0.11, hd[1] + 0.06], 0.2, 0.17, 0.04);
-      ctx.fillStyle = look.band;
-      for (const r of [[hd[0] - 0.05, hd[1] + 0.13], [hd[0] - 0.11, hd[1] + 0.06]]) { ctx.beginPath(); ctx.arc(r[0], r[1], 0.026, 0, Math.PI * 2); ctx.fill(); }
-      return;
-    }
-    if (look.hair === 'bun') {
-      // 丸子头 + 发簪
-      const bx = hd[0] - 0.08 + sp[0] * 0.15, by = hd[1] + 0.14 + sp[1] * 0.15;
-      ctx.strokeStyle = look.band; ctx.lineWidth = 0.014; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(bx - 0.08, by + 0.05); ctx.lineTo(bx + 0.07, by - 0.04); ctx.stroke();
-      ctx.beginPath(); ctx.arc(bx, by, 0.06, 0, Math.PI * 2);
-      ctx.fillStyle = look.hairC; ctx.fill();
-      ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-      ctx.strokeStyle = look.hairHi; ctx.lineWidth = 0.012;
-      ctx.beginPath(); ctx.arc(bx, by, 0.035, 2.2, 3.6); ctx.stroke();
-      return;
-    }
-    if (look.hair === 'bangs') {
-      // 后脑碎发
-      tail([hd[0] - 0.11, hd[1] + 0.02], 0.1, 0.12, 0.05);
-      return;
-    }
-    if (look.hair === 'long') {
-      // 披肩长发：头后垂下，发梢随弹簧摆动
-      const top = [hd[0] - 0.02, hd[1] + 0.1], sx = sp[0] * 0.6, sy = sp[1] * 0.4;
-      ctx.beginPath();
-      ctx.moveTo(top[0] + 0.1, top[1]);
-      ctx.quadraticCurveTo(hd[0] - 0.2, hd[1] + 0.18, hd[0] - 0.18 + sx, hd[1] - 0.12);
-      ctx.quadraticCurveTo(hd[0] - 0.2 + sx, hd[1] - 0.3 + sy, hd[0] - 0.08 + sx, hd[1] - 0.36 + sy);
-      ctx.quadraticCurveTo(hd[0] - 0.02 + sx * 0.5, hd[1] - 0.26, hd[0] + 0.03, hd[1] - 0.12);
-      ctx.closePath();
-      ctx.fillStyle = look.hairC; ctx.fill();
-      ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-      ctx.strokeStyle = look.hairHi; ctx.lineWidth = 0.01;
-      ctx.beginPath(); ctx.moveTo(hd[0] - 0.12, hd[1] + 0.06); ctx.quadraticCurveTo(hd[0] - 0.16 + sx, hd[1] - 0.14, hd[0] - 0.1 + sx, hd[1] - 0.3 + sy); ctx.stroke();
-      return;
-    }
-    if (['buzz', 'bowl', 'side', 'mess', 'gray', 'crew', 'part', 'quiff'].includes(look.hair)) return;
-    if (look.hair === 'ponytail') {
-      const root = [hd[0] - 0.1, hd[1] + 0.07];
-      const tip = [root[0] - 0.2 + sp[0], root[1] - 0.12 + sp[1]];
-      const mid = [(root[0] + tip[0]) / 2 - 0.02, (root[1] + tip[1]) / 2 + 0.05];
-      ctx.beginPath();
-      ctx.moveTo(root[0], root[1] + 0.04);
-      ctx.quadraticCurveTo(mid[0], mid[1] + 0.06, tip[0], tip[1]);
-      ctx.quadraticCurveTo(mid[0] + 0.02, mid[1] - 0.05, root[0] + 0.02, root[1] - 0.04);
-      ctx.closePath();
-      ctx.fillStyle = look.hairC; ctx.fill();
-      ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-      ctx.fillStyle = look.band;
-      ctx.beginPath(); ctx.ellipse(root[0], root[1], 0.022, 0.035, 0.4, 0, Math.PI * 2); ctx.fill();
-    } else {
-      // 头带飘带
-      const r0 = [hd[0] - 0.12, hd[1] + 0.03];
-      const t1 = [r0[0] - 0.17 + sp[0], r0[1] - 0.03 + sp[1]];
-      const t2 = [r0[0] - 0.14 + sp[0] * 0.8, r0[1] - 0.09 + sp[1] * 0.9];
-      ctx.fillStyle = look.band;
-      for (const tp of [t1, t2]) {
-        ctx.beginPath();
-        ctx.moveTo(r0[0], r0[1] + 0.02);
-        ctx.quadraticCurveTo((r0[0] + tp[0]) / 2, (r0[1] + tp[1]) / 2 + 0.04, tp[0], tp[1]);
-        ctx.lineTo(tp[0] + 0.02, tp[1] - 0.025);
-        ctx.quadraticCurveTo((r0[0] + tp[0]) / 2, (r0[1] + tp[1]) / 2, r0[0], r0[1] - 0.02);
-        ctx.closePath();
-        ctx.fill();
-        ctx.lineWidth = lw * 0.7; ctx.strokeStyle = look.outline; ctx.stroke();
-      }
-    }
-  }
-
-  function head(ctx, P, look, o, lw) {
-    const [hx, hy] = P.hd;
-    const R = 0.128;
-    // 脖子
-    limb(ctx, P.N, [hx - 0.01, hy - 0.06], 0.045, 0.045, look.skin2, null, lw, look.outline);
-    // 脸
-    const gr = ctx.createRadialGradient(hx + 0.04, hy + 0.04, 0.02, hx, hy, R * 1.1);
-    gr.addColorStop(0, shade(look.skin, 1.06)); gr.addColorStop(1, look.skin2);
-    ctx.beginPath();
-    ctx.moveTo(hx - R, hy + 0.02);
-    ctx.arc(hx, hy + 0.01, R, Math.PI, 0, true);
-    ctx.quadraticCurveTo(hx + R * 1.02, hy - R * 0.75, hx + R * 0.35, hy - R * 1.02);
-    ctx.quadraticCurveTo(hx - R * 0.5, hy - R * 1.1, hx - R, hy + 0.02);
-    ctx.closePath();
-    ctx.fillStyle = gr; ctx.fill();
-    ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-    // 耳朵
-    ctx.fillStyle = look.skin2;
-    const ear = look.bigEars ? 1.45 : 1;
-    ctx.beginPath(); ctx.ellipse(hx - 0.02, hy - 0.005, 0.024 * ear, 0.034 * ear, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = lw * 0.7; ctx.stroke();
-    // 头发
-    ctx.fillStyle = look.hairC;
-    ctx.beginPath();
-    if (look.hair === 'spiky') {
-      ctx.moveTo(hx + R * 0.95, hy + 0.03);
-      ctx.quadraticCurveTo(hx + R * 0.9, hy + R * 1.05, hx + R * 0.2, hy + R * 1.18);
-      ctx.lineTo(hx + R * 0.35, hy + R * 1.42);
-      ctx.lineTo(hx - R * 0.15, hy + R * 1.2);
-      ctx.lineTo(hx - R * 0.25, hy + R * 1.45);
-      ctx.lineTo(hx - R * 0.62, hy + R * 1.05);
-      ctx.lineTo(hx - R * 0.95, hy + R * 1.18);
-      ctx.lineTo(hx - R * 1.08, hy + R * 0.55);
-      ctx.lineTo(hx - R * 1.3, hy + R * 0.3);
-      ctx.lineTo(hx - R * 1.06, hy - R * 0.1);
-      ctx.quadraticCurveTo(hx - R * 0.9, hy - R * 0.5, hx - R * 0.55, hy - R * 0.35);
-      ctx.quadraticCurveTo(hx - R * 0.2, hy + R * 0.2, hx + R * 0.1, hy + R * 0.32);
-      ctx.quadraticCurveTo(hx + R * 0.6, hy + R * 0.45, hx + R * 0.95, hy + 0.03);
-    } else if (look.hair === 'bowl') {
-      // 西瓜头：齐刘海
-      ctx.moveTo(hx + R * 1.06, hy + R * 0.32);
-      ctx.quadraticCurveTo(hx + R * 1.12, hy + R * 1.28, hx - R * 0.1, hy + R * 1.24);
-      ctx.quadraticCurveTo(hx - R * 1.22, hy + R * 1.12, hx - R * 1.14, hy - R * 0.28);
-      ctx.lineTo(hx - R * 0.62, hy - R * 0.32);
-      ctx.quadraticCurveTo(hx - R * 0.5, hy + R * 0.28, hx + R * 0.05, hy + R * 0.42);
-      ctx.lineTo(hx + R * 1.06, hy + R * 0.32);
-    } else if (look.hair === 'buzz') {
-      // 圆寸 + 一根呆毛
-      ctx.moveTo(hx + R * 0.86, hy + R * 0.55);
-      ctx.quadraticCurveTo(hx + R * 0.62, hy + R * 1.18, hx - R * 0.2, hy + R * 1.14);
-      ctx.quadraticCurveTo(hx - R * 1.1, hy + R * 1.0, hx - R * 1.06, hy + R * 0.1);
-      ctx.quadraticCurveTo(hx - R * 0.8, hy + R * 0.5, hx - R * 0.3, hy + R * 0.7);
-      ctx.quadraticCurveTo(hx + R * 0.3, hy + R * 0.8, hx + R * 0.86, hy + R * 0.55);
-    } else if (look.hair === 'bangs') {
-      // 侧分长刘海
-      ctx.moveTo(hx + R * 1.08, hy - R * 0.08);
-      ctx.quadraticCurveTo(hx + R * 1.18, hy + R * 1.22, hx - R * 0.1, hy + R * 1.26);
-      ctx.quadraticCurveTo(hx - R * 1.26, hy + R * 1.06, hx - R * 1.16, hy - R * 0.42);
-      ctx.lineTo(hx - R * 0.76, hy - R * 0.56);
-      ctx.quadraticCurveTo(hx - R * 0.42, hy + R * 0.1, hx + R * 0.2, hy + R * 0.58);
-      ctx.quadraticCurveTo(hx + R * 0.78, hy + R * 0.52, hx + R * 1.08, hy - R * 0.08);
-    } else if (look.hair === 'side') {
-      // 三七分短发：额前一缕斜刘海，干净利落
-      ctx.moveTo(hx + R * 1.02, hy + R * 0.3);
-      ctx.quadraticCurveTo(hx + R * 1.08, hy + R * 1.22, hx - R * 0.08, hy + R * 1.24);
-      ctx.quadraticCurveTo(hx - R * 1.16, hy + R * 1.1, hx - R * 1.1, hy + R * 0.0);
-      ctx.lineTo(hx - R * 0.85, hy - R * 0.12);
-      ctx.quadraticCurveTo(hx - R * 0.7, hy + R * 0.5, hx - R * 0.3, hy + R * 0.66);
-      ctx.quadraticCurveTo(hx + R * 0.35, hy + R * 0.85, hx + R * 0.72, hy + R * 0.42);
-      ctx.quadraticCurveTo(hx + R * 0.9, hy + R * 0.25, hx + R * 1.02, hy + R * 0.3);
-    } else if (look.hair === 'long') {
-      // 长发的前额：空气刘海
-      ctx.moveTo(hx + R * 1.06, hy + R * 0.12);
-      ctx.quadraticCurveTo(hx + R * 1.16, hy + R * 1.24, hx - R * 0.1, hy + R * 1.26);
-      ctx.quadraticCurveTo(hx - R * 1.24, hy + R * 1.12, hx - R * 1.18, hy - R * 0.5);
-      ctx.lineTo(hx - R * 0.82, hy - R * 0.62);
-      ctx.quadraticCurveTo(hx - R * 0.66, hy + R * 0.3, hx - R * 0.2, hy + R * 0.5);
-      ctx.lineTo(hx + R * 0.1, hy + R * 0.3);
-      ctx.lineTo(hx + R * 0.32, hy + R * 0.5);
-      ctx.lineTo(hx + R * 0.6, hy + R * 0.28);
-      ctx.quadraticCurveTo(hx + R * 0.85, hy + R * 0.35, hx + R * 1.06, hy + R * 0.12);
-    } else if (look.hair === 'mess') {
-      // 程序员的乱发：几撮翘毛
-      ctx.moveTo(hx + R * 0.98, hy + R * 0.3);
-      ctx.quadraticCurveTo(hx + R * 1.05, hy + R * 1.0, hx + R * 0.45, hy + R * 1.18);
-      ctx.lineTo(hx + R * 0.5, hy + R * 1.42);
-      ctx.lineTo(hx + R * 0.1, hy + R * 1.22);
-      ctx.lineTo(hx - R * 0.05, hy + R * 1.5);
-      ctx.lineTo(hx - R * 0.35, hy + R * 1.2);
-      ctx.lineTo(hx - R * 0.75, hy + R * 1.36);
-      ctx.lineTo(hx - R * 0.85, hy + R * 1.02);
-      ctx.quadraticCurveTo(hx - R * 1.2, hy + R * 0.7, hx - R * 1.1, hy - R * 0.05);
-      ctx.quadraticCurveTo(hx - R * 0.8, hy + R * 0.45, hx - R * 0.3, hy + R * 0.62);
-      ctx.quadraticCurveTo(hx + R * 0.4, hy + R * 0.7, hx + R * 0.98, hy + R * 0.3);
-    } else if (look.hair === 'crew') {
-      // 板寸 + 额前美人尖（猴子）
-      ctx.moveTo(hx + R * 0.9, hy + R * 0.5);
-      ctx.quadraticCurveTo(hx + R * 0.75, hy + R * 1.15, hx - R * 0.15, hy + R * 1.12);
-      ctx.quadraticCurveTo(hx - R * 1.1, hy + R * 1.0, hx - R * 1.05, hy + R * 0.05);
-      ctx.quadraticCurveTo(hx - R * 0.75, hy + R * 0.45, hx - R * 0.25, hy + R * 0.62);
-      ctx.lineTo(hx + R * 0.35, hy + R * 0.48);
-      ctx.lineTo(hx + R * 0.55, hy + R * 0.68);
-      ctx.quadraticCurveTo(hx + R * 0.75, hy + R * 0.6, hx + R * 0.9, hy + R * 0.5);
-    } else if (look.hair === 'part') {
-      // 中分刘海（老陈）
-      ctx.moveTo(hx + R * 1.04, hy + R * 0.05);
-      ctx.quadraticCurveTo(hx + R * 1.12, hy + R * 1.2, hx - R * 0.1, hy + R * 1.22);
-      ctx.quadraticCurveTo(hx - R * 1.2, hy + R * 1.08, hx - R * 1.12, hy - R * 0.1);
-      ctx.lineTo(hx - R * 0.82, hy - R * 0.2);
-      ctx.quadraticCurveTo(hx - R * 0.6, hy + R * 0.6, hx + R * 0.2, hy + R * 0.62);
-      ctx.quadraticCurveTo(hx + R * 0.75, hy + R * 0.55, hx + R * 1.04, hy + R * 0.05);
-    } else if (look.hair === 'quiff') {
-      // 健身房油头：前额高高翘起，两侧推短（果哥）
-      ctx.moveTo(hx + R * 0.95, hy + R * 0.6);
-      ctx.quadraticCurveTo(hx + R * 1.2, hy + R * 1.5, hx + R * 0.3, hy + R * 1.42);
-      ctx.quadraticCurveTo(hx - R * 0.6, hy + R * 1.32, hx - R * 1.0, hy + R * 0.78);
-      ctx.quadraticCurveTo(hx - R * 1.06, hy + R * 0.55, hx - R * 0.9, hy + R * 0.5);
-      ctx.quadraticCurveTo(hx - R * 0.2, hy + R * 0.86, hx + R * 0.95, hy + R * 0.6);
-    } else if (look.hair === 'gray') {
-      // 花白短发，发际线后移
-      ctx.moveTo(hx + R * 0.8, hy + R * 0.72);
-      ctx.quadraticCurveTo(hx + R * 0.6, hy + R * 1.2, hx - R * 0.2, hy + R * 1.16);
-      ctx.quadraticCurveTo(hx - R * 1.14, hy + R * 1.04, hx - R * 1.1, hy - R * 0.02);
-      ctx.lineTo(hx - R * 0.86, hy - R * 0.1);
-      ctx.quadraticCurveTo(hx - R * 0.78, hy + R * 0.62, hx - R * 0.3, hy + R * 0.86);
-      ctx.quadraticCurveTo(hx + R * 0.3, hy + R * 1.0, hx + R * 0.8, hy + R * 0.72);
-    } else {
-      ctx.moveTo(hx + R * 1.0, hy + 0.0);
-      ctx.quadraticCurveTo(hx + R * 1.0, hy + R * 1.2, hx - R * 0.1, hy + R * 1.18);
-      ctx.quadraticCurveTo(hx - R * 1.15, hy + R * 1.05, hx - R * 1.1, hy + R * 0.05);
-      ctx.quadraticCurveTo(hx - R * 1.0, hy - R * 0.55, hx - R * 0.7, hy - R * 0.62);
-      ctx.quadraticCurveTo(hx - R * 0.55, hy - R * 0.1, hx - R * 0.15, hy + R * 0.3);
-      ctx.quadraticCurveTo(hx + R * 0.35, hy + R * 0.25, hx + R * 0.55, hy + R * 0.55);
-      ctx.quadraticCurveTo(hx + R * 0.75, hy + R * 0.15, hx + R * 1.0, hy + 0.0);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-    // 发丝高光
-    ctx.strokeStyle = look.hairHi; ctx.lineWidth = 0.014; ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(hx - R * 0.55, hy + R * 0.85); ctx.quadraticCurveTo(hx - R * 0.1, hy + R * 1.05, hx + R * 0.4, hy + R * 0.85);
-    ctx.stroke();
-    if (look.headband) {
-      ctx.strokeStyle = look.band; ctx.lineWidth = 0.03;
-      ctx.beginPath(); ctx.moveTo(hx - R * 1.02, hy + R * 0.42); ctx.quadraticCurveTo(hx, hy + R * 0.72, hx + R * 0.96, hy + R * 0.5); ctx.stroke();
-    }
-    // 头带
-    if (look.hair === 'spiky') {
-      ctx.strokeStyle = look.band; ctx.lineWidth = 0.034;
-      ctx.beginPath(); ctx.moveTo(hx - R * 1.05, hy + R * 0.25); ctx.quadraticCurveTo(hx, hy + R * 0.55, hx + R * 0.98, hy + R * 0.32); ctx.stroke();
-    } else if (look.hair === 'buzz') {
-      ctx.strokeStyle = look.hairC; ctx.lineWidth = 0.016;
-      ctx.beginPath(); ctx.moveTo(hx - R * 0.1, hy + R * 1.12); ctx.quadraticCurveTo(hx + R * 0.1, hy + R * 1.6, hx + R * 0.45, hy + R * 1.42); ctx.stroke();
-    }
-    // 眉眼
-    const ex = hx + R * 0.58, ey = hy + R * 0.12;
-    const mood = P.mood;
-    const gx = clamp((o.gazeX || 1) * 0.012, -0.012, 0.014), gyy = clamp((o.gazeY || 0) * 0.01, -0.012, 0.014) + (mood === 'think' ? 0.01 : 0);
-    const blink = o.blink ? 1 : 0;
-    const arcEyes = mood === 'happy' || mood === 'shy' || mood === 'cheer' || mood === 'smile' || blink;
-    if (arcEyes) {
-      ctx.strokeStyle = look.eye; ctx.lineWidth = 0.014;
-      ctx.beginPath();
-      if (blink && !(mood === 'happy' || mood === 'shy' || mood === 'cheer' || mood === 'smile')) { ctx.moveTo(ex - 0.022, ey); ctx.lineTo(ex + 0.022, ey); }
-      else ctx.arc(ex, ey - 0.008, 0.02, 0.2, Math.PI - 0.2);
-      ctx.stroke();
-    } else {
-      const big = mood === 'surprise' ? 1.25 : 1;
-      const eh = mood === 'sad' || mood === 'tired' ? 0.014 : mood === 'angry' ? 0.02 : 0.028 * big;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.ellipse(ex, ey, 0.024 * big, eh, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = look.eye;
-      ctx.beginPath(); ctx.ellipse(ex + gx, ey + gyy, 0.014 * (mood === 'surprise' ? 0.8 : 1), Math.min(0.019, eh * 0.9), 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(ex + gx + 0.005, ey + gyy + 0.007, 0.005, 0, Math.PI * 2); ctx.fill();
-      if (look.blush) { // 长睫毛
-        ctx.strokeStyle = look.eye; ctx.lineWidth = 0.008;
-        ctx.beginPath(); ctx.moveTo(ex + 0.016, ey + eh * 0.8); ctx.lineTo(ex + 0.032, ey + eh * 0.8 + 0.012); ctx.stroke();
-      }
-    }
-    ctx.strokeStyle = look.age ? shade(look.hairC, 0.7) : look.hairC; ctx.lineWidth = look.age ? 0.018 : 0.014; ctx.lineCap = 'round';
-    ctx.beginPath();
-    const browTilt = mood === 'sad' || mood === 'tired' || mood === 'shy' ? 0.018 : mood === 'angry' ? -0.026 : P.smash || mood === 'focus' || mood === 'fist' ? -0.016 : 0;
-    const browUp = mood === 'surprise' ? 0.02 : 0;
-    if (mood === 'think') { ctx.moveTo(ex - 0.03, ey + 0.05); ctx.quadraticCurveTo(ex, ey + 0.07, ex + 0.03, ey + 0.058); }
-    else { ctx.moveTo(ex - 0.03, ey + 0.045 + browTilt + browUp); ctx.lineTo(ex + 0.03, ey + 0.045 - browTilt + browUp); }
-    ctx.stroke();
-    if (look.brow) {
-      // 粗眉骨：外号“猿人”的来源
-      ctx.strokeStyle = shade(look.skin2, 0.78); ctx.lineWidth = 0.024;
-      ctx.beginPath(); ctx.moveTo(hx + R * 0.25, hy + R * 0.42); ctx.quadraticCurveTo(hx + R * 0.62, hy + R * 0.62, hx + R * 1.0, hy + R * 0.38); ctx.stroke();
-    }
-    if (look.muzzle) {
-      ctx.fillStyle = shade(look.skin, 1.1);
-      ctx.beginPath(); ctx.ellipse(hx + R * 0.74, hy - R * 0.42, R * 0.36, R * 0.3, -0.15, 0, Math.PI * 2); ctx.fill();
-    }
-    // 嘴
-    const mx = hx + R * 0.72, my = hy - R * 0.5;
-    const talk = o.talk ? Math.abs(Math.sin((o.time || 0) * 16)) : 0;
-    ctx.strokeStyle = shade(look.skin2, 0.6); ctx.lineWidth = 0.011;
-    if (P.smash || mood === 'happy' || mood === 'cheer' || mood === 'fist') {
-      ctx.fillStyle = '#6b1f2a';
-      ctx.beginPath(); ctx.ellipse(mx, my + 0.005, 0.02, mood === 'happy' || mood === 'cheer' ? 0.016 : 0.022, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ff8a8a'; ctx.beginPath(); ctx.ellipse(mx, my - 0.006, 0.011, 0.006, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (mood === 'surprise') {
-      ctx.fillStyle = '#6b1f2a';
-      ctx.beginPath(); ctx.ellipse(mx, my, 0.012, 0.018, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (mood === 'sad' || mood === 'tired') {
-      ctx.beginPath(); ctx.arc(mx, my - 0.02, 0.022, 0.4 * Math.PI, 0.6 * Math.PI + 0.2); ctx.stroke();
-    } else if (mood === 'angry') {
-      ctx.fillStyle = '#6b1f2a';
-      ctx.beginPath(); ctx.moveTo(mx - 0.02, my - 0.004); ctx.lineTo(mx + 0.018, my + 0.006); ctx.lineTo(mx + 0.012, my - 0.012); ctx.closePath(); ctx.fill();
-    } else if (talk > 0.15) {
-      ctx.fillStyle = '#6b1f2a';
-      ctx.beginPath(); ctx.ellipse(mx, my, 0.016, 0.004 + talk * 0.012, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (mood === 'smile' || mood === 'shy' || mood === 'wave' || mood === 'point' || mood === 'talk' || mood === 'rest') {
-      ctx.beginPath(); ctx.arc(mx - 0.002, my + 0.014, 0.02, 1.25 * Math.PI, 1.85 * Math.PI, false); ctx.stroke();
-    } else if (mood === 'think') {
-      ctx.beginPath(); ctx.moveTo(mx - 0.016, my - 0.004); ctx.lineTo(mx + 0.012, my + 0.004); ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.moveTo(mx - 0.018, my); ctx.lineTo(mx + 0.012, my + 0.002); ctx.stroke();
-    }
-    // 腮红（害羞时更红）
-    const blushA = (look.chubby ? 0.34 : 0.22) + (look.blush || 0) * 0.3 + (mood === 'shy' ? 0.35 : mood === 'cheer' || mood === 'happy' ? 0.08 : 0);
-    ctx.fillStyle = `rgba(255,110,120,${Math.min(0.75, blushA)})`;
-    const bw = (look.chubby ? 0.03 : 0.022) * (mood === 'shy' ? 1.3 : 1);
-    ctx.beginPath(); ctx.ellipse(hx + R * 0.45, hy - R * 0.25, bw, look.chubby ? 0.018 : 0.012, 0, 0, Math.PI * 2); ctx.fill();
-    if (mood === 'shy') {
-      ctx.strokeStyle = 'rgba(230,70,90,0.6)'; ctx.lineWidth = 0.006;
-      ctx.beginPath();
-      for (let i = 0; i < 3; i++) { ctx.moveTo(hx + R * 0.32 + i * 0.016, hy - R * 0.16); ctx.lineTo(hx + R * 0.28 + i * 0.016, hy - R * 0.34); }
-      ctx.stroke();
-    }
-    if (look.age) {
-      // 眼角纹与法令纹
-      ctx.strokeStyle = shade(look.skin2, 0.78); ctx.lineWidth = 0.006;
-      ctx.beginPath();
-      ctx.moveTo(ex - 0.034, ey + 0.004); ctx.lineTo(ex - 0.05, ey + 0.014);
-      ctx.moveTo(ex - 0.034, ey - 0.006); ctx.lineTo(ex - 0.05, ey - 0.014);
-      ctx.moveTo(hx + R * 0.62, hy - R * 0.2); ctx.quadraticCurveTo(hx + R * 0.52, hy - R * 0.4, hx + R * 0.58, hy - R * 0.58);
-      ctx.stroke();
-    }
-    if (mood === 'tired' || mood === 'surprise') {
-      // 汗珠
-      const dy = ((o.time || 0) * 0.08) % 0.05;
-      ctx.fillStyle = 'rgba(140,210,255,0.9)';
-      ctx.beginPath(); ctx.moveTo(hx - R * 0.15, hy + R * 0.95 - dy); ctx.quadraticCurveTo(hx - R * 0.32, hy + R * 0.62 - dy, hx - R * 0.15, hy + R * 0.58 - dy);
-      ctx.quadraticCurveTo(hx + R * 0.02, hy + R * 0.62 - dy, hx - R * 0.15, hy + R * 0.95 - dy); ctx.fill();
-    }
-    if (look.glasses) {
-      ctx.strokeStyle = look.age ? '#6b5236' : '#1b1b24'; ctx.lineWidth = 0.011;
-      ctx.beginPath();
-      if (look.glasses === 'rect') YY.rr(ctx, ex - 0.03, ey - 0.026, 0.066, 0.05, 0.012);
-      else ctx.arc(ex + 0.004, ey, 0.036, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(ex - 0.032, ey + 0.006); ctx.lineTo(hx - 0.01, hy + 0.01); ctx.stroke();
-      ctx.fillStyle = 'rgba(190,230,255,0.18)';
-      ctx.beginPath();
-      if (look.glasses === 'rect') YY.rr(ctx, ex - 0.028, ey - 0.024, 0.062, 0.046, 0.01); else ctx.arc(ex + 0.004, ey, 0.032, 0, Math.PI * 2);
-      ctx.fill();
-      // 镜片反光
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.006;
-      ctx.beginPath(); ctx.moveTo(ex + 0.012, ey + 0.016); ctx.lineTo(ex + 0.024, ey + 0.004); ctx.stroke();
-    }
-  }
-
-  function torso(ctx, P, look, lw, flat, f) {
-    const { H, ux, uy } = P;
-    const rx = uy, ry = -ux; // 指向前方的法向量
-    const tw = look.slim ? 0.78 : look.buff ? 1.2 : 1;
-    const pt = (u, r) => {
-      const yaw = lerp(P.hipYaw || 0, P.chestYaw || 0, clamp(u / .5, 0, 1));
-      const width = (1 - .34 * Math.abs(Math.sin(yaw))) * tw;
-      const turn = Math.sin(yaw) * .035 * clamp(u / .5, 0, 1);
-      return [H[0] + ux * u + rx * (r * width + turn), H[1] + uy * u + ry * (r * width + turn)];
-    };
-    const wl = pt(-0.03, -0.115), wr = pt(-0.03, 0.12);
-    const cl = pt(0.3, -0.215), cr = pt(0.3, 0.215);
-    const sl = pt(0.5, -0.135), sr = pt(0.5, 0.14);
-    const ql = pt(0.6, -0.1), qr = pt(0.6, 0.1);
-    ctx.beginPath();
-    ctx.moveTo(wl[0], wl[1]);
-    ctx.quadraticCurveTo(cl[0], cl[1], sl[0], sl[1]);
-    ctx.quadraticCurveTo(ql[0], ql[1], ...pt(0.58, 0));
-    ctx.quadraticCurveTo(qr[0], qr[1], sr[0], sr[1]);
-    ctx.quadraticCurveTo(cr[0], cr[1], wr[0], wr[1]);
-    ctx.quadraticCurveTo(...pt(-0.06, 0), wl[0], wl[1]);
-    ctx.closePath();
-    if (flat) { ctx.fillStyle = flat; ctx.fill(); return; }
-    const g = ctx.createLinearGradient(...pt(0.3, -0.18), ...pt(0.3, 0.18));
-    g.addColorStop(0, look.shirt2); g.addColorStop(0.55, look.shirt); g.addColorStop(1, shade(look.shirt, 1.15));
-    ctx.fillStyle = g; ctx.fill();
-    ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-    // 侧面拼色
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = look.panel;
-    ctx.beginPath();
-    const a = pt(-0.05, -0.2), b = pt(0.55, -0.2), c2 = pt(0.48, -0.08), d = pt(-0.05, -0.1);
-    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c2[0], c2[1]); ctx.lineTo(d[0], d[1]); ctx.closePath();
-    ctx.fill();
-    if (look.plaid) {
-      // 格子衫
-      const ga = ctx.globalAlpha;
-      ctx.strokeStyle = look.plaid; ctx.lineWidth = 0.016; ctx.globalAlpha = ga * 0.55;
-      ctx.beginPath();
-      for (let i = -3; i <= 3; i++) { const a = pt(-0.1, i * 0.07), b = pt(0.65, i * 0.07); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
-      for (let j = 0; j < 7; j++) { const a = pt(j * 0.09, -0.25), b = pt(j * 0.09, 0.25); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
-      ctx.stroke(); ctx.globalAlpha = ga;
-    }
-    // 腰部饰条
-    ctx.fillStyle = look.trim;
-    const t1 = pt(0.07, -0.2), t2 = pt(0.07, 0.2), t3 = pt(0.1, 0.2), t4 = pt(0.1, -0.2);
-    ctx.beginPath(); ctx.moveTo(t1[0], t1[1]); ctx.lineTo(t2[0], t2[1]); ctx.lineTo(t3[0], t3[1]); ctx.lineTo(t4[0], t4[1]); ctx.closePath(); ctx.fill();
-    ctx.restore();
-    if (look.belly) {
-      // 圆滚滚的肚子：向前鼓出的一团
-      const bc = pt(0.2, 0.15 / tw), ang = Math.atan2(uy, ux);
-      const bg = ctx.createRadialGradient(bc[0] + rx * 0.04, bc[1] + ry * 0.04, 0.02, bc[0], bc[1], 0.2);
-      bg.addColorStop(0, shade(look.shirt, 1.18)); bg.addColorStop(1, look.shirt);
-      ctx.beginPath(); ctx.ellipse(bc[0], bc[1], 0.2, 0.15 * look.belly, ang, 0, Math.PI * 2);
-      ctx.fillStyle = bg; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-      ctx.strokeStyle = look.trim; ctx.lineWidth = 0.02;
-      const b1 = pt(0.07, 0.04 / tw), b2 = pt(0.07, (0.15 + 0.15 * look.belly) / tw);
-      ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
-    }
-    // V 领
-    const v0 = pt(0.55, -0.05), v1 = pt(0.47, 0.06), v2 = pt(0.56, 0.11);
-    ctx.strokeStyle = look.trim; ctx.lineWidth = 0.018; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(v0[0], v0[1]); ctx.lineTo(v1[0], v1[1]); ctx.lineTo(v2[0], v2[1]); ctx.stroke();
-    if (look.whistle) {
-      // 挂在胸前的口哨
-      const n0 = pt(0.56, -0.04), n1 = pt(0.38, 0.08), n2 = pt(0.56, 0.1);
-      ctx.strokeStyle = '#ff5b3d'; ctx.lineWidth = 0.008;
-      ctx.beginPath(); ctx.moveTo(n0[0], n0[1]); ctx.lineTo(n1[0], n1[1]); ctx.lineTo(n2[0], n2[1]); ctx.stroke();
-      ctx.fillStyle = '#d8dde6'; ctx.beginPath(); ctx.arc(n1[0], n1[1] - 0.012, 0.024, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = 0.008; ctx.strokeStyle = look.outline; ctx.stroke();
-    }
-    // 号码
-    const c = pt(0.3, 0.05);
-    ctx.save();
-    ctx.translate(c[0], c[1]);
-    ctx.scale(f || 1, -1);
-    ctx.rotate(P.lean * (f || 1));
-    ctx.font = `italic 900 ${look.num.length > 2 ? 0.12 : 0.17}px "DIN Alternate","Bahnschrift","Arial Black",sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillText(look.num, 0, 0);
-    ctx.restore();
-  }
-
-  /**
-   * 绘制角色。o: { time, mood, gazeX, gazeY, spring:[dx,dy], flat:颜色（残影）, glow:拍面高光 }
-   * 返回姿态（供拍面轨迹使用）。
-   */
-  YY.drawCharacter = function (ctx, p, look, o) {
-    const P = o.pose || pose(p, o.time || 0, o);
-    const lw = 0.018;
-    const flat = o.flat || null;
-    const bw = look.slim ? 0.72 : look.buff ? 1.22 : 1, hs = look.headScale || 1;
-    const dark = (c) => (flat ? flat : shade(c, 0.78));
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // 后腿
-    limb(ctx, P.H2, P.K2, 0.075 * bw, 0.062 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
-    limb(ctx, P.K2, P.F2, 0.06 * bw, 0.045 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
-    if (!flat) limb(ctx, [lerp(P.K2[0], P.F2[0], 0.72), lerp(P.K2[1], P.F2[1], 0.72)], P.F2, 0.05, 0.047, shade(look.sock, 0.85), null, lw, look.outline);
-    shoe(ctx, P.F2, P.K2, look, lw, flat ? flat : null);
-    // 后手（在身体后）
-    limb(ctx, P.S2, P.E2, 0.05 * bw, 0.043 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
-    limb(ctx, P.E2, P.W2, 0.043 * bw, 0.036 * bw, dark(look.skin), null, lw, flat ? null : look.outline);
-    if (!flat) {
-      if (!look.tank) limb(ctx, P.S2, [lerp(P.S2[0], P.E2[0], 0.38), lerp(P.S2[1], P.E2[1], 0.38)], 0.066 * bw, 0.056 * bw, look.shirt2, null, lw, look.outline);
-      ctx.fillStyle = dark(look.skin);
-      ctx.beginPath(); ctx.arc(P.W2[0], P.W2[1], 0.042, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke();
-    }
-    // 发尾（在头后）
-    const scaleHead = (fn) => { if (hs === 1) return fn(); ctx.save(); ctx.translate(P.hd[0], P.hd[1] - 0.06); ctx.scale(hs, hs); ctx.translate(-P.hd[0], -(P.hd[1] - 0.06)); fn(); ctx.restore(); };
-    if (!flat) scaleHead(() => hairBack(ctx, P, look, o, lw));
-    // 短裤
-    const thigh = (K) => [lerp(P.H[0], K[0], 0.48), lerp(P.H[1], K[1], 0.48)];
-    limb(ctx, P.H, thigh(P.K2), 0.11, 0.092, flat || shade(look.shorts, 0.85), null, lw, flat ? null : look.outline);
-    // 躯干
-    torso(ctx, P, look, lw, flat, o.f);
-    // 前腿
-    limb(ctx, P.H1, P.K1, 0.078 * bw, 0.064 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.22)', lw, flat ? null : look.outline);
-    limb(ctx, P.K1, P.F1, 0.062 * bw, 0.046 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.2)', lw, flat ? null : look.outline);
-    if (!flat) limb(ctx, [lerp(P.K1[0], P.F1[0], 0.72), lerp(P.K1[1], P.F1[1], 0.72)], P.F1, 0.051, 0.048, look.sock, null, lw, look.outline);
-    shoe(ctx, P.F1, P.K1, look, lw, flat ? flat : null);
-    limb(ctx, [P.H[0] + 0.02, P.H[1] + 0.02], thigh(P.K1), 0.115, 0.095, flat || look.shorts, null, lw, flat ? null : look.outline);
-    if (!flat) {
-      // 短裤侧条
-      const tk = thigh(P.K1);
-      ctx.strokeStyle = look.stripe; ctx.lineWidth = 0.022;
-      ctx.beginPath(); ctx.moveTo(P.H[0] - 0.02, P.H[1] + 0.05); ctx.lineTo(tk[0] - 0.05, tk[1]); ctx.stroke();
-    }
-    // 头
-    if (flat) {
-      ctx.fillStyle = flat;
-      ctx.beginPath(); ctx.arc(P.hd[0], P.hd[1], 0.14, 0, Math.PI * 2); ctx.fill();
-    } else scaleHead(() => head(ctx, P, look, o, lw));
-    // 持拍手（最前）
-    limb(ctx, P.S, P.E, 0.056 * bw, 0.047 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.22)', lw, flat ? null : look.outline);
-    limb(ctx, P.E, P.W, 0.047 * bw, 0.04 * bw, flat || look.skin, flat ? null : 'rgba(255,255,255,0.2)', lw, flat ? null : look.outline);
-    if (!flat) {
-      // 护腕
-      const wb = [lerp(P.E[0], P.W[0], 0.78), lerp(P.E[1], P.W[1], 0.78)];
-      limb(ctx, wb, [lerp(P.E[0], P.W[0], 0.92), lerp(P.E[1], P.W[1], 0.92)], 0.047, 0.045, look.wrist, null, lw, look.outline);
-      // 袖口
-      if (!look.tank) limb(ctx, P.S, [lerp(P.S[0], P.E[0], 0.35), lerp(P.S[1], P.E[1], 0.35)], 0.07 * bw, 0.06 * bw, look.shirt, null, lw, look.outline);
-    }
-    if (!o.hideRacket) racket(ctx, P, look, lw, flat, o.glow || 0);
-    // 手
-    ctx.fillStyle = flat || look.skin;
-    ctx.beginPath(); ctx.arc(P.W[0], P.W[1], 0.045, 0, Math.PI * 2); ctx.fill();
-    if (!flat) { ctx.lineWidth = lw; ctx.strokeStyle = look.outline; ctx.stroke(); }
-    return P;
-  };
-
-  /** 拍头中心（局部坐标） */
-  YY.racketHead = (P) => [P.W[0] + Math.cos(P.Rk) * RK_OFF * (P.rs || 1), P.W[1] + Math.sin(P.Rk) * RK_OFF * (P.rs || 1)];
-
-  /** 头像（用于记分牌与界面） */
-  YY.portrait = function (look, size) {
-    const c = YY.platform.createCanvas();
-    c.width = c.height = size;
-    const g = c.getContext('2d');
-    const bg = g.createRadialGradient(size * 0.5, size * 0.4, size * 0.1, size * 0.5, size * 0.5, size * 0.7);
-    bg.addColorStop(0, shade(look.shirt, 1.3)); bg.addColorStop(1, look.shirt2);
-    g.fillStyle = bg;
-    g.fillRect(0, 0, size, size);
-    const fake = { idx: 0, dir: 1, vx: 0, vy: 0, onGround: true, swing: null, runPhase: 0, land: 0, x: 0, y: 0 };
-    g.save();
-    g.translate(size * 0.39, size * 2.35);
-    const k = size * 1.15;
-    g.scale(k, -k);
-    YY.drawCharacter(g, fake, look, { time: 0.4, mood: 'focus', gazeX: 1 });
-    g.restore();
-    return c;
-  };
-})(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);
+!function(){"use strict";const t=("undefined"!=typeof GameGlobal?GameGlobal:"undefined"!=typeof window?window:globalThis).YY,e=t.C,{clamp:a,lerp:o}=t,i=Math.PI/180,l=.49;t.LOOKS=[{name:"凌风",hair:"spiky",shirt:"#ff4b55",shirt2:"#b9202e",
+panel:"#ffffff",trim:"#ffd23f",shorts:"#1c1f33",shorts2:"#0f111e",stripe:"#ff4b55",skin:"#f3c9a5",skin2:"#d9a37d",hairC:"#1d1418",hairHi:"#4a3238",band:"#ffffff",sock:"#ffffff",shoe:"#ffffff",sole:"#ff4b55",racket:"#ff3046",
+racket2:"#ffd23f",grip:"#222",wrist:"#ffd23f",outline:"#1a0f19",eye:"#2b1a12",num:"7"},{name:"沧澜",hair:"ponytail",shirt:"#2f9bff",shirt2:"#1557b8",panel:"#0d1b3d",trim:"#7dfcff",shorts:"#f4f6fb",shorts2:"#c9cfdd",stripe:"#2f9bff",
+skin:"#eebd96",skin2:"#cf9670",hairC:"#151c3a",hairHi:"#3b4a85",band:"#ffd23f",sock:"#ffffff",shoe:"#1b2140",sole:"#7dfcff",racket:"#19d3ff",racket2:"#ffffff",grip:"#f4f4f4",wrist:"#ffffff",outline:"#0b0f22",eye:"#1b2550",num:"9"}]
+;const smooth=(t,e,o)=>{const i=a((o-t)/(e-t),0,1);return i*i*(3-2*i)},mixPoint=(t,e,a)=>[o(t[0],e[0],a),o(t[1],e[1],a)],mixAngle=(t,e,a)=>t+Math.atan2(Math.sin(e-t),Math.cos(e-t))*a,r={clear:{family:"over",power:.85,contact:82,follow:-58,
+turn:1,lunge:0},flatclear:{family:"over",power:.75,contact:67,follow:-42,turn:.9,lunge:0},drop:{family:"over",power:.34,contact:84,follow:38,turn:.72,lunge:0},slice:{family:"over",power:.53,contact:74,follow:-8,turn:.9,lunge:0},halfsmash:{
+family:"over",power:.85,contact:73,follow:-64,turn:1,lunge:0},smash:{family:"over",power:1,contact:80,follow:-78,turn:1.15,lunge:0},drive:{family:"side",power:.72,contact:8,follow:-32,turn:.8,lunge:.15},push:{family:"short",power:.4,
+contact:15,follow:5,turn:.25,lunge:.55},kill:{family:"short",power:.85,contact:28,follow:-28,turn:.4,lunge:.48},net:{family:"short",power:.15,contact:-8,follow:16,turn:.15,lunge:1},tumble:{family:"short",power:.18,contact:4,follow:20,
+turn:.2,lunge:.95},block:{family:"short",power:.22,contact:-14,follow:0,turn:.22,lunge:.7},lift:{family:"under",power:.75,contact:-32,follow:94,turn:.6,lunge:.85},lserve:{family:"under",power:.65,contact:-32,follow:72,turn:.65,lunge:.12},
+sserve:{family:"short",power:.16,contact:-28,follow:5,turn:.2,lunge:.08}};function channel(t,e){if(e<=t[0][0])return t[0][1];const slope=e=>{if(0===e||e===t.length-1)return 0
+;const a=(t[e][1]-t[e-1][1])/(t[e][0]-t[e-1][0]),o=(t[e+1][1]-t[e][1])/(t[e+1][0]-t[e][0]);return a*o>0?2*a*o/(a+o):0};for(let a=1;a<t.length;a++)if(e<=t[a][0]){const o=t[a][0]-t[a-1][0],i=(e-t[a-1][0])/o,l=i*i,r=l*i
+;return(2*r-3*l+1)*t[a-1][1]+(r-2*l+i)*o*slope(a-1)+(-2*r+3*l)*t[a][1]+(r-l)*o*slope(a)}return t[t.length-1][1]}t.SWING_STYLES=Object.keys(r),t.MOTION_CLIPS=r,t.motionChannel=channel;const n={sserve:[.66,1.04,5],drive:[.83,1.19,14],
+lserve:[.76,1.46,32]};function motionFrame(i,l,n=e.SW_SWEET,s=n){const c=i.swing;if(!c)return null
+;const h=r[c.style]?c.style:"under"===c.kind?"lift":"side"===c.kind?"drive":"clear",f=r[h],d="over"===f.family,u="under"===f.family,m="side"===f.family,k=a(n,e.DT,c.dur-e.DT),p=c.t<=k?c.t*(e.SW_SWEET/k):e.SW_SWEET+(.3-e.SW_SWEET)*a((c.t-k)/Math.max(e.DT,c.dur-k),0,1),T=a(s,e.DT,c.dur-e.DT),y=T===k?p:c.t<=T?c.t*e.SW_SWEET/T:e.SW_SWEET+(.3-e.SW_SWEET)*a((c.t-T)/Math.max(e.DT,c.dur-T),0,1),S=smooth(0,.032,p)*(1-smooth(.205,.3,p)),g=smooth(.043,.103,p),M=smooth(.062,.125,p),b=(smooth(0,.047,p),
+smooth(.072,.115,p)),v=d?[99+15*f.power,157+33*f.power,189+51*f.power]:u?[-85,-130,-158]:m?[48,112,147]:"kill"===h?[42,85,108]:"sserve"===h?[-44,-63,-85]:[-18,-8,-32],P=[f.contact-(d?15:12),f.contact-2,f.contact],w=d?[f.follow+79,f.follow+18,f.follow-16]:u?[f.follow-48,f.follow-4,f.follow+17]:[f.follow+48,f.follow+10,f.follow-20],C=[0,78,82].map((t,e)=>channel([[0,t],[.043+.009*e,v[e]],[.103+.0035*e,P[e]],[.168+.014*e,w[e]],[.3,t]],y)),W=S*f.turn*o(-.72,.5,g),A=S*f.turn*o(-1.06,.72,M),x=S*(d?o(-.22,.12+.19*f.power,M):u?.06:.2*f.lunge),R=S*(d?.075*(1-g)-.018*b:.025),I=f.lunge*smooth(0,.085,p)*(1-smooth(.16,.3,p)),E=channel(d?[[0,22],[.045,72],[.079,68],[.118,.5],[.16,-46],[.3,22]]:[[0,22],[.075,-100],[.17,-66],[.3,22]],p),F=d?channel([[0,.6],[.05,.2],[.1,.45],[.16,1.6],[.3,.6]],p):.6+.3*S,q=l||t.CharacterArt?.motionFor(i)||{
+coil:1,stance:1,follow:1,lean:0,wrist:0},H=null==c.q?"normal":t.hitTier(c.q),D=c.contact?smooth(c.contact.t,c.contact.t+.055,c.t):0,G="strained"===H?D:0,K="perfect"===H?D:0,L={tier:H,strain:G,perfect:K,identity:q,style:h,family:f.family,
+overhead:d?1:0,power:f.power,t:p,weight:S,hipYaw:W,chestYaw:A,lean:x,load:R,lunge:I,off:E,offBend:F,hipX:S*(d?o(-.065,.11,g):.1*f.lunge),arm:C,armTime:y,scissor:M,shoulderLift:d?S*smooth(.04,.104,p)*(1-smooth(.12,.19,p)):0,
+smash:"smash"===h,face:"slice"===h||"tumble"===h?.48+.52*Math.abs(Math.cos(32*p)):d?channel([[0,1],[.055,.32],[.11,1],[.18,.45],[.3,1]],p):1};if(L.chestYaw*=q.coil*(1+.12*K-.16*G),L.hipYaw*=q.coil,L.lean+=S*(q.lean+.18*G-.035*K),
+L.load+=S*G*.065,L.lunge=(L.lunge+.28*G*S)*q.stance,L.hipX+=S*G*.06,L.off+=S*(-24*G+12*K+30*q.wrist),L.arm=L.arm.map((t,e)=>t+S*(q.wrist*(e+1)*15+D*("strained"===H?-12:"perfect"===H?8:0)*(2===e?q.follow:.4))),
+c.fromStyle&&(c.fromStyle!==h||c.fromDur!==c.dur)&&c.contact&&c.t<c.contact.t+.065){const t=motionFrame({...i,swing:{...c,style:c.fromStyle,fromStyle:null,dur:c.fromDur||c.dur}},l,n,s),e=smooth(c.contact.t,c.contact.t+.065,c.t)
+;for(const a of["weight","overhead","hipYaw","chestYaw","lean","load","lunge","off","offBend","hipX","scissor","shoulderLift"])L[a]=o(t[a],L[a],e);L.arm=t.arm.map((t,a)=>o(t,L.arm[a],e))}return L}function ik(t,e,o,i,l,r,n){
+let s=o-t,c=i-e,h=Math.max(1e-6,Math.hypot(s,c));const f=l+r-1e-5;h>f&&(s*=f/h,c*=f/h,h=f);const d=Math.atan2(c,s),u=a((l*l+h*h-r*r)/(2*l*h),-1,1);return[t+Math.cos(d+Math.acos(u)*n)*l,e+Math.sin(d+Math.acos(u)*n)*l]}
+t.motionFrame=motionFrame,t.swingAngle=t=>{const e=motionFrame(t);return e?o(e.arm[2],45,smooth(.205,.3,e.t)):null};const s={sad:.28,happy:-.06,cheer:-.1,fist:.04,surprise:-.16,shy:.16,think:.04,angry:.14,point:.05,tired:.34,wave:-.04,
+smile:0,talk:.02,rest:-.02},c={sad:.45,happy:-.15,cheer:-.22,fist:-.05,surprise:-.12,shy:.38,think:-.28,angry:.12,point:-.04,tired:.4,wave:-.08,smile:-.06,talk:0,rest:-.04};function foot(t,e){const a=(t/(2*Math.PI)%1+1)%1
+;if(a<e)return[.5*e-a,0,smooth(.6,1,a/e)];const o=(a-e)/(1-e);return[.5*-e+smooth(0,1,o)-(1-e)*o,Math.sin(Math.PI*o)**2,1-smooth(0,.4,o)]}t.MOODS=Object.keys(c)
+;const h=[[0,.84,8,.23,.01,-.21,.02,12,62,59,.18,1.02],[.065,.65,29,.26,.01,-.24,.03,-44,22,42,.36,.78],[.16,.57,54,-.26,.1,-.6,.18,-8,8,4,.72,.66],[.26,.3,76,-.84,.3,-.86,.54,-7,-4,-5,.68,.16],[.36,.17,78,-.9,.13,-.86,.26,-5,4,-8,.53,.045],[.42,.18,73,-.89,.085,-.82,.18,-7,5,-8,.5,.045],[.54,.34,57,-.52,.07,-.66,.17,-26,0,7,.5,.055],[.66,.48,40,.22,.02,-.54,.09,-41,11,24,.43,.43],[.82,.84,8,.23,.01,-.21,.02,12,62,59,.18,1.02]],f=h[0].slice(1).map((t,e)=>h.map(t=>[t[0],t[e+1]]))
+;function diveRig(e){const o=e.buff?.dive,i=e.buff?.prone;if(!(o>0||i>0))return null;const l=t.lingfengWind.diveTime,r=e.cnt?.diveHit?.2:.68;return sampleDive(o>0?Math.max(0,l-o):.42+.4*(1-a(i/r,0,1)))}function sampleDive(t){
+const[e,a,o,l,r,n,s,c,h,d,u]=f.map(e=>channel(e,t)),m=smooth(0,.2,t)*(1-smooth(.58,.82,t)),k=a*i,p=[0,e],along=(t,e,a)=>[t[0]+e*Math.cos(a),t[1]+e*Math.sin(a)],spine=t=>along(p,t,Math.PI/2-k),T=spine(.5),y=spine(.59),S=along(y,.17,Math.PI/2-.72*k),g=along(T,.29,s*i),M=along(g,.27,c*i),b=[d,u],v=[o,l],P=[r,n],knee=t=>{
+const e=ik(...p,...t,.46,.46,1);return e[1]=Math.max(.055,e[1]),e},w=ik(...T,...b,.29,.28,-1);return w[1]=Math.max(.055,w[1]),{weight:m,turn:smooth(0,.2,t)*(1-smooth(.56,.82,t)),lean:k,Rk:h*i,H:p,H1:p,H2:p,S:T,S1:T,S2:T,N:y,hd:S,E:g,W:M,
+W2:b,E2:w,F1:v,F2:P,K1:knee(v),K2:knee(P),headR:along(M,.42,h*i)}}function pose(r,h,f={}){
+const d=r.swing,u=r.motion||{},m=!r.onGround,k=f.serveReady||d?.serve,p=d?.contact?.t??f.aim?.at??(k?.1:e.SW_SWEET),T=motionFrame(r,f.identity,e.SW_SWEET,p),y=r.cnt?.nv?.movePose,S=(r.cnt?.ribbon?.dash?Math.sin(Math.PI*(1-r.cnt.ribbon.dash.t/.3)):0)||y?.w||(r.cnt?.club?.dash?Math.sin(Math.PI*a(1-r.cnt.club.dash.t/.27,0,1)):0),g=y?.dir||Math.sign((r.cnt?.club?.dash?.x||r.dir)*r.dir),M=r.cnt?.nv?.turnPose||0,b=u.speed??(r.vx||0)*r.dir,v=smooth(.05,3.9,Math.abs(b)),P=Math.sign(b)||1,w=r.runPhase||0,C=f.mood||"play",W="play"===C,A=t.C?.STAM_FRESH||45,x=null==r.stamina?0:a((A-r.stamina)/A,0,1),R=a(null==u.land?(r.land||0)/.08:u.land/.2,0,1),I=Math.sin(Math.PI*(1-R)**.72)*R**.3,E=m?smooth(0,.14,u.air??.2)*smooth(0,.29,r.y):0,F=u.scissor||0,q=F*(m?r.vy<0?1-smooth(0,.29,r.y):0:smooth(0,1,R)),H=!W||d||m?0:Math.sin(Math.PI*a(1-(u.split||0)/.18,0,1))*(1-.7*v),D=T&&!m?T.lunge*("lift"===T.style&&Math.abs(r.x)>2.8?.55:1):0,G=T?T.weight:0,K=f.identity||t.CharacterArt?.motionFor(r)||{
+stance:1,lean:0
+},L=K.idle?.posture,Y=(1-E)*(1-v)*(1-G)*(1-S),N=d?null:f.action,$=f.mechanical,_=$?.spin,z=_?Math.cos(_.angle):0,B=a(u.accel||0,-1,1),O=Math.sin(h*(3.2+4*x)+r.idx)*(.008+.012*x)*(1-v),X=Math.sin(Math.PI*a((r.cnt?.nv?.fossilRecoil||0)/.24,0,1))
+;let j=.86-.065*X-.12*S+O-(.12+.055*F)*I-.055*H-.04*x-.17*D-(T?T.load:0);L&&(j+=L[3]*Y),"sad"===C&&(j-=.04),"tired"===C&&(j-=.1),"cheer"===C&&(j+=.025),N&&(j-=N.crouch),_&&(j-=.045+.03*z);let J=[.23*K.stance,0],Q=[-.21*K.stance,0]
+;L&&(J=mixPoint(J,[L[0],0],Y),Q=mixPoint(Q,[L[1],L[5]],Y));const Z=o(.61,P<0?.48:.43,v),U=t.sideStride(b)*P,V=smooth(.02,.72,Math.abs(b)),tt=(1-.82*D)*(1-S)*(1-E),et=[J,Q],at=[0,0];for(let t=0;t<2;t++){const e=et[t],a=foot(w+t*Math.PI,Z)
+;e[0]=o(e[0],t?-.07:.07,V*tt)+U*a[0]*tt,e[1]+=a[1]*V*tt*o(.065,P<0?.115:.19,v),at[t]=a[2]*V*tt}if(j-=.028*Math.sin(2*w)**2*v*tt,m){const t=Math.max(F,(T?.scissor||0)*(T?.overhead||0)*G);J=mixPoint(J,[o(-.32,.34,t),o(.3,.15,t)],E),
+Q=mixPoint(Q,[o(.23,-.28,t),o(.12,.26,t)],E),j+=.025*E}else J[0]+=.43*D+.05*H,Q[0]-=.12*D+.05*H,T&&T.overhead>0&&(J[0]+=.09*G*T.overhead,Q[0]-=.1*G*T.overhead,Q[1]+=.1*G*T.overhead*T.scissor);if(J[0]+=.125*q,Q[0]-=.085*q,J[1]+=.105*q,
+at[0]=Math.max(at[0],.6*q),at[1]=Math.max(at[1],.52*(1-F)*E),J=mixPoint(J,[.48*g,.02],.65*S),Q=mixPoint(Q,[-.4*g,.04],.65*S),_&&!m&&(J[0]+=.11,Q[0]-=.08,Q[1]+=.05*(1+z)),"tafeng"===N?.id&&m&&(J=mixPoint(J,[.12,-.05],N.e),
+Q=mixPoint(Q,[-.24,.38],N.e)),"ouzhou"===r.cnt?.club?.dash?.id){const t=S*(r.cnt.club.ready?.ouzhou?.second?1:-1);J[0]+=.22*t,Q[0]-=.22*t,Q[1]+=.13*S}
+const ot=[(T?T.hipX:0)+.12*D+.025*B-.045*q+(L?L[2]*Y:0),j],it=(T?T.hipYaw:-v*P*.15)+.45*M+.19*X,lt=(T?T.chestYaw:-v*P*.28)+.8*M+(N?.yaw||0)+.32*($?.punch||0)+.54*z+.38*X,rt=[ot[0]+.055*Math.sin(it),ot[1]],nt=[ot[0]-.055*Math.sin(it),ot[1]-.012],st=Math.max(Math.hypot(J[0]-rt[0],J[1]-rt[1]),Math.hypot(Q[0]-nt[0],Q[1]-nt[1]))
+;if(st>.925&&!m){const t=Math.min(.16,st-.925);ot[1]-=t,rt[1]-=t,nt[1]-=t}const ct=ik(...rt,...J,.47,.47,1),ht=ik(...nt,...Q,.47,.47,1);let ft=.1+.12*X+.22*S*g+.12*v*P+.055*B+.24*D+.1*x+(T?T.lean:0);L&&(ft+=L[4]*Y),ft-=.12*E*(1-G),
+ft+=((s[C]||0)+K.lean)*(1-G),d||(ft+=(N?N.lean*N.e:0)+.16*($?.punch||0))
+;const dt=T?.shoulderLift||0,ut=Math.sin(ft),mt=Math.cos(ft),kt=.165*Math.sin(lt),Tt=[ot[0]+.56*ut,ot[1]+.56*mt],yt=[ot[0]+.5*ut+kt*mt,ot[1]+.5*mt-kt*ut+.085*dt],St=[ot[0]+.5*ut-kt*mt-.025,ot[1]+.5*mt+kt*ut-.025-.045*dt],gt="liubai"===N?.id?-.3*N.e:null!=c[C]?c[C]+.03*Math.sin(2.1*h+r.idx):-a(.12*(f.gazeY||0),-.2,.35),Mt=[Tt[0]+.16*Math.sin(ft+.5*gt)-("liubai"===N?.id?.1*N.e:0),Tt[1]+.16*Math.cos(ft+.5*gt)],bt=K.idle?.arms||[45,1.05,22,.6],vt=2*Math.sin(h*(K.idle?.tempo||3)+r.idx),Pt=E*(1-F),wt=[o(bt[0]+vt-10*v,103,Pt),o(bt[1],1.15,Pt),o(bt[2]+24*Math.sin(w+Math.PI)*v,64,Pt),o(bt[3],.28,Pt)]
+;if(k){const t=1-smooth(.16,d?.dur||.32,d?.t||0);wt[0]=o(wt[0],-54,t),wt[1]=o(wt[1],.78,t)}let[Ct,Wt,At,xt]=wt;const Rt=a(f.tossReady||0,0,1),It=3*Math.sin(7*h+r.idx),Et=[150+It,1.45,104+.6*It,.18]
+;if(!T&&Rt>0&&"play"===C?(Ct=o(Ct,Et[0],Rt),Wt=o(Wt,Et[1],Rt),At=o(At,Et[2],Rt),xt=o(xt,Et[3],Rt)):T?(At=T.off,xt=T.offBend):"happy"===C?(Ct=118+12*Math.sin(9*h),Wt=.25,At=60+15*Math.sin(9*h+1),xt=1.4):"sad"===C?(Ct=-70,Wt=.15,
+At=-80):"cheer"===C?(Ct=100+10*Math.sin(10*h),Wt=.1,At=105+10*Math.sin(10*h+1.5),xt=.15):"fist"===C?(Ct=70+6*Math.sin(14*h),Wt=1.9,At=-40,xt=.9):"surprise"===C?(Ct=30,Wt=.6,At=150,xt=1.8):"shy"===C?(Ct=-95,Wt=.35,At=-100,
+xt=.5):"think"===C?(Ct=-60,Wt=.4,At=70,xt=2.75):"angry"===C?(Ct=132+4*Math.sin(7*h),Wt=.2,At=-30,xt=1.6):"point"===C?(Ct=8+3*Math.sin(3*h),Wt=.05,At=-50,xt=.8):"tired"===C?(Ct=-78,Wt=.1,At=-84,
+xt=.05):"rest"===C?(Ct=3*Math.sin(1.6*h+r.idx)-82,Wt=.3,At=-95,xt=2.2):"wave"!==C&&"smile"!==C&&"talk"!==C||(Ct=40+4*Math.sin(3*h+r.idx),At="wave"===C?125+22*Math.sin(8*h):"talk"===C?20+18*Math.sin(5*h):22,xt="wave"===C?.35:1.3),
+!T&&f.action){const t=f.action;Ct=o(Ct,t.arm[0],t.e),Wt=o(Wt,t.arm[1],t.e),At=o(At,t.arm[2],t.e),xt=o(xt,t.arm[3],t.e)}let Ft=T?T.arm[0]*i:Ct*i-.75*Wt,qt=T?T.arm[1]*i:Ct*i+.55*Wt,Ht=T?T.arm[2]*i:Ct*i+.62*Wt;if(T){let t=wt
+;Rt>0&&(t=t.map((t,e)=>o(t,Et[e],Rt)));const e=o(smooth(.04,.108,p),1,smooth(.012,.11,T.armTime))*smooth(0,.025,T.armTime)*(1-smooth(.205,.3,T.armTime));Ft=o(t[0]*i-.75*t[1],Ft,e),qt=o(t[0]*i+.55*t[1],qt,e),Ht=o(t[0]*i+.62*t[1],Ht,e),
+At=o(t[2],At,T.weight),xt=o(t[3],xt,T.weight)}let Dt=1,Gt=[yt[0]+.29*Math.cos(Ft),yt[1]+.29*Math.sin(Ft)],Kt=[Gt[0]+.27*Math.cos(qt),Gt[1]+.27*Math.sin(qt)],Lt=null,Yt=0
+;const Nt=d?.contact?d.t-d.contact.t:-1,$t=d?Math.min(.11,Math.max(.045,d.dur-(d.contact?.t||0))):0;if(k){const t=function serveStroke(t,e){
+const a=e?.t||0,o=e?.contact?.t??.1,l=n[e?.style]||n.sserve,r=e?.contact?(e.contact.x-t.x)*t.dir:.42,s=(e?.contact?.y??.9)-t.y,c=o>0&&a<=o?a/o:1+(a-o)/.085,arc=(t,e,a,o)=>channel([[0,t],[.42,e],[1,a],[2,o]],c);return{
+target:[arc(.34,.14,r,l[0]),arc(.76,.67,s,l[1])],angle:arc(-46,-60,-12,l[2])*i,lock:1-smooth(.185,e?.dur||.32,a)}}(r,d);Ht=mixAngle(Ht,t.angle,t.lock),Lt=t.target,Yt=t.lock}else if(Nt>=0&&Nt<$t&&!f.contactFree){const e=pose({...r,swing:{
+...d,t:d.contact.t}},h,{...f,aim:null,contactFree:!0}),a=t.racketHead(e),o=[Kt[0]+Math.cos(Ht)*l,Kt[1]+Math.sin(Ht)*l];Lt=[(d.contact.x-r.x)*r.dir+o[0]-a[0],d.contact.y-r.y+o[1]-a[1]],Yt=1-smooth(0,$t,Nt)
+}else if(!f.contactFree&&d&&!d.contact&&f.aim){Lt=[(f.aim.x-r.x)*r.dir,f.aim.y-r.y];const t=.028*smooth(.04,.108,p);Yt=smooth(t,.108,T.armTime)*(1-smooth(e.SW_W1,e.SW_W1+.045,d.t))}if(Lt&&Yt>0){
+const t=Ht,e=Lt,i=e[0]-yt[0],r=e[1]-yt[1],n=Math.hypot(i,r);Dt=Math.max(1,n/1.044);const s=Math.atan2(r,i),c=Math.acos(a((n*n+(l*Dt)**2-(.558*Dt)**2)/(2*Math.max(n,1e-6)*l*Dt),-1,1)),h=Math.atan2(Math.sin(Ht-s),Math.cos(Ht-s)),f=s+a(h,-c,c)
+;let d=[e[0]-Math.cos(f)*l*Dt,e[1]-Math.sin(f)*l*Dt];if(Math.hypot(d[0]-yt[0],d[1]-yt[1])<.2*Dt){const t=Math.acos(a((n*n+(l*Dt)**2-(.22*Dt)**2)/(2*Math.max(n,1e-6)*l*Dt),-1,1)),o=s+(h>=0?1:-1)*Math.min(c,Math.max(Math.abs(h),t))
+;d=[e[0]-Math.cos(o)*l*Dt,e[1]-Math.sin(o)*l*Dt],Ht=o}else Ht=f;const u=ik(...yt,...d,.29*Dt,.27*Dt,-1),m=mixAngle(Ft,Math.atan2(u[1]-yt[1],u[0]-yt[0]),Yt),k=mixAngle(qt,Math.atan2(d[1]-u[1],d[0]-u[0]),Yt);Dt=o(1,Dt,Yt),
+Gt=[yt[0]+.29*Dt*Math.cos(m),yt[1]+.29*Dt*Math.sin(m)],Kt=[Gt[0]+.27*Dt*Math.cos(k),Gt[1]+.27*Dt*Math.sin(k)],Ht=mixAngle(t,Ht,Yt)}if(_)Kt=[(_.grip[0]-r.x)*r.dir,_.grip[1]-r.y],Gt=ik(...yt,...Kt,.29,.27,-1),
+Ht=Math.atan2(_.axis[1],_.axis[0]*r.dir),Dt=1,At=118-32*z,xt=1.3;else if($&&!d){const t=($.head[0]-r.x)*r.dir-yt[0],e=$.head[1]-r.y-yt[1],a=Math.atan2(e,t),o=$.punch;Kt=[yt[0]+Math.cos(a)*(.43+.06*o),yt[1]+Math.sin(a)*(.43+.06*o)],
+Gt=ik(...yt,...Kt,.29,.27,-1),Ht=a,Dt=1,At=70+30*o,xt=1.2}const _t=At*i;let zt=[St[0]+.27*Math.cos(_t-.6*xt),St[1]+.27*Math.sin(_t-.6*xt)],Bt=[zt[0]+.25*Math.cos(_t+.5*xt),zt[1]+.25*Math.sin(_t+.5*xt)]
+;const Ot="suxieben"===f.action?.id&&f.action;if(null!=Ot?.draw&&(Bt=mixPoint(Bt,[.29,1.15],Ot.e),zt=ik(...St,...Bt,.27,.25,-1),d||(Kt=mixPoint(Kt,[.43+.1*Ot.wave,1.43-.1*Ot.draw],Ot.e),Gt=ik(...yt,...Kt,.29,.27,-1))),
+r.buff?.vine>0&&(Bt=[a(.018*(r.vx||0),-.12,.12),1.9],zt=ik(...St,...Bt,.27,.25,-1)),k){const e=d?.t||0,a=t.serveCork2D(Math.min(e,.025)),o=smooth(.025,.14,e),i=1-smooth(.14,.28,e);Bt=mixPoint(Bt,[a.x-.032-.16*o,a.y+.074+.11*o-r.y],i),
+zt=mixPoint(zt,ik(...St,...Bt,.27,.25,-1),i)}const Xt=r.cnt?.nv?.turnAngle;if(m&&Number.isFinite(Xt)){const t=Math.cos(Xt),e=Math.sin(Xt),a=ot[0],o=new Set([yt,Gt,Kt,rt,ct,J]),i=new Set([St,zt,Bt,nt,ht,Q])
+;for(const l of new Set([ot,rt,nt,ct,ht,J,Q,Tt,yt,St,Gt,Kt,zt,Bt,Mt]))(!d?.contact||l!==Kt&&l!==Gt)&&(l[0]=a+(l[0]-a)*t+(o.has(l)?.12:i.has(l)?-.12:0)*e)}const jt={H:ot,H1:rt,H2:nt,K1:ct,K2:ht,F1:J,F2:Q,N:Tt,S:yt,S2:St,E:Gt,W:Kt,E2:zt,
+W2:Bt,hd:Mt,lean:ft,Rk:Ht,rs:Dt,A:Ht,ux:ut,uy:mt,air:m,run:v,footRoll:at,spinAngle:m?Xt:void 0,smash:!(!T||!T.smash),mood:C,ph:w,style:T?.style,hipYaw:it,chestYaw:lt,face:T?.face||1,motion:T}
+;Nt>=0&&Nt<.11&&d.contact.force&&(jt.flex=d.contact.force*Math.sin(96*Nt)*Math.exp(32*-Nt));const Jt=!f.contactFree&&diveRig(r);return Jt?function applyDive2D(e,a,i){
+const l=(a.cnt?.diveW||a.dir)*a.dir,r=t.diveArmWeight(a.swing),n=i.weight,s=l>0?i.Rk:Math.PI-i.Rk;for(const t of["H","H1","H2","K1","K2","F1","F2","S","S2","N","hd","W","E","E2","W2"]){const a=n*("W"===t||"E"===t?r:1)
+;e[t]=mixPoint(e[t],[l*i[t][0],i[t][1]],a)}return e.lean=o(e.lean,l*i.lean,n),e.ux=Math.sin(e.lean),e.uy=Math.cos(e.lean),e.Rk+=n*r*Math.atan2(Math.sin(s-e.Rk),Math.cos(s-e.Rk)),e.diveWeight=n,e.A=e.Rk,e.rs=o(e.rs,1,n*r),e}(jt,r,Jt):jt}
+function limb(t,e,o,i,l,r,n,s,c){if(function capsule(t,e,o,i,l){const r=o[0]-e[0],n=o[1]-e[1],s=Math.hypot(r,n)||1e-6,c=Math.atan2(n,r),h=(i-l)/s,f=Math.asin(a(h,-.99,.99));t.beginPath(),
+t.arc(e[0],e[1],i,c+Math.PI/2+f,c-Math.PI/2-f+2*Math.PI,!1),t.arc(o[0],o[1],l,c-Math.PI/2-f,c+Math.PI/2+f,!1),t.closePath()}(t,e,o,i,l),t.fillStyle=r,t.fill(),c&&(t.lineWidth=s,t.strokeStyle=c,t.stroke()),n){
+const a=-(o[1]-e[1]),r=o[0]-e[0],s=Math.hypot(a,r)||1,c=r>0?1:-1,h=a/s*c*i*.45,f=r/s*c*i*.45;t.strokeStyle=n,t.lineWidth=.55*Math.min(i,l),t.lineCap="round",t.beginPath(),t.moveTo(e[0]+.8*h+.12*(o[0]-e[0]),e[1]+.8*f+.12*(o[1]-e[1])),
+t.lineTo(o[0]+.6*h-.12*(o[0]-e[0]),o[1]+.6*f-.12*(o[1]-e[1])),t.stroke()}}t.diveRig=diveRig,t.sampleDive=sampleDive,
+t.diveArmWeight=t=>t?1-smooth(0,Math.min(.055,t.contact?.t??.055),t.t)*(1-smooth(Math.max(.16,t.contact?.t||0),t.dur,t.t)):1,t.charPose=pose;const d=new Map;function shade(t,e){const a=t+":"+e;if(d.has(a))return d.get(a)
+;const o=parseInt(t.slice(1),16),i=t.startsWith("rgb")?t.match(/[\d.]+/g):null;let l=i?+i[0]:o>>16&255,r=i?+i[1]:o>>8&255,n=i?+i[2]:255&o;e<1?(l*=e,r*=e,n*=e):(l+=(255-l)*(e-1),r+=(255-r)*(e-1),n+=(255-n)*(e-1))
+;const s=`rgb(${0|l},${0|r},${0|n})`;return d.size>768&&d.clear(),d.set(a,s),s}function shoe(e,o,i,l,r,n,s=0,c=0,h=!1,f=!1,d=0){if(f&&!n&&t.CharacterArt?.figureShoe&&!(l.marketTier>=0))return e.save(),e.translate(o[0],o[1]+.09),
+e.scale(.0035,-.0035),t.CharacterArt.figureShoe(e,{ankle:[0,0],angle:a(.3*Math.atan2(o[0]-i[0],i[1]-o[1]),-.22,.22)},l),void e.restore()
+;const u=l.shoeArt,m=Math.atan2(o[1]-i[1],o[0]-i[0]),k=a(m+Math.PI/2,-.5,.6),p=u?.outrigger?1.15:1,T=u?.35*u.midH:.022,y=k*(h?.5:.15)-.38*d;if(e.save(),e.translate(o[0],o[1]+.035+.15*Math.max(0,-Math.sin(y))),e.rotate(y),e.scale(p,1),
+l.marketTier>=3&&!n&&t.MarketArt)return t.MarketArt.shoe(e,l,c,h),void e.restore();if(0!==l.marketTier&&1!==l.marketTier){if(e.beginPath(),e.moveTo(-.09,-.035),e.lineTo(.16,-.035),e.quadraticCurveTo(.2,-.02,.18,.015+.2*(u?.toe||0)),
+e.quadraticCurveTo(.13,.07,.02,.075),e.lineTo(-.07,.075),e.quadraticCurveTo(-.11,.025,-.09,-.035),e.closePath(),e.fillStyle=n||l.shoe,e.fill(),e.lineWidth=r,e.strokeStyle=l.outline,e.stroke(),!n){switch(e.fillStyle=u?u.mid[1]:l.sole,
+e.fillRect(-.09,-.035,.26,T),e.fillStyle=u?u.out:l.sole,e.fillRect(-.09,-.045,.26,.012),e.strokeStyle=u?u.accent:l.sole,e.lineWidth=.025,e.beginPath(),u?.logo){case"wing":for(let t=0;t<3;t++)e.moveTo(.09-.035*t,.02),
+e.lineTo(-.06-.008*t,.025+.018*t);break;case"cage":e.moveTo(-.07,-.02),e.lineTo(-.04,.06),e.lineTo(.01,-.02),e.lineTo(.06,.06),e.lineTo(.12,-.02);break;case"cloud":e.moveTo(-.07,.015),e.bezierCurveTo(-.09,.06,-.03,.07,-.01,.04),
+e.bezierCurveTo(.01,.08,.06,.07,.07,.04),e.quadraticCurveTo(.14,.045,.12,.01);break;case"butterfly":e.moveTo(.025,.005),e.quadraticCurveTo(-.09,.09,-.065,.01),e.lineTo(.025,.005),e.quadraticCurveTo(.11,.09,.12,.025),e.lineTo(.025,.005)
+;break;case"route":e.moveTo(-.07,.02),e.bezierCurveTo(-.02,.07,.04,-.015,.13,.04);break;case"moon":e.arc(-.035,.025,.04,.4*Math.PI,1.6*Math.PI),e.moveTo(.015,.015),e.lineTo(.12,.04);break;default:e.moveTo(-.03,.01),
+e.quadraticCurveTo(.04,.045,.13,.015)}e.stroke(),u?.fore&&(e.fillStyle=u.fore,e.fillRect(.1,-.03,.065,.02)),u?.layered&&(e.strokeStyle=u.accent,e.lineWidth=.007,e.beginPath(),e.moveTo(-.085,-.017),e.lineTo(.16,-.017),e.stroke()),
+u&&(e.strokeStyle=u.lace,e.lineWidth=.01,e.beginPath(),e.moveTo(.045,.06),e.lineTo(.085,.04),e.moveTo(.07,.06),e.lineTo(.11,.04),e.stroke()),s>0&&u&&(e.globalAlpha*=s,e.strokeStyle=u.accent,e.lineWidth=.025,e.beginPath(),
+e.moveTo(-.11,-.05),e.lineTo(.19,-.05),e.stroke())}e.restore()}else{if(e.fillStyle=n||l.skin,e.strokeStyle=l.outline,e.lineWidth=r,e.beginPath(),e.ellipse(.035,.012,.15,.05,0,0,2*Math.PI),e.fill(),e.stroke(),
+1===l.marketTier)e.fillStyle="#746449",e.fillRect(-.1,-.045,.3,.025),e.strokeStyle="#f7d16e",e.lineWidth=.025,e.beginPath(),e.moveTo(-.005,.03),e.lineTo(.08,-.015),e.lineTo(.15,.025),e.stroke();else{e.lineWidth=.006
+;for(let t=0;t<3;t++)e.beginPath(),e.moveTo(.12-.018*t,.02),e.lineTo(.13-.018*t,-.01),e.stroke()}e.restore()}}function racket(e,a,o,i,l,r,n=0){const s=o.racketArt,c=s?.15*(s.headW||1):.125,h=s?.115:.098,frame=()=>{if(e.beginPath(),
+!s)return void e.ellipse(0,0,c,h,0,0,2*Math.PI);const t=2+2.4*s.sq,a=s.poly||32;for(let o=0;o<=a;o++){const i=o/a*Math.PI*2,l=Math.cos(i),r=Math.sin(i),n=c*Math.sign(l)*Math.pow(Math.abs(l),2/t),s=h*Math.sign(r)*Math.pow(Math.abs(r),2/t)
+;o?e.lineTo(n,s):e.moveTo(n,s)}e.closePath()},f=a.rs||1,d=Math.cos(a.Rk)*f,u=Math.sin(a.Rk)*f,m=a.W,k=[m[0]-.04*d,m[1]-.04*u],p=[m[0]+.12*d,m[1]+.12*u],T=[m[0]+.36*d,m[1]+.36*u],y=t.racketHead(a);e.lineCap="round",e.strokeStyle=l||o.grip,
+e.lineWidth=.034,e.beginPath(),e.moveTo(k[0],k[1]),e.lineTo(p[0],p[1]),e.stroke(),e.strokeStyle=l||o.shaft||"#c9ced8",e.lineWidth=.013,e.beginPath(),e.moveTo(p[0],p[1]);const S=a.flex||0
+;if(S?e.quadraticCurveTo(.5*(p[0]+T[0])-u*S*.075,.5*(p[1]+T[1])+d*S*.075,...T):e.lineTo(...T),e.stroke(),e.save(),e.translate(y[0],y[1]),e.rotate(a.Rk),e.scale(1,(a.face||1)*(1-.16*S)),0===o.marketTier||1===o.marketTier){
+e.fillStyle=l||"#bb8c51",e.strokeStyle="#69462a",e.lineWidth=.018,e.beginPath(),e.ellipse(0,0,.155,.11,0,0,2*Math.PI),e.fill(),e.stroke(),e.lineWidth=.007,e.beginPath();for(let t=-2;t<=2;t++)e.moveTo(-.1,.028*t),e.lineTo(.1,.028*t)
+;return e.stroke(),0===o.marketTier&&(e.strokeStyle="#302011",e.lineWidth=.015,e.beginPath(),e.moveTo(-.14,-.05),e.lineTo(-.04,.015),e.lineTo(.02,-.03),e.lineTo(.12,.07),e.stroke(),e.fillStyle="#e8d6a6",e.fillRect(-.025,-.1,.035,.2)),
+void e.restore()}if(r>0&&!l&&(e.fillStyle=`rgba(255,250,210,${r})`,e.beginPath(),e.ellipse(0,0,.24,.2,0,0,2*Math.PI),e.fill()),e.strokeStyle=l||o.racket,frame(),!l){e.fillStyle=s?s.accent+"38":"rgba(255,255,255,0.08)",e.fill(),e.save(),
+e.clip(),e.strokeStyle=s?s.string:"rgba(255,255,255,0.55)",e.lineWidth=.004,e.beginPath();for(let t=-5;t<=5;t++)e.moveTo(.03*t,-h),e.lineTo(.03*t,h);for(let t=-4;t<=4;t++)e.moveTo(-c,.028*t),e.lineTo(c,.028*t);e.stroke(),e.restore()}
+if(frame(),e.lineWidth=s?.026*s.thick:.026,e.strokeStyle=l||o.outline,e.stroke(),e.lineWidth=s?.018*s.thick:.016,!l){const t=e.createLinearGradient(-.12,0,.12,0);t.addColorStop(0,o.racket),t.addColorStop(.55,o.racket2),
+t.addColorStop(1,o.racket),e.strokeStyle=t}if(e.stroke(),s&&!l){if(e.strokeStyle=s.accent,e.fillStyle=s.accent,e.lineWidth=.014,"stars"===s.decal)for(let t=-1;t<=1;t++){const a=.07*t,o=.9*-h;e.beginPath(),e.moveTo(a-.018,o),
+e.lineTo(a+.018,o),e.moveTo(a,o-.022),e.lineTo(a,o+.022),e.stroke()}else if("facet"===s.decal){for(const t of[-1,1])e.beginPath(),e.moveTo(-.04,t*h),e.lineTo(.04,t*h),e.stroke();e.beginPath(),e.moveTo(c-.02,0),e.lineTo(c+.02,0),
+e.moveTo(0,-.025),e.lineTo(0,.025),e.stroke()}else if("shield"===s.decal)for(const t of[-1,1])e.beginPath(),e.moveTo(-.065,t*h),e.lineTo(.025,t*h),e.lineTo(.065,t*h*.6),
+e.stroke();else if("petals"===s.decal)for(const t of[-1,1])e.beginPath(),e.ellipse(.04,t*h,.035,.016,.5*t,0,2*Math.PI),e.fill();else if("ripple"===s.decal)for(const t of[-1,1])e.beginPath(),e.moveTo(-.07,t*h*.9),
+e.quadraticCurveTo(0,t*h*1.25,.07,t*h*.9),e.stroke();else e.lineWidth="ridge"===s.decal?.025:.014,e.beginPath(),e.ellipse(0,0,c,h,0,-.75,.75),e.stroke();n>0&&(e.save(),e.globalAlpha*=n,e.lineWidth=.022,frame(),e.stroke(),e.restore())}
+e.restore()}function head(t,e,a,o,i){const[l,r]=e.hd;t.save(),t.translate(l,r),t.fillStyle=a.skin,t.strokeStyle=a.outline,t.lineWidth=i,t.beginPath(),t.ellipse(0,0,.135,.15,0,0,2*Math.PI),t.fill(),t.stroke(),t.fillStyle=a.hairC,
+t.beginPath(),t.moveTo(-.14,0),t.bezierCurveTo(-.16,.21,.15,.21,.14,.02),t.quadraticCurveTo(.02,.1,-.14,0),t.fill(),t.fillStyle=a.eye;for(const e of[-1,1])t.beginPath(),t.ellipse(.05*e,.005,.012,.022,0,0,2*Math.PI),t.fill()
+;t.strokeStyle=a.skin2,t.lineWidth=.008,t.beginPath(),t.moveTo(-.025,-.075),t.quadraticCurveTo(0,-.092,.03,-.07),t.stroke(),t.restore()}t.shade=shade,t.tint=function tint(t,e){
+const a=String(t).match(/^rgb\(([\d.]+),\s*([\d.]+),\s*([\d.]+)\)$/);if(a)return`rgba(${0|a[1]},${0|a[2]},${0|a[3]},${e})`;const o=parseInt(String(t).slice(1),16);return`rgba(${o>>16&255},${o>>8&255},${255&o},${e})`}
+;const smooth2=(t,e,o)=>{const i=a((o-t)/(e-t||1e-6),0,1);return i*i*(3-2*i)};function shortsPanel(t,e,a,o,i,l,r,n){const s=a[0]-e[0],c=a[1]-e[1],h=Math.hypot(s,c)||1,f=-c/h,d=s/h,u=[e[0]+.49*s,e[1]+.49*c];t.beginPath(),
+t.moveTo(e[0]+f*o,e[1]+d*o),t.quadraticCurveTo(u[0]+f*o*1.2,u[1]+d*o*1.2,u[0]+f*o*.82,u[1]+d*o*.82),t.lineTo(u[0]-f*o*.82,u[1]-d*o*.82),t.quadraticCurveTo(u[0]-f*o,e[1]-d*o,e[0]-f*o,e[1]-d*o),t.closePath(),t.fillStyle=n||i,t.fill(),
+n||(t.strokeStyle=l.outline,t.lineWidth=.8*r,t.stroke(),t.strokeStyle=l.trim,t.lineWidth=.007,t.beginPath(),t.moveTo(u[0]+f*o*.72,u[1]+d*o*.72),t.lineTo(u[0]-f*o*.72,u[1]-d*o*.72),t.stroke())}function jointFallback(t,e,a,o,i,l,r,n){
+limb(t,e,a,i[0],i[2],l,null,n,r),limb(t,a,o,i[2],i[4],l,null,n,r)}function wristband(t,e,a,o){limb(t,mixPoint(e.E,e.W,.78),mixPoint(e.E,e.W,.92),.047,.045,a.wrist,null,o,a.outline)}t.drawCharacter=function(e,i,l,r={}){
+const n=t.CharacterArt?.profile(l),s=(r={...r,art:r.art||n,identity:r.identity||t.CharacterArt?.motionFor(i,l)}).pose||pose(i,r.time||0,r);let c=r.pose||(r.showcase&&t.CharacterArt?t.CharacterArt.displayPose(i,r.time||0,l,s):s)
+;if("pupil"===l.identity){c={...c};const t=i.cnt?.school?.visit&&"visit"!==i.cnt.school.visit.phase?.61:.87;for(const e of["H","H1","H2","K1","K2","F1","F2","S","S2","E","E2","W","W2","N","hd"])c[e]&&(c[e]=c[e].slice(),
+"W"===e&&i.swing||(c[e][1]*=t));if(r.serveReady||i.swing?.serve){const t=1-smooth(.14,.28,i.swing?.t||0);c.W2[1]=o(c.W2[1],s.W2[1],t),c.E2=mixPoint(c.E2,ik(...c.S2,...c.W2,.27,.25,-1),t)}}const h=.0115,f=r.flat||null
+;if(!f&&t.CharacterSprites?.rig2D(e,l,c,{gazeX:r.gazeX,gazeY:r.gazeY,time:r.time||0,mood:r.mood,focus:!!i.swing,quality:r.quality??1,back:Number.isFinite(c.spinAngle)&&Math.cos(c.spinAngle)<-.15,shoe:l.shoeArt||l.marketTier>=0?t=>{e.save(),
+e.scale(1,-1),shoe(e,c[t?"F2":"F1"],c[t?"K2":"K1"],l,h,null,r.shoePulse||0,r.time,!i.onGround,!!r.showcase,c.footRoll?.[t]),e.restore()}:null})){if(wristband(e,c,l,h),
+r.hideRacket||!1===c.showRacket||r.mechanical||racket(e,c,l,0,null,r.glow||0,r.racketPulse||0),r.inkReady&&!r.mechanical){const a=t.racketHead(c);e.save(),e.translate(a[0],a[1]),e.scale(1,-1),
+t.SkillFX?.inkRacket?.(e,0,0,1/42,r.time||0,-c.Rk),e.restore()}return t.CharacterSprites.grip2D(e,l,c),c}const d=1.08*(n?.limb||(l.slim?.82:l.buff?1.22:1)),u=(t.CharacterArt?.headScale(l)||1)*(1+.3*((n?.head||1)-1)),dark=t=>f||shade(t,.9)
+;if(e.lineCap="round",e.lineJoin="round","pupil"===l.identity&&!f){const a=c.N[0]-.28,o=c.N[1]-.43;e.fillStyle="#e7b947",e.strokeStyle="#815329",e.lineWidth=.014,t.rr(e,a,o,.25,.35,.065),e.fill(),e.stroke(),e.fillStyle="#75c6ba",
+t.rr(e,a+.03,o+.03,.19,.15,.035),e.fill(),e.stroke(),e.fillStyle="#fff1bc",e.beginPath(),e.arc(a+.13,o+.12,.035,0,2*Math.PI),e.fill()}!f&&l.marketTier>=6&&t.MarketArt?.back(e,c,l,i,r),
+(t.CharacterArt?.limb||jointFallback)(e,c.H2,c.K2,c.F2,[.086,.096,.054,.072,.042].map(t=>t*d),dark(l.stockings||l.skin),f?null:l.outline,h),
+f||limb(e,[o(c.K2[0],c.F2[0],.72),o(c.K2[1],c.F2[1],.72)],c.F2,.05,.047,shade(l.sock,.85),null,h,l.outline),shoe(e,c.F2,c.K2,l,h,f||null,r.shoePulse||0,r.time,!i.onGround,!!r.showcase,c.footRoll?.[1]);const freeArm=()=>{
+(t.CharacterArt?.limb||jointFallback)(e,c.S2,c.E2,c.W2,[.058,.068,.04,.052,.034].map(t=>t*d),dark(l.skin),f?null:l.outline,h),f||(l.tank||limb(e,c.S2,[o(c.S2[0],c.E2[0],.38),o(c.S2[1],c.E2[1],.38)],.066*d,.056*d,l.shirt2,null,h,l.outline),
+l.marketTier>=4&&(t.MarketArt?.limb(e,c.S2,c.E2,l,"shoulder"),t.MarketArt?.limb(e,c.E2,c.W2,l,"arm")),e.fillStyle=dark(l.skin),c.freeFront||(t.CharacterArt?.hand?t.CharacterArt.hand(e,c.E2,c.W2,l,c.freeGesture||!1):(e.beginPath(),
+e.arc(c.W2[0],c.W2[1],.04,0,2*Math.PI),e.fill())))};c.freeFront||freeArm();const scaleHead=t=>{if(1===u)return t();e.save(),e.translate(c.hd[0],c.hd[1]-.06),e.scale(u,u),e.translate(-c.hd[0],-(c.hd[1]-.06)),t(),e.restore()}
+;if(l.skirt||shortsPanel(e,c.H2,c.K2,.1*d,shade(l.shorts,.88),l,h,f),function torso(e,i,l,r,n,s){if(l.marketTier>=4&&!n&&t.MarketArt)return void t.MarketArt.torso(e,i,l)
+;const{H:c,ux:h,uy:f}=i,d=f,u=-h,m=t.CharacterArt?.profile(l),k=m?.waist||(l.slim?.78:l.buff?1.2:1),p=m?.shoulder||k,T=l.belly?1+.1*Math.sin(Math.PI*a(.3,0,1)):1,pt=(t,e)=>{
+const l=o(i.hipYaw||0,i.chestYaw||0,a(t/.5,0,1)),r=(1-.24*Math.abs(Math.sin(l)))*(t=>{const e=k*(1-.13*smooth2(0,.3,t));return o(e,p,a((t-.18)/.32,0,1))*(1+.05*smooth2(.25,.45,t))*(t>.5?1-.16*a((t-.5)/.1,0,1):1)*T
+})(t),n=.04*Math.sin(l)*a(t/.5,0,1);return[c[0]+h*t+d*(e*r+n),c[1]+f*t+u*(e*r+n)]};if(l.dress){const fill=(t,a)=>{e.beginPath(),t.forEach((t,a)=>a?e.lineTo(...pt(...t)):e.moveTo(...pt(...t))),e.closePath(),e.fillStyle=n||a,e.fill(),
+n||(e.strokeStyle=l.outline,e.lineWidth=r,e.stroke())};if(fill([[0,-.13],[.36,-.2],[.52,-.14],[.6,0],[.52,.14],[.36,.2],[0,.13]],l.skin),fill([[-.04,-.14],[.26,-.18],[.43,-.17],[.38,0],[.43,.17],[.26,.18],[-.04,.14]],l.shirt),!n){
+e.strokeStyle=l.shirt,e.lineWidth=.025;for(const t of[-1,1])e.beginPath(),e.moveTo(...pt(.43,.15*t)),e.lineTo(...pt(.56,.12*t)),e.stroke();e.strokeStyle=l.trim,e.lineWidth=.009,e.beginPath(),e.moveTo(...pt(.08,-.14)),
+e.lineTo(...pt(.08,.14)),e.stroke();const a=pt(.34,.05);t.CharacterArt?.emblem(e,"brush",...a,.045,l.trim)}return}const y=pt(-.035,-.145),S=pt(-.035,.15),g=pt(.3,-.18),M=pt(.3,.19),b=pt(.49,-.18),v=pt(.49,.185),P=pt(.6,-.1),w=pt(.6,.1)
+;if(e.beginPath(),e.moveTo(y[0],y[1]),e.quadraticCurveTo(g[0],g[1],b[0],b[1]),e.quadraticCurveTo(P[0],P[1],...pt(.58,0)),e.quadraticCurveTo(w[0],w[1],v[0],v[1]),e.quadraticCurveTo(M[0],M[1],S[0],S[1]),
+e.quadraticCurveTo(...pt(-.06,0),y[0],y[1]),e.closePath(),n)return e.fillStyle=n,void e.fill();const C=e.createLinearGradient(...pt(.3,-.18),...pt(.3,.18));if(C.addColorStop(0,l.shirt2),C.addColorStop(.55,l.shirt),
+C.addColorStop(1,shade(l.shirt,1.15)),e.fillStyle=C,e.fill(),e.lineWidth=r,e.strokeStyle=l.outline,e.stroke(),l.prison){e.save(),e.clip(),e.strokeStyle=l.stripe,e.lineWidth=.05;for(let t=-.04;t<.66;t+=.11)e.beginPath(),
+e.moveTo(...pt(t,-.3)),e.lineTo(...pt(t,.3)),e.stroke();e.restore();const a=pt(.33,.06);return e.save(),e.translate(a[0],a[1]),e.scale(s||1,-1),e.rotate(i.lean*(s||1)),e.fillStyle="#f7f1d8",e.strokeStyle="#2a2e38",e.lineWidth=.008,
+e.fillRect(-.075,-.04,.15,.08),e.strokeRect(-.075,-.04,.15,.08),e.textAlign="center",e.textBaseline="middle",e.fillStyle="#c4161c",
+t.platform?.wx?t.fillLocalText(e,"No.0",0,.004,.055,900):(e.font='900 0.055px "DIN Alternate","Arial Black",sans-serif',e.fillText("No.0",0,.004)),void e.restore()}if(0===l.marketTier){e.strokeStyle=l.skin2,e.lineWidth=.014
+;for(const t of[.24,.37])e.beginPath(),e.moveTo(...pt(t,-.08)),e.quadraticCurveTo(...pt(t-.025,0),...pt(t,.09)),e.stroke();return}if(1===l.marketTier){e.strokeStyle=l.skin,e.lineWidth=.08;for(const t of[-1,1])e.beginPath(),
+e.moveTo(...pt(.55,.14*t)),e.lineTo(...pt(.4,.15*t)),e.stroke();e.fillStyle=l.skin,e.beginPath(),e.ellipse(...pt(.55,.02),.07,.055,0,0,2*Math.PI),e.fill(),e.strokeStyle="#eee7cf",e.lineWidth=.026;for(const t of[-1,1])e.beginPath(),
+e.moveTo(...pt(.57,.1*t)),e.lineTo(...pt(.38,.11*t)),e.stroke();return}e.save(),e.clip(),e.fillStyle=l.panel,e.beginPath();const W=pt(-.04,-.2),A=pt(.5,-.2),x=pt(.47,-.135),R=pt(-.04,-.145);e.moveTo(W[0],W[1]),e.lineTo(A[0],A[1]),
+e.lineTo(x[0],x[1]),e.lineTo(R[0],R[1]),e.closePath(),e.fill();const I=pt(.5,.16),E=pt(.2,.19),F=pt(.06,.16),q=e.createLinearGradient(I[0],I[1],F[0],F[1]);if(q.addColorStop(0,t.tint(shade(l.shirt,1.24),.8)),
+q.addColorStop(1,t.tint(shade(l.shirt,1.02),0)),e.fillStyle=q,e.beginPath(),e.moveTo(...pt(.52,.06)),e.lineTo(I[0],I[1]),e.quadraticCurveTo(E[0],E[1],F[0],F[1]),e.lineTo(...pt(.06,.05)),e.closePath(),e.fill(),l.plaid){const t=e.globalAlpha
+;e.strokeStyle=l.plaid,e.lineWidth=.016,e.globalAlpha=.55*t,e.beginPath();for(let t=-3;t<=3;t++){const a=pt(-.1,.07*t),o=pt(.65,.07*t);e.moveTo(a[0],a[1]),e.lineTo(o[0],o[1])}for(let t=0;t<7;t++){const a=pt(.09*t,-.25),o=pt(.09*t,.25)
+;e.moveTo(a[0],a[1]),e.lineTo(o[0],o[1])}e.stroke(),e.globalAlpha=t}t.CharacterArt?.uniform2D(e,pt,l),e.fillStyle=l.trim;const H=pt(.07,-.2),D=pt(.07,.2),G=pt(.1,.2),K=pt(.1,-.2);e.beginPath(),e.moveTo(H[0],H[1]),e.lineTo(D[0],D[1]),
+e.lineTo(G[0],G[1]),e.lineTo(K[0],K[1]),e.closePath(),e.fill(),e.restore();const L=pt(.55,-.05),Y=pt(.47,.06),N=pt(.56,.11);if(e.strokeStyle=l.trim,e.lineWidth=.018,e.lineJoin="round",e.beginPath(),e.moveTo(L[0],L[1]),e.lineTo(Y[0],Y[1]),
+e.lineTo(N[0],N[1]),e.stroke(),l.whistle){const t=pt(.56,-.04),a=pt(.38,.08),o=pt(.56,.1);e.strokeStyle="#ff5b3d",e.lineWidth=.008,e.beginPath(),e.moveTo(t[0],t[1]),e.lineTo(a[0],a[1]),e.lineTo(o[0],o[1]),e.stroke(),e.fillStyle="#d8dde6",
+e.beginPath(),e.arc(a[0],a[1]-.012,.024,0,2*Math.PI),e.fill(),e.lineWidth=.008,e.strokeStyle=l.outline,e.stroke()}if(l.identity&&!n){const t=pt(.35,0),a=t[0],o=t[1];e.save(),e.translate(a,o),e.lineWidth=.012,
+"fossil"===l.identity?(e.fillStyle="#6c5037",e.fillRect(-.17,-.14,.12,.19),e.strokeStyle="#f2d6a0",e.strokeRect(-.17,-.14,.12,.19),e.beginPath(),e.arc(.08,0,.075,0,2*Math.PI),e.stroke(),e.beginPath(),e.arc(.08,0,.04,0,1.7*Math.PI),
+e.stroke(),e.strokeStyle="#eee0bc",e.beginPath(),e.moveTo(-.1,-.1),e.lineTo(-.1,.13),e.stroke()):"office"===l.identity?(e.fillStyle="#b36c41",e.beginPath(),e.moveTo(0,.25),e.lineTo(.055,.15),e.lineTo(.035,-.2),e.lineTo(-.02,-.25),
+e.lineTo(-.055,-.17),e.lineTo(-.025,.15),e.closePath(),e.fill(),e.strokeStyle="#526978",e.beginPath(),e.moveTo(-.19,.25),e.lineTo(.2,-.25),e.stroke(),e.fillStyle="#3a4b59",e.fillRect(.1,-.28,.19,.17),e.strokeStyle="#d5b17a",
+e.strokeRect(.1,-.28,.19,.17),e.fillStyle="#faf3dd",e.fillRect(-.17,-.04,.09,.12),e.fillStyle="#497187",e.fillRect(-.15,.02,.05,.035)):"athlete"===l.identity?(e.strokeStyle="#e9f4d8",e.lineWidth=.025,e.beginPath(),e.moveTo(-.22,.25),
+e.lineTo(-.13,.07),e.moveTo(.12,.24),e.lineTo(.21,.06),e.stroke(),e.fillStyle="#ddf1e4",e.beginPath(),e.ellipse(-.11,-.05,.045,.025,.2,0,2*Math.PI),e.fill()):(e.strokeStyle="#9eb7ce",e.beginPath(),e.moveTo(-.16,.25),e.lineTo(-.06,.07),
+e.lineTo(-.1,-.15),e.moveTo(.14,.25),e.lineTo(.04,.07),e.lineTo(.08,-.15),e.stroke(),e.fillStyle="#d4c295",e.beginPath(),e.arc(-.12,.14,.026,0,2*Math.PI),e.fill(),e.fillStyle="#d2e0e9",e.fillRect(.09,.01,.065,.035)),e.restore()}
+const $=pt(.24,.05);e.save(),e.translate($[0],$[1]),e.scale(s||1,-1),e.rotate(i.lean*(s||1));const _=l.num.length>2?.09:.12;e.textAlign="center",e.textBaseline="middle",e.fillStyle="rgba(255,255,255,0.92)",
+t.platform?.wx?t.fillLocalText(e,l.num,0,0,_,900,void 0,"italic"):(e.font=`italic 900 ${_}px "DIN Alternate","Bahnschrift","Arial Black",sans-serif`,e.fillText(l.num,0,0)),e.restore()}(e,c,l,h,f,r.f),
+(t.CharacterArt?.limb||jointFallback)(e,c.H1,c.K1,c.F1,[.09,.101,.056,.077,.044].map(t=>t*d),f||l.stockings||l.skin,f?null:l.outline,h),f||limb(e,[o(c.K1[0],c.F1[0],.72),o(c.K1[1],c.F1[1],.72)],c.F1,.051,.048,l.sock,null,h,l.outline),
+shoe(e,c.F1,c.K1,l,h,f||null,r.shoePulse||0,r.time,!i.onGround,!!r.showcase,c.footRoll?.[0]),l.skirt||shortsPanel(e,c.H1,c.K1,.108*d,l.shorts,l,h,f),!f&&!l.skirt){const a=mixPoint(c.H1,c.K1,.48);e.strokeStyle=l.stripe,e.lineWidth=.022,
+e.beginPath(),e.moveTo(c.H1[0]-.02,c.H1[1]+.05),e.lineTo(a[0]-.05,a[1]),e.stroke(),l.prison&&t.MarketArt?.prisonLegs(e,c,l,r.time||0)}if(l.dress||l.skirt||["bow","star"].includes(n?.detail)){
+const t=c.H[0],o=c.H[1],r=.006*a(i.vx||0,-5,5),n=l.dress?.18:.25;e.beginPath(),e.moveTo(t-.14,o+.025),e.lineTo(t+.15,o+.025),e.quadraticCurveTo(t+.21+r,o-.12,t+n+.01+r,o-.3),e.quadraticCurveTo(t,o-.34,t-n+.01+r,o-.3),e.closePath()
+;const s=l.dress?l.shirt:l.shorts,d=e.createLinearGradient(t-.22,o,t+.25,o-.3);d.addColorStop(0,shade(s,.94)),d.addColorStop(.38,shade(s,1.1)),d.addColorStop(1,s),e.fillStyle=f||d,e.fill(),f||(e.strokeStyle=l.outline,e.lineWidth=h,
+e.stroke(),e.strokeStyle=l.trim,e.lineWidth=.007,e.beginPath(),e.moveTo(t-n+.015+r,o-.29),e.quadraticCurveTo(t,o-.325,t+n-.005+r,o-.29),e.stroke())}if(f?(e.fillStyle=f,e.beginPath(),
+e.arc(c.hd[0],c.hd[1]+(t.CharacterArt?.style.headLift||0),t.CharacterArt?.style.head2D||.14,0,2*Math.PI),e.fill()):(limb(e,c.N,[c.hd[0],c.hd[1]-.07],.046,.043,l.skin2,null,h,l.outline),
+scaleHead(()=>t.CharacterArt?.head2D?t.CharacterArt.head2D(e,c,l,r):head(e,c,l,0,h))),!f&&l.marketTier>=3&&scaleHead(()=>t.MarketArt?.visor(e,c,l)),
+(t.CharacterArt?.limb||jointFallback)(e,c.S,c.E,c.W,[.064,.074,.043,.056,.036].map(t=>t*d),f||l.skin,f?null:l.outline,h),f||(wristband(e,c,l,h),
+l.tank||limb(e,c.S,[o(c.S[0],c.E[0],.35),o(c.S[1],c.E[1],.35)],.07*d,.06*d,l.shirt,null,h,l.outline),l.marketTier>=4&&(t.MarketArt?.limb(e,c.S,c.E,l,"shoulder"),t.MarketArt?.limb(e,c.E,c.W,l,"arm"))),c.freeFront&&freeArm(),
+!r.hideRacket&&!1!==c.showRacket&&(!f&&l.marketTier>=5&&t.MarketArt?t.MarketArt.racket(e,c,l,r,i.buff?.rocketReady>0):r.mechanical||racket(e,c,l,0,f,r.glow||0,r.racketPulse||0),!f&&r.inkReady&&!r.mechanical)){const a=t.racketHead(c)
+;e.save(),e.translate(a[0],a[1]),e.scale(1,-1),t.SkillFX?.inkRacket?.(e,0,0,1/42,r.time||0,-c.Rk),e.restore()}return f||(e.strokeStyle=l.skin2,e.lineWidth=.007,e.beginPath(),e.moveTo(c.W[0]-.026,c.W[1]-.018),
+e.lineTo(c.W[0]+.015,c.W[1]-.023),e.stroke()),f||"knee"!==n?.detail||(e.save(),e.translate(c.K1[0]+.02,c.K1[1]-.01),e.rotate(-.3),e.fillStyle="#ead5b6",t.rr(e,-.045,-.025,.09,.05,.01),e.fill(),e.strokeStyle="#c29d78",e.lineWidth=.005,
+e.stroke(),e.restore()),f||"tape"!==n?.detail||limb(e,mixPoint(c.S,c.E,.6),mixPoint(c.S,c.E,.76),.047,.044,"#d9e8d9",null,.0046,l.shirt2),r.showcase&&!f&&t.CharacterArt?.showcaseAccessory(e,c,l,r.time||0),
+c.freeFront&&!f&&t.CharacterArt?.hand(e,c.E2,c.W2,l,c.freeGesture||!1),e.fillStyle=f||l.skin,!f&&t.CharacterArt?.hand?t.CharacterArt.hand(e,c.E,c.W,l,!1!==c.showRacket?{gesture:"grip",angle:c.Rk}:c.handGesture||!0):(e.beginPath(),
+e.arc(c.W[0],c.W[1],.04,0,2*Math.PI),e.fill()),!f&&l.prison&&t.MarketArt?.prisonCuffs(e,c,l,r.time||0),c},t.racketHead=t=>[t.W[0]+Math.cos(t.Rk)*l*(t.rs||1),t.W[1]+Math.sin(t.Rk)*l*(t.rs||1)],t.illustrationBackdrop=function(e,a,o,i){
+const l=o,r=i,n=a.shirt,s=a.shirt2||shade(n,.7),c=a.trim||"#f3d9a4",h=e.createLinearGradient(0,0,.35*l,r);h.addColorStop(0,shade(s,.42)),h.addColorStop(.5,shade(s,.3)),h.addColorStop(1,shade(s,.2)),e.fillStyle=h,e.fillRect(0,0,l,r)
+;const f=e.createRadialGradient(.52*l,.3*r,0,.52*l,.3*r,.62*l);f.addColorStop(0,t.tint(shade(n,1.06),.22)),f.addColorStop(.42,t.tint(n,.11)),f.addColorStop(1,"#00000000"),e.fillStyle=f,e.fillRect(0,0,l,r),e.save()
+;for(const[t,a,o]of[[.18,.3,.05],[.58,.17,.07],[.82,.1,.05]])e.fillStyle=n,e.globalAlpha=o,e.beginPath(),e.moveTo(l*t,r),e.lineTo(l*(t+a),r),e.lineTo(l*(t+a)+.42*l,0),e.lineTo(l*t+.42*l,0),e.closePath(),e.fill();e.restore(),e.save(),
+e.strokeStyle=c,e.lineWidth=Math.max(1,.004*l);for(const[t,a]of[[.9*l,.1],[1.12*l,.06]])e.globalAlpha=a,e.beginPath(),e.ellipse(.98*l,.98*r,t,.78*t,0,1.08*Math.PI,1.52*Math.PI),e.stroke();e.restore()
+;const d=t.CharacterArt?.profile(a)?.motif||"wing";e.save(),e.globalAlpha=.075,e.strokeStyle=c,e.fillStyle=c,e.translate(.7*l,.24*r),t.CharacterArt?.emblem(e,d,0,0,.3*l,c),e.restore();const u=e.createLinearGradient(0,.72*r,0,r)
+;u.addColorStop(0,"#00000000"),u.addColorStop(1,"#00000055"),e.fillStyle=u,e.fillRect(0,.72*r,l,.28*r),e.save(),e.strokeStyle="#ffffff",e.globalAlpha=.07,e.lineWidth=1;for(let t=-3;t<=3;t++)e.beginPath(),e.moveTo(.5*l+t*l*.1,.74*r),
+e.lineTo(.5*l+t*l*.34,r),e.stroke();e.restore(),e.save();for(let t=0;t<18;t++){const a=97*t%100/100*l,o=(61*t+17)%100/100*r*.92,i=t%5==0?.006*l:.0028*l;e.fillStyle=t%3?c:"#ffffff",e.globalAlpha=.06+t%4*.05,e.beginPath(),
+e.arc(a,o,i,0,2*Math.PI),e.fill()}e.restore();const m=e.createLinearGradient(0,0,0,.24*r);m.addColorStop(0,"#00000066"),m.addColorStop(1,"#00000000"),e.fillStyle=m,e.fillRect(0,0,l,.24*r)},t.characterIllustration=function(e,a=360,o=460){
+const i=t.platform.createCanvas();i.width=a,i.height=o;const l=i.getContext("2d");t.illustrationBackdrop(l,e,a,o),t.CharacterArt.fitFigure(l,e,.035*a,.015*o,.93*a,.905*o,.4);const r=.075*a,n=Math.max(16,.058*o),s=o-n-.9*r;return l.save(),
+l.fillStyle=t.tint(shade(e.shirt2||"#12222e",.42),.75),t.rr(l,.7*r,s,a-1.4*r,n,.28*n),l.fill(),l.fillStyle=e.trim||"#f3d9a4",l.fillRect(.7*r,s+.28*n,Math.max(2,.006*a),.44*n),l.fillStyle="#fff8e9",l.textBaseline="middle",
+l.font=t.canvasFont(Math.round(.52*n),700),l.fillText(e.name,.7*r+.34*n,s+.52*n),l.restore(),t.CharacterSprites&&!t.CharacterSprites.ready(e,"portrait")&&t.CharacterSprites.watch(e,"portrait",()=>{const i=t.characterIllustration(e,a,o)
+;l.clearRect(0,0,a,o),l.drawImage(i,0,0)}),i},t.portrait=function(e,a){const o=t.platform.createCanvas();o.width=o.height=a;const i=o.getContext("2d"),l=t.CharacterArt?.acting(e)||{tilt:0,hip:0,expression:"confident"}
+;if(t.CharacterSprites?.avatar(i,e,a))return o;const r=e.shirt,n=e.shirt2||shade(r,.7),s=e.trim||"#f3d9a4",c=i.createLinearGradient(0,0,a,a);c.addColorStop(0,shade(n,.46)),c.addColorStop(1,shade(n,.26)),i.fillStyle=c,i.fillRect(0,0,a,a)
+;const h=i.createRadialGradient(.5*a,.42*a,0,.5*a,.42*a,.62*a);h.addColorStop(0,t.tint(shade(r,1.05),.27)),h.addColorStop(.6,t.tint(r,.09)),h.addColorStop(1,"#00000000"),i.fillStyle=h,i.fillRect(0,0,a,a),i.save(),i.globalAlpha=.1,
+i.strokeStyle=s,i.lineWidth=.012*a;for(let t=0;t<3;t++)i.beginPath(),i.moveTo(a*(.1+.28*t),a),i.lineTo(a*(.34+.28*t),0),i.stroke();i.restore(),i.save(),i.translate(.5*a,1.06*a),i.rotate(.22*l.tilt),i.scale(.58*a,.58*a)
+;const f=i.createLinearGradient(-.5,0,.5,0);f.addColorStop(0,shade(r,.72)),f.addColorStop(.45,r),f.addColorStop(1,shade(r,1.12)),i.fillStyle=e.tank?e.skin:f,i.beginPath(),i.moveTo(-1,.26),i.quadraticCurveTo(-1.02,-.62,-.4,-.78),
+i.quadraticCurveTo(0,-.55,.4,-.78),i.quadraticCurveTo(1.02,-.62,1,.26),i.closePath(),i.fill(),i.strokeStyle=shade(n,.7),i.lineWidth=.05,i.stroke(),
+e.tank&&(t.CharacterArt.vectorPath(i,"M-.70 -.42 Q0 -.06 .70 -.42 L.88 .26 L-.88 .26 Z",f,e.outline,.028),i.strokeStyle=r,i.lineWidth=e.dress?.065:.16,i.beginPath(),i.moveTo(-.48,-.7),i.lineTo(-.53,-.3),i.moveTo(.48,-.7),i.lineTo(.53,-.3),
+i.stroke()),i.strokeStyle=s,i.lineWidth=.075,i.beginPath(),i.moveTo(-.42,-.74),i.quadraticCurveTo(0,-.34,.42,-.74),i.stroke(),i.globalAlpha=.9,t.CharacterArt?.emblem(i,t.CharacterArt.profile(e).motif,-.62,-.34,.11,s),i.globalAlpha=1,
+i.restore(),i.save(),i.translate(.5*a,.49*a),i.rotate(.4*l.tilt),i.scale(.294*a,.294*a),t.CharacterArt?t.CharacterArt.head(i,e,{expression:l.expression,turn:l.hip,time:.4,gaze:2*l.tilt}):(i.scale(1/.147,-1/.147),head(i,{hd:[0,0],N:[0,-.15]
+},e,0,.009)),i.restore();const d=i.createRadialGradient(.5*a,.5*a,.34*a,.5*a,.5*a,.72*a);return d.addColorStop(0,"#00000000"),d.addColorStop(1,"#00000055"),i.fillStyle=d,i.fillRect(0,0,a,a),t.CharacterSprites?.watch(e,"avatar",t=>{
+i.clearRect(0,0,a,a),i.drawImage(t,0,0,a,a)}),o}}();

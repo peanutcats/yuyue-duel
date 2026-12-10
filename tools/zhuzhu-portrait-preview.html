@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>羽跃对决 · 动态立绘</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; color: #fff8ec; background: #0c1726; font: 15px "PingFang SC","Microsoft YaHei",sans-serif; }
+    main { width: min(850px,100%); margin: auto; padding: clamp(12px,3vh,30px) 20px; }
+    header, footer { display: flex; align-items: center; gap: 12px; }
+    header { justify-content: space-between; padding-bottom: 12px; }
+    h1 { margin: 0; font: 600 clamp(20px,3vw,30px) "Songti SC",serif; }
+    canvas { display: block; width: 100%; height: min(74vh,780px); border: 1px solid #607a91; border-radius: 8px;
+      background: radial-gradient(ellipse at 49% 31%,#526e86,#30485e 54%,#17293b); }
+    footer { flex-wrap:wrap; justify-content: center; padding: 12px 0 0; }
+    select, button { min-height: 40px; min-width: 84px; padding: 6px 14px; color: #fff4db; background: #1c3045;
+      border: 1px solid #596e83; border-radius: 5px; font: inherit; cursor: pointer; }
+    input { accent-color: #ffcf76; }
+    :focus-visible { outline: 2px solid #ffcf76; outline-offset: 2px; }
+    @media (max-height: 480px) { main { padding: 6px 16px; } header, footer { padding: 4px 0; } canvas { height: calc(100dvh - 116px); } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>动态立绘</h1><select id="character" aria-label="选择角色"></select></header>
+    <canvas id="art" role="img" aria-label="朱朱的动态立绘"></canvas>
+    <footer><button id="play">暂停</button><button id="replay">重播</button><button id="closeup" aria-pressed="false">面部特写</button><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="动画进度"></footer>
+  </main>
+  <script src="../js/core.js"></script>
+  <script src="../js/roster.js"></script>
+  <script src="../js/character-sprite-data.js"></script>
+  <script src="../js/portrait-motion.js"></script>
+  <script src="../js/character-sprites.js"></script>
+  <script src="../js/char.js"></script>
+  <script>
+    const canvas=document.querySelector('#art'),ctx=canvas.getContext('2d');
+    const select=document.querySelector('#character'),play=document.querySelector('#play');
+    const scrub=document.querySelector('#scrub'),closeup=document.querySelector('#closeup');
+    let playing=true,time=0,last=0,zoomed=false;
+    for(const character of YY.CHARS)select.add(new Option(YY.charName(character.id),character.id));
+    select.value='zhuzhu';
+    function render(){
+      const {width,height}=canvas.getBoundingClientRect(),density=Math.min(2,window.devicePixelRatio||1);
+      const w=Math.round(width*density),h=Math.round(height*density);
+      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+      ctx.clearRect(0,0,w,h);
+      const margin=Math.max(8,h*.026);
+      const id=select.value,meta=YY.CharacterSprites.info(id);
+      if(zoomed&&meta.expression){
+        const [iw,ih]=meta.portrait,[sw,sh]=YY.PortraitMotion.frameSize(meta.portrait,id);
+        const [ex,ey,ew,eh]=meta.expression,k=Math.min(w/(ew*2.25),h/(eh*2.75));
+        const centerX=ex+ew/2+(sw-iw)/2,centerY=ey+eh*.40+sh-ih;
+        YY.CharacterSprites.figure(ctx,YY.lookOf(id),w*.5-centerX*k,h*.44-centerY*k,sw*k,sh*k,time);
+      }else YY.CharacterSprites.figure(ctx,YY.lookOf(id),margin,margin,w-margin*2,h-margin*2,time);
+      const duration=YY.PortraitMotion.cycleSeconds(id);scrub.value=Math.round(1000*(time%duration)/duration);
+    }
+    function setPlaying(value){playing=value;play.textContent=playing?'暂停':'播放';}
+    select.onchange=()=>{
+      time=0;canvas.setAttribute('aria-label',YY.charName(select.value)+'的动态立绘');
+      YY.CharacterSprites.load(select.value,['portrait','expression','idle']).then(render);render();
+    };
+    play.onclick=()=>setPlaying(!playing);
+    closeup.onclick=()=>{zoomed=!zoomed;closeup.setAttribute('aria-pressed',String(zoomed));closeup.textContent=zoomed?'全身':'面部特写';render();};
+    scrub.oninput=()=>{setPlaying(false);time=Math.min(999.99,Number(scrub.value))*YY.PortraitMotion.cycleSeconds(select.value)/1000;render();};
+    document.querySelector('#replay').onclick=()=>{time=0;setPlaying(true);render();};
+    function frame(now){
+      if(playing){if(last)time+=Math.min(.08,(now-last)/1000);render();}
+      last=now;requestAnimationFrame(frame);
+    }
+    select.onchange();window.addEventListener('resize',render);requestAnimationFrame(frame);
+    window.previewPortrait={render,pause(){setPlaying(false);time=0;render();},canvas};
+  </script>
+</body>
+</html>

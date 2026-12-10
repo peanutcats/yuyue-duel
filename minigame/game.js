@@ -1,32 +1,17 @@
 'use strict';
-const config = require('./config');
+const defaults = require('./config');
+const config = defaults.resolve(wx);
 const createPlatform = require('./src/platform');
+const startGame = require('./src/start');
 const host = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
 // The first canvas is the sole visible canvas; subsequent canvases cache art.
 const canvas = wx.createCanvas();
 const platform = createPlatform(wx, config);
-host.YY = { platform };
-require('./shared/core');
-require('./shared/roster');
-require('./shared/skill-icons');
-require('./shared/match');
-require('./shared/ai');
-require('./shared/practice');
-require('./shared/char');
-require('./shared/venues');
-require('./shared/render');
-require('./shared/skillfx');
-require('./shared/scenes');
-require('./shared/campaign');
-require('./shared/knowledge');
-require('./shared/story');
-require('./shared/story-play');
-require('./shared/story-art');
-require('./shared/net-view');
-host.YY.Audio = require('./src/audio')(wx, { now: platform.now });
-require('./shared/gameplay');
-const createApp = require('./src/app');
-const app = createApp(host.YY, platform, canvas, config);
 // Exposed for WeChat Developer Tools debugging, never used for server authority.
-host.YuyueGame = app;
-app.init();
+host.YuyueGame = startGame(platform, canvas, config);
+host.YuyueGame.init();
+// Recompiling in Developer Tools leaves stale native views from the ad SDK.
+if (host.YuyueGame.nativeViewport.host !== 'devtools') {
+  platform.resultAd = require('./src/result-ad')(platform, config.resultAdUnitId);
+  platform.cupRewardAd = require('./src/cup-reward-ad')(platform, config.cupRewardAdUnitId);
+}

@@ -28,7 +28,11 @@
     }
   },
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "assets/skills" },
+      { "type": "file", "value": "build-manifest.json" },
+      { "type": "file", "value": ".DS_Store" }
+    ],
     "include": []
   },
   "condition": {},

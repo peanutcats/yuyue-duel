@@ -18,6 +18,7 @@ test('dragging movement and actions saves a local layout, reloads it, and moves 
   assert.ok(h.storage.has(Layout.KEY)); assert.equal(h.storage.has('yuyue.profile'), false);
   h.app.destroy();
   const next = loadGame({ storage: h.storage }); next.app.startAI('normal'); next.frames();
+  next.app.match.phase = 'rally';
   const c = next.app.ui.controls, right = c.find(b => b.id === 'right'), clear = c.find(b => b.id === 'clear');
   assert.ok(Math.abs(right.pad.cx - x) < .01); assert.ok(Math.abs(right.y - y) < .01);
   assert.equal(next.app.input.hit(old.x - old.off, old.y), null, 'old pad location must not remain active');

@@ -41,28 +41,44 @@
 
     feed() {
       const m = this.m, s = m.shuttle;
+      const env = m.physEnv ? m.physEnv() : m.env;
+      const clearance = ((env && env.netH) || C.NET_H) + C.SHUTTLE_R + 0.15;
       let kind = this.drill;
       if (kind === 'receive') kind = YY.pick(this.def.feeds || { clear: 3, drop: 2, smash: 1.4, drive: 1.2, net: 1.5, lift: 1.5 });
       if (kind === 'net' && this.drill === 'net') kind = YY.pick(this.def.feeds || { net: 2, drop: 1, netlift: 1 });
       if (this.drill === 'clear' || this.drill === 'drop') kind = 'high';
       let x0, y0, vx, vy;
+      const accept = (x, y, speed, ang, dist) => {
+        const a = ang * Math.PI / 180, dx = -Math.cos(a) * speed, dy = Math.sin(a) * speed;
+        if (!Number.isFinite(dx) || !Number.isFinite(dy) || dx >= 0) return false;
+        // 落点求解会忽略球网；发球前用真实碰撞和同一物理环境再验一次。
+        const r = YY.simulate(x, y, dx, dy, 6, false, false, env);
+        const half = m.halfOf ? m.halfOf(0) : C.HALF;
+        if (r.netHit || r.netY == null || r.netY < clearance || r.t >= 6 ||
+            r.landX >= 0 || r.landX < -half || Math.abs(r.landX + dist) > 0.03) return false;
+        x0 = x; y0 = y; vx = dx; vy = dy;
+        return true;
+      };
       const shoot = (x, y, ang, dist) => {
-        let v = 0, a = 0;
-        for (let k = 0; k < 10; k++, ang += 5) { // 抬高角度直到能安全过网
-          v = YY.solveSpeed(x, y, -1, ang, dist + x);
-          a = (ang * Math.PI) / 180;
-          if (YY.netClear(x, y, -Math.cos(a) * v, Math.sin(a) * v) > C.NET_CLEAR + 0.15) break;
+        for (; ang <= 80; ang += 5) { // 抬高弧线并重算球速，保持落点；不能抬过竖直方向。
+          const v = YY.solveSpeed(x, y, -1, ang, dist + x, env);
+          if (accept(x, y, v, ang, dist)) return true;
         }
-        x0 = x; y0 = y; vx = -Math.cos(a) * v; vy = Math.sin(a) * v;
+        return false;
       };
       const fire = (x, y, speed, dist, lo, hi) => {
-        const a = YY.solveAngle(x, y, -1, speed, dist + x, lo, hi);
-        const r = (a * Math.PI) / 180;
-        x0 = x; y0 = y; vx = -Math.cos(r) * speed; vy = Math.sin(r) * speed;
+        const a = YY.solveAngle(x, y, -1, speed, dist + x, lo, hi, env);
+        // 平抽 / 接杀也要验网；固定高速无法兼顾落点和过网时，改用稍高、较慢的弧线。
+        return accept(x, y, speed, a, dist) || shoot(x, y, a + 5, dist);
       };
       switch (kind) {
+        // 入门接球从可见的发球机口发出，只喂中场缓球，留出观察和移动时间。
+        case 'intro': shoot(m.players[1].x - 0.5, 1.17, 48, rand(2.8, 4.0)); break;
         case 'high': shoot(this.def.source || 2.6, this.def.source ? 1.8 : 1.2, 62, this.def.feedDepth || rand(4.0, 5.2)); break;
-        case 'smash': shoot(this.def.source || 1.6, 1.0, 66, rand(2.6, 3.6)); break;
+        case 'smash':
+          if (this.drill === 'receive') fire(2.8, 3.0, 21, rand(2.6, 4.2), -45, 5);
+          else shoot(this.def.source || 1.6, 1.0, 66, rand(2.6, 3.6));
+          break;
         case 'clear': shoot(2.6, 2.3, 50, rand(4.6, 5.8)); break;
         case 'lift': shoot(1.2, 0.8, 62, rand(4.4, 5.6)); break;
         case 'drop': shoot(3.6, 2.5, 6, rand(1.0, 1.9)); break;
@@ -71,20 +87,21 @@
         case 'drive': fire(2.6, 1.9, 15, rand(3.0, 4.5), -15, 25); break;
         default: shoot(2.6, 2.3, 50, 5);
       }
-      if (this.drill === 'receive' && kind === 'smash') fire(2.8, 3.0, 21, rand(2.6, 4.2), -45, 5);
+      if (x0 == null) { this.wait = 0.6; return; } // 无有效轨迹则稍后重试，不发坏球、不计次数。
       this.lastKind = kind;
       s.x = x0; s.y = y0; s.vx = vx; s.vy = vy;
       s.live = true; s.held = false; s.netHit = false; s.crossedNet = false; s.lastHitter = 1; s.shot = 'feed'; s.isServe = false;
       s.speed = Math.hypot(vx, vy);
       m.phase = 'rally';
       m.hitCount++;
-      m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true);
+      m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, env);
       m.pred.t0 = m.time;
       m.players[1].flash = 0.2;
       m.emit({ type: 'hit', p: 1, shot: 'feed', name: '发球机', q: 1, label: '', speed: s.speed, x: s.x, y: s.y, feed: true });
       this.playerHit = null;
       this.fed = true;
-      this.hint = null;
+      m.hint = null;
+      this.hintAt = m.time;
       this.hintLock = false;
     }
 
@@ -123,7 +140,7 @@
           else { ok = true; msg = ph.shot === 'tumble' ? '漂亮的搓球！球翻着跟头过网' : '好球！· ' + ph.name; }
         } else if (this.drill === 'smash') {
           if (ph.shot !== 'smash') msg = (ph.reason ? ph.reason + ' — ' : '') + '先起跳，在空中高点按扣杀';
-          else { ok = true; msg = '跳杀得手！球速 ' + Math.round(ph.speed * 3.6 * C.SPEED_DISPLAY) + ' km/h'; }
+          else { ok = true; msg = '跳杀得手！球速 ' + Math.round((ph.displaySpeed ?? ph.speed * C.SPEED_DISPLAY) * 3.6) + ' km/h'; }
         }
       }
       if (ok) { this.ok++; this.streak++; this.best = Math.max(this.best, this.streak); col = '#7dffb0'; }
@@ -233,10 +250,11 @@
     type: [['mix', '混合'], ...Object.entries(FEED_TYPES).map(([k, v]) => [k, v.short])],
     depth: [['auto', '自动'], ['front', '前场'], ['mid', '中场'], ['back', '后场'], ['any', '随机']],
     height: [['low', '低弧'], ['mid', '标准'], ['high', '高弧']],
+    lane: [['body', '跟身'], ['alternate', '左右交替'], ['random', '随机']],
     speed: [['slow', '慢'], ['mid', '标准'], ['fast', '快']],
     gap: [['fast', '紧凑'], ['mid', '标准'], ['slow', '从容']],
   };
-  YY.TRAIN_DEFAULT = { char: 'lingfeng', type: 'mix', depth: 'auto', height: 'mid', speed: 'mid', gap: 'mid', skills: true, freeEnergy: true, freeStamina: false, hint: true };
+  YY.TRAIN_DEFAULT = { char: 'lingfeng', type: 'mix', depth: 'auto', height: 'mid', lane: 'alternate', speed: 'mid', gap: 'mid', skills: true, freeEnergy: true, freeStamina: false, hint: true };
   /** 训练场配置清洗：非法值回落到默认 */
   YY.cleanTrain = function (c) {
     const d = YY.TRAIN_DEFAULT, o = Object.assign({}, d);
@@ -268,7 +286,11 @@
       const a = deg * Math.PI / 180, r = YY.simulate(x0, y0, -Math.cos(a) * v, Math.sin(a) * v, 6, false, true, env);
       return { r: x0 - r.landX, net: r.netY == null ? -Infinity : r.netY, apex: r.apex, t: r.t };
     };
-    const clean = (x0, y0, c) => { const a = c.ang * Math.PI / 180; return !YY.simulate(x0, y0, -Math.cos(a) * c.v, Math.sin(a) * c.v, 6, false, false, env).netHit; };
+    const clean = (x0, y0, c) => {
+      const a = c.ang * Math.PI / 180;
+      const flight = YY.simulate(x0,y0,-Math.cos(a)*c.v,Math.sin(a)*c.v,6,false,false,env);
+      return !flight.netHit && !flight.netImpact && Math.abs(flight.landX+d)<.035;
+    };
     /** 出球点 (x0,y0) 下，所有落到 d 且过网的弧线 */
     const family = (x0, y0, lo, hi, guess) => {
       const dist = d + x0, list = [];
@@ -340,16 +362,25 @@
       s.live = true; s.held = false; s.netHit = false; s.crossedNet = false; s.lastHitter = 1; s.shot = 'feed'; s.isServe = false;
       s.speed = Math.hypot(f.vx, f.vy);
       m.phase = 'rally'; m.hitCount++;
-      m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, m.physEnv ? m.physEnv() : null); m.pred.t0 = m.time;
+      if (m.courtMode === '3d') {
+        const lane = c.lane === 'body' ? m.players[0].z : c.lane === 'random' ? rand(-2.15, 2.15) : (this.att % 2 ? 1 : -1) * 1.52;
+        s.space3D = true; s.z = c.lane === 'body' ? lane : 0;
+        const launchAngle = Math.atan2(f.vy,Math.abs(f.vx))*180/Math.PI;
+        Object.assign(s,YY.solveShot3D(s,{x:-f.d,z:lane},type,1,m.physEnv(),launchAngle));
+        s.speed = Math.hypot(s.vx, s.vy, s.vz);
+        m.players[1].z = s.z; m.players[1].vz = 0; m.rePred();
+      } else {
+        m.pred = YY.simulate(s.x, s.y, s.vx, s.vy, 6, true, false, m.physEnv ? m.physEnv() : null); m.pred.t0 = m.time;
+      }
       m.players[1].flash = 0.2;
       m.emit({ type: 'hit', p: 1, shot: 'feed', name: '发球机', q: 1, label: '', speed: s.speed, x: s.x, y: s.y, feed: true });
       this.lastKind = type; this.playerHit = null; this.fed = true; this.hint = null; this.hintLock = false; this.idleReady = false;
-      this.msg = `${T.name} · ${Math.round(s.speed * 3.6 * C.SPEED_DISPLAY)} km/h · 落点离网 ${f.d.toFixed(1)} 米`; this.msgColor = '#9fdcff';
+      this.msg = `${T.name} · ${Math.round(s.speed * 3.6 * (s.space3D ? m.shuttleScale() : C.SPEED_DISPLAY))} km/h · 落点离网 ${f.d.toFixed(1)} 米`; this.msgColor = '#9fdcff';
     }
     evaluate(e) {
       const att = this.att; super.evaluate(e);
       if (this.att !== att) this.wait = GAPS[this.cfg.gap] || 1.2;
-      if (this.att !== att && !this.playerHit) this.msg = '没接到 · ' + (FEED_TYPES[this.lastKind]?.name || '') + ' — 跟着黄色落点提前移动';
+      if (this.att !== att && !this.playerHit) this.msg = '没接到 · ' + (FEED_TYPES[this.lastKind]?.name || '') + (this.m.courtMode === '3d' ? ' — 提前移动到青色落点附近' : ' — 跟着黄色落点提前移动');
     }
     update(dt) {
       const m = this.m, p = m.players[0], c = this.cfg;
