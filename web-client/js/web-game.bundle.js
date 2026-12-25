@@ -36296,7 +36296,7 @@ const EFFORT = {
   halfsmash: { suffix:'-drive', force:.50, quality:.62, chance:.40, level:.62 },
   drive:     { suffix:'-drive', force:.54, quality:.62, chance:.48, level:.64 },
   flatclear: { suffix:'-drive', force:.57, quality:.70, chance:.32, level:.55 },
-  clear:     { suffix:'-drive', force:.58, quality:.85, chance:.20, level:.48 },
+  clear:     { suffix:'-clear', force:.58, quality:.85, chance:.22, level:.53 },
   save:      { suffix:'-save',  force:.00, quality:.00, chance:.43, level:.53 },
 };
 
@@ -36311,6 +36311,7 @@ module.exports = function createAudio(wx, options = {}) {
   // and the contact variant counters, so replays keep their shot order.
   const repetitions = new Map();
   const footwork = [];
+  const lastSmash = new Map();
   let lastEffort = -Infinity, effortIndex = 0;
   function playFootwork(name, volume, opts) {
     // Both players share four cues per second. A hard turn may follow a
@@ -36340,6 +36341,8 @@ module.exports = function createAudio(wx, options = {}) {
   }
   function applyMix(t = now()) {
     const ducking = t < impactUntil;
+    // Let the room return smoothly behind the last syllable of a shout.
+    const crowdGain = .48 + .52 * clamp((t - lastEffort - 95) / 160, 0, 1);
     let peakSum = 0, contactSum=0;
     for (const slot of slots) {
       if (!slot.busy) continue;
@@ -36348,7 +36351,8 @@ module.exports = function createAudio(wx, options = {}) {
       // Far-side contact loses more direct sound than diffuse hall sound.
       // Change the balance within the same voice, before reserving headroom.
       const distance = slot.distant ? .78 + .19 * clamp((t-slot.started-12)/48,0,1) : 1;
-      slot.mix = clamp(slot.volume * level * duck * distance, 0, 1);
+      const room = slot.name === 'cheer' || slot.name === 'cheer-big' ? crowdGain : 1;
+      slot.mix = clamp(slot.volume * level * duck * distance * room, 0, 1);
       if(slot.group === 'impact' || slot.group === 'voice')contactSum+=slot.mix*slot.peak;
       else peakSum+=slot.mix*slot.peak;
     }
@@ -36562,7 +36566,7 @@ module.exports = function createAudio(wx, options = {}) {
       value = !!value;
       if (enabled === value) return;
       enabled = value;
-      if (!enabled) { this.stop(); this.stopVoice(); releaseIdle(); }
+      if (!enabled) { this.stop(); releaseIdle(); }
     },
     get volume() { return level; },
     set volume(value) { if (Number.isFinite(value)) { level = clamp(value, 0, 1); this.update(); } },
@@ -36582,7 +36586,7 @@ module.exports = function createAudio(wx, options = {}) {
       // WeChat loads one court package. WebAudio decodes just the two athletes.
       const names = new Set(CONTACTS);
       if (wx.preloadSound && !lowMemory) for (const id of players) {
-        for (const suffix of ['', '-drive', '-save']) {
+        for (const suffix of ['', '-drive', '-save', '-clear', '-jump']) {
           const name = 'voice-' + id + suffix;
           if (BANK[name]) names.add(name);
         }
@@ -36760,30 +36764,42 @@ module.exports = function createAudio(wx, options = {}) {
     },
     effort(event, q, near = true) {
       const { charId, p, shot, rally = 0 } = event;
-      if (!charId || event.feed || event.serve || event.device || event.dirty || interrupted) return false;
+      if (!charId || event.feed || event.serve || event.device || event.dirty ||
+          !audioReady || !enabled || hidden || disposed || interrupted) return false;
       const save = event.save || event.lowSave;
       const rule = EFFORT[save ? 'save' : shot];
       if (!rule || q < rule.quality || (shot === 'clear' && !save && rally < 4)) return false;
       const force = clamp(event.impactForce ?? q, 0, 1);
       const t = now();
       if (force < rule.force || t - lastEffort < 420) return false;
-      const name = 'voice-' + charId + rule.suffix, clip = BANK[name];
+      const smash = !save && shot === 'smash';
+      // Lead with the open take on a high contact. Subsequent shouted smashes
+      // alternate performances, independent of muted, skipped and cold hits.
+      let suffix = rule.suffix;
+      if (smash) {
+        const previous = lastSmash.get(p);
+        if (previous === '' || (previous == null && event.highSmash)) suffix = '-jump';
+      }
+      const name = 'voice-' + charId + suffix, clip = BANK[name];
       if (!clip) return false;
       // Never queue a late exclamation behind a cold subpackage download.
       if (wx.loadSubpackage && !loaded.has(clip.root)) {
-        if (enabled && !hidden && !disposed) loadBank(clip.root);
+        loadBank(clip.root);
         return false;
       }
       // Keep the choice local and reproducible, outside the match RNG.
       const n = event.hitId ?? ++effortIndex;
       const hash = Math.imul((n + 1) ^ ((p + 1) * 131), 0x9e3779b1) >>> 0;
-      const chance = rule.chance + (force - .75) * .3 + (rally >= 7 ? .08 : 0) +
+      const chance = rule.chance + clip.expression + (force - .75) * .3 + (rally >= 7 ? .08 : 0) +
         (event.highSmash || event.lowSave ? .10 : 0);
       if (hash / 0x100000000 >= chance) return false;
-      const volume = rule.level * (.68 + .32 * force);
+      const volume = rule.level * (.64 + .36 * force) * (event.highSmash ? 1.07 : 1);
       const played = this.play(name, volume, { key:'effort-' + p, cooldown:1.3,
-        pitch:inflection(name), distant:!near });
-      if (played) lastEffort = t;
+        pitch:1 + (inflection(name)-1)*.65 + (force-.75)*.045, distant:!near });
+      if (played) {
+        lastEffort = t;
+        if (smash) lastSmash.set(p, suffix);
+      }
       return played;
     },
     swing(btn, style, swingSeat) {
@@ -36876,12 +36892,17 @@ module.exports = function createAudio(wx, options = {}) {
     stop() {
       // Destroy active voices instead of recycling stop callbacks into a new hit.
       stopMusic();scoreEpoch++;for (const s of [...slots]) if (s.busy) remove(s);
-      lastPlayed.clear(); repetitions.clear(); footwork.length=0; lastEffort = -Infinity; effortIndex = 0; lastStrike=null;
+      lastPlayed.clear(); repetitions.clear(); footwork.length=0; lastStrike=null;
+      this.stopVoice();
       fatigued.clear(); skillAccents.clear(); impactUntil = duckDepth = 0; musicDuck=1;
     },
-    stopVoice() {},
+    stopVoice() {
+      lastSmash.clear(); lastEffort = -Infinity; effortIndex = 0;
+      lastPlayed.delete('effort-0'); lastPlayed.delete('effort-1');
+      for (const slot of [...slots]) if (slot.busy && slot.group === 'voice') remove(slot);
+    },
     stopScore() { scoreEpoch++;for(const slot of [...slots])if(slot.group==='music'||slot.group==='ambience')remove(slot); },
-    suspend() { hidden = true; this.stop(); this.stopVoice(); releaseIdle(); }, resume() { hidden = false; interrupted = false; },
+    suspend() { hidden = true; this.stop(); releaseIdle(); }, resume() { hidden = false; interrupted = false; },
     releaseCache() { lowMemory = true; releaseIdle(); },
     destroy() {
       wx.offAudioInterruptionBegin?.(onInterruptBegin);
@@ -36913,7 +36934,7 @@ module.exports = function createAudio(wx, options = {}) {
 "minigame/src/audio-bank.js": [{}, function(require, module, exports) {
 // Generated by tools/build-wechat.js.
 'use strict';
-const extras=[{"strike":"a"},{"root":"court-foley","strike":"rally"},{"root":"court-foley","strike":"d"},{"strike":"centre"},{"root":"court-foley","strike":"a"},{"root":"court-foley","strike":"flat"},{"strike":"b"},{"root":"court-foley","strike":"attack"},{"root":"court-foley","strike":"centre"},{"strike":"short"},{"root":"court-foley","strike":"block"},{"strike":"field"},{"root":"court-foley","strike":"b"},{"strike":"hall"},{"root":"court-foley","strike":"edge"},{"strike":"flat"},{"strike":"c"},{},{"format":"mp3","channels":1,"sampleRate":44100},{"root":"summer-score","format":"mp3","channels":1,"sampleRate":44100},{"root":"court-score-3","format":"mp3","channels":1,"sampleRate":44100},{"root":"summer-score"},{"root":"skill-sounds-0","format":"mp3","channels":1,"sampleRate":44100},{"root":"skill-sounds-1","format":"mp3","channels":1,"sampleRate":44100},{"root":"court-foley"},{"root":"court-foley","strike":"field"},{"root":"court-foley","strike":"tap"},{"root":"court-score-0","src":"court-score-0/bgm-menu.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-0","src":"court-score-0/bgm-practice.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-0","src":"court-score-0/bgm-arena.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-sunset.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-neon.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-bamboo.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-harbor.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-aurora.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-clutch.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-victory.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-defeat.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-pause.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-4","src":"court-score-4/bgm-rally.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-0","src":"court-score-0/bgm-prep.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-team.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-online.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-tournament.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-trial.mp3","format":"mp3","sampleRate":44100,"channels":2}];
+const extras=[{"strike":"a"},{"root":"court-foley","strike":"rally"},{"root":"court-foley","strike":"d"},{"strike":"centre"},{"root":"court-foley","strike":"a"},{"root":"court-foley","strike":"flat"},{"strike":"b"},{"root":"court-foley","strike":"attack"},{"root":"court-foley","strike":"centre"},{"strike":"short"},{"root":"court-foley","strike":"block"},{"strike":"field"},{"root":"court-foley","strike":"b"},{"strike":"hall"},{"root":"court-foley","strike":"edge"},{"strike":"flat"},{"strike":"c"},{},{"format":"mp3","channels":1,"sampleRate":44100},{"root":"summer-score","format":"mp3","channels":1,"sampleRate":44100},{"root":"court-score-3","format":"mp3","channels":1,"sampleRate":44100},{"root":"summer-score"},{"root":"skill-sounds-0","format":"mp3","channels":1,"sampleRate":44100},{"root":"skill-sounds-1","format":"mp3","channels":1,"sampleRate":44100},{"root":"court-foley","expression":0.05},{"root":"court-foley","expression":-0.05},{"root":"court-foley","expression":-0.06},{"root":"court-foley","expression":0.04},{"root":"court-foley","expression":0.1},{"root":"court-foley","expression":-0.03},{"root":"court-foley","expression":0},{"root":"court-foley","expression":0.09},{"root":"court-foley","expression":0.02},{"root":"court-foley","expression":-0.04},{"root":"court-foley","expression":0.08},{"root":"court-foley","expression":-0.1},{"root":"court-foley","expression":-0.11},{"root":"court-foley","expression":-0.02},{"root":"court-foley","expression":0.01},{"root":"court-foley","expression":-0.08},{"root":"court-foley","expression":-0.07},{"root":"court-foley","expression":0.06},{"root":"court-foley","expression":0.03},{"root":"court-foley","expression":-0.09},{"root":"court-foley","strike":"field"},{"root":"court-foley","strike":"tap"},{"root":"court-score-0","src":"court-score-0/bgm-menu.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-0","src":"court-score-0/bgm-practice.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-0","src":"court-score-0/bgm-arena.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-sunset.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-neon.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-bamboo.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-harbor.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-aurora.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-clutch.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-victory.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-defeat.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-pause.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-4","src":"court-score-4/bgm-rally.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-0","src":"court-score-0/bgm-prep.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-1","src":"court-score-1/bgm-team.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-2","src":"court-score-2/bgm-online.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-tournament.mp3","format":"mp3","sampleRate":44100,"channels":2},{"root":"court-score-3","src":"court-score-3/bgm-trial.mp3","format":"mp3","sampleRate":44100,"channels":2}];
 const bank=module.exports={};
 for(const [name,duration,peak,group,priority,gain,cooldown,i] of [
 ["hit",0.19,0.83,"impact",5,0.96,0,0],
@@ -37170,83 +37191,133 @@ for(const [name,duration,peak,group,priority,gain,cooldown,i] of [
 ["field-shore",1.14,0.335,"ambience",0,0.45,1.4,22],
 ["reject",0.148,0.35,"cue",2,0.48,0.32,17],
 ["whiff",0.114,0.36,"motion",1,0.4,0.22,17],
-["voice-lingfeng",0.2814,0.2731,"voice",3,0.66,0,24],
-["voice-lingfeng-drive",0.1587,0.3497,"voice",3,0.66,0,24],
-["voice-lingfeng-save",0.2231,0.3212,"voice",3,0.66,0,24],
-["voice-canglan",0.3383,0.2983,"voice",3,0.66,0,24],
-["voice-canglan-drive",0.1903,0.5445,"voice",3,0.66,0,24],
-["voice-canglan-save",0.2679,0.3542,"voice",3,0.66,0,24],
-["voice-xiaohong",0.3124,0.3355,"voice",3,0.66,0,24],
-["voice-xiaohong-drive",0.176,0.3412,"voice",3,0.66,0,24],
-["voice-xiaohong-save",0.2475,0.2852,"voice",3,0.66,0,24],
-["voice-ranran",0.2961,0.2962,"voice",3,0.66,0,24],
-["voice-ranran-drive",0.1669,0.4074,"voice",3,0.66,0,24],
-["voice-ranran-save",0.2346,0.4839,"voice",3,0.66,0,24],
-["voice-ruibao",0.3307,0.2948,"voice",3,0.66,0,24],
-["voice-ruibao-drive",0.1861,0.3909,"voice",3,0.66,0,24],
-["voice-ruibao-save",0.2619,0.61,"voice",3,0.66,0,24],
-["voice-xingxing",0.2886,0.3092,"voice",3,0.66,0,24],
-["voice-xingxing-drive",0.1628,0.3477,"voice",3,0.66,0,24],
-["voice-xingxing-save",0.2288,0.5167,"voice",3,0.66,0,24],
-["voice-dingding",0.2927,0.3619,"voice",3,0.66,0,24],
-["voice-dingding-drive",0.165,0.3564,"voice",3,0.66,0,24],
-["voice-dingding-save",0.232,0.4356,"voice",3,0.66,0,24],
-["voice-houzi",0.2743,0.2977,"voice",3,0.66,0,24],
-["voice-houzi-drive",0.1548,0.3978,"voice",3,0.66,0,24],
-["voice-houzi-save",0.2175,0.3479,"voice",3,0.66,0,24],
-["voice-lu",0.3196,0.2761,"voice",3,0.66,0,24],
-["voice-lu-drive",0.1799,0.2899,"voice",3,0.66,0,24],
-["voice-lu-save",0.2532,0.358,"voice",3,0.66,0,24],
-["voice-laochen",0.3363,0.2705,"voice",3,0.66,0,24],
-["voice-laochen-drive",0.1892,0.2878,"voice",3,0.66,0,24],
-["voice-laochen-save",0.2664,0.3382,"voice",3,0.66,0,24],
-["voice-guoge",0.3441,0.4621,"voice",3,0.66,0,24],
-["voice-guoge-drive",0.1935,0.3794,"voice",3,0.66,0,24],
-["voice-guoge-save",0.2724,0.4464,"voice",3,0.66,0,24],
-["voice-tianchu",0.326,0.3779,"voice",3,0.66,0,24],
-["voice-tianchu-drive",0.1835,0.2872,"voice",3,0.66,0,24],
-["voice-tianchu-save",0.2582,0.2785,"voice",3,0.66,0,24],
-["voice-zhu",0.3142,0.532,"voice",3,0.66,0,24],
-["voice-zhu-drive",0.1769,0.4229,"voice",3,0.66,0,24],
-["voice-zhu-save",0.2489,0.61,"voice",3,0.66,0,24],
-["voice-bobo",0.3269,0.4646,"voice",3,0.66,0,24],
-["voice-bobo-drive",0.184,0.3519,"voice",3,0.66,0,24],
-["voice-bobo-save",0.259,0.3582,"voice",3,0.66,0,24],
-["voice-miaomiao",0.3098,0.4032,"voice",3,0.66,0,24],
-["voice-miaomiao-drive",0.1745,0.3802,"voice",3,0.66,0,24],
-["voice-miaomiao-save",0.2454,0.4526,"voice",3,0.66,0,24],
-["voice-mage",0.3178,0.3561,"voice",3,0.66,0,24],
-["voice-mage-drive",0.1789,0.3556,"voice",3,0.66,0,24],
-["voice-mage-save",0.2517,0.3248,"voice",3,0.66,0,24],
-["voice-nan",0.3402,0.3977,"voice",3,0.66,0,24],
-["voice-nan-drive",0.1913,0.315,"voice",3,0.66,0,24],
-["voice-nan-save",0.2694,0.4298,"voice",3,0.66,0,24],
-["voice-zhuzhu",0.349,0.2839,"voice",3,0.66,0,24],
-["voice-zhuzhu-drive",0.1962,0.331,"voice",3,0.66,0,24],
-["voice-zhuzhu-save",0.2763,0.366,"voice",3,0.66,0,24],
-["voice-sun",0.3383,0.5452,"voice",3,0.66,0,24],
-["voice-sun-drive",0.1903,0.3889,"voice",3,0.66,0,24],
-["voice-sun-save",0.2679,0.5199,"voice",3,0.66,0,24],
-["voice-dong",0.3233,0.5564,"voice",3,0.66,0,24],
-["voice-dong-drive",0.182,0.4646,"voice",3,0.66,0,24],
-["voice-dong-save",0.2561,0.5149,"voice",3,0.66,0,24],
-["voice-pupil",0.2513,0.4014,"voice",3,0.66,0,24],
-["voice-pupil-drive",0.1421,0.3838,"voice",3,0.66,0,24],
-["voice-pupil-save",0.1994,0.3898,"voice",3,0.66,0,24],
-["voice-linyu",0.2895,0.391,"voice",3,0.66,0,24],
-["voice-linyu-drive",0.1632,0.4005,"voice",3,0.66,0,24],
-["voice-linyu-save",0.2294,0.3125,"voice",3,0.66,0,24],
-["voice-muqiu",0.2911,0.3034,"voice",3,0.66,0,24],
-["voice-muqiu-drive",0.1641,0.5467,"voice",3,0.66,0,24],
-["voice-muqiu-save",0.2307,0.519,"voice",3,0.66,0,24],
-["voice-xiaoguan",0.3089,0.2939,"voice",3,0.66,0,24],
-["voice-xiaoguan-drive",0.174,0.2877,"voice",3,0.66,0,24],
-["voice-xiaoguan-save",0.2448,0.3722,"voice",3,0.66,0,24],
-["voice-tengzong",0.2798,0.3504,"voice",3,0.66,0,24],
-["voice-tengzong-drive",0.1578,0.3705,"voice",3,0.66,0,24],
-["voice-tengzong-save",0.2218,0.3233,"voice",3,0.66,0,24],
-["drive-2",0.15,0.83,"impact",5,0.98,0,25],
-["brush-2",0.13,0.4,"impact",5,0.96,0,26],
+["voice-lingfeng",0.2752,0.3505,"voice",3,0.68,0,24],
+["voice-lingfeng-drive",0.1762,0.4303,"voice",3,0.68,0,24],
+["voice-lingfeng-save",0.2493,0.5003,"voice",3,0.68,0,24],
+["voice-lingfeng-clear",0.2204,0.4434,"voice",3,0.68,0,24],
+["voice-lingfeng-jump",0.2993,0.4535,"voice",3,0.68,0,24],
+["voice-canglan",0.2984,0.366,"voice",3,0.68,0,25],
+["voice-canglan-drive",0.19,0.367,"voice",3,0.68,0,25],
+["voice-canglan-save",0.27,0.443,"voice",3,0.68,0,25],
+["voice-canglan-clear",0.2384,0.4632,"voice",3,0.68,0,25],
+["voice-canglan-jump",0.3247,0.4567,"voice",3,0.68,0,25],
+["voice-xiaohong",0.2619,0.3807,"voice",3,0.68,0,26],
+["voice-xiaohong-drive",0.1683,0.4061,"voice",3,0.68,0,26],
+["voice-xiaohong-save",0.2374,0.4463,"voice",3,0.68,0,26],
+["voice-xiaohong-clear",0.2101,0.3679,"voice",3,0.68,0,26],
+["voice-xiaohong-jump",0.2846,0.4525,"voice",3,0.68,0,26],
+["voice-ranran",0.2578,0.3767,"voice",3,0.68,0,27],
+["voice-ranran-drive",0.1658,0.4583,"voice",3,0.68,0,27],
+["voice-ranran-save",0.2337,0.6067,"voice",3,0.68,0,27],
+["voice-ranran-clear",0.2069,0.4183,"voice",3,0.68,0,27],
+["voice-ranran-jump",0.2801,0.4714,"voice",3,0.68,0,27],
+["voice-ruibao",0.3101,0.328,"voice",3,0.68,0,28],
+["voice-ruibao-drive",0.1969,0.4082,"voice",3,0.68,0,28],
+["voice-ruibao-save",0.2805,0.5162,"voice",3,0.68,0,28],
+["voice-ruibao-clear",0.2475,0.4181,"voice",3,0.68,0,28],
+["voice-ruibao-jump",0.3376,0.5192,"voice",3,0.68,0,28],
+["voice-xingxing",0.2956,0.3049,"voice",3,0.68,0,29],
+["voice-xingxing-drive",0.1883,0.3481,"voice",3,0.68,0,29],
+["voice-xingxing-save",0.2675,0.3978,"voice",3,0.68,0,29],
+["voice-xingxing-clear",0.2362,0.3488,"voice",3,0.68,0,29],
+["voice-xingxing-jump",0.3216,0.2934,"voice",3,0.68,0,29],
+["voice-dingding",0.28,0.5131,"voice",3,0.68,0,30],
+["voice-dingding-drive",0.179,0.4374,"voice",3,0.68,0,30],
+["voice-dingding-save",0.2535,0.4816,"voice",3,0.68,0,30],
+["voice-dingding-clear",0.2241,0.392,"voice",3,0.68,0,30],
+["voice-dingding-jump",0.3045,0.4171,"voice",3,0.68,0,30],
+["voice-houzi",0.264,0.3512,"voice",3,0.68,0,31],
+["voice-houzi-drive",0.1695,0.4869,"voice",3,0.68,0,31],
+["voice-houzi-save",0.2393,0.4796,"voice",3,0.68,0,31],
+["voice-houzi-clear",0.2117,0.5146,"voice",3,0.68,0,31],
+["voice-houzi-jump",0.287,0.3501,"voice",3,0.68,0,31],
+["voice-lu",0.2729,0.3642,"voice",3,0.68,0,32],
+["voice-lu-drive",0.1748,0.3714,"voice",3,0.68,0,32],
+["voice-lu-save",0.2472,0.4775,"voice",3,0.68,0,32],
+["voice-lu-clear",0.2186,0.3441,"voice",3,0.68,0,32],
+["voice-lu-jump",0.2967,0.4117,"voice",3,0.68,0,32],
+["voice-laochen",0.3012,0.3078,"voice",3,0.68,0,33],
+["voice-laochen-drive",0.1916,0.3115,"voice",3,0.68,0,33],
+["voice-laochen-save",0.2725,0.4109,"voice",3,0.68,0,33],
+["voice-laochen-clear",0.2406,0.3255,"voice",3,0.68,0,33],
+["voice-laochen-jump",0.3278,0.3274,"voice",3,0.68,0,33],
+["voice-guoge",0.2902,0.4452,"voice",3,0.68,0,34],
+["voice-guoge-drive",0.1851,0.4295,"voice",3,0.68,0,34],
+["voice-guoge-save",0.2626,0.615,"voice",3,0.68,0,34],
+["voice-guoge-clear",0.232,0.6117,"voice",3,0.68,0,34],
+["voice-guoge-jump",0.3157,0.3813,"voice",3,0.68,0,34],
+["voice-tianchu",0.2662,0.3545,"voice",3,0.68,0,35],
+["voice-tianchu-drive",0.1708,0.4514,"voice",3,0.68,0,35],
+["voice-tianchu-save",0.2412,0.3091,"voice",3,0.68,0,35],
+["voice-tianchu-clear",0.2134,0.3488,"voice",3,0.68,0,35],
+["voice-tianchu-jump",0.2893,0.3831,"voice",3,0.68,0,35],
+["voice-zhu",0.2956,0.5191,"voice",3,0.68,0,36],
+["voice-zhu-drive",0.1883,0.5431,"voice",3,0.68,0,36],
+["voice-zhu-save",0.2675,0.5783,"voice",3,0.68,0,36],
+["voice-zhu-clear",0.2362,0.3541,"voice",3,0.68,0,36],
+["voice-zhu-jump",0.3216,0.4034,"voice",3,0.68,0,36],
+["voice-bobo",0.3012,0.3569,"voice",3,0.68,0,37],
+["voice-bobo-drive",0.1916,0.366,"voice",3,0.68,0,37],
+["voice-bobo-save",0.2725,0.4106,"voice",3,0.68,0,37],
+["voice-bobo-clear",0.2406,0.4555,"voice",3,0.68,0,37],
+["voice-bobo-jump",0.3278,0.45,"voice",3,0.68,0,37],
+["voice-miaomiao",0.2558,0.4693,"voice",3,0.68,0,32],
+["voice-miaomiao-drive",0.1646,0.4676,"voice",3,0.68,0,32],
+["voice-miaomiao-save",0.2319,0.5993,"voice",3,0.68,0,32],
+["voice-miaomiao-clear",0.2053,0.361,"voice",3,0.68,0,32],
+["voice-miaomiao-jump",0.2779,0.385,"voice",3,0.68,0,32],
+["voice-mage",0.2706,0.4981,"voice",3,0.68,0,38],
+["voice-mage-drive",0.1734,0.4711,"voice",3,0.68,0,38],
+["voice-mage-save",0.2451,0.4179,"voice",3,0.68,0,38],
+["voice-mage-clear",0.2168,0.3927,"voice",3,0.68,0,38],
+["voice-mage-jump",0.2942,0.3292,"voice",3,0.68,0,38],
+["voice-nan",0.3041,0.3634,"voice",3,0.68,0,39],
+["voice-nan-drive",0.1934,0.3816,"voice",3,0.68,0,39],
+["voice-nan-save",0.2751,0.4996,"voice",3,0.68,0,39],
+["voice-nan-clear",0.2428,0.4396,"voice",3,0.68,0,39],
+["voice-nan-jump",0.331,0.4203,"voice",3,0.68,0,39],
+["voice-zhuzhu",0.2984,0.3097,"voice",3,0.68,0,40],
+["voice-zhuzhu-drive",0.19,0.4082,"voice",3,0.68,0,40],
+["voice-zhuzhu-save",0.27,0.4288,"voice",3,0.68,0,40],
+["voice-zhuzhu-clear",0.2384,0.3585,"voice",3,0.68,0,40],
+["voice-zhuzhu-jump",0.3247,0.3308,"voice",3,0.68,0,40],
+["voice-sun",0.2956,0.5079,"voice",3,0.68,0,41],
+["voice-sun-drive",0.1883,0.4292,"voice",3,0.68,0,41],
+["voice-sun-save",0.2675,0.5964,"voice",3,0.68,0,41],
+["voice-sun-clear",0.2362,0.4762,"voice",3,0.68,0,41],
+["voice-sun-jump",0.3216,0.3384,"voice",3,0.68,0,41],
+["voice-dong",0.285,0.5301,"voice",3,0.68,0,40],
+["voice-dong-drive",0.182,0.615,"voice",3,0.68,0,40],
+["voice-dong-save",0.258,0.57,"voice",3,0.68,0,40],
+["voice-dong-clear",0.228,0.502,"voice",3,0.68,0,40],
+["voice-dong-jump",0.31,0.3693,"voice",3,0.68,0,40],
+["voice-pupil",0.2481,0.3331,"voice",3,0.68,0,41],
+["voice-pupil-drive",0.1601,0.3274,"voice",3,0.68,0,41],
+["voice-pupil-save",0.225,0.3689,"voice",3,0.68,0,41],
+["voice-pupil-clear",0.1994,0.3267,"voice",3,0.68,0,41],
+["voice-pupil-jump",0.2695,0.3245,"voice",3,0.68,0,41],
+["voice-linyu",0.2752,0.4161,"voice",3,0.68,0,42],
+["voice-linyu-drive",0.1762,0.4732,"voice",3,0.68,0,42],
+["voice-linyu-save",0.2493,0.4176,"voice",3,0.68,0,42],
+["voice-linyu-clear",0.2204,0.4964,"voice",3,0.68,0,42],
+["voice-linyu-jump",0.2993,0.4035,"voice",3,0.68,0,42],
+["voice-muqiu",0.2929,0.3688,"voice",3,0.68,0,25],
+["voice-muqiu-drive",0.1867,0.3741,"voice",3,0.68,0,25],
+["voice-muqiu-save",0.265,0.5057,"voice",3,0.68,0,25],
+["voice-muqiu-clear",0.2341,0.348,"voice",3,0.68,0,25],
+["voice-muqiu-jump",0.3186,0.3277,"voice",3,0.68,0,25],
+["voice-xiaoguan",0.28,0.2966,"voice",3,0.68,0,43],
+["voice-xiaoguan-drive",0.179,0.3934,"voice",3,0.68,0,43],
+["voice-xiaoguan-save",0.2535,0.4099,"voice",3,0.68,0,43],
+["voice-xiaoguan-clear",0.2241,0.3644,"voice",3,0.68,0,43],
+["voice-xiaoguan-jump",0.3045,0.4382,"voice",3,0.68,0,43],
+["voice-tengzong",0.2984,0.3832,"voice",3,0.68,0,28],
+["voice-tengzong-drive",0.19,0.4566,"voice",3,0.68,0,28],
+["voice-tengzong-save",0.27,0.3841,"voice",3,0.68,0,28],
+["voice-tengzong-clear",0.2384,0.4709,"voice",3,0.68,0,28],
+["voice-tengzong-jump",0.3247,0.3741,"voice",3,0.68,0,28],
+["drive-2",0.15,0.83,"impact",5,0.98,0,44],
+["brush-2",0.13,0.4,"impact",5,0.96,0,45],
 ["click",0.0644,0.6547,"cue",1,0.47,0.045,17],
 ["click-2",0.0636,0.6374,"cue",1,0.47,0.045,17],
 ["menu-select",0.0709,0.5434,"cue",1,0.47,0.045,17],
@@ -37259,24 +37330,24 @@ for(const [name,duration,peak,group,priority,gain,cooldown,i] of [
 ["menu-off",0.067,0.6323,"cue",1,0.47,0.045,17],
 ["menu-error",0.1281,0.4718,"cue",1,0.47,0.045,17],
 ["menu-reward",0.8777,0.208,"cue",3,0.47,0.38,18],
-["bgm-menu",68.5714,0.72,"music",0,0.265,0,27],
-["bgm-practice",66.9767,0.72,"music",0,0.25,0,28],
-["bgm-arena",60.9524,0.72,"music",0,0.27,0,29],
-["bgm-sunset",75.2941,0.72,"music",0,0.255,0,30],
-["bgm-neon",64,0.72,"music",0,0.26,0,31],
-["bgm-bamboo",73.8462,0.72,"music",0,0.255,0,32],
-["bgm-harbor",69.8182,0.72,"music",0,0.293,0,33],
-["bgm-aurora",73.8462,0.72,"music",0,0.22,0,34],
-["bgm-clutch",38.9189,0.72,"music",0,0.27,0,35],
-["bgm-victory",36.3636,0.72,"music",0,0.26,0,36],
-["bgm-defeat",52.6829,0.72,"music",0,0.19,0,37],
-["bgm-pause",54.8571,0.72,"music",0,0.18,0,38],
-["bgm-rally",36.9231,0.72,"music",0,0.265,0,39],
-["bgm-prep",49.6552,0.72,"music",0,0.24,0,40],
-["bgm-team",58.1818,0.72,"music",0,0.235,0,41],
-["bgm-online",46.4516,0.72,"music",0,0.225,0,42],
-["bgm-tournament",53.3333,0.72,"music",0,0.25,0,43],
-["bgm-trial",45,0.72,"music",0,0.25,0,44]
+["bgm-menu",68.5714,0.72,"music",0,0.265,0,46],
+["bgm-practice",66.9767,0.72,"music",0,0.25,0,47],
+["bgm-arena",60.9524,0.72,"music",0,0.27,0,48],
+["bgm-sunset",75.2941,0.72,"music",0,0.255,0,49],
+["bgm-neon",64,0.72,"music",0,0.26,0,50],
+["bgm-bamboo",73.8462,0.72,"music",0,0.255,0,51],
+["bgm-harbor",69.8182,0.72,"music",0,0.293,0,52],
+["bgm-aurora",73.8462,0.72,"music",0,0.22,0,53],
+["bgm-clutch",38.9189,0.72,"music",0,0.27,0,54],
+["bgm-victory",36.3636,0.72,"music",0,0.26,0,55],
+["bgm-defeat",52.6829,0.72,"music",0,0.19,0,56],
+["bgm-pause",54.8571,0.72,"music",0,0.18,0,57],
+["bgm-rally",36.9231,0.72,"music",0,0.265,0,58],
+["bgm-prep",49.6552,0.72,"music",0,0.24,0,59],
+["bgm-team",58.1818,0.72,"music",0,0.235,0,60],
+["bgm-online",46.4516,0.72,"music",0,0.225,0,61],
+["bgm-tournament",53.3333,0.72,"music",0,0.25,0,62],
+["bgm-trial",45,0.72,"music",0,0.25,0,63]
 ]) bank[name]={duration,peak,group,priority,gain,cooldown,...extras[i]};
 
 }],
@@ -38061,6 +38132,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
           served:!!this.firstShots?.first_serve,returned:!!this.firstShots?.first_return});
       }
       this.courtKind=null;
+      A.stopVoice();
       A.resetSkillCues();
       this.epoch++; this.deferred = []; this.acc = 0; this.elapsed = 0;
       this.ais = []; this.ctrlFor = [null, null]; this.practice = null; this.view = null;
@@ -62764,7 +62836,9 @@ function mediaVoice(host) {
   };
 }
 
-function bufferedVoice(bus, impact) {
+function bufferedVoice(bus, group) {
+  const impact = group === 'impact';
+  const latestStart = group === 'voice' ? 65 : impact ? 300 : 180;
   let source, gain, url, offset = 0, volume = 1, rate = 1, revision = 0, destroyed = false;
   let ended, failed;
   function stop() {
@@ -62797,7 +62871,7 @@ function bufferedVoice(bus, impact) {
       const valid = () => !destroyed && revision === turn;
       const begin = (context, buffer) => {
         if (!valid()) return;
-        if (bus.now() - start > (impact ? 300 : 180) || context.state !== 'running') { ended?.(); return; }
+        if (bus.now() - start > latestStart || context.state !== 'running') { ended?.(); return; }
         gain = context.createGain();
         gain.gain.value = volume;
         source = context.createBufferSource();
@@ -62883,7 +62957,7 @@ function createWebAudio(host = window) {
     },
     createInnerAudioContext(_, clip) {
       if (!context || !clip || clip.group === 'music' || clip.duration > 2) return mediaVoice(host);
-      return bufferedVoice(bus, clip.group === 'impact');
+      return bufferedVoice(bus, clip.group);
     },
   };
 }
