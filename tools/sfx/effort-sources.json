@@ -22,11 +22,6 @@
       "file": "https://media.soundza.com/public/previews/N0rEdJlEbLYuJ_fJpG2JQgDs.mp3",
       "sha256": "d53da255ef03e948d5bc2631042f2bf769fc8d7ecc0736ebe1d9a165ea329f64"
     },
-    "B": {
-      "page": "https://soundza.com/sound/male-jump-grunt-bright",
-      "file": "https://media.soundza.com/public/previews/nZ2q5wlcdNAibQP82tjBWiM-.mp3",
-      "sha256": "bc75f2e9c21e4038e572385bf8a45f3ce8fd7b0f8529c9b29f245026f1c981c2"
-    },
     "V": {
       "page": "https://soundza.com/sound/male-jump-grunt-very-bright",
       "file": "https://media.soundza.com/public/previews/hN24JlGYAk11fEv94QFX5Yxp.mp3",
@@ -56,11 +51,6 @@
       "page": "https://soundza.com/sound/female-effort-grunt",
       "file": "https://media.soundza.com/public/previews/WIwKE4cASaOM4554VQT3pxO3.mp3",
       "sha256": "4023a27baf5e9466c0035b9154434cdbed1cb274b60f77fa3843ce686449b79d"
-    },
-    "T": {
-      "page": "https://soundza.com/sound/heavy-grunt",
-      "file": "https://media.soundza.com/public/previews/x42w9YCa4eVVY4MH6aTEQ545.mp3",
-      "sha256": "4ad98b10cf4d4c6ce97642c70c19ff2949593ea8ae140258f88f9199adb700b9"
     }
   }
 }

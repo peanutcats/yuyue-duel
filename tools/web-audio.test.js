@@ -88,10 +88,22 @@ test('only the active pair preload their effort clips, independently of the rack
   engine.prepareContacts(['xingxing','zhu']);
   await drain();
   const urls=downloads.filter(url=>url.includes('/voice-'));
-  assert.equal(urls.length,6);
-  assert.ok(urls.every(url=>/court-foley\/voice-(xingxing|zhu)(-drive|-save)?\.wav$/.test(url)));
+  assert.equal(urls.length,10);
+  assert.ok(urls.every(url=>/court-foley\/voice-(xingxing|zhu)(-drive|-save|-clear|-jump)?\.wav$/.test(url)));
   engine.hit(.9,true,{shot:'smash',p:0,hitId:2,charId:'xingxing'});
   assert.deepEqual(sources.map(s=>s.buffer.url.split('/').pop()),['power.wav','voice-xingxing.wav']);
+});
+
+test('a late character effort is dropped after the racket contact without replaying it', async t => {
+  const {engine,pause,advance,sources}=browser();
+  t.after(()=>engine.destroy());
+  engine.unlock();
+  const finish = pause('court-foley/voice-xingxing-jump.wav');
+  engine.prepareContacts(['xingxing']);
+  await drain();
+  engine.hit(.95,true,{shot:'smash',highSmash:true,p:0,hitId:2,charId:'xingxing'});
+  advance(90); finish(); await drain();
+  assert.deepEqual(sources.map(s=>s.buffer.url.split('/').pop()),['power.wav']);
 });
 
 test('jump height and force never retune recorded strings, and flat shots use their own buffers', async () => {

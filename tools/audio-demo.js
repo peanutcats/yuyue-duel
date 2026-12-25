@@ -22,21 +22,10 @@ for (const [name, meta] of Object.entries(bank)) {
   assert.ok(peak<.95 && peak>.05 && Math.abs(peak-meta.peak)<.0012,name+' decoded peak');
   EFFECTS[name]={...meta,peak,samples,file};
 }
-const createAudio = require('../minigame/src/audio');
+const render = require('./sfx/render-court');
 const output = path.resolve(__dirname, '../output/wechat-sfx');
 fs.mkdirSync(output, { recursive: true });
-let time = 0;
-const voices = [];
-const wx = { setInnerAudioOption() {}, createInnerAudioContext() {
-  const ctx = {
-    playbackRate: 1, volume: 0, onEnded(fn) { this.ended = fn; }, onError() {},
-    play() { this.start = time; this.playing = true; }, stop() { this.playing = false; }, destroy() { this.playing = false; }, seek() {},
-    set src(value) { this.name = path.basename(value, path.extname(value)); },
-  };
-  voices.push(ctx); return ctx;
-} };
-const A = createAudio(wx, { now: () => time * 1000 });
-const timeline = [
+const {samples,peak,timeline} = render(EFFECTS,20.3,A=>[
   [.2, '轻吊', () => A.hit(.9, false, { shot: 'drop' })],
   [1.1, '凌风平抽', () => A.hit(.95, false, { shot:'drive', impactForce:.87, p:0, charId:'lingfeng', hitId:2 })],
   [2, '沧澜救球', () => A.hit(.47, false, { shot:'lift', lowSave:true, impactForce:.63, p:1, charId:'canglan', hitId:3 },1,false)],
@@ -63,21 +52,7 @@ const timeline = [
   [14.76, '获胜', () => A.win()],
   ...['open','click','select','select','off','on','back','confirm','reward'].map((role,i)=>
     [16.4+i*.35,'菜单 · '+role,()=>A.menu(role)]),
-];
-const samples = new Float32Array(Math.ceil(20.3 * RATE));
-let event = 0, peak = 0;
-for (let i = 0; i < samples.length; i++) {
-  time = i / RATE;
-  while (event < timeline.length && timeline[event][0] <= time) timeline[event++][2]();
-  if (i % 441 === 0) A.update();
-  let x = 0;
-  for (const voice of voices) if (voice.playing) {
-    const e = EFFECTS[voice.name], j = Math.floor((time - voice.start) * RATE * voice.playbackRate);
-    if (j >= e.samples.length) { voice.playing = false; voice.ended?.(); }
-    else if (j >= 0) x += e.samples[j] * voice.volume;
-  }
-  samples[i] = x; peak = Math.max(peak, Math.abs(x));
-}
+]);
 fs.writeFileSync(path.join(output, 'new-sound-demo.wav'), wav(samples));
 const report = { sampleRate: RATE, effects: Object.keys(EFFECTS).length, demoPeak: peak, timeline: timeline.map(([at, label]) => ({ at, label })), clips: {} };
 for (const [name, effect] of Object.entries(EFFECTS)) {
@@ -91,5 +66,5 @@ for (const [name, effect] of Object.entries(EFFECTS)) {
 fs.writeFileSync(path.join(output, 'audio-audit.json'), JSON.stringify(report, null, 2) + '\n');
 assert.ok(peak<=.92);
 require('./sfx/audition')(output, EFFECTS);
-A.destroy();
+require('./sfx/effort-review')(output, EFFECTS);
 console.log(`试听片段：${path.join(output, 'new-sound-demo.wav')}\n${Object.keys(EFFECTS).length} 个音效，示例长 20.3 秒，峰值 ${peak.toFixed(4)}`);

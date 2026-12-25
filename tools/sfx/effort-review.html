@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>羽跃对决 · 球场人声试听</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f1;color:#113a39;font:15px/1.55 system-ui,sans-serif}
+main,header>div,nav>div{width:min(100% - 36px,1010px);margin:auto}
+header{background:#0d4141;color:white;padding:30px 0 25px}header>div{display:flex;align-items:center;gap:24px;justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:clamp(27px,3vw,36px);margin:4px 0 6px}header p{color:#c3e0da}header b{color:#c8f378;letter-spacing:.14em;font-size:13px}
+aside{width:min(410px,46%)}audio{width:100%;display:block;height:42px;margin-top:10px}
+nav{position:sticky;top:0;background:#f1f5f1;padding:14px 0;z-index:1}
+nav>div,section,article{display:flex;align-items:center;gap:10px}
+button,input{font:inherit;color:inherit;border:1px solid #cadad5;background:#fff;border-radius:9px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:#198878}button[aria-pressed=true]{color:white;background:#116a60;border-color:#116a60}input{min-width:0;flex:1;cursor:text}
+section{gap:5px}article{border-top:1px solid #dae4df;padding:15px 16px;gap:16px;background:white}
+article:first-child{border:0;border-radius:14px 14px 0 0}article:last-child{border-radius:0 0 14px 14px}
+img{border-radius:50%;width:64px;height:64px;background:#16393c}article div{flex:1}h2{font-size:18px}article p{font-size:14px;color:#507069}
+article button{background:#f3f8f6;padding:10px 13px;font-weight:600;border-color:transparent}
+article button:before{content:'▶';font-size:10px;margin-right:7px;color:#158172}
+article button.playing{background:#daf89d}footer{padding:22px 0 42px;color:#507069;font-size:13px}
+@media(max-width:860px){article{flex-wrap:wrap;gap:10px}section{width:100%}article button{flex:1;padding:9px 1px}article button:before{margin-right:3px}img{width:48px;height:48px}article p{font-size:13px}nav>div{flex-wrap:wrap;gap:6px}nav button{font-size:14px;padding:7px 10px}input{width:100%;flex:auto}header>div{display:block}aside{margin-top:16px;width:100%}main,header>div,nav>div{width:calc(100% - 24px)}nav{padding:10px 0}article{padding:14px 10px}}
+</style>
+<header><div><div><b>羽跃对决　／　球馆试听</b><h1>听见每一拍的发力</h1>
+<p>25 名球员 · 125 条人声　可切换人声和击球混音</p></div>
+<aside>凌风 对 沧澜　·　17 拍模拟回合<audio controls preload="metadata" src="data:audio/wav;base64,RALLY_WAV"></audio></aside></div></header>
+<nav><div><button id="court" aria-pressed="true">带挥拍和击球</button><button id="solo" aria-pressed="false">单听人声</button>
+<button id="stop">停止</button><input type="search" placeholder="查找球员或音色" aria-label="查找球员或音色"></div></nav>
+<main><div id="list"></div><footer>点选球路可直接对比同一拍的不同角色。回合示例使用游戏的选音和混音逻辑，实际对战中部分击球只保留球拍声。</footer></main>
+<script>
+const cast=/*CAST*/[], player=new Audio(),demo=document.querySelector('audio'),list=document.querySelector('#list');
+let mode='court',active;
+function clear(){active?.classList.remove('playing');active=null}
+function stop(){player.pause();demo.pause();clear()}
+player.onended=clear;demo.onplay=()=>{player.pause();clear()};
+document.querySelector('#stop').onclick=stop;
+for(const id of ['court','solo'])document.querySelector('#'+id).onclick=()=>{
+  stop();mode=id;
+  for(const b of document.querySelectorAll('nav [aria-pressed]'))b.setAttribute('aria-pressed',String(b.id===mode));
+};
+function draw(query=''){
+  list.replaceChildren();
+  for(const p of cast.filter(p=>(p.name+p.note).includes(query.trim()))){
+    const row=document.createElement('article'),buttons=document.createElement('section');
+    const img=new Image(),info=document.createElement('div');
+    img.src='data:image/png;base64,'+p.avatar;img.alt='';
+    for(const [tag,value] of [['h2',p.name],['p',p.note]]){const el=document.createElement(tag);el.textContent=value;info.append(el)}
+    for(const clip of p.clips){
+      const b=document.createElement('button');b.textContent=clip.label;b.setAttribute('aria-label',p.name+' '+clip.label);
+      b.onclick=()=>{stop();active=b;b.classList.add('playing');player.src='data:audio/wav;base64,'+clip[mode];player.play().catch(()=>{if(active===b)clear()})};
+      buttons.append(b);
+    }
+    row.append(img,info,buttons);list.append(row)
+  }
+  if(!list.children.length)list.textContent='没有找到这名球员';
+}
+document.querySelector('input').oninput=e=>draw(e.target.value);draw();
+</script></html>

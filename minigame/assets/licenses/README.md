@@ -4,7 +4,7 @@
 
 21 首原创场景配乐和 8 段章节主题由 `tools/score/` 与 `tools/compose-score.js` 离线编曲、渲染。乐器和打击乐包含 earshot 1.0.0 生成的音色与项目合成声部。earshot 的部分音色模型来自 CC0 录音分析，原始来源见该工具的 `data/notes/CREDITS.md` 和 `data/drums/CREDITS.md`。场内音效使用 earshot 与项目自制声部，菜单音效由 sound-effects 合成。制作脚本与素材索引位于 `tools/sfx/`。
 
-角色发力声使用 [Soundza 发力声合集](https://soundza.com/packs/grunts-oofs-and-hurt-sounds) 中标注 CC0 来源的 12 份非语言录音。剪辑、变调、均衡并加入球馆反射后，用于 25 名球员的重击、平抽与救球。原始来源和文件摘要见 `tools/sfx/effort-sources.json`，使用条件见 [Soundza 授权说明](https://soundza.com/license)。
+角色发力声使用 [Soundza 发力声合集](https://soundza.com/packs/grunts-oofs-and-hurt-sounds) 中标注 CC0 来源的 10 份非语言录音。球员气声由 sound-effects 的声道模型和 earshot 的 `breath/pant` 生成。该呼吸模型来自 BigSoundBank 的 [Breathless Man](https://bigsoundbank.com/breathless-man-s1103.html) 与 [Breathless Woman](https://bigsoundbank.com/breathless-woman-s1345.html) 两份 CC0 录音。原始来源和文件摘要见 `tools/sfx/effort-sources.json`，使用条件见 [Soundza 授权说明](https://soundza.com/license)。
 
 击球、挥拍和步法使用下列 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 录音。击球用原速剪辑，调整频段、电平和球馆余响。挥拍和步法另做变速与分层混音。原始文件信息见 `tools/sfx/recordings.json`。
 

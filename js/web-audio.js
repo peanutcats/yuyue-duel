@@ -35,7 +35,9 @@ function mediaVoice(host) {
   };
 }
 
-function bufferedVoice(bus, impact) {
+function bufferedVoice(bus, group) {
+  const impact = group === 'impact';
+  const latestStart = group === 'voice' ? 65 : impact ? 300 : 180;
   let source, gain, url, offset = 0, volume = 1, rate = 1, revision = 0, destroyed = false;
   let ended, failed;
   function stop() {
@@ -68,7 +70,7 @@ function bufferedVoice(bus, impact) {
       const valid = () => !destroyed && revision === turn;
       const begin = (context, buffer) => {
         if (!valid()) return;
-        if (bus.now() - start > (impact ? 300 : 180) || context.state !== 'running') { ended?.(); return; }
+        if (bus.now() - start > latestStart || context.state !== 'running') { ended?.(); return; }
         gain = context.createGain();
         gain.gain.value = volume;
         source = context.createBufferSource();
@@ -154,7 +156,7 @@ function createWebAudio(host = window) {
     },
     createInnerAudioContext(_, clip) {
       if (!context || !clip || clip.group === 'music' || clip.duration > 2) return mediaVoice(host);
-      return bufferedVoice(bus, clip.group === 'impact');
+      return bufferedVoice(bus, clip.group);
     },
   };
 }

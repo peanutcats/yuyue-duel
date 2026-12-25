@@ -68,6 +68,8 @@ function readTakes(kind) {
   const index=JSON.parse(fs.readFileSync(path.join(__dirname,kind+'-takes.json'),'utf8'));
   if(index.rate!==RATE || index.flacSha256!==sha256(fs.readFileSync(file)))
     throw Error('Damaged '+kind+' archive');
+  if(kind==='effort' && index.castSha256!==sha256(fs.readFileSync(path.join(__dirname,'effort-cast.json'))))
+    throw Error('Rebuild the effort archive after editing the voice cast');
   const pcm=decode(file).samples, takes=new Map();
   let offset=0;
   for(const [name,count] of Object.entries(index.counts)) {
@@ -83,15 +85,18 @@ function render() {
   const EFFECTS = {...clips};
   // Short, edited performances stay lossless in the court subpackage.
   const voices=readTakes('effort').takes;
+  const cast=require('./effort-cast.json');
   for(const {id} of require('../shared-game').CHARS) {
-    for(const suffix of ['', '-drive', '-save']) {
+    const expression=cast[id]?.expression;
+    if(!Number.isFinite(expression))throw Error('Missing effort profile: '+id);
+    for(const suffix of ['', '-drive', '-save', '-clear', '-jump']) {
       const name='voice-'+id+suffix, samples=voices.get(name);
       if(!samples)throw Error('Missing effort voice: '+name);
       let peak=0;
       for(const x of samples)peak=Math.max(peak,Math.abs(x));
       if(!(peak>.1 && peak<.7))throw Error('Invalid effort peak: '+name);
       EFFECTS[name]={samples,duration:samples.length/RATE,peak:Math.ceil(peak*10000)/10000,
-        group:'voice',priority:3,gain:.66,cooldown:0,root:'court-foley'};
+        group:'voice',priority:3,gain:.68,cooldown:0,root:'court-foley',expression};
       voices.delete(name);
     }
   }

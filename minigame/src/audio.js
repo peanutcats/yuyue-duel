@@ -20,7 +20,7 @@ const EFFORT = {
   halfsmash: { suffix:'-drive', force:.50, quality:.62, chance:.40, level:.62 },
   drive:     { suffix:'-drive', force:.54, quality:.62, chance:.48, level:.64 },
   flatclear: { suffix:'-drive', force:.57, quality:.70, chance:.32, level:.55 },
-  clear:     { suffix:'-drive', force:.58, quality:.85, chance:.20, level:.48 },
+  clear:     { suffix:'-clear', force:.58, quality:.85, chance:.22, level:.53 },
   save:      { suffix:'-save',  force:.00, quality:.00, chance:.43, level:.53 },
 };
 
@@ -35,6 +35,7 @@ module.exports = function createAudio(wx, options = {}) {
   // and the contact variant counters, so replays keep their shot order.
   const repetitions = new Map();
   const footwork = [];
+  const lastSmash = new Map();
   let lastEffort = -Infinity, effortIndex = 0;
   function playFootwork(name, volume, opts) {
     // Both players share four cues per second. A hard turn may follow a
@@ -64,6 +65,8 @@ module.exports = function createAudio(wx, options = {}) {
   }
   function applyMix(t = now()) {
     const ducking = t < impactUntil;
+    // Let the room return smoothly behind the last syllable of a shout.
+    const crowdGain = .48 + .52 * clamp((t - lastEffort - 95) / 160, 0, 1);
     let peakSum = 0, contactSum=0;
     for (const slot of slots) {
       if (!slot.busy) continue;
@@ -72,7 +75,8 @@ module.exports = function createAudio(wx, options = {}) {
       // Far-side contact loses more direct sound than diffuse hall sound.
       // Change the balance within the same voice, before reserving headroom.
       const distance = slot.distant ? .78 + .19 * clamp((t-slot.started-12)/48,0,1) : 1;
-      slot.mix = clamp(slot.volume * level * duck * distance, 0, 1);
+      const room = slot.name === 'cheer' || slot.name === 'cheer-big' ? crowdGain : 1;
+      slot.mix = clamp(slot.volume * level * duck * distance * room, 0, 1);
       if(slot.group === 'impact' || slot.group === 'voice')contactSum+=slot.mix*slot.peak;
       else peakSum+=slot.mix*slot.peak;
     }
@@ -286,7 +290,7 @@ module.exports = function createAudio(wx, options = {}) {
       value = !!value;
       if (enabled === value) return;
       enabled = value;
-      if (!enabled) { this.stop(); this.stopVoice(); releaseIdle(); }
+      if (!enabled) { this.stop(); releaseIdle(); }
     },
     get volume() { return level; },
     set volume(value) { if (Number.isFinite(value)) { level = clamp(value, 0, 1); this.update(); } },
@@ -306,7 +310,7 @@ module.exports = function createAudio(wx, options = {}) {
       // WeChat loads one court package. WebAudio decodes just the two athletes.
       const names = new Set(CONTACTS);
       if (wx.preloadSound && !lowMemory) for (const id of players) {
-        for (const suffix of ['', '-drive', '-save']) {
+        for (const suffix of ['', '-drive', '-save', '-clear', '-jump']) {
           const name = 'voice-' + id + suffix;
           if (BANK[name]) names.add(name);
         }
@@ -484,30 +488,42 @@ module.exports = function createAudio(wx, options = {}) {
     },
     effort(event, q, near = true) {
       const { charId, p, shot, rally = 0 } = event;
-      if (!charId || event.feed || event.serve || event.device || event.dirty || interrupted) return false;
+      if (!charId || event.feed || event.serve || event.device || event.dirty ||
+          !audioReady || !enabled || hidden || disposed || interrupted) return false;
       const save = event.save || event.lowSave;
       const rule = EFFORT[save ? 'save' : shot];
       if (!rule || q < rule.quality || (shot === 'clear' && !save && rally < 4)) return false;
       const force = clamp(event.impactForce ?? q, 0, 1);
       const t = now();
       if (force < rule.force || t - lastEffort < 420) return false;
-      const name = 'voice-' + charId + rule.suffix, clip = BANK[name];
+      const smash = !save && shot === 'smash';
+      // Lead with the open take on a high contact. Subsequent shouted smashes
+      // alternate performances, independent of muted, skipped and cold hits.
+      let suffix = rule.suffix;
+      if (smash) {
+        const previous = lastSmash.get(p);
+        if (previous === '' || (previous == null && event.highSmash)) suffix = '-jump';
+      }
+      const name = 'voice-' + charId + suffix, clip = BANK[name];
       if (!clip) return false;
       // Never queue a late exclamation behind a cold subpackage download.
       if (wx.loadSubpackage && !loaded.has(clip.root)) {
-        if (enabled && !hidden && !disposed) loadBank(clip.root);
+        loadBank(clip.root);
         return false;
       }
       // Keep the choice local and reproducible, outside the match RNG.
       const n = event.hitId ?? ++effortIndex;
       const hash = Math.imul((n + 1) ^ ((p + 1) * 131), 0x9e3779b1) >>> 0;
-      const chance = rule.chance + (force - .75) * .3 + (rally >= 7 ? .08 : 0) +
+      const chance = rule.chance + clip.expression + (force - .75) * .3 + (rally >= 7 ? .08 : 0) +
         (event.highSmash || event.lowSave ? .10 : 0);
       if (hash / 0x100000000 >= chance) return false;
-      const volume = rule.level * (.68 + .32 * force);
+      const volume = rule.level * (.64 + .36 * force) * (event.highSmash ? 1.07 : 1);
       const played = this.play(name, volume, { key:'effort-' + p, cooldown:1.3,
-        pitch:inflection(name), distant:!near });
-      if (played) lastEffort = t;
+        pitch:1 + (inflection(name)-1)*.65 + (force-.75)*.045, distant:!near });
+      if (played) {
+        lastEffort = t;
+        if (smash) lastSmash.set(p, suffix);
+      }
       return played;
     },
     swing(btn, style, swingSeat) {
@@ -600,12 +616,17 @@ module.exports = function createAudio(wx, options = {}) {
     stop() {
       // Destroy active voices instead of recycling stop callbacks into a new hit.
       stopMusic();scoreEpoch++;for (const s of [...slots]) if (s.busy) remove(s);
-      lastPlayed.clear(); repetitions.clear(); footwork.length=0; lastEffort = -Infinity; effortIndex = 0; lastStrike=null;
+      lastPlayed.clear(); repetitions.clear(); footwork.length=0; lastStrike=null;
+      this.stopVoice();
       fatigued.clear(); skillAccents.clear(); impactUntil = duckDepth = 0; musicDuck=1;
     },
-    stopVoice() {},
+    stopVoice() {
+      lastSmash.clear(); lastEffort = -Infinity; effortIndex = 0;
+      lastPlayed.delete('effort-0'); lastPlayed.delete('effort-1');
+      for (const slot of [...slots]) if (slot.busy && slot.group === 'voice') remove(slot);
+    },
     stopScore() { scoreEpoch++;for(const slot of [...slots])if(slot.group==='music'||slot.group==='ambience')remove(slot); },
-    suspend() { hidden = true; this.stop(); this.stopVoice(); releaseIdle(); }, resume() { hidden = false; interrupted = false; },
+    suspend() { hidden = true; this.stop(); releaseIdle(); }, resume() { hidden = false; interrupted = false; },
     releaseCache() { lowMemory = true; releaseIdle(); },
     destroy() {
       wx.offAudioInterruptionBegin?.(onInterruptBegin);

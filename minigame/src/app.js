@@ -504,6 +504,7 @@ module.exports = function createApp(YY, platform, canvas, config) {
           served:!!this.firstShots?.first_serve,returned:!!this.firstShots?.first_return});
       }
       this.courtKind=null;
+      A.stopVoice();
       A.resetSkillCues();
       this.epoch++; this.deferred = []; this.acc = 0; this.elapsed = 0;
       this.ais = []; this.ctrlFor = [null, null]; this.practice = null; this.view = null;

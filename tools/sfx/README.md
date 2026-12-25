@@ -3,13 +3,14 @@
 从仓库根目录运行 `npm run build:wechat` 生成微信音频资源、音量表和文件摘要。
 `node tools/audio-demo.js` 使用 FFmpeg 解码成品，核对时长、峰值、直流偏移和触球起音，生成以下文件。
 
+- `output/wechat-sfx/effort.html` 可对比单独人声和含挥拍、击球的混音。`effort-rally.wav` 为 17 拍回合示例，`effort-rally.json` 记录实际播放的音效与时间。
 - `output/wechat-sfx/audition.html` 内嵌全套音效，可按球员、技能和事件检索。单独点播使用文件原始电平。
 - `output/wechat-sfx/new-sound-demo.wav` 通过小游戏选音、音量和闪避逻辑混合，未加背景音乐。模拟器按播放速率取样，不包含真实设备解码延迟。
 - `output/wechat-sfx/audio-audit.json` 记录每个文件的检测数据和串烧时间线。起音按绝对振幅首次超过 0.1 计算。
 
 ## 场内音效
 
-[25 名球员的发力声](../../docs/CHARACTER_EFFORT_AUDIO.md)共 75 条，随同 19 条实录击球声打包。角色发力录音和剪辑参数在 `effort-sources.json` 与 `prepare_effort.py` 中维护。
+[25 名球员的发力声](../../docs/CHARACTER_EFFORT_AUDIO.md)共 125 条，随同 19 条实录击球声打包。`effort-cast.json` 控制角色音色与发声倾向，`prepare_effort.py` 将真人发力声与 sound-effects 口型气声、earshot 呼吸片段混合。
 
 其余场内音效使用 earshot 1.0.0 官方渲染器，配方在 `recipes.js`。观众声将 `crowd/cheer`、`applause/audience` 和随机分布的 `clap/hands` 分为精彩回球、普通得分和制胜分三档。部分声源是 earshot 从公有领域录音学习后重新合成的片段。技能声源随 `minigame/src/skill-materials.js` 的材质、调音和动作变化。游戏专属的技能与剧情动机由 `court.js` 混入。
 

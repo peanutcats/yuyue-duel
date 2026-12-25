@@ -26,7 +26,7 @@ function info(key,clip){
     clip.group==='skill'||k.startsWith('field-')?4:
     ['impact','motion','court'].includes(clip.group)||['recover','reject','tired'].includes(k)?0:1;
   const [,role,action]=key.split('-');
-  const title=clip.group==='voice'?Y.charName(role)+' · '+(action==='drive'?'平抽':action==='save'?'救球':'重杀'):
+  const title=clip.group==='voice'?Y.charName(role)+' · '+({drive:'平抽',save:'救球',clear:'高远',jump:'跳杀'}[action]||'重杀'):
     owners[skill]?owners[skill]+' · '+Y.SKILLS[skill].name:(names[k]||k)+(num?' '+num:'');
   return {key,category,title,ms:Math.round(clip.duration*1000),
     src:'data:audio/'+(clip.format==='mp3'?'mpeg':'wav')+';base64,'+fs.readFileSync(clip.file).toString('base64')};

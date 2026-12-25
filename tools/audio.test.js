@@ -173,7 +173,7 @@ test('character effort follows contact force, shot, quality and rally length', t
   assert.equal(hit('drive',{hitId:4}), undefined, 'some hard drives stay quiet');
   assert.equal(hit('drive'), 'voice-lingfeng-drive');
   assert.equal(hit('clear',{rally:3}), undefined);
-  assert.equal(hit('clear'), 'voice-lingfeng-drive');
+  assert.equal(hit('clear'), 'voice-lingfeng-clear');
   assert.equal(hit('smash',{p:1,charId:'ruibao'}), 'voice-ruibao');
   assert.equal(hit('lift',{save:true,q:.24}), 'voice-lingfeng-save');
   assert.equal(hit('block',{lowSave:true,q:.19}), 'voice-lingfeng-save');
@@ -218,7 +218,36 @@ test('character effort never plays a stale call after loading the court subpacka
   assert.equal(h.plays.at(-1).name, 'voice-ranran-drive');
 });
 
-test('every playable character has three matching recordings on court without equipped skills', t => {
+test('character effort alternates smash takes only after successful playback and resets between matches', t => {
+  const h = fixture();
+  t.after(() => h.A.destroy());
+  const strike = highSmash => h.A.hit(.97,true,{p:0,shot:'smash',hitId:2,charId:'ruibao',highSmash});
+  strike(true);
+  h.advance(600); strike(false);
+  h.advance(900); strike(true);
+  h.advance(1450); strike(false);
+  h.A.stopVoice();
+  assert.ok(h.plays.at(-1).ctx.destroyed);
+  strike(true);
+  assert.deepEqual(h.plays.filter(p=>BANK[p.name].group==='voice').map(p=>p.name),
+    ['voice-ruibao-jump','voice-ruibao','voice-ruibao-jump','voice-ruibao-jump']);
+});
+
+test('character effort respects individual restraint over a long rally and leaves quiet strokes', t => {
+  const count = charId => {
+    const h = fixture();
+    t.after(() => h.A.destroy());
+    for (let i=0;i<100;i++) {
+      h.A.hit(.93,false,{p:0,shot:'drive',charId,hitId:i*2+1,rally:5,impactForce:.78});
+      h.advance(1500);
+    }
+    return h.plays.filter(p=>BANK[p.name].group==='voice').length;
+  };
+  const loud = count('ruibao'), quiet = count('zhu');
+  assert.ok(quiet > 20 && loud < 75 && loud > quiet + 12);
+});
+
+test('every playable character has five matching recordings on court without equipped skills', t => {
   const played = [];
   const h = loadGame({wxOverrides:{createInnerAudioContext: () => ({
     play(){played.push(this.src)},onEnded(){},onError(){},stop(){},destroy(){},
@@ -226,7 +255,7 @@ test('every playable character has three matching recordings on court without eq
   t.after(() => h.app.destroy());
   const {app, YY} = h;
   const names = Object.keys(BANK).filter(k=>BANK[k].group==='voice');
-  assert.equal(names.length, YY.CHARS.length * 3);
+  assert.equal(names.length, YY.CHARS.length * 5);
   const m = new YY.Match({practice:true});
   m.hitCount = 2;
   m.rally = 5;
@@ -235,7 +264,7 @@ test('every playable character has three matching recordings on court without eq
   for (const {id} of YY.CHARS) {
     m.looks = [YY.lookOf(id), null];
     assert.equal(app.courtCharId(0,m),id);
-    for (const suffix of ['', '-drive', '-save']) {
+    for (const suffix of ['', '-drive', '-save', '-clear', '-jump']) {
       const clip = BANK['voice-'+id+suffix];
       assert.equal(clip.group, 'voice');
       assert.equal(clip.root, 'court-foley');
@@ -243,7 +272,7 @@ test('every playable character has three matching recordings on court without eq
     }
     YY.Audio.stop();
     app.handleEvent(event, m);
-    assert.equal(played.at(-1), 'court-foley/voice-'+id+'-drive.wav');
+    assert.equal(played.at(-1), 'court-foley/voice-'+id+'-clear.wav');
   }
   assert.equal(event.charId, undefined);
   assert.equal(event.rally, undefined);
