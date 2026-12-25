@@ -2,14 +2,12 @@
 (function (G) {
   'use strict';
   const Y = G.YY;
-  const defaults = { target:7, courtMode:'2d', music:true, sound:true, voice:false, hint:true, skills:true, haptics:true, venue:'random', moveCtrl:'pad', shotControl:'tap' };
+  const defaults = { target:7, courtMode:'2d', music:true, sound:true, voice:false, hint:true, skills:true, haptics:true, highlightReplay:true, venue:'random', moveCtrl:'pad', shotControl:'tap' };
   function settings(value) {
     const d = value && typeof value === 'object' ? value : {}, out = { ...defaults };
-    for (const key of ['music','sound','voice','hint','skills','haptics','emoteMute']) if (typeof d[key] === 'boolean') out[key] = d[key];
+    for (const key of ['music','sound','voice','hint','skills','haptics','emoteMute','highlightReplay']) if (typeof d[key] === 'boolean') out[key] = d[key];
     out.matchFps = Y.matchFrameRate(d.matchFps);
     if ([7,15,21].includes(d.target)) out.target = d.target;
-    if (['2d','3d'].includes(d.courtMode)) out.courtMode = d.courtMode;
-    if (['follow','wide'].includes(d.courtCamera)) out.courtCamera = d.courtCamera;
     if (['tap','swipe'].includes(d.shotControl)) out.shotControl=d.shotControl;
     if (['pad','stick'].includes(d.moveCtrl)) out.moveCtrl = d.moveCtrl;
     if (d.venue === 'random' || Y.MATCH_VENUES.includes(d.venue)) out.venue = d.venue;
@@ -32,6 +30,6 @@
   Y.CloudSave = {
     settings, controls,
     clean(d) { return {v:1,profile:Y.Profile.clean(d?.profile),settings:settings(d?.settings),controls:controls(d?.controls)}; },
-    summary(d) { const p=d?.profile;return {stages:Object.keys(p?.stages||{}).length,stars:Object.values(p?.stages||{}).reduce((a,n)=>a+n,0),chars:p?.chars?.length||4}; },
+    summary(d) { const p=d?.profile;return {stages:Object.keys(p?.stages||{}).length,stars:Object.values(p?.stages||{}).reduce((a,n)=>a+n,0),chars:p?.chars?.length||Y.CHAR_STARTERS.length}; },
   };
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

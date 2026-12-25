@@ -2,8 +2,8 @@
  * progression is awarded only by explicitly registered native 2D sessions. */
 (function(G){
  'use strict';const Y=G.YY,C=Y.AIChallenge;
- const LESSONS=['move','serve','shots','return','timing','stamina','energy','footwork','placement','rallyPlan','spatial'];
- const legacyLessons=['receive','clear','drop','net','drive','kill','smash','aim','tactics','skills'];
+ const LESSONS=['move','serve','shots','return','timing','stamina','energy','footwork','placement','rallyPlan'];
+ const legacyLessons=['spatial','receive','clear','drop','net','drive','kill','smash','aim','tactics','skills'];
  const GROUPS=[{id:'first',name:'初羽启程',color:'#7edbb3',icon:'racket'},{id:'touch',name:'球路手札',color:'#76cde4',icon:'target'},{id:'explore',name:'球馆足迹',color:'#d7b8f1',icon:'map'},{id:'rival',name:'挑战印记',color:'#ffb978',icon:'bolt'},{id:'hero',name:'球友纪念',color:'#f1ce7e',icon:'shirt'}];
  const BADGES=[
   ['first-step','first','第一步','完成移动与回位课','move',1,'羽坛新芽'],
@@ -30,6 +30,10 @@
   ['nightmare-win','rival','夜幕初胜','赢下一场噩梦难度比赛','nightmareWins',1,'夜幕行者'],
   ['comeback','rival','逆风翻盘','曾落后至少 3 分，最终赢下比赛','comebacks',1,'逆风有我'],
   ['clean-win','rival','干净一局','至少亲手回球 8 次，零失误获胜','cleanWins',1,'一拍不苟'],
+  ['cup-rookie','rival','街区首冠','在街区新秀杯夺冠','cup-rookie',1,'街区冠军'],
+  ['cup-open','rival','城市之巅','在城市公开赛夺冠','cup-open',1,'城市冠军'],
+  ['cup-masters','rival','大师金杯','在羽冠大师赛夺冠','cup-masters',1,'羽冠大师'],
+  ['cup-formats','rival','全赛制冠军','在三种不同赛制中各夺冠一次','cup-formats',3,'全能杯王'],
  ].map(([id,group,name,desc,metric,need,title])=>({id,group,name,desc,metric,need,title}));
  const KEYS=['games','patterns','netPoints','smashPoints','rally','linked','dual','easyWins','normalWins','hardWins','nightmareWins','comebacks','cleanWins'];
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),count=n=>Number.isSafeInteger(n)&&n>=0?Math.min(n,999999):0;
@@ -51,6 +55,18 @@
  function reward(d){const fresh=[];for(const b of catalog())if(!own(d.unlocked,b.id)&&metric(d,b)>=b.need){d.unlocked[b.id]=Date.now();fresh.push(b);}return fresh;}
  const sessions=new WeakMap();
  Y.Journey={lessons:LESSONS,groups:GROUPS,catalog,clean,blank,
+  syncCups(d,records) {
+   const formats=new Set(), fresh=[];
+   for(const [id,r] of Object.entries(records)){
+    const wins=Object.entries(r.crowns).filter(([,n])=>n>0);
+    d.stats['cup-'+id]=wins.reduce((sum,[,n])=>sum+n,0);for(const [f] of wins)formats.add(f);
+   }
+   d.stats['cup-formats']=formats.size;
+   for(const b of BADGES.filter(b=>b.metric.startsWith('cup-'))){
+    if(metric(d,b)>=b.need && !own(d.unlocked,b.id)){d.unlocked[b.id]=Date.now();fresh.push(b);}
+   }
+   return fresh;
+  },
   get data(){return Y.Profile.d.aiChallenges.journey||(Y.Profile.d.aiChallenges.journey=blank());},
   has(id){return own(this.data.unlocked,id);},progress(b){return{current:Math.min(b.need,metric(this.data,b)),total:b.need};},
   badge(id){return catalog().find(b=>b.id===id);},title(id){const b=catalog().find(b=>'journey-'+b.id===id&&b.title);if(!b)return null;return{id,name:b.title,color:GROUPS.find(g=>g.id===b.group).color,legend:b.group==='rival',rank:50,journey:b.id};},

@@ -9,3 +9,13 @@ node_modules/
 .env
 .env.*
 *.md
+
+# Retired classic web assets and source stay in the repository but are not published.
+assets/audio/
+assets/story/
+js/court3d*.js
+js/character-model3d.js
+js/story*.js
+js/campaign.js
+js/scenes.js
+js/knowledge.js

@@ -86,7 +86,23 @@
     }
 
     // ---------- 尺寸与缓存 ----------
-    resize(viewport) {
+    syncCanvas(W,H,dpr,rebind=false) {
+      const cv=this.cv,width=Math.round(W*dpr),height=Math.round(H*dpr);
+      const buffer=!!(rebind||cv.width!==width||cv.height!==height);
+      if(buffer){
+        // Set an explicit pair on native resume, including when only the
+        // underlying drawable (not the JS Canvas properties) was recreated.
+        if(rebind||cv.width!==width)cv.width=width;
+        if(rebind||cv.height!==height)cv.height=height;
+      }
+      const style=cv.style;
+      if(style){
+        if(rebind||style.width!==W+'px')style.width=W+'px';
+        if(rebind||style.height!==H+'px')style.height=H+'px';
+      }
+      return buffer;
+    }
+    resize(viewport,rebind=false) {
       // The native host measures once for the canvas, UI and touch transform.
       // Quality changes reuse that measurement while a share sheet is closing.
       if (viewport) this.hostViewport = viewport;
@@ -96,13 +112,7 @@
       const budget = this.quality ? this.pixelBudget : this.lowPixelBudget;
       const dpr = Math.min(vp.dpr || 1, this.maxPixelRatio, Math.sqrt(budget / (W * H)));
       const layerDpr = Math.min(dpr, this.maxLayerPixelRatio);
-      const width = Math.round(W * dpr), height = Math.round(H * dpr);
-      if (this.cv.width !== width) this.cv.width = width;
-      if (this.cv.height !== height) this.cv.height = height;
-      if (this.cv.style) {
-        if (this.cv.style.width !== W + 'px') this.cv.style.width = W + 'px';
-        if (this.cv.style.height !== H + 'px') this.cv.style.height = H + 'px';
-      }
+      this.syncCanvas(W,H,dpr,rebind);
       if (this.W === W && this.H === H && this.dpr === dpr && this.V?.dpr === layerDpr && this.layoutTouch === this.touch && this.layoutReplay === vp.replay) return;
       this.W = W; this.H = H; this.dpr = dpr;
       this.layoutTouch = this.touch;
@@ -116,16 +126,31 @@
       this.cam.px = this.cx; this.cam.py = this.gy - 2 * this.sc;
       this.releaseSceneCaches();
     }
+    disposeCanvas(cv) {
+      if (cv && typeof cv === 'object') { try { cv.width = 0; cv.height = 0; } catch (_) {} }
+    }
     setVenue(id) {
       if (!YY.VENUES[id]) id = 'arena';
       if (id === this.venueId) return;
       this.venueId = id;
+      this.disposeCanvas(this.far); this.disposeCanvas(this.farCrowd); this.disposeCanvas(this.near);
       this.far = this.farCrowd = this.near = this.vst = null;
     }
     releaseSceneCaches() {
+      this.disposeCanvas(this.far); this.disposeCanvas(this.farCrowd); this.disposeCanvas(this.near);
+      this.disposeCanvas(this.storyShotCanvas); this.disposeCanvas(this.darkCv);
+      this.disposeCanvas(this.flatNet); this.disposeCanvas(this.reflections);
+      this.disposeCanvas(this.sketchFrame?.image);
       this.far = this.farCrowd = this.near = this.vst = null;
-      this.storyShotCanvas = this.darkCv = this.flatNet = this.reflections = null;
-      if (this.court3D) this.court3D.background = this.court3D.netSprite = null;
+      this.storyShotCanvas = this.darkCv = this.flatNet = this.reflections = this.sketchFrame = null;
+      if (this.court3D) {
+        this.disposeCanvas(this.court3D.background); this.disposeCanvas(this.court3D.netSprite);
+        this.court3D.background = this.court3D.netSprite = null;
+      }
+      if (this.portraitCache?.size) {
+        for (const cv of this.portraitCache.values()) this.disposeCanvas(cv);
+        this.portraitCache.clear();
+      }
     }
     get venue() { return YY.VENUES[this.venueId]; }
     layer(paint, top = 0) {
@@ -162,7 +187,46 @@
       }) : null;
       vignette(this.far.getContext('2d'));
       this.nearTop = clamp(Math.floor(v.nearTop ? v.nearTop(V) : V.adTop - 0.8 * V.sc), 0, H);
-      this.near = this.layer((g) => { v.paintNear(g, V); vignette(g, true); }, this.nearTop);
+      this.near = this.layer((g) => { v.paintNear(g, V); this.courtLighting(g); vignette(g, true); }, this.nearTop);
+    }
+    courtLighting(g) {
+      // Bake bounced venue light and timber reflections in the near layer.
+      const { W, H, gy, sc }=this;
+      const tint=({arena:'#9ce5ff',sunset:'#ffb469',neon:'#ffd6a4',bamboo:'#b8f2b6',harbor:'#a8eeff',aurora:'#99ffda'})[this.venueId]||'#c1e3ff';
+      g.save();g.globalCompositeOperation='source-atop';
+      const floor=g.createLinearGradient(0,gy-sc*1.5,0,gy+sc*1.5);
+      floor.addColorStop(0,'#06122300');floor.addColorStop(.26,'#0612233d');
+      floor.addColorStop(.52,tint+'12');floor.addColorStop(1,'#06112168');
+      g.fillStyle=floor;g.fillRect(0,gy-sc*1.5,W,H-gy+sc*1.5);
+      for(const x of [.14,.38,.62,.86]){
+        const light=g.createRadialGradient(W*x,gy,0,W*x,gy,sc*2.45);
+        light.addColorStop(0,tint+'34');light.addColorStop(.55,tint+'10');light.addColorStop(1,tint+'00');
+        g.fillStyle=light;g.fillRect(W*x-sc*2.45,gy-sc*1.35,sc*4.9,sc*2.7);
+      }
+      g.restore();
+    }
+    courtAtmosphere(g,time) {
+      const {W,gy,sc}=this;
+      const vid=this.venueId, outside=['harbor','bamboo','sunset','aurora'].includes(vid);
+      const warm=vid==='sunset'||vid==='neon';
+      g.save();
+      g.fillStyle=warm?'#ffe0a8':vid==='bamboo'?'#d4f4b4':vid==='aurora'?'#cafff2':'#c4ebff';
+      // Two depth bands drift behind the playing plane; no random work per frame.
+      for(let i=0;i<28;i++){
+        const t=time*(.34+(i%5)*.08)+i*2.4;
+        const x=(((i*.618+time*(outside?.013:.0025))%1)*1.12-.06)*W;
+        const y=gy-sc*(.55+(i*13%23)*.22+.24*Math.sin(t));
+        const a=.08+.12*(1+Math.sin(t*.85));
+        g.globalAlpha=a;
+        const rx=vid==='bamboo'?(1.4+(i%3)*.6):.75+(i%3)*.38;
+        const ry=vid==='bamboo'?.52:outside?.82:.58;
+        g.beginPath();g.ellipse(x,y,rx,ry,Math.cos(t),0,Math.PI*2);g.fill();
+        if(i%6===0){
+          g.globalAlpha=a*.38;
+          g.beginPath();g.arc(x,y,rx*2.2,0,Math.PI*2);g.fill();
+        }
+      }
+      g.restore();
     }
     drawBackdrop() {
       if (!this.far) this.buildLayers();
@@ -175,6 +239,36 @@
     /** 本场比赛中选手 i 的外观（故事模式、角色选择可替换） */
     lookOf(m, i) {
       const p=m?.players?.[i],look=(p?.cnt?.borrow?YY.lookOf(p.cnt.borrow.identity):m?.looks?.[i])||YY.LOOKS[i],g=p?.gear;
+      if(look?.name==='丁丁' && m.identities?.[i]?.forge==='on'){
+        if(!this.forgeLook)this.forgeLook={...look,forge:true,shirt:'#24405a',shirt2:'#152037',trim:'#f7b95d',panel:'#683b24',
+          racket:'#ffbc61',racket2:'#4bf7ee',grip:'#754731',shaft:'#edb970',wrist:'#29d6d7',sole:'#4bf7ee',swoosh:'87,232,223'};
+        return this.forgeLook;
+      }
+      if(look?.name==='小红' && m.identities?.[i]?.prism==='on'){
+        if(!this.prismLook)this.prismLook={...look,prism:true,shirt:'#182a56',shirt2:'#0c1532',trim:'#f7cf73',panel:'#c91e44',
+          shorts:'#0f1d3e',shorts2:'#081126',racket:'#6ef7ee',racket2:'#f7cf73',grip:'#18223e',shaft:'#f7cf73',wrist:'#182a56',sole:'#6ef7ee',swoosh:'110,247,238'};
+        return this.prismLook;
+      }
+      if(look?.name==='沧澜' && m.identities?.[i]?.tide==='on'){
+        if(!this.tideLook)this.tideLook={...look,tide:true,shirt:'#136c86',shirt2:'#083049',trim:'#f6d178',panel:'#76f8ff',
+          shorts:'#f2ffff',shorts2:'#bfeef6',racket:'#76f8ff',racket2:'#f6d178',grip:'#0a364e',shaft:'#f6d178',wrist:'#0a3a52',sole:'#76f8ff',swoosh:'118,248,255'};
+        return this.tideLook;
+      }
+      if(look?.name==='星星' && m.identities?.[i]?.luna==='on'){
+        if(!this.lunaLook)this.lunaLook={...look,luna:true,shirt:'#c9bcff',shirt2:'#8e7fd6',trim:'#ffe9a8',panel:'#fff3c8',
+          shorts:'#f1edff',shorts2:'#c9c0ee',racket:'#cfc4ff',racket2:'#ffe9a8',grip:'#6c5ca8',shaft:'#ffe9a8',wrist:'#b9a6ff',sole:'#b9a6ff',swoosh:'190,175,255'};
+        return this.lunaLook;
+      }
+      if(look?.name==='冉冉' && m.identities?.[i]?.vibe==='on'){
+        if(!this.vibeLook)this.vibeLook={...look,vibe:true,shirt:'#171326',shirt2:'#0d0a18',trim:'#5ef2ff',panel:'#ff4fd8',
+          shorts:'#1b1530',shorts2:'#2b2147',racket:'#1b1530',racket2:'#5ef2ff',grip:'#ff4fd8',shaft:'#e6fbff',wrist:'#ff4fd8',sole:'#5ef2ff',swoosh:'94,242,255'};
+        return this.vibeLook;
+      }
+      if(look?.name==='凌风' && m.identities?.[i]?.tempest==='on'){
+        if(!this.tempestLook)this.tempestLook={...look,tempest:true,shirt:'#132640',shirt2:'#091426',trim:'#ffd966',panel:'#dcf2ff',
+          shorts:'#0c182a',shorts2:'#060d18',racket:'#102238',racket2:'#38f3ea',grip:'#0a1626',shaft:'#ffd966',wrist:'#38f3ea',sole:'#38f3ea',swoosh:'56,243,234'};
+        return this.tempestLook;
+      }
       if ((!g && !p?.market) || !look || !YY.GEAR_ART) return look;
       const debt = !!p.market && YY.marketDebt(p.market.coins), tier = p.market ? (debt ? -2 : YY.marketTier(p.market)) : -1, market = tier >= 0 ? YY.MARKET_TIERS[tier] : null;
       const racket = YY.GEAR_ART.racket[tier >= 3 ? ['r_light','r_prism','r_star','r_heavy'][tier-3] : g?.r], shoe = YY.GEAR_ART.shoe[tier >= 3 ? ['sh_light','sh_stable','sh_moon','sh_cushion'][tier-3] : g?.s];
@@ -207,8 +301,20 @@
       return lk;
     }
     portraitOf(look) {
-      let c = this.portraitCache.get(look);
-      if (!c) { c = YY.portrait(look, 96); this.portraitCache.set(look, c); }
+      const key = look ? [look.name || '', look.forge ? 'F' : '', look.prism ? 'R' : '', look.tide ? 'T' : '', look.luna ? 'L' : '', look.vibe ? 'V' : '', look.tempest ? 'H' : '', look.prison ? 'P' : '', look.shirt || '', look.marketTier ?? ''].join('|') : '';
+      let c = this.portraitCache.get(key);
+      if (c) {
+        this.portraitCache.delete(key);
+        this.portraitCache.set(key, c);
+        return c;
+      }
+      c = YY.portrait(look, 96);
+      if (this.portraitCache.size >= 24) {
+        const oldest = this.portraitCache.keys().next().value;
+        this.disposeCanvas(this.portraitCache.get(oldest));
+        this.portraitCache.delete(oldest);
+      }
+      this.portraitCache.set(key, c);
       return c;
     }
     /** 在施放者一侧短暂显示技能图标。 */
@@ -222,7 +328,7 @@
     sy(y) { return this.gy - y * this.sc; }
     P(x, y, z) { x += this.netOff || 0; const k = this.V && this.V.depth ? this.V.depth(z) : 1; return [this.cx + (this.mirror ? -x : x) * this.sc * k + z * this.ox, this.gy - y * this.sc * k + z * this.oy]; }
 
-    clearFx() { this.reflections=null;this.sketchFrame=null; this.staminaDisplay=[]; this.noticeAt={}; this.skillNotices=[]; this.hitNotices=[]; this.effectToast=null; this.prismBursts=[]; this.court3D = null; this.cutin = null; this.titleIntro = null; this.emotes = []; this.emoteMood = [null, null]; this.gearPulse = [{}, {}]; this.marketFxState = [{},{}]; this.marketSeed = 1907; this.trail = []; this.parts = []; this.texts = []; this.characterCasts = []; this.banner = null; this.lines = []; this.columns = []; this.ghosts = [[], []]; this.lastWinner = -1; this.scoreSeen = null; }
+    clearFx() { this.netWob=0;this.netStrike=null;this.reflections=null;this.sketchFrame=null; this.staminaDisplay=[]; this.noticeAt={}; this.skillNotices=[]; this.hitNotices=[]; this.speedTag=null; this.effectToast=null; this.prismBursts=[]; this.court3D = null; this.cutin = null; this.titleIntro = null; this.emotes = []; this.emoteMood = [null, null]; this.gearPulse = [{}, {}]; this.marketFxState = [{},{}]; this.marketSeed = 1907; this.trail = []; this.parts = []; this.texts = []; this.characterCasts = []; this.banner = null; this.lines = []; this.columns = []; this.ghosts = [[], []]; this.lastWinner = -1; this.scoreSeen = null; }
 
     /** 固定物理步之间只插值显示；绝不把绘制坐标写回比赛。 */
     capture(m) {
@@ -362,54 +468,106 @@
       this.cam.fx = this.sx(x); this.cam.fy = this.sy(y);
     }
 
-    /** 击球特效：力度越大，闪光、火花、镜头冲击越强；不同球路有不同的颜色与形态 */
-    hitFx(e) {
+    /** 击球特效：力度越大，闪光、气浪、火花与镜头冲击越强；不同球路各有质感与力量层次 */
+    hitFx(e,material=false) {
       const smash = e.shot === 'smash';
       if (e.feed) { this.burst(e.x, e.y, 5, '255,255,255', 2.5); return; }
+      if(e.serve){
+        this.impact(e.x,e.y,'248,244,221',.20,.085);
+        this.jet(e.x,e.y,e.vx||0,e.vy||0,3,'246,241,216',2.3,.09);
+        return;
+      }
       if(!e.serve&&e.q<.4){this.burst(e.x,e.y,4,'255,169,128',2.4,.024);this.impact(e.x,e.y,'255,176,137',.32,.14);this.feathers(e.x,e.y,2);return;}
       const vx = e.vx || 0, vy = e.vy || 0;
-      this.hitPulse = 1; this.hitShot = e.shot;
+      const force = clamp(e.impactForce??.7,0,1);
+      const ang = Math.atan2(vy, vx || 1);
+      if(material){
+        // Fragments already carry the skill colour. Keep the string flash,
+        // directional impulse and camera response of the physical shot.
+        const strong=SMASH_SHOTS.has(e.shot),drive=e.shot==='drive',soft=['drop','net','tumble','slice','block'].includes(e.shot);
+        this.impact(e.x,e.y,drive?'222,250,255':'255,248,221',soft?.24:drive?.32+.26*force:.26+.26*force,.12);
+        if(!soft){
+          this.jet(e.x,e.y,vx,vy,this.quality?(drive?7:5):2,drive?'204,248,255':'254,246,219',(drive?5.5:4)+7*force,.18);
+          this.kick((strong?.65:drive?.46:.28)*force,e.x,e.y);
+          if(strong)this.shake=Math.max(this.shake,.32+.4*force);
+          else if(drive)this.shake=Math.max(this.shake,.24+.30*force);
+        }
+        this.venueEvent(strong?'smash':'hit');return;
+      }
       if (smash || e.shot === 'kill') {
-        const col = e.fire ? '255,140,40' : e.shot === 'kill' ? '255,90,90' : '255,190,90';
-        this.burst(e.x,e.y,this.quality?8:4,col,4.6,.027);
-        this.jet(e.x,e.y,vx,vy,this.quality?10:5,'255,244,210',12,.32);
-        this.impact(e.x,e.y,'255,242,193',e.highSmash?.38:.30,.105);
-        this.glow(e.x,e.y,'255,205,126',.42,.105);
-        this.ring(e.x,e.y,'255,222,162',.085,.13);
-        this.feathers(e.x,e.y,2);
-        this.shake=e.shot==='kill'?.50:e.highSmash?.79:.64;
-        this.flash=e.highSmash?.045:.032;this.flashCol='255,238,214';
-        this.kick(.76,e.x,e.y);
-        if(vx||vy)this.lines.push({x:e.x,y:e.y,vx,vy,t:0,life:.12});
+        const col = e.fire ? '255,130,36' : e.shot === 'kill' ? '255,96,92' : '255,196,94';
+        const heavy = !!e.highSmash || force >= .78;
+        this.burst(e.x,e.y,this.quality?(heavy?14:10):5,col,heavy?5.6:4.8,.030);
+        this.jet(e.x,e.y,vx,vy,this.quality?(heavy?16:12):6,'255,246,216',heavy?14.5:12.5,.26);
+        this.impact(e.x,e.y,'255,244,200',e.highSmash?.56:smash?.46:.40,.135);
+        this.glow(e.x,e.y,'255,204,118',heavy?.62:.48,.13);
+        this.ring(e.x,e.y,col,.10,.16);
+        this.ring(e.x,e.y,'255,250,232',.06,.10);
+        if (vx || vy) {
+          this.add({ type: 'cone', x: e.x, y: e.y, ang, life: heavy ? .20 : .16, t: 0, size: heavy ? .34 : .25, color: col, vx: 0, vy: 0, g: 0 });
+          this.lines.push({ x: e.x, y: e.y, vx, vy, t: 0, life: heavy ? .17 : .13, heavy });
+        }
+        this.feathers(e.x,e.y,heavy?3:2);
+        this.shake=(e.shot==='kill'?.62:e.highSmash?.94:.80)*(.42+.58*force);
+        this.flash=(e.highSmash?.072:.048)*(.45+.55*force);this.flashCol='255,240,214';
+        this.kick(.30+.58*force,e.x,e.y);
+        const kmh = Math.round((e.displaySpeed ?? (e.speed || 0) * C.SPEED_DISPLAY) * 3.6);
+        if (kmh >= 150 && !e.device) this.speedTag = { text: kmh + ' km/h', x: e.x, y: Math.min(4.5, e.y + .42), color: e.highSmash ? '#ffe17d' : '#ffcf86', heavy, t: 0, life: .78 };
         this.venueEvent('smash');
       } else if (e.shot === 'halfsmash') {
-        this.jet(e.x, e.y, vx, vy, 14, '255,208,132', 12, 0.46);
-        this.impact(e.x, e.y, '255,228,162', 0.88, 0.22);
-        this.ring(e.x, e.y, '255,208,132', 0.28, 0.34);
-        this.ring(e.x, e.y, '255,250,230', 0.15, 0.20);
-        this.shake = 0.48; this.kick(0.58, e.x, e.y);
+        this.jet(e.x,e.y,vx,vy,this.quality?10:5,'255,214,138',8.2+4.4*force,.22);
+        this.impact(e.x,e.y,'255,232,168',.26+.18*force,.12);
+        this.ring(e.x,e.y,'255,208,132',.12,.16);
+        if (vx || vy) this.add({ type: 'cone', x: e.x, y: e.y, ang, life: .15, t: 0, size: .20, color: '255,208,132', vx: 0, vy: 0, g: 0 });
+        this.shake=.24+.34*force; this.kick(.22+.42*force,e.x,e.y);
       } else if (e.shot === 'tumble') {
         // 搓球：紫色小旋涡
         for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; this.add({ type: 'spark', x: e.x + Math.cos(a) * 0.12, y: e.y + Math.sin(a) * 0.12, vx: -Math.sin(a) * 2.4, vy: Math.cos(a) * 2.4, life: 0.36, t: 0, color: '205,168,255', size: 0.032, g: 0, drag: 2 }); }
         this.impact(e.x, e.y, '224,196,255', 0.56, 0.22);
-      } else if (e.shot === 'push' || e.shot === 'drive' || e.shot === 'flatclear') {
-        this.jet(e.x, e.y, vx, vy, 12, '142,232,255', 9.8, 0.32);
-        this.impact(e.x, e.y, '178,240,255', 0.66, 0.22);
-        this.ring(e.x, e.y, '142,232,255', 0.20, 0.26);
-        if (e.shot === 'drive') { this.shake = Math.max(this.shake, 0.28); this.kick(0.28, e.x + Math.sign(vx) * 0.6, e.y); }
+      } else if (e.shot === 'drive') {
+        // 平抽：凌厉爆脆的青白穿透冲击波 + 方向速度线 + 镜头回冲与微闪，强化抽球力量感与手感
+        const crisp = e.q >= .85 || force >= .75;
+        this.burst(e.x, e.y, this.quality ? (crisp ? 11 : 7) : 4, '158,238,255', 4.2 + 1.8 * force, .026);
+        this.jet(e.x, e.y, vx, vy, this.quality ? (crisp ? 15 : 11) : 5, '212,248,255', 9.5 + 5.5 * force, .22);
+        this.impact(e.x, e.y, '228,252,255', .36 + .24 * force, .14);
+        this.glow(e.x, e.y, '132,228,255', crisp ? .52 : .38, .12);
+        this.ring(e.x, e.y, '118,228,255', .13, .20);
+        this.ring(e.x, e.y, '240,252,255', .065, .11);
+        if (vx || vy) {
+          this.add({ type: 'cone', x: e.x, y: e.y, ang, life: crisp ? .18 : .15, t: 0, size: crisp ? .28 : .22, color: '132,235,255', vx: 0, vy: 0, g: 0 });
+          this.lines.push({ x: e.x, y: e.y, vx, vy, t: 0, life: crisp ? .14 : .11, heavy: false, color: '126,232,255', core: '238,252,255' });
+        }
+        if (crisp) {
+          this.feathers(e.x, e.y, force >= .85 ? 2 : 1);
+          this.flash = Math.max(this.flash, .032 * (.5 + .5 * force)); this.flashCol = '214,248,255';
+        }
+        this.shake = Math.max(this.shake, (.34 + .38 * force) * (crisp ? 1.12 : 1));
+        this.kick((.26 + .38 * force) * (crisp ? 1.1 : 1), e.x, e.y);
+        const kmh = Math.round((e.displaySpeed ?? (e.speed || 0) * C.SPEED_DISPLAY) * 3.6);
+        if (crisp && kmh >= 165 && !e.device) this.speedTag = { text: kmh + ' km/h', x: e.x, y: Math.min(4.5, e.y + .38), color: '#9cf0ff', heavy: false, t: 0, life: .66 };
+      } else if (e.shot === 'push' || e.shot === 'flatclear') {
+        const crisp = e.shot === 'flatclear' || e.q >= .85;
+        this.jet(e.x, e.y, vx, vy, this.quality ? (crisp ? 12 : 9) : 5, '166,238,255', 7 + 6.5 * force, .20);
+        this.impact(e.x, e.y, '204,246,255', .32 + .28 * force, .14);
+        this.ring(e.x, e.y, '142,232,255', .16, .22);
+        if (crisp && (vx || vy)) this.add({ type: 'cone', x: e.x, y: e.y, ang, life: .15, t: 0, size: .20, color: '142,232,255', vx: 0, vy: 0, g: 0 });
+        if (e.shot === 'flatclear') { this.shake = Math.max(this.shake, .12 + .18 * force); this.kick(.18 + .24 * force, e.x, e.y); }
       } else if (e.shot === 'net' || e.shot === 'drop' || e.shot === 'block' || e.shot === 'slice') {
         // 轻球：柔和气浪 + 细腻羽毛，不遮挡网前视线
         this.impact(e.x, e.y, '235,246,255', e.shot === 'slice' ? 0.44 : 0.34, 0.16);
         this.burst(e.x, e.y, 6, '255,255,255', 1.7, 0.022);
         if (e.shot === 'slice') this.jet(e.x, e.y, vx, vy, 7, '204,242,255', 5.2, 0.24);
         if (e.q >= 0.85) this.ring(e.x, e.y, '170,255,214', 0.20, 0.32);
-      } else if ((e.shot === 'clear' || e.shot === 'lift' || e.shot === 'lserve') && e.q >= 0.6) {
-        // 发力高球：向上气流与双圈冲击波
-        this.jet(e.x, e.y, vx, vy, 10, '255,242,204', 7.6, 0.42);
-        this.impact(e.x, e.y, '255,238,176', 0.74, 0.22);
-        this.ring(e.x, e.y, e.q >= 0.85 ? '255,216,96' : '255,255,255', 0.26, 0.34);
-        if (e.q >= 0.85) this.ring(e.x, e.y, '255,250,228', 0.15, 0.20);
-        this.kick(e.q >= 0.85 ? 0.34 : 0.16, e.x, e.y);
+      } else if ((e.shot === 'clear' || e.shot === 'lift' || e.shot === 'lserve') && e.q >= 0.4) {
+        // 光点沿真实出球方向离开拍面，留出看清拍头和球头的空间。
+        const perfect = e.q >= 0.85;
+        this.jet(e.x, e.y, vx, vy, this.quality ? (perfect ? 7 : 4) : 2, '255,244,210', 5 + 7 * force, .26);
+        this.impact(e.x, e.y, '255,240,184', .14 + .16 * force, .095);
+        if (perfect) {
+          this.ring(e.x, e.y, '255,216,96', .085 + .048 * force, .145);
+          this.shake = Math.max(this.shake, .14 + .18 * force);
+        }
+        this.kick((perfect ? .42 : .24) * (.45 + .55 * force), e.x, e.y);
       } else if (e.q >= 0.85) {
         this.burst(e.x, e.y, 14, '255,228,128', 5.4, 0.036);
         this.jet(e.x, e.y, vx, vy, 9, '255,244,188', 7.6, 0.56);
@@ -920,8 +1078,9 @@
     }
     netFx(e) {
       this.netWob = 1;
-      this.burst(e.x, e.y, 6, '230,230,255', 1.5, 0.02);
-      this.feathers(e.x, e.y, 2);
+      this.netStrike = { time:this.time, y:e.y, dir:e.dir||1, force:e.force??.5 };
+      this.trail.length = 0;
+      this.burst(e.x,e.y,e.surface==='tape'?4:2,'225,236,249',.6+this.netStrike.force,.014);
     }
     landFx(x, inB) {
       this.dust(x, 12, true);
@@ -945,22 +1104,42 @@
     }
 
     // ---------- 镜头 ----------
-    updateCam(m, dt) {
+    updateCam(m, dt, o) {
       const c = this.cam;
-      c.kick = Math.max(0, c.kick - dt * 2.4);
+      if (o?.replayCam) {
+        const rc = o.replayCam;
+        const tx = clamp(this.sx(rc.x), this.W * .16, this.W * .84);
+        const ty = clamp(this.sy(rc.y), this.H * .22, this.H * .82);
+        const k = rc.snap ? 1 : 1 - Math.exp(-9 * dt);
+        c.px += (tx - c.px) * k;
+        c.py += (ty - c.py) * k;
+        c.z += ((rc.z || 1.32) - c.z) * (rc.snap ? 1 : 1 - Math.exp(-7 * dt));
+        this.shake = Math.max(0, this.shake - dt * 4);
+        const sh = this.shake * this.shake * Math.min(5, this.sc * .10);
+        this.shx = Math.sin(this.time * 72) * sh;
+        this.shy = Math.sin(this.time * 91 + .7) * sh * .45;
+        if (rc.track && m.shuttle) {
+          // Keep high lobs and shots near the baseline in frame on short displays.
+          const q = this.screenPoint(m.shuttle.x, m.shuttle.y);
+          this.shx += clamp(q.x, .08 * this.W, .92 * this.W) - q.x;
+          this.shy += clamp(q.y, .13 * this.H, .88 * this.H) - q.y;
+        }
+        return;
+      }
+      c.kick = Math.max(0, c.kick - dt * 3.8);
       const serving = m.phase === 'serve' ? 1 : 0;
       c.serve += (serving - c.serve) * (1 - Math.exp(-2.5 * dt));
       let tx = this.cx, ty = this.gy - 2 * this.sc;
       if (c.serve > 0.05 && m.players) { const sp = m.players[m.server]; tx = lerp(tx, this.sx(sp.x * 0.7), c.serve); ty = lerp(ty, this.gy - 1.2 * this.sc, c.serve); }
-      if (c.kick > 0.02) { tx = lerp(tx, c.fx, Math.min(1, c.kick * 1.5)); ty = lerp(ty, c.fy, Math.min(1, c.kick * 1.5)); }
-      const k = 1 - Math.exp(-5 * dt);
+      if (c.kick > 0.02) { tx = lerp(tx, c.fx, Math.min(1, c.kick * 1.45)); ty = lerp(ty, c.fy, Math.min(1, c.kick * 1.45)); }
+      const k = 1 - Math.exp(-6.5 * dt);
       c.px += (tx - c.px) * k; c.py += (ty - c.py) * k;
-      const tz = 1 + c.serve * 0.04 + c.kick * 0.06;
-      c.z += (tz - c.z) * (1 - Math.exp(-8 * dt));
-      this.shake = Math.max(0, this.shake - dt * 2.4);
-      const sh = this.shake * this.shake * Math.min(6, this.sc * .12);
-      this.shx = Math.sin(this.time * 72) * sh;
-      this.shy = Math.sin(this.time * 91 + .7) * sh * .45;
+      const tz = 1 + c.serve * 0.04 + c.kick * 0.075;
+      c.z += (tz - c.z) * (1 - Math.exp(-(tz>c.z?22:10) * dt));
+      this.shake = Math.max(0, this.shake - dt * 3.4);
+      const sh = this.shake * this.shake * Math.min(7.5, this.sc * .14);
+      this.shx = Math.sin(this.time * 78) * sh;
+      this.shy = Math.sin(this.time * 97 + .7) * sh * .48;
     }
     applyCam(par) {
       const c = this.cam, d = this.dpr;
@@ -994,7 +1173,7 @@
         ctx.beginPath();ctx.rect(0,0,this.W,bounds.y+bounds.h+30);ctx.clip();
         this.applyCam(1);
         this.drawTrail(ctx,trail.slice(-7),s.shot,false);
-        this.drawShuttle(ctx,s,m.time);
+        this.drawShuttle(ctx,s,m.time,m);
       }
       ctx.restore();
     }
@@ -1021,45 +1200,70 @@
     }
     paintNet(ctx) {
       const HW = 3.05;
-      const wob = this.netWob, wave = Math.cos(this.time * 22) * wob * 0.09, segments = wob ? 12 : 1;
-      // 晃动对 z 为奇函数：z=0 处（真实过网位置）不偏移；网带上沿始终等于物理网高
-      const dx = (z) => wave ? Math.sin(z * 1.03) * wave : 0;
-      const top = (z) => this.P(dx(z), C.NET_H, z);
-      const bot = (z) => this.P(dx(z) * 0.6, 0.79, z);
-      const t0 = top(-HW), b1 = bot(HW), b0 = bot(-HW);
+      const strike=this.netStrike, wob=strike?this.netWob:0, segments=wob?12:1;
+      const age = Math.max(0,this.time-(strike?.time??this.time));
+      // The impulse travels from the contact out to the fixed posts.
+      const point = (z,y) => {
+        let dx=0;
+        if(wob){
+          const distance=Math.hypot(z,(y-clamp(strike?.y??C.NET_H,.79,C.NET_H))*1.5);
+          const phase=age-distance*.050;
+          if(phase>=0)dx=(strike?.dir||1)*(.11+.30*(strike?.force??.5))*wob*
+            (1-(z/HW)**2)*Math.exp(-distance*.75-6*phase)*Math.sin(phase*33);
+        }
+        return this.P(dx,y,z);
+      };
+      const top = z => point(z,C.NET_H);
+      const bot = z => point(z,.79);
+      const t0 = top(-HW), b1 = bot(HW);
       ctx.beginPath();
       ctx.moveTo(t0[0], t0[1]);
       for (let i = 1; i <= segments; i++) { const p = top(-HW + (i / segments) * HW * 2); ctx.lineTo(p[0], p[1]); }
       ctx.lineTo(b1[0], b1[1]);
-      ctx.lineTo(b0[0], b0[1]);
+      for(let i=segments-1;i>=0;i--){const b=bot(-HW+i/segments*HW*2);ctx.lineTo(b[0],b[1]);}
       ctx.closePath();
       ctx.fillStyle = 'rgba(15,15,25,0.3)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(235,235,250,0.32)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let i = 0; i <= 18; i++) { const z = -HW + (i / 18) * HW * 2; const a = top(z), b = bot(z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      for (let i = 0; i <= 18; i++) {
+        const z = -HW + (i / 18) * HW * 2, rows=wob?7:1;
+        for(let j=0;j<=rows;j++){const p=point(z,lerp(.79,C.NET_H,j/rows));j?ctx.lineTo(...p):ctx.moveTo(...p);}
+      }
       for (let j = 1; j < 7; j++) {
         const y = 0.79 + (j / 7) * (C.NET_H - 0.79);
-        for (let i = 0; i <= segments; i++) { const z = -HW + (i / segments) * HW * 2; const p = this.P(dx(z) * (0.6 + 0.4 * j / 7), y, z); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+        for (let i = 0; i <= segments; i++) { const z = -HW + (i / segments) * HW * 2; const p = point(z,y); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
       }
       ctx.stroke();
-      // 网带：向下填充 6cm，上沿即物理网高
-      const tape = 0.06, t1 = top(HW);
-      const d0 = this.P(dx(-HW), C.NET_H - tape, -HW), d1 = this.P(dx(HW), C.NET_H - tape, HW);
+      // 网带：向下填充 6cm，上沿即物理网高（带织物受光高光与底缘折影）
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(t0[0], t0[1]); ctx.lineTo(t1[0], t1[1]); ctx.lineTo(d1[0], d1[1]); ctx.lineTo(d0[0], d0[1]);
+      ctx.moveTo(...t0);
+      for(let i=1;i<=segments;i++)ctx.lineTo(...top(-HW+i/segments*HW*2));
+      for(let i=segments;i>=0;i--)ctx.lineTo(...point(-HW+i/segments*HW*2,C.NET_H-.06));
       ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(130,150,185,0.45)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for(let i=0;i<=segments;i++){const q=point(-HW+i/segments*HW*2,C.NET_H-.06);i?ctx.lineTo(...q):ctx.moveTo(...q);}
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(1.2, this.sc * 0.018);
+      ctx.beginPath();
+      for(let i=0;i<=segments;i++){const q=top(-HW+i/segments*HW*2);i?ctx.lineTo(...q):ctx.moveTo(...q);}
+      ctx.stroke();
       for (const z of [-HW, HW]) {
         const a = this.P(0, 0, z), b = this.P(0, C.NET_H + 0.06, z);
-        const w = Math.max(3, this.sc * 0.075);
+        const w = Math.max(3.2, this.sc * 0.078);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath(); ctx.ellipse(a[0] + w * 0.35, a[1] + 1, w * 1.85, w * 0.62, 0, 0, Math.PI * 2); ctx.fill();
         const g = ctx.createLinearGradient(a[0] - w, 0, a[0] + w, 0);
-        g.addColorStop(0, '#9aa2b8'); g.addColorStop(0.5, '#f4f6ff'); g.addColorStop(1, '#8a92a8');
-        ctx.strokeStyle = g; ctx.lineWidth = w;
+        g.addColorStop(0, '#6a748e'); g.addColorStop(0.4, '#eef3ff'); g.addColorStop(0.68, '#ffffff'); g.addColorStop(1, '#5d667e');
+        ctx.strokeStyle = g; ctx.lineWidth = w; ctx.lineCap = 'butt';
         ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-        ctx.fillStyle = '#2a2f45';
-        ctx.beginPath(); ctx.ellipse(a[0], a[1], w * 1.4, w * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#252c44';
+        ctx.beginPath(); ctx.ellipse(a[0], a[1], w * 1.45, w * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#dce6fa';
+        ctx.beginPath(); ctx.ellipse(b[0], b[1], w * 0.62, w * 0.28, 0, 0, Math.PI * 2); ctx.fill();
       }
     }
 
@@ -1109,8 +1313,26 @@
       const L = Math.hypot(gx, gyv) || 1;
       const o = Object.assign({ identity:YY.CharacterArt?.motionFor(p,this.lookOf(m,p.idx)), mechanical:YY.CharacterArt?.mechanical(m,p), shoePulse, racketPulse, action, art, quality:this.quality, time: this.time, mood: this.moodOf(p, m), gazeX: gx / L, gazeY: gyv / L, spring: [this.springs[p.idx].x, this.springs[p.idx].y], f: (this.mirror ? -1 : 1) * p.dir, glow: Math.max(0, p.flash || 0) * 4 }, extra || {});
       o.inkReady=YY.clubInkReady?.(m,p);
+      o.serveReady = m.phase === 'serve' && m.server === p.idx && s.held;
+      if(m.phase==='rally'&&!p.swing?.serve&&m.ents?.some(e=>e.o===p.idx&&e.t>0&&(e.sid==='weichui'||e.sid==='tailFx'))){
+        o.boneTail=true;o.hideRacket=true;
+      }
       if(sketch?.e>.22&&!p.swing)o.hideRacket=true;
-      if (!unseen && !s.hide && !(s.veil>0) && s.live && !s.netHit && s.lastHitter !== p.idx && p.swing && !p.swing.contact && !s.ctl) {
+      const incoming = !unseen && !s.hide && !(s.veil>0) && s.live && !s.held && !s.netHit && s.lastHitter !== p.idx && !s.ctl;
+      const contact=p.swing?.contact;
+      if (contact && p.swing.style==='clear' && s.lastHitter===p.idx && s.x===contact.x && s.y===contact.y)
+        o.strikeFrame=true;
+      // 只读可见来球。球落向身前时先架拍，压缩按键后必须完成的动作量。
+      if (incoming && !action && !o.mechanical && p.onGround && s.crossedNet && s.vy < 0 &&
+          !p.swing?.contact && !m.ents?.some(e=>e.k==='fake'||e.k==='dirty')) {
+        const lead = clamp((s.y - 2.15) / Math.max(1, -s.vy), 0, .32);
+        const offset = gx + (s.vx - p.vx) * p.dir * lead;
+        o.overheadReady = clamp((s.y-1.8)/.65,0,1) * clamp((4.05-s.y)/.85,0,1)
+          * clamp((1.15-Math.abs(offset-.35))/.65,0,1) * clamp(-s.vy/3,0,1);
+      }
+      if (incoming && p.swing?.style==='clear' && !contact)
+        o.aim=YY.clearAim(p,s,m.shuttleScale?.()??1,m.env);
+      if (incoming && p.swing && !contact && !o.aim) {
         const sw=p.swing,rate=m.shuttleScale?.()??1,dx=s.x-p.x,dy=s.y-p.y-C.SHOULDER;
         const radius=Math.hypot(dx,dy);
         const radialSpeed=(dx*(s.vx*rate-p.vx)+dy*(s.vy*rate-p.vy))/Math.max(.01,radius);
@@ -1140,11 +1362,14 @@
       ctx.save();
       ctx.translate(this.sx(p.x), this.sy(p.y));
       ctx.scale(f * k, -k);
-      const pose=YY.drawCharacter(ctx,p,look,o);
+      // Only the side court needs a net-facing head. Story scenes and UI
+      // illustrations use drawCharacter directly with the portrait artwork.
+      const pose=YY.drawCharacter(ctx,p,look,{...o,courtProfile:true});
       ctx.restore();
       if(o?.mechanical?.spin&&!o.flat){
         const wrist=[p.x+p.dir*pose.W[0],p.y+pose.W[1],0];
-        YY.SkillFX.spinRacket(ctx,p,o.mechanical.entity,wrist,(x,y)=>({x:this.sx(x),y:this.sy(y),k}),false);
+        YY.SkillFX.spinRacket(ctx,p,o.mechanical.entity,wrist,(x,y)=>({x:this.sx(x),y:this.sy(y),k}),false,look?.forge,
+          {x:this.sx(p.x+p.dir*pose.hd[0]),y:this.sy(p.y+pose.hd[1]),k},this.quality&&!this.reducedEffects);
       }
       if(o?.action?.id==='suxieben'&&!o.flat){
         const hand=v=>({x:this.sx(p.x)+f*k*v[0],y:this.sy(p.y)-k*v[1],k});
@@ -1188,38 +1413,63 @@
       const X = this.sx(p.x), Y = this.sy(0), k = this.sc;
       const a = clamp(1 - p.y / 1.6, 0.25, 1);
       const len = sh.len, sk = sh.skew * k * 0.25;
-      const R = k * 0.45 * len;
+      const R = k * 0.52 * len;
       const g = ctx.createRadialGradient(X + sk, Y, 0, X + sk, Y, R);
-      g.addColorStop(0, `rgba(0,0,0,${sh.alpha * a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, `rgba(4,10,22,${sh.alpha * 1.15 * a})`);
+      g.addColorStop(0.55, `rgba(4,10,22,${sh.alpha * 0.52 * a})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.save();
       ctx.translate(X + sk, Y);
-      ctx.scale(1, 0.2 / len);
+      ctx.scale(1, 0.22 / len);
       ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.restore();
       ctx.fill();
     }
 
-    /** 技能生效中的光环 */
+    /** 技能生效中的光环：地面共鸣阵环 + 上升轻盈光柱与细芒 */
     drawAura(ctx, p, color, dt) {
-      const k = this.sc, X = this.sx(p.x), Y = this.sy(0);
+      const k = this.sc, X = this.sx(p.x), Y = this.sy(0), t = this.time;
+      const pulse = 1 + Math.sin(t * 9) * 0.08;
+      ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const pulse = 1 + Math.sin(this.time * 10) * 0.1;
-      const g = ctx.createRadialGradient(X, Y, 0, X, Y, k * 0.7 * pulse);
-      g.addColorStop(0, color + 'aa'); g.addColorStop(1, color + '00');
+      // 1) 地面径向发光底晕
+      const g = ctx.createRadialGradient(X, Y, 0, X, Y, k * 0.82 * pulse);
+      g.addColorStop(0, color + 'bb'); g.addColorStop(0.55, color + '44'); g.addColorStop(1, color + '00');
       ctx.fillStyle = g;
-      ctx.save(); ctx.translate(X, Y); ctx.scale(1, 0.3); ctx.translate(-X, -Y);
+      ctx.save(); ctx.translate(X, Y); ctx.scale(1, 0.30); ctx.translate(-X, -Y);
       ctx.fillRect(X - k, Y - k, k * 2, k * 2);
       ctx.restore();
-      const g2 = ctx.createLinearGradient(0, Y, 0, Y - k * 2.2);
-      g2.addColorStop(0, color + '55'); g2.addColorStop(1, color + '00');
-      ctx.fillStyle = g2; ctx.fillRect(X - k * 0.35, Y - k * 2.2, k * 0.7, k * 2.2);
-      ctx.globalCompositeOperation = 'source-over';
+      // 2) 旋转细刻共鸣双环
+      ctx.strokeStyle = color + 'cc'; ctx.lineWidth = Math.max(1.4, k * 0.025);
+      ctx.beginPath(); ctx.ellipse(X, Y, k * 0.62 * pulse, k * 0.17 * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,252,235,0.68)'; ctx.lineWidth = Math.max(1, k * 0.016);
+      ctx.setLineDash([Math.max(4, k * 0.11), Math.max(4, k * 0.09)]);
+      ctx.lineDashOffset = -t * 28;
+      ctx.beginPath(); ctx.ellipse(X, Y, k * 0.45, k * 0.125, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // 3) 柔边上扬能量光柱 + 上升光丝
+      const g2 = ctx.createLinearGradient(0, Y, 0, Y - k * 2.35);
+      g2.addColorStop(0, color + '5c'); g2.addColorStop(0.55, color + '22'); g2.addColorStop(1, color + '00');
+      ctx.fillStyle = g2; ctx.fillRect(X - k * 0.38, Y - k * 2.35, k * 0.76, k * 2.35);
+      if (this.quality && !this.reducedEffects) {
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const u = (t * 1.15 + i / 3) % 1;
+          const fx = X + Math.sin(i * 2.1 + t * 2.4) * k * 0.34;
+          const fy = Y - u * k * 1.9;
+          ctx.strokeStyle = i === 1 ? `rgba(255,252,232,${0.62 * Math.sin(Math.PI * u)})` : color + 'aa';
+          ctx.globalAlpha = Math.sin(Math.PI * u) * 0.75;
+          ctx.lineWidth = Math.max(1, k * 0.02);
+          ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + k * 0.32); ctx.stroke();
+        }
+      }
+      ctx.restore();
       this.auraT = (this.auraT || 0) - dt;
       if (this.auraT <= 0 && this.parts.length < 300) {
-        this.auraT = 0.05;
+        this.auraT = 0.045;
         const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(',');
-        this.add({ type: 'spark', x: p.x + (Math.random() - 0.5) * 0.6, y: p.y + Math.random() * 1.6, vx: 0, vy: 1.2, life: 0.5, t: 0, color: rgb, size: 0.035, g: -1, drag: 1 });
+        this.add({ type: 'spark', x: p.x + (Math.random() - 0.5) * 0.65, y: p.y + Math.random() * 1.7, vx: 0, vy: 1.45, life: 0.52, t: 0, color: rgb, size: 0.038, g: -1.1, drag: 1 });
       }
     }
 
@@ -1240,22 +1490,46 @@
       ctx.scale(f * k, -k);
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
+      const fiery = (p.cnt?.circus?.flameBlade || 0) > 0 || (p.cnt?.circus?.dash || 0) > 0;
       const smash = sw.style === 'smash' || (!sw.style && sw.dur > 0.4);
-      // 拍风按技术动作区分：重杀橙色宽弧，平抽青色短平，吊/搓/放网细而淡
+      // 拍风按技术动作区分：重杀橙色宽弧，平抽青色短平，吊/搓/放网细而淡；拍刃燃焰时呈炽烈火弧
       const st = sw.style, soft = st === 'net' || st === 'tumble' || st === 'block' || st === 'drop';
-      const col = sw.q!=null&&sw.q<.4 ? '255,170,133' : sw.q>=.85 ? '190,255,218' : smash || st === 'kill' || st === 'halfsmash' ? '255,170,70' : st === 'drive' || st === 'push' ? '140,230,255' : st === 'tumble' ? '210,180,255' : look.swoosh || (look.hair === 'spiky' ? '255,130,130' : '120,220,255');
-      const width = smash ? 0.22 : st === 'kill' || st === 'halfsmash' || st === 'clear' || st === 'lift' ? 0.17 : soft ? 0.07 : 0.13;
+      const col = fiery ? '255,118,36' : sw.q!=null&&sw.q<.4 ? '255,170,133' : sw.q>=.85 ? '190,255,218' : smash || st === 'kill' || st === 'halfsmash' ? '255,170,70' : st === 'drive' || st === 'push' ? '140,230,255' : st === 'tumble' ? '210,180,255' : look.swoosh || (look.hair === 'spiky' ? '255,130,130' : '120,220,255');
+      const width = fiery ? 0.28 : smash ? 0.25 : st === 'drive' ? 0.20 : st === 'kill' || st === 'halfsmash' || st === 'clear' || st === 'lift' ? 0.18 : soft ? 0.07 : 0.13;
       for (let i = 1; i < pts.length; i++) {
         const u = 1 - i / pts.length;
-        const alpha=(soft ? .35 : .55)*u;
+        const alpha=(fiery ? .86 : soft ? .35 : smash || st === 'kill' ? .70 : st === 'drive' ? .66 : .55)*u;
         ctx.strokeStyle = `rgba(${col},${alpha})`;
         ctx.lineWidth = width * u;
         ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
+        if (fiery || smash || st === 'kill' || st === 'drive') {
+          ctx.strokeStyle = fiery ? `rgba(255,248,188,${.85 * u})` : st === 'drive' ? `rgba(235,252,255,${.62 * u})` : `rgba(255,250,232,${.58 * u})`;
+          ctx.lineWidth = width * (fiery ? .44 : st === 'drive' ? .32 : .34) * u;
+          ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
+        }
       }
       ctx.restore();
     }
 
-    drawShuttle(ctx, s, matchTime) {
+    drawServeShuttle(ctx,m) {
+      const p=m.players[m.server], time=p.swing?.serve?p.swing.t:0;
+      const cork=YY.serveCork2D(time), wrist=this.charOpts(p,m).pose?.W2;
+      // A predicted player's drawing can lead the server snapshot. While
+      // pinched, attach the cork to the wrist actually drawn this frame.
+      const pinched=time<=.025 && wrist;
+      const x=p.x+p.dir*(pinched?wrist[0]+.032:cork.x);
+      const y=pinched?p.y+wrist[1]-.074:cork.y;
+      this.drawShuttle(ctx,{...m.shuttle,x,y,serveDir:p.dir},m.time,m);
+      if(pinched){
+        const look=this.lookOf(m,p.idx), dir=(this.mirror?-1:1)*p.dir;
+        ctx.save();ctx.translate(this.sx(x),this.sy(y));ctx.scale(dir*this.sc,-this.sc);
+        ctx.strokeStyle=look.skin;ctx.lineWidth=.022;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(-.032,.078);ctx.quadraticCurveTo(-.012,.091,.004,.074);ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    drawShuttle(ctx, s, matchTime, m) {
       if(s.hide||s.veil>0)return;
       const k = this.sc;
       const X = this.sx(s.x), Y = this.sy(s.y);
@@ -1268,14 +1542,20 @@
         ctx.beginPath(); ctx.ellipse(X, this.sy(0), 0.09 * k, 0.025 * k, 0, 0, Math.PI * 2); ctx.fill();
       }
       let ang;
-      if (s.held) ang = Math.PI / 2;
+      if (s.held) ang = Math.PI / 2 - .18*(s.serveDir||0)*(this.mirror?-1:1);
       else if (!s.live) ang = 0.25;
       else ang = Math.atan2(-s.vy, this.mirror ? -s.vx : s.vx);
-      if(s.live&&s.geoPace>1&&!s.ctl)YY.SkillFX.geometryWake(ctx,X,Y,k,ang,s.geoPace,s.rainbow);
+      if(s.live&&s.geoPace>1&&!s.ctl){
+        const hitter=m&&Number.isInteger(s.lastHitter)?this.lookOf(m,s.lastHitter):null;
+        if(hitter?.prism&&YY.PrismArt)YY.PrismArt.wake(ctx,X,Y,k,ang,s.geoPace,s.rainbow);
+        else YY.SkillFX.geometryWake(ctx,X,Y,k,ang,s.geoPace,s.rainbow);
+      }
       if(s.live&&s.monkey&&!s.ctl)YY.SkillFX.miniWake(ctx,X,Y,k,ang,this.time,s.monkey);
       if (s.rocket || s.gold) YY.MarketArt.shuttleWake(ctx,s,X,Y,ang,k,this.time);
       if (s.live && s.shot === 'tumble' && Math.abs(s.x) < 1.2) ang += this.time * 28; // 搓球：翻着跟头过网
-      const R = C.SHUTTLE_R * k; // 球头半径与碰撞一致
+      // Ease from hand scale to the gameplay collision radius on serve launch.
+      const launch = s.isServe && s.vy>0 ? clamp((s.y-.9)/.38,0,1) : 1;
+      const R = k * lerp(.019,C.SHUTTLE_R,s.held?0:launch);
       if(s.live&&s.nf?.paper&&YY.SkillFX?.paperBody){
         const state=YY.paperAero(s.x,s.nf.paper);
         YY.SkillFX.paperBody(ctx,X,Y,ang,clamp(k*.17,5.2,10),state,s.nf);
@@ -1287,23 +1567,29 @@
         YY.SkillFX.rainbowTag?.(ctx,X,Y,idx,matchTime);
         return;
       }
-      const sz = R / 3;
-      if (s.live && spd > 14) {
+      const sz = R / (s.held ? 3 : 3+.65*launch);
+      if (s.live && !s.circusFlame && (spd > 14 || s.fire || (s.shot === 'drive' && spd > 10.5))) {
+        const fiery = !!s.fire, driveGlow = !fiery && s.shot === 'drive';
         ctx.globalCompositeOperation = 'lighter';
-        const gr = ctx.createRadialGradient(X, Y, 0, X, Y, sz * 16);
-        gr.addColorStop(0, 'rgba(255,200,120,0.55)'); gr.addColorStop(1, 'rgba(255,120,60,0)');
-        ctx.fillStyle = gr; ctx.fillRect(X - sz * 16, Y - sz * 16, sz * 32, sz * 32);
+        const gr = ctx.createRadialGradient(X, Y, 0, X, Y, sz * (fiery ? 26 : driveGlow ? 19 : 16));
+        gr.addColorStop(0, fiery ? 'rgba(255,248,185,0.88)' : driveGlow ? 'rgba(225,252,255,0.72)' : 'rgba(255,200,120,0.55)');
+        if (fiery) gr.addColorStop(.45, 'rgba(255,112,32,0.55)');
+        else if (driveGlow) gr.addColorStop(.45, 'rgba(96,216,255,0.42)');
+        gr.addColorStop(1, driveGlow ? 'rgba(40,160,255,0)' : 'rgba(255,60,20,0)');
+        const r = sz * (fiery ? 26 : driveGlow ? 19 : 16);
+        ctx.fillStyle = gr; ctx.fillRect(X - r, Y - r, r * 2, r * 2);
         ctx.globalCompositeOperation = 'source-over';
       }
       ctx.save();
       ctx.translate(X, Y);
       ctx.rotate(ang);
-      const wob = s.live ? Math.sin(this.time * 40) * 0.6 : 0;
+      const wob = s.live ? Math.sin(this.time * 40) * sz * 0.6 : 0;
+      if(s.live&&s.circusFlame)YY.SkillFX?.shuttleEmbers?.(ctx,sz,this.time,false);
       const sk = ctx.createLinearGradient(-14 * sz, 0, -2 * sz, 0);
       sk.addColorStop(0, 'rgba(232,238,250,0.95)'); sk.addColorStop(1, '#ffffff');
       ctx.fillStyle = sk;
       ctx.strokeStyle = 'rgba(140,150,175,0.9)';
-      ctx.lineWidth = 0.8;
+      ctx.lineWidth = clamp(R*.36,.45,.95);
       ctx.beginPath();
       ctx.moveTo(-2 * sz, -2.3 * sz);
       ctx.lineTo(-14 * sz, -6.4 * sz - wob);
@@ -1322,15 +1608,18 @@
       ctx.beginPath(); ctx.arc(R * 0.3, -R * 0.3, R * 0.4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#e04848';
       ctx.fillRect(-2.4 * sz, -2.6 * sz, 1.3 * sz, 5.2 * sz);
+      if(s.live&&s.circusFlame)YY.SkillFX?.shuttleEmbers?.(ctx,sz,this.time,true);
       ctx.restore();
     }
 
     drawTrail(ctx, tr = this.trail, kind = this.trailKind, fire = this.trailFire) {
       if (tr.length < 3) return;
       const pts = tr.map((p) => [this.sx(p.x), this.sy(p.y), p.v]);
-      const fast = fire || kind === 'geoBoost' || kind === 'vineBoost' || pts[pts.length - 1][2] > 15;
+      const smashTrail = kind === 'smash' || kind === 'kill';
+      const driveTrail = kind === 'drive';
+      const fast = fire || smashTrail || (driveTrail && pts[pts.length - 1][2] > 9) || kind === 'geoBoost' || kind === 'vineBoost' || pts[pts.length - 1][2] > 15;
       const n = pts.length;
-      const wMax = (kind === 'rocket' ? .105 : fire ? 0.28 : fast ? 0.16 : 0.08) * this.sc;
+      const wMax = Math.min(fire ? 11 : 6.5, (kind === 'rocket' ? .085 : fire ? .22 : smashTrail ? .105 : driveTrail ? .096 : fast ? .09 : .064) * this.sc);
       const left = [], right = [];
       for (let i = 0; i < n; i++) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
@@ -1341,7 +1630,9 @@
         left.push([pts[i][0] + nx * w, pts[i][1] + ny * w]);
         right.push([pts[i][0] - nx * w, pts[i][1] - ny * w]);
       }
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha *= fast ? .68 : .78;
       const head = pts[n - 1], tail = pts[0];
       const gr = ctx.createLinearGradient(tail[0], tail[1], head[0], head[1]);
       if (fire) { gr.addColorStop(0, 'rgba(255,30,0,0)'); gr.addColorStop(0.5, 'rgba(255,90,20,0.75)'); gr.addColorStop(1, 'rgba(255,230,120,1)'); }
@@ -1350,7 +1641,8 @@
       else if (kind === 'meteor') { gr.addColorStop(0, 'rgba(255,200,60,0)'); gr.addColorStop(0.5, 'rgba(255,226,122,0.7)'); gr.addColorStop(1, 'rgba(255,255,230,1)'); }
       else if (kind === 'rocket') { gr.addColorStop(0,'#ff843300'); gr.addColorStop(.58,'#ff954658'); gr.addColorStop(1,'#ffdcaaad'); }
       else if (kind === 'tumble') { gr.addColorStop(0, 'rgba(160,110,255,0)'); gr.addColorStop(1, 'rgba(210,180,255,0.75)'); }
-      else if (kind === 'push' || kind === 'drive') { gr.addColorStop(0, 'rgba(80,200,255,0)'); gr.addColorStop(1, 'rgba(170,235,255,0.75)'); }
+      else if (kind === 'drive') { gr.addColorStop(0, 'rgba(40,185,255,0)'); gr.addColorStop(0.55, 'rgba(115,228,255,0.72)'); gr.addColorStop(1, 'rgba(235,252,255,0.96)'); }
+      else if (kind === 'push' || kind === 'flatclear') { gr.addColorStop(0, 'rgba(80,200,255,0)'); gr.addColorStop(1, 'rgba(170,235,255,0.78)'); }
       else if (fast) { gr.addColorStop(0, 'rgba(255,60,40,0)'); gr.addColorStop(0.6, 'rgba(255,140,60,0.55)'); gr.addColorStop(1, 'rgba(255,240,200,0.95)'); }
       else { gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(220,240,255,0.55)'); }
       ctx.fillStyle = gr;
@@ -1359,11 +1651,21 @@
       for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
       ctx.closePath();
       ctx.fill();
-      if (fast) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); pts.slice(-8).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+      if (fast && this.quality && !this.reducedEffects) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha *= fire ? 0.78 : 0.45;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(3, wMax * (fire ? 1.85 : 1.35));
+        ctx.strokeStyle = gr;
+        ctx.beginPath(); pts.slice(fire ? -16 : -10).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+        ctx.restore();
       }
-      ctx.globalCompositeOperation = 'source-over';
+      if (fast) {
+        ctx.strokeStyle = fire ? 'rgba(255,252,212,0.96)' : smashTrail ? 'rgba(255,253,236,0.92)' : driveTrail ? 'rgba(236,252,255,0.88)' : 'rgba(255,255,255,0.68)'; ctx.lineWidth = fire ? 3.2 : smashTrail ? 2.4 : driveTrail ? 2.0 : 1.6;
+        ctx.beginPath(); pts.slice(fire ? -14 : smashTrail ? -11 : driveTrail ? -10 : -8).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     drawColumns(ctx, dt, project) {
@@ -1693,6 +1995,23 @@
             ctx.restore(); ctx.globalAlpha = 1;
             break;
           }
+          case 'cone': {
+            // 沿出球方向的音爆压缩环 + 锐利中心穿透芒（凸显重杀/抽球爆发方向感）
+            const mx = this.mirror ? -1 : 1;
+            const ang = Math.atan2(-Math.sin(q.ang || 0), mx * Math.cos(q.ang || 0));
+            const r = q.size * k;
+            ctx.save(); ctx.translate(X, Y); ctx.rotate(ang);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(${q.color},${a * .92})`;
+            ctx.lineWidth = Math.max(1.4, 3.2 * a);
+            ctx.beginPath(); ctx.ellipse(r * (.22 + u * .55), 0, r * (.24 + u * .45), r * (.68 + u * 1.9), 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,252,235,${a * .95})`;
+            ctx.lineWidth = Math.max(1.2, 2.2 * a);
+            ctx.beginPath(); ctx.moveTo(-r * .15, 0); ctx.lineTo(r * (1.2 + u * 2.1), 0); ctx.stroke();
+            ctx.restore();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
           case 'ring': {
             const r = q.size * k * (1 + u * 5);
             ctx.strokeStyle = `rgba(${q.color},${a})`; ctx.lineWidth = Math.max(1, 4 * a);
@@ -1790,16 +2109,25 @@
           p.y + halfH > b.y && p.y - halfH < b.y + b.h;
         const nearby = positions.filter(p => !reserved.some(b => overlaps(p, b)));
         const free = nearby.filter(p => !controls.some(b => overlaps(p, b)));
-        const spot = free.find(p => p.slot === notice.slot) || free[0] || nearby[0];
+        const coversBall=spot=>this.nativeMotion?.shuttles.some(s=>{
+          const dx=Math.max(0,Math.abs(s.x-spot.x)-halfW),dy=Math.max(0,Math.abs(s.y-spot.y)-halfH);
+          return Math.hypot(dx,dy)<Math.min(10,s.r*.48);
+        });
+        // Choose a readable position once. The grade should not cover the
+        // striker's face, nor jump between sides as the shuttle flies on.
+        const actor=m.players[player],head=project(actor.x,actor.y+1.59,actor.z||0);
+        const radius=(head.k||this.sc*this.cam.z)*.26;
+        const face={x:head.x-radius,y:head.y-radius,w:2*radius,h:2*radius};
+        const spot = free.find(p=>p.slot===notice.slot) ||
+          free.find(p=>!coversBall(p)&&!overlaps(p,face)) || free.find(p=>!coversBall(p)) || free[0] || nearby[0];
         if (!spot) continue;
         notice.slot = spot.slot;
-        const shuttleNear = this.nativeMotion?.shuttles.some(s => {
-          const dx = Math.max(0, Math.abs(s.x - spot.x) - halfW);
-          const dy = Math.max(0, Math.abs(s.y - spot.y) - halfH);
-          return Math.hypot(dx, dy) < Math.min(10, s.r * .48);
-        });
-        const alpha = Math.min(1, .6 + age * 6, (HIT_NOTICE_TIME - age) / .24);
+        const shuttleNear=coversBall(spot);
+        const alpha = Math.min(1, .82 + age * 6, (HIT_NOTICE_TIME - age) / .24);
         ctx.globalAlpha = alpha * (shuttleNear ? .58 : 1);
+        if(!shuttleNear){
+          ctx.fillStyle='#091b2db5';rr(ctx,spot.x-halfW,spot.y-halfH,2*halfW,2*halfH,halfH*.6);ctx.fill();
+        }
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#081526ed';
         ctx.fillStyle = color;
@@ -1936,31 +2264,44 @@
         const pg=ctx.createRadialGradient(ax,ay,ar*.4,ax,ay,ar*1.45);
         pg.addColorStop(0,look.shirt+'44');pg.addColorStop(1,look.shirt+'00');
         ctx.fillStyle=pg;ctx.beginPath();ctx.arc(ax,ay,ar*1.45,0,Math.PI*2);ctx.fill();
-        ctx.save();ctx.beginPath();ctx.arc(ax,ay,ar,0,Math.PI*2);ctx.clip();ctx.drawImage(this.portraitOf(look),ax-ar,ay-ar,ar*2,ar*2);ctx.restore();
+        ctx.save();ctx.beginPath();ctx.arc(ax,ay,ar,0,Math.PI*2);ctx.clip();if(p.cupDealer&&YY.drawDealerAvatar)YY.drawDealerAvatar(ctx,ax,ay,ar);else ctx.drawImage(this.portraitOf(look),ax-ar,ay-ar,ar*2,ar*2);ctx.restore();
         ctx.lineWidth=1.6;ctx.strokeStyle=look.shirt;ctx.beginPath();ctx.arc(ax,ay,ar,0,Math.PI*2);ctx.stroke();
         const energySkill=p.kit?.act ? p.kit.act.find(Boolean) : p.skill;
         if(m.skillsOn&&energySkill)this.drawEnergy(ctx,p,ax,ay,ar,energySkill);
         const slot=Math.min(128,side*.37),inset=cx+(left?-1:1)*(center/2+7);
         const used=o.meterFor?.length===1&&o.meterFor[0]===i
           ? YY.SkillFX?.sketchPage(this,ctx,m,o,left?inset-slot:inset,by+3,slot,bh*.55)||0 : 0;
-        fit(identity?.nickname||m.names[i],nx,by+bh*.2,u*.58,tw-used,(skin?.text||'#f4faff'),800,align);
-        fit(look.name+' · 体力 '+Math.round(p.stamina??100),nx,by+bh*.43,u*.44,tw-used,(skin?.sub||'#b9d4e1'),600,align);
+        fit(o.scoreboardNames?.[i]||identity?.nickname||m.names[i],nx,by+bh*.2,u*.58,tw-used,(skin?.text||'#f4faff'),800,align);
+        const state=YY.staminaState(p);
+        fit((p.cupDealer?'':look.name+' · ')+'体力 '+Math.round(p.stamina??100)+(state.low?' !':''),nx,by+bh*.43,u*.44,tw-used,state.low?'#ff9885':(skin?.sub||'#b9d4e1'),state.low?800:600,align);
         // 只在有真实玩家身份时显示第三行，避免本机/AI 对局把昵称重复两遍。
         const metaY=by+bh*.73,identitySize=Math.max(9,u*.42);
         const note=m.phase==='rally'&&this.skillNotices[i]?.until>this.time;
         const noteSize=Math.max(10,Math.round(u*.5)), noteWidth=Math.min(side*.56,17*noteSize);
         if(identity?.id)fit('ID '+identity.id,edge,metaY,identitySize,side-24-(note?noteWidth+6:0),(skin?.dim||'#83b5c8'),500,align);
         if(note)this.drawSkillNotice(ctx,i,inset,metaY,noteSize,identity?.id?noteWidth:side-22,left?'right':'left');
-        const sw=side-25,sh=4,sy=by+bh-9.5,sx=left?bx+12:bx+bw-12-sw,r=clamp((p.stamina??100)/C.STAM_MAX,0,1),state=YY.staminaState(p);
-        ctx.fillStyle='rgba(4,10,18,0.72)';rr(ctx,sx,sy,sw,sh,2);ctx.fill();
+        const sw=side-25,sh=5.5,sy=by+bh-10.5,sx=left?bx+12:bx+bw-12-sw,r=state.ratio;
+        ctx.fillStyle='rgba(4,10,18,0.78)';rr(ctx,sx,sy,sw,sh,2.5);ctx.fill();
         const history=this.staminaDisplay||(this.staminaDisplay=[]),last=history[i]||{value:r,t:this.time},ghost=Math.max(r,last.value-Math.max(0,this.time-last.t)*.36);history[i]={value:ghost,t:this.time};
-        ctx.fillStyle='#ffe8c16b';rr(ctx,left?sx:sx+sw-sw*ghost,sy,Math.max(0,sw*ghost),sh,2);ctx.fill();
+        ctx.fillStyle='#ffe8c16b';rr(ctx,left?sx:sx+sw-sw*ghost,sy,Math.max(0,sw*ghost),sh,2.5);ctx.fill();
         if(r>.01){
           const fillX=left?sx:sx+sw-sw*r,fillW=sw*r;
-          ctx.fillStyle=state.color;rr(ctx,fillX,sy,fillW,sh,2);ctx.fill();
-          ctx.fillStyle='rgba(255,255,255,0.45)';ctx.fillRect(fillX,sy,fillW,1);
+          ctx.fillStyle=state.color;rr(ctx,fillX,sy,fillW,sh,2.5);ctx.fill();
+          ctx.fillStyle='rgba(255,255,255,0.45)';ctx.fillRect(fillX,sy,fillW,1.2);
+          if(state.recovering){
+            const sweep=(this.time*1.35)%1,hx=fillX+fillW*sweep,hw=Math.min(22,fillW*.35);
+            const g=ctx.createLinearGradient(hx-hw,0,hx+hw,0);
+            g.addColorStop(0,'rgba(210,255,235,0)');g.addColorStop(.5,'rgba(210,255,235,0.58)');g.addColorStop(1,'rgba(210,255,235,0)');
+            ctx.fillStyle=g;ctx.fillRect(Math.max(fillX,hx-hw),sy,Math.min(fillX+fillW,hx+hw)-Math.max(fillX,hx-hw),sh);
+          }
         }
-        ctx.fillStyle='#ecfff8cc';ctx.fillRect(left?sx+sw*C.STAM_FRESH/C.STAM_MAX:sx+sw-sw*C.STAM_FRESH/C.STAM_MAX,sy-1.2,1.2,sh+2.4);
+        if(state.low){
+          const pulse=.35+.45*Math.sin(this.time*9)**2;
+          ctx.strokeStyle=`rgba(255,112,96,${pulse})`;ctx.lineWidth=1.2;rr(ctx,sx-.5,sy-.5,sw+1,sh+1,3);ctx.stroke();
+        }
+        const lowMark=(C.STAM_LOW||22)/C.STAM_MAX,freshMark=C.STAM_FRESH/C.STAM_MAX;
+        ctx.fillStyle='#ffb8a8cc';ctx.fillRect(left?sx+sw*lowMark:sx+sw-sw*lowMark,sy-1,1.1,sh+2);
+        ctx.fillStyle='#ecfff8dd';ctx.fillRect(left?sx+sw*freshMark:sx+sw-sw*freshMark,sy-1.4,1.3,sh+2.8);
         const px=cx+(left?-1:1)*center*.265,age=this.time-this.scorePop[i],pop=age<.5?1+Math.sin(age/.5*Math.PI)*.2:1;
         ctx.save();ctx.translate(px,by+bh*.46);ctx.scale(pop,pop);
         ctx.font=canvasFont(Math.round(u*1.28), 900, NUMF);ctx.textAlign='center';ctx.textBaseline='middle';
@@ -2039,22 +2380,25 @@
         ctx.fillStyle=look.shirt; ctx.fillRect(x,top,3,rowH-1);
         const ax=x+u*.98, ay=top+u*.99, ar=u*.50;
         ctx.save(); ctx.beginPath(); ctx.arc(ax,ay,ar,0,Math.PI*2); ctx.clip();
-        ctx.drawImage(this.portraitOf(look),ax-ar,ay-ar,ar*2,ar*2); ctx.restore();
+        if(p.cupDealer&&YY.drawDealerAvatar)YY.drawDealerAvatar(ctx,ax,ay,ar);else ctx.drawImage(this.portraitOf(look),ax-ar,ay-ar,ar*2,ar*2); ctx.restore();
         const skill=p.kit?.act?.find(Boolean) || p.skill;
         if (m.skillsOn && skill) this.drawEnergy(ctx,p,ax,ay,ar,skill);
         const nameX=x+u*1.91, scoreX=x+w-u*1.05, room=Math.max(12,scoreX-u*.99-nameX);
-        label(m.identities?.[i]?.nickname || m.names[i],nameX,top+.62*u,u*.73,skin?.text || '#fff8ec',room,'left',800);
+        label(o.scoreboardNames?.[i] || m.identities?.[i]?.nickname || m.names[i],nameX,top+.62*u,u*.73,skin?.text || '#fff8ec',room,'left',800);
+        const sState=YY.staminaState(p);
         if (m.phase==='rally' && this.skillNotices[i]?.until>this.time)
           this.drawSkillNotice(ctx,i,nameX,top+1.36*u,Math.max(9,u*.55),room,'left');
-        else label(look.name+' · 体力 '+Math.round(p.stamina??100),nameX,top+1.36*u,Math.max(9,u*.52),skin?.sub || '#bfd2df',room);
+        else label((p.cupDealer?'':look.name+' · ')+'体力 '+Math.round(p.stamina??100)+(sState.low?' !':''),nameX,top+1.36*u,Math.max(9,u*.52),sState.low?'#ff9885':(skin?.sub || '#bfd2df'),room,'left',sState.low?800:600);
         const age=this.time-this.scorePop[i], pop=age<.5?1+Math.sin(age/.5*Math.PI)*.18:1;
         ctx.save(); ctx.translate(scoreX,top+u*.83); ctx.scale(pop,pop);
         ctx.font=canvasFont(Math.round(u*1.28),900,NUMF); ctx.textAlign='center'; ctx.fillStyle='#fff6dc';
         ctx.fillText(String(m.score[i]),0,0,u*1.78); ctx.restore();
         if (m.server===i && (m.phase==='serve' || m.phase==='rally')) this.shuttleIcon(ctx,scoreX,top+u*1.65,u*.23);
-        const barW=w-u*2.2-(nameX-x);
-        ctx.fillStyle='#071321'; ctx.fillRect(nameX,top+u*1.77,barW,2);
-        ctx.fillStyle=YY.staminaState(p).color; ctx.fillRect(nameX,top+u*1.77,barW*clamp((p.stamina??100)/C.STAM_MAX,0,1),2);
+        const barW=w-u*2.2-(nameX-x), barY=top+u*1.73, barH=3.5;
+        ctx.fillStyle='#071321'; ctx.fillRect(nameX,barY,barW,barH);
+        ctx.fillStyle=sState.color; ctx.fillRect(nameX,barY,barW*sState.ratio,barH);
+        ctx.fillStyle='#ffb8a8cc'; ctx.fillRect(nameX+barW*(C.STAM_LOW||22)/C.STAM_MAX,barY-.5,1,barH+1);
+        ctx.fillStyle='#ecfff8dd'; ctx.fillRect(nameX+barW*C.STAM_FRESH/C.STAM_MAX,barY-.8,1.1,barH+1.6);
         let detailY=top+u*2.1;
         for (const line of lines) {
           label(line.text,x+8,detailY+u*.34,Math.max(9,u*.55),line.color || skin?.dim || '#a9bfce',w-16);
@@ -2155,27 +2499,65 @@
       }
       c.veil = c.veil == null ? veil : c.veil + (veil - c.veil) * Math.min(1, dt * 14);
       ctx.save();
-      const enter = clamp(c.t / .16, 0, 1), pop = 1 + (1 - enter) * .22;
+      const enter = clamp(c.t / .16, 0, 1), ease = 1 - (1 - enter) ** 3, pop = 1 + (1 - ease) * .26;
       const cx = x + w / 2, cy = y + h / 2, rad = h / 2;
+      const dir = c.left ? 1 : -1;
+      const shortName = YY.SKILLS?.[c.id]?.short || '';
       ctx.globalAlpha = opacity * c.veil;
-      // 入场扩散细光环（纯图标、无文字，与赛场折光视觉统一）
+      // 入场斜切流光尾迹 + 扩散能量环
       if (enter < 1) {
         ctx.save();
-        ctx.globalAlpha *= (1 - enter) * .65;
-        ctx.strokeStyle = c.color; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(cx, cy, rad * (1 + enter * .65), 0, Math.PI * 2); ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha *= (1 - enter) * .78;
+        ctx.strokeStyle = c.color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, rad * (1 + enter * .85), 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#fff9e6'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(cx, cy, rad * (.85 + enter * .5), 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
-      ctx.translate(cx, cy); ctx.scale(pop, pop); ctx.translate(-cx, -cy);
-      // 锐利切角菱徽底 + 柔光径向衬底
-      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
-      g.addColorStop(0, 'rgba(22,42,66,0.88)'); g.addColorStop(1, 'rgba(6,13,26,0.86)');
+      // 技能名称轻盈流光丝带（向内延展，不抢视线）
+      if (shortName) {
+        const fs = clamp(Math.round(h * 0.34), 10, 14);
+        ctx.font = canvasFont(fs, 800);
+        const tw = ctx.measureText(shortName).width;
+        const rw = (tw + 20) * ease, rx = c.left ? x + w - 4 : x + 4 - rw;
+        const rg = ctx.createLinearGradient(c.left ? rx : rx + rw, cy, c.left ? rx + rw : rx, cy);
+        rg.addColorStop(0, 'rgba(8,18,34,0.88)'); rg.addColorStop(0.75, 'rgba(12,26,46,0.72)'); rg.addColorStop(1, 'rgba(12,26,46,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(rx + 4, y + h * 0.16); ctx.lineTo(rx + rw, y + h * 0.16);
+        ctx.lineTo(rx + rw - 4, y + h * 0.84); ctx.lineTo(rx, y + h * 0.84); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = c.color;
+        ctx.fillRect(rx + 2, y + h * 0.16, Math.max(0, rw - 6), 1.4);
+        ctx.fillRect(rx, y + h * 0.84 - 1.2, Math.max(0, rw - 6), 1.2);
+        if (ease > 0.35) {
+          ctx.save(); ctx.globalAlpha *= clamp((ease - 0.35) / 0.4, 0, 1);
+          ctx.fillStyle = '#fff9ef'; ctx.textAlign = c.left ? 'left' : 'right'; ctx.textBaseline = 'middle';
+          ctx.fillText(shortName, c.left ? x + w + 6 : x - 6, cy + 0.5);
+          ctx.restore();
+        }
+      }
+      ctx.translate(cx + dir * (1 - ease) * -10, cy); ctx.scale(pop, pop); ctx.translate(-cx, -cy);
+      // 锐利切角菱徽底 + 角色技色径向辉光 + 扫光高光
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad * 1.15);
+      g.addColorStop(0, 'rgba(28,50,76,0.94)'); g.addColorStop(0.72, 'rgba(9,19,36,0.92)'); g.addColorStop(1, 'rgba(4,10,22,0.94)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(x + 5, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w - 5, y + h); ctx.lineTo(x, y + h); ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = c.color; ctx.lineWidth = 1.6; ctx.stroke();
-      YY.SkillIcons?.draw(ctx, c.id, cx, cy, h * .58, c.color);
+      ctx.save(); ctx.clip();
+      const swx = x + ((c.t * 2.4) % 1.4 - 0.2) * w;
+      const sg = ctx.createLinearGradient(swx - 8, y, swx + 8, y + h);
+      sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,250,225,0.28)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg; ctx.fillRect(x, y, w, h);
+      ctx.restore();
+      ctx.strokeStyle = c.color; ctx.lineWidth = 1.9; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,252,238,0.45)'; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x + 7, y + 2); ctx.lineTo(x + w - 2.5, y + 2); ctx.lineTo(x + w - 7, y + h - 2); ctx.lineTo(x + 2.5, y + h - 2); ctx.closePath();
+      ctx.stroke();
+      YY.SkillIcons?.draw(ctx,c.id,cx,cy,h*.60,c.color,m?this.lookOf(m,c.left!==this.mirror?0:1):undefined);
       ctx.restore();
     }
     /** 风向标（右上角）与风的流线 */
@@ -2403,14 +2785,45 @@
         const a = 1 - L.t / L.life;
         const x=this.sx(L.x),y=this.sy(L.y);
         const angle=Math.atan2(-L.vy,this.mirror?-L.vx:L.vx),k=this.sc;
-        ctx.strokeStyle=`rgba(255,241,204,${.78*a})`;ctx.lineWidth=Math.max(1,k*.033*a);
-        ctx.beginPath();
-        for(const side of [-1,0,1]){
-          const ang=angle+side*.17,cs=Math.cos(ang),sn=Math.sin(ang);
-          const start=(.11+L.t*4)*k,end=start+(side?.36:.66)*a*k;
-          ctx.moveTo(x+cs*start,y+sn*start);ctx.lineTo(x+cs*end,y+sn*end);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        const rays = L.heavy ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
+        const edgeCol = L.color || '255,214,132', coreCol = L.core || '255,250,224';
+        for(const side of rays){
+          const ang=angle+side*(L.heavy?.13:.17),cs=Math.cos(ang),sn=Math.sin(ang);
+          const start=(.10+L.t*4.6)*k,end=start+(side===0?(L.heavy?.92:.70):Math.abs(side)===1?.48:.32)*a*k;
+          ctx.strokeStyle=side===0?`rgba(${coreCol},${.88*a})`:`rgba(${edgeCol},${.65*a})`;
+          ctx.lineWidth=Math.max(1.1,k*(side===0?.038:.022)*a);
+          ctx.beginPath();ctx.moveTo(x+cs*start,y+sn*start);ctx.lineTo(x+cs*end,y+sn*end);ctx.stroke();
         }
-        ctx.stroke();
+        if (L.heavy && a > .35) {
+          const vg = ctx.createRadialGradient(this.W/2, this.H/2, Math.min(this.W, this.H) * .34, this.W/2, this.H/2, Math.max(this.W, this.H) * .72);
+          vg.addColorStop(0, 'rgba(255,190,80,0)');
+          vg.addColorStop(1, `rgba(255,168,64,${.16 * (a - .35) / .65})`);
+          ctx.fillStyle = vg; ctx.fillRect(0, 0, this.W, this.H);
+        }
+        ctx.restore();
+      }
+      if (this.speedTag) {
+        const st = this.speedTag;
+        st.t += dt;
+        if (st.t >= st.life) { this.speedTag = null; }
+        else {
+          const u = st.t / st.life, pt = this.screenPoint(st.x, st.y + u * .35);
+          const pop = u < .14 ? .65 + (u / .14) * .45 : 1, alpha = u > .68 ? (1 - u) / .32 : 1;
+          const sz = Math.round(clamp(this.H * (st.heavy ? .038 : .032), 12, 18) * pop);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = canvasFont(sz, 900, NUMF, 'italic');
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(8,14,28,0.82)';
+          const tx = clamp(pt.x, 44, this.W - 44), ty = clamp(pt.y, 46, this.H - 36);
+          ctx.strokeText(st.text, tx, ty);
+          ctx.fillStyle = st.color;
+          ctx.fillText(st.text, tx, ty);
+          ctx.restore();
+        }
       }
     }
 
@@ -2438,7 +2851,7 @@
       const half = m.sk && m.sk.half, offT = half && Math.abs(half[0] + half[1] - 2 * C.HALF) < 0.01 ? (half[0] - half[1]) / 2 : 0;
       this.netOff = (this.netOff || 0) + (offT - (this.netOff || 0)) * Math.min(1, dt * 6);
       if (Math.abs(this.netOff - offT) < 0.002) this.netOff = offT;
-      if (!o.fixedCamera) this.updateCam(m, dt);
+      if (!o.fixedCamera || o.replayCam) this.updateCam(m, dt, o);
 
       this.applyCam(0.45);
       const st = this.vst;
@@ -2451,6 +2864,7 @@
       const nearTop = Math.round(this.nearTop * this.V.dpr) / this.V.dpr;
       ctx.drawImage(this.near, 0, nearTop, this.W, this.H - nearTop);
       if (v.drawNear) v.drawNear(ctx, this, this.time, this.vst, dt);
+      if(effects)this.courtAtmosphere(ctx,this.time);
       YY.SkillFX?.sketchStill(this,m,o);
 
       if (o.zone) this.drawZone(ctx, o.zone, 1);
@@ -2498,7 +2912,32 @@
       this.marketFx(m,dt);
       if(!this.clubVision.hidden)this.marketBall(m,dt);
       for(const p of solidHumans)this.drawMarketAura(ctx,p);
-      for (const p of solidHumans) this.drawShadow(ctx, p);
+      for (const p of solidHumans) {
+        this.drawShadow(ctx, p);
+        if(effects&&p.onGround&&p===m.players[p.idx]){
+          const pose=this.charOpts(p,m).pose;
+          if(pose)for(const f of [pose.F1,pose.F2]){
+            const load=clamp(1-f[1]/.125,0,1);
+            if(!load)continue;
+            ctx.save();ctx.globalAlpha*=load*.35;ctx.fillStyle='#051725';
+            ctx.beginPath();ctx.ellipse(this.sx(p.x+p.dir*(f[0]+.036)),this.gy+.5,this.sc*.153,this.sc*.031,0,0,Math.PI*2);ctx.fill();ctx.restore();
+          }
+        }
+        if (m.phase === 'rally' && p.stamina != null) {
+          const st = YY.staminaState(p);
+          if (st.low || st.recovering) {
+            const X = this.sx(p.x), Y = this.sy(0), k = this.sc;
+            ctx.save();
+            ctx.strokeStyle = st.color;
+            ctx.globalAlpha = st.recovering ? .48 : (.24 + .18 * Math.sin(this.time * 8) ** 2);
+            ctx.lineWidth = Math.max(1.5, k * .028);
+            ctx.beginPath();
+            ctx.ellipse(X, Y, k * .46, k * .11, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.ratio);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
       this.drawGearTraits(ctx,m,'shoe');
       this.drawColumns(ctx, dt);
       YY.SkillFX?.clubCourt?.(ctx,m,(x,y)=>({x:this.sx(x),y:this.sy(y),k:this.sc}),false);
@@ -2508,13 +2947,18 @@
       this.netWob = Math.max(0, this.netWob - dt * 1.8);
 
       const s = m.shuttle;
-      if(this.clubVision.hidden||s.hide||s.veil>0)this.trail=[];
-      if(this.clubVision.hidden||s.hide||s.veil>0){}
-      else if (!(dt > 0)) { /* 暂停时拖尾保持原样（镜像假球的拖尾同样只在时间推进时更新） */ }
-      else if (s.live) {
-        this.trail.push({ x: s.x, y: s.y, v: s.speed || 0 });
-        if (this.trail.length > 22) this.trail.shift();
-      } else if (this.trail.length) this.trail.splice(0, 2);
+      if(this.clubVision.hidden || s.hide || s.veil>0) this.trail.length=0;
+      else if(dt>0 && s.live) {
+        // Start a fresh ribbon on every contact, including device returns.
+        // Bound its duration in seconds so 30 Hz and 60 Hz show the same arc.
+        const last=this.trail.at(-1);
+        if(last && (last.hit!==m.hitCount || (last.ver!==s.ver && !(s.circusFlame && last.owner===s.lastHitter)) || last.owner!==s.lastHitter ||
+          Math.hypot(s.x-last.x,s.y-last.y)>2.4))this.trail.length=0;
+        const t=this.time;
+        this.trail.push({x:s.x,y:s.y,v:s.speed||0,t,hit:m.hitCount,ver:s.ver,owner:s.lastHitter});
+        const life=this.reducedEffects?.12:s.speed>15?.155:.20;
+        while(this.trail.length>22 || t-this.trail[0].t>life)this.trail.shift();
+      } else if(dt>0 && this.trail.length) this.trail.splice(0, 2);
 
       for (const p of m.players) {
         if (m.practice && !m.tutorial && !m.sparring && p.idx === 1) { if (!m.hideOpp) this.drawMachine(ctx, p); continue; }
@@ -2529,14 +2973,16 @@
           const gh = gs[i];
           gh.t += dt;
           if (gh.t > 0.2) { gs.splice(i, 1); continue; }
-          ctx.globalAlpha = bodyAlpha * 0.28 * (1 - gh.t / 0.2) * ((i + 1) / gs.length);
+          ctx.globalAlpha = bodyAlpha * 0.15 * (1 - gh.t / 0.2) * ((i + 1) / gs.length);
           this.drawCharAt(ctx, gh.p, look, this.charOpts(gh.p, m, { flat: gh.tint || look.shirt }));
         }
         ctx.globalAlpha = bodyAlpha;
-        if (!(YY.SkillFX && YY.SkillFX.pose(this, ctx, p, look, m))) this.drawCharAt(ctx, p, look, this.charOpts(p, m));
+        const customPose=YY.SkillFX?.pose(this,ctx,p,look,m);
+        const options=customPose?null:this.charOpts(p,m);
+        if(!customPose)this.drawCharAt(ctx,p,look,options);
         if(m.phase==='rally'&&p.buff?.jawSlow>0)YY.SkillFX?.jawStatus(ctx,this.sx(p.x),this.sy(p.y),this.sc,p.buff,m.time);
         if(p.buff&&YY.SkillFX?.prismStatus)YY.SkillFX.prismStatus(ctx,this.sx(p.x),this.sy(p.y),this.sc,p.buff,m.time);
-        this.drawSwoosh(ctx, p, look);
+        if(!options?.boneTail)this.drawSwoosh(ctx, p, look);
         if (o.labels && o.labels[p.idx]) {
           const X = this.sx(p.x), Y = this.sy(p.y + 2.2);
           const fs = Math.round(Math.max(11, 0.19 * this.sc) * this.hudK);
@@ -2549,12 +2995,17 @@
         }
         ctx.restore();
       }
-      this.trailFire = false;
+      this.trailFire = !!(s.live && s.fire && !s.circusFlame);
       this.trailKind = s.live ? s.geoPace>1?'geoBoost':s.vinePace>1?'vineBoost':s.shot : null;
       if (this.ballFx && s.rocket!=='dive') this.trailKind = 'rocket';
       if(!this.clubVision.hidden){ctx.save();if(this.clubVision.ghost)ctx.globalAlpha*=.24;this.drawTrail(ctx);ctx.restore();}
       if (YY.SkillFX && m.ents) YY.SkillFX.air(this, ctx, m, o, dt);
-      if(!this.clubVision.hidden){ctx.save();if(this.clubVision.ghost)ctx.globalAlpha*=.24;this.drawShuttle(ctx, s, m.time);ctx.restore();}
+      if(!this.clubVision.hidden){
+        ctx.save();if(this.clubVision.ghost)ctx.globalAlpha*=.24;
+        if(m.phase==='serve'&&s.held&&!(m.practice&&!m.tutorial&&!m.sparring&&m.server===1))this.drawServeShuttle(ctx,m);
+        else this.drawShuttle(ctx,s,m.time,m);
+        ctx.restore();
+      }
       if (YY.SkillFX && m.ents) YY.SkillFX.top(this, ctx, m, o, dt);
       ribbon(true);
       this.drawParts(ctx,dt);
@@ -2639,6 +3090,14 @@
   /** 击球震动强度：重杀 / 扑球最重，发力球与平抽中等，吊、搓、放网只轻点一下 */
   YY.hitWeight = (e) => {
     if (!e || e.feed) return null;
+    if(e.impactForce!=null){
+      if(e.q<.4||e.dirty)return 'light';
+      if(e.impactForce>=.65&&['smash','kill','halfsmash'].includes(e.shot))return 'heavy';
+      if(e.shot==='drive'&&e.impactForce>=.80&&e.q>=.85)return 'heavy';
+      if(['drop','slice','net','tumble','block'].includes(e.shot))return 'light';
+      return e.impactForce>=.35?'medium':'light';
+    }
+    if(e.serve||e.dirty)return 'light';
     if(e.jumpPower3D!=null&&e.q<.60)return e.q<.4?'light':'medium';
     if (e.shot === 'smash' || e.shot === 'kill') return 'heavy';
     if (e.shot === 'halfsmash' || e.shot === 'drive' || e.shot === 'push' || e.q >= 0.85) return 'medium';

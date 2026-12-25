@@ -1,4 +1,5 @@
 'use strict';
+const {skinsFor,canClaim}=require('./skin-catalog');
 // Character collection: ink, brushed gold, full-body acting and contextual details.
 module.exports = function install(UI, C, PAD) {
   const P = UI.prototype, TAU = Math.PI * 2;
@@ -18,11 +19,19 @@ module.exports = function install(UI, C, PAD) {
   };
 
   P.team = function() {
-    const a=this.app,Y=this.YY,p=Y.Profile,g=this.g,W=this.W,H=this.H,c=Y.char(a.teamPeek||p.sel.char),look=Y.lookOf(c.id),tone=look.shirt;
+    const a=this.app,Y=this.YY,p=Y.Profile,g=this.g,W=this.W,H=this.H,c=Y.char(a.teamPeek||p.sel.char),look=Y.lookOf(c.id),forged=c.id==='dingding'&&Y.forgeActive(),prismed=c.id==='xiaohong'&&Y.prismActive?.(),tided=c.id==='canglan'&&Y.tideActive?.(),lunaed=c.id==='xingxing'&&Y.lunaActive?.(),vibed=c.id==='ranran'&&Y.vibeActive?.(),tempested=c.id==='lingfeng'&&Y.tempestActive?.(),tone=forged?'#38d7d0':prismed?'#6ef7ee':tided?'#6ceff6':lunaed?'#b9a6ff':vibed?'#ff4fd8':tempested?'#38f3ea':look.shirt;
     const top=62,lw=Math.round((W-PAD*2)*.43),rx=PAD+lw+20,rw=W-PAD-rx,bottom=H-18;
+    const curSt=p.charStatus(c.id), marks=p.d?.tournament?.progress?.marks||0, ownedN=p.ownedChars().length;
     this.inkBackdrop('page');
     this.galleryButton('back','‹',PAD,12,38,34,()=>{a.back(a.teamBack||'menu');a.teamBack=null;},{size:27});
     this.titleTicket('角色装备',PAD+48,12,150);
+    // 顶部羽印余额与收集进度条（统一羽印货币徽章）
+    const pillW=172, pillX=Math.min(this.capL-pillW-10, PAD+208);
+    if(pillX+pillW<=this.capL){
+      this.rect(pillX,15,pillW,28,'rgba(17,35,56,.9)',14,'rgba(247,207,115,.48)',1);
+      this.marksEmblem(pillX+15,29,18);
+      this.text(`${marks}  ·  ${ownedN}/${Y.CHARS.length}`,pillX+29,29.5,11.5,C.goldHi,850,'left',pillW-36);
+    }
     this.rect(PAD-1,top,lw+2,bottom-top,'#112338ec',4,'#9fd7ff22');
     const filter=a.teamFilter||'全部',filters=['全部','强攻','控场','灵动','技巧'],fw=(lw-16)/5;
     filters.forEach((v,i)=>{
@@ -31,18 +40,39 @@ module.exports = function install(UI, C, PAD) {
       if(on)this.rect(x+9,top+33,fw-18,2,T.gold);
       this.buttons.push({id:'team-filter-'+v,x,y:top+3,w:fw,h:32,onClick:()=>{a.teamFilter=v;this.scroll.roster=0;}});
     });
-    const ids=Y.CHARS.filter(ch=>filter==='全部'||Y.characterRole(ch.id)===filter),cols=5,gap=7,gy=top+46,gh=bottom-gy-23,cw=(lw-20-gap*(cols-1))/cols,rh=gh/4,ch=rh-gap;
+    const orderedChars=Y.characterOrder().map(id=>Y.char(id));
+    const ids=orderedChars.filter(ch=>filter==='全部'||Y.characterRole(ch.id)===filter),cols=5,gap=7,gy=top+46,gh=bottom-gy-23,cw=(lw-20-gap*(cols-1))/cols,rh=gh/4,ch=rh-gap;
     this.scrollArea('roster',PAD+10,gy,lw-20,gh,Math.ceil(ids.length/cols)*rh,yy=>ids.forEach((chara,i)=>{
-      const x=PAD+10+i%cols*(cw+gap),y=yy+Math.floor(i/cols)*rh,on=c.id===chara.id,inUse=p.sel.char===chara.id;
+      const x=PAD+10+i%cols*(cw+gap),y=yy+Math.floor(i/cols)*rh,on=c.id===chara.id,inUse=p.sel.char===chara.id,st=p.charStatus(chara.id);
+      if(y+ch<gy||y>gy+gh)return;
       this.rect(x,y,cw,ch,on?'#e7e0c9':'#243a51',3,on?T.gold:'#94c9e355',on?1.5:1);
       const ps=Math.min(cw-4,ch-17);this.portrait(chara.id,x+(cw-ps)/2,y+1+(ch-17-ps)/2,ps);
+      if(st.source==='trial')this.trialBadge(x+2,y+2);
+      if(!st.open){
+        this.rect(x+1,y+1,cw-2,ch-17,'rgba(9,18,31,.52)',2);
+        this.icon('lock',x+8,y+8,9,st.source==='cup'?C.cyan:st.canAfford?C.goldHi:C.sub);
+        const tag=st.source==='cup'?'赛':st.price?String(st.price):'';
+        if(tag){
+          const tw=st.source==='cup'?14:22;
+          this.rect(x+cw-tw-2,y+2,tw,12,st.source==='cup'?'rgba(45,142,179,.9)':st.canAfford?'rgba(218,170,66,.95)':'rgba(18,34,52,.92)',3);
+          this.text(tag,x+cw-tw/2-2,y+8.5,7.5,st.canAfford?'#162a43':st.source==='cup'?'#e7fbff':T.gold,800,'center');
+        }
+      }
       this.rect(x+1,y+ch-16,cw-2,15,on?'#e7e0c9':'#252d31ed',1);
       this.text(Y.charName(chara.id),x+cw/2,y+ch-8,10,on?'#302b3e':'#e0dceb',on?800:600,'center',cw-5);
       if(on){g.strokeStyle=T.light;g.lineWidth=2;for(const [dx,dy,sx,sy] of [[x,y,1,1],[x+cw,y,-1,1],[x,y+ch,1,-1],[x+cw,y+ch,-1,-1]]){g.beginPath();g.moveTo(dx+sx*8,dy);g.lineTo(dx,dy);g.lineTo(dx,dy+sy*8);g.stroke();}}
       if(inUse){this.circle(x+cw-6,y+6,6,T.gold);this.icon('check',x+cw-6,y+6,7,'#16314e');}
-      this.buttons.push({id:'char-'+chara.id,x,y,w:cw,h:ch,onClick:()=>{a.teamPeek=chara.id;this.galleryPanel=null;this.galleryEnter=this.now;}});
+      this.buttons.push({id:'char-'+chara.id,x,y,w:cw,h:ch,onClick:()=>{
+        a.teamPeek=chara.id;this.galleryPanel=null;this.galleryEnter=this.now;
+        if(this.P.web&&Y.CharacterSprites){
+          const art=this.skinArtId(chara.id);
+          Y.CharacterSprites.load(art,['portrait','idle','expression'],'high');
+          const next=ids[(i+1)%ids.length];
+          if(next)Y.CharacterSprites.load(this.skinArtId(next.id),['portrait']);
+        }
+      }});
     }));
-    this.text(`${ids.length} 位球友`,PAD+12,bottom-10,9.5,T.dim,500);
+    this.text(`已解锁 ${ownedN}/${Y.CHARS.length} 位球友`,PAD+12,bottom-10,9.5,T.dim,500);
     // Stage: studio spotlight, signature aura, subtle floor ring and crisp full-body portrait.
     const stageBottom=H-88,cy=top+(stageBottom-top)*.46,cx=rx+rw*.55,R=Math.min(rw*.38,(stageBottom-top)*.52);
     g.save();g.beginPath();g.rect(rx,top,rw,stageBottom-top+2);g.clip();
@@ -55,13 +85,45 @@ module.exports = function install(UI, C, PAD) {
     this.text(look.name,rx+8,top+28,Math.min(28,nameW/[...look.name].length),C.text,900,'left',nameW);
     this.rect(rx+9,top+50,28,2.5,T.gold,1);
     this.chip(Y.characterRole(c.id),rx+8,top+70,T.gold,{size:10.5,h:21});
+    if(curSt.source==='trial'){
+      this.chip('全员限免',rx+8,top+96,C.cyan,{size:10,h:19});
+      this.text(Y.CHAR_TRIAL.dates,rx+8,top+117,10,C.cyan,700,'left');
+    }else if(!curSt.open){
+      const lockBadge=curSt.source==='cup'?'锦标赛限定':`${curSt.price} 羽印`;
+      this.chip(lockBadge,rx+8,top+96,curSt.source==='cup'?C.cyan:curSt.canAfford?C.goldHi:C.sub,{size:9.5,h:19});
+      if(curSt.source==='cup'){
+        this.text(curSt.briefText||curSt.progressText,rx+8,top+122,9.5,C.cyan,700,'left',Math.min(122,rw*.36));
+        const bw=Math.min(96,rw*.3);
+        this.rect(rx+8,top+132,bw,4,'rgba(154,205,240,.2)',2);
+        if(curSt.ratio>0)this.rect(rx+8,top+132,Math.max(4,bw*curSt.ratio),4,C.cyan,2);
+      }
+    }
     // Full feet-to-hair silhouette with generous stage room.
-    this.galleryFigure(c.id,rx+nameW*.72,top+4,rw-nameW*.72-46,stageBottom-top-8);
+    const rail=70,inset=c.passive==='jihui'?92:nameW*.76;
+    this.galleryFigure(c.id,rx+inset,top+4,rw-inset-rail-6,stageBottom-top-8);
     g.restore();
-    this.galleryButton('character-bio','小传',rx+rw-44,top+8,42,30,()=>{this.galleryPanel='bio';this.scroll['gallery-detail']=0;},{size:11});
-    this.galleryButton('tab-gear','装备',rx+rw-44,top+46,42,30,()=>{this.galleryPanel='gear';},{size:11});
-    this.galleryButton('tab-stats','能力',rx+rw-44,top+84,42,30,()=>{this.galleryPanel='stats';},{size:11});
-    if(c.passive==='jihui')this.galleryButton('gallery-forms','形态图鉴',rx+8,top+92,80,34,()=>this.openMarketForms(),{color:T.gold});
+    const tools=[
+      ['character-bio','小传','book',()=>{this.galleryPanel='bio';this.scroll['gallery-detail']=0;}],
+      ['tab-gear','装备','racket',()=>{this.galleryPanel='gear';}],
+      ['team-skin','皮肤','shirt',()=>this.openWardrobe(c.id)],
+      ['tab-stats','能力','stats',()=>{this.galleryPanel='stats';}],
+    ];
+    const skins=skinsFor(c.id),hasSpecialSkin=skins.length>1;
+    const skinClaimable=skins.some(skin=>canClaim(skin,a,a.seasonAwardReady));
+    const tx=rx+rw-rail,th=Math.min(40,(stageBottom-top-36)/4);
+    tools.forEach(([id,label,icon,onClick],i)=>{
+      const y=top+7+i*(th+7),pressed=this.isPressed(id),skinBtn=id==='team-skin'&&hasSpecialSkin;
+      this.rect(tx,y,rail,th,pressed?'#31516d':skinBtn?'#1b3850f2':'#162d44ed',8,pressed||skinBtn&&skinClaimable?C.gold:skinBtn?this.alpha(C.gold,.62):'#8ab9d244',skinBtn?1.2:1);
+      this.icon(icon,tx+18,y+th/2,16,pressed||skinBtn?C.goldHi:'#a5cce1');
+      this.text(label,tx+33,y+th/2+.5,13,skinBtn?C.goldHi:C.text,750);
+      if(id==='team-skin'&&skinClaimable){
+        const pulse=.55+.45*Math.sin(this.now*3.4);
+        this.circle(tx+rail-7,y+7,5,this.alpha('#ff5a6e',.26*pulse));
+        this.circle(tx+rail-7,y+7,2.6,'#ff5a6e');
+      }
+      this.buttons.push({id,label,x:tx,y,w:rail,h:th,onClick});
+    });
+    if(c.passive==='jihui')this.galleryButton('gallery-forms','形态图鉴',rx+8,top+(curSt.open?92:120),80,34,()=>this.openMarketForms(),{color:T.gold});
     // Small skill seals are the only skill controls on the display stage.
     const by=H-76,kit=p.kit(c.id),keys=[c.passive,...c.acts],size=Math.min(42,(rw-140)/4-9),gapS=10;
     this.rect(rx,by-10,rw,1,'#9fd7ff42');
@@ -77,8 +139,21 @@ module.exports = function install(UI, C, PAD) {
         this.openKitPicker({char:c.id,kit:p.kit(c.id),focus:id,gear:p.gear(c.id),onDone:next=>p.setKit(c.id,next)});
       }});
     });
-    const use=p.sel.char===c.id,uw=112,ux=rx+rw-uw;
-    this.galleryButton('char-use',use?'出战中':'出 战',ux,by+2,uw,40,()=>{p.choose('char',c.id);this.P.toast(look.name+' 已设为出战角色');},{selected:!use,disabled:use,size:18});
+    const use=p.sel.char===c.id,uw=118,ux=rx+rw-uw;
+    if(curSt.open){
+      this.galleryButton('char-use',use?'出战中':curSt.source==='trial'?'免费出战':'出 战',ux,by+2,uw,40,()=>{
+        if(p.choose('char',c.id))this.P.toast(look.name+' 已设为出战角色');
+        else this.app.requestDraw();
+      },{selected:!use,disabled:use,size:18});
+    }else if(curSt.source==='marks'){
+      this.galleryButton('unlock-char',`${curSt.price} 羽印解锁`,ux,by+2,uw,40,()=>{
+        this.promptUnlockCharacter(c.id,{onUnlocked:id=>{p.choose('char',id);}});
+      },{selected:curSt.canAfford,color:curSt.canAfford?'#162a43':T.gold,size:13.5});
+    }else{
+      this.galleryButton('unlock-char','锦标赛解锁',ux,by+2,uw,40,()=>{
+        this.promptUnlockCharacter(c.id,{});
+      },{color:C.cyan,size:13.5});
+    }
     if(this.galleryPanel)this.galleryDetailPanel();
   };
 

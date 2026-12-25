@@ -65,26 +65,36 @@
 
   const paths={
     // —— 凌风 ——
-    yihan:flat([foot(23,10,.72,10,.42),foot(11,19,1.08,-12),F(star(25,24,4,1.2,4),'w','b',.8),F(star(29.2,17.6,1.7,.6,4),'l')]),
-    yuyue:flat([S('M 3 28.5 L 29 28.5','d',1.4),S('M 2 11 L 7 11 M 1.5 15 L 6 15 M 3 19 L 7 19','l',1.2,.7),
+    yihan:flat([S('M 2.5 27.4 Q 8.5 24.8 14.5 27.4 Q 20.5 30 27 26.8','d',1.3,.7),foot(21,12,.78,10,.5,'b'),foot(10.5,19,1.1,-12,.95,'l'),
+      S(arcPath(16,12.5,6.6,150,330),'w',1.3,.85),S(arcPath(16,12.5,4,330,510),'l',1.1,.7),
+      F(star(26,23,4.2,1.2,4),'w','b',.8),F(star(29.6,16.6,1.9,.6,4),'l'),F(star(5.5,10,1.7,.55,4),'w',null,0,.8)]),
+    yuyue:flat([S('M 2 28.6 L 30 28.6','d',1.4),S('M 1.5 9 L 7.5 9 M 1 13 L 6 13 M 2.5 17 L 7 17','l',1.2,.75),
       S('M 11 13.4 L 6 10.4 M 11 13.4 L 7 17','b',2.2),S('M 11 13.4 L 18.4 18.6','b',3.4),F(circ(20.4,19.4,2.4),'b','d',.8),S('M 18.6 19.4 L 22 22.6','b',1.8),
-      racket(21.6,22.4,2.7,30),shuttle(27.6,14,3.6,115),S(arcPath(6,24,5,200,320),'l',1.3,.8)]),
-    tafeng:flat([S('M 3 24 Q 8.5 20.5 14 24 Q 19.5 27.5 25 24 Q 27.5 22.6 29.5 23.6','l',1.7),S('M 7 28.6 Q 13 25.8 19 28.6','d',1.4),
-      F(poly([[16,2.5],[24.5,11],[20.5,11],[16,6.5],[11.5,11],[7.5,11]]),'b','d',1),F(poly([[16,9.6],[23.5,17.2],[19.8,17.2],[16,13.4],[12.2,17.2],[8.5,17.2]]),'l','d',1),
-      F(star(26.5,4.5,2.6,.8,4),'w'),F(star(5,16,1.6,.5,4),'w',null,0,.8)]),
-    fengkou:flat([F(rrect(3.5,5,3.4,22,1.4),'d','b',1),F(rrect(25.1,5,3.4,22,1.4),'d','b',1),
-      S('M 1.5 12 L 14 12 Q 21 12 21 18 Q 21 22.4 16.6 22.4','l',1.9),F(head(15.2,22.4,180,2.8),'l'),S('M 1.5 17 L 11 17','b',1.6),S('M 1.5 22 L 8.5 22','l',1.3,.55),
-      shuttle(14,6.4,3.4,12),S('M 22 9 Q 24 6 22 4','w',1.1,.7)]),
+      racket(21.6,22.4,2.7,30),shuttle(27.6,13.6,3.8,115),S(arcPath(6,24,5,200,320),'l',1.3,.85),
+      S('M 12 21.6 Q 16 25.2 21 25.6','w',1.1,.7),F(circ(9.5,23.5,1),'w',null,0,.8),F(circ(14.2,26.2,1.2),'l',null,0,.7)]),
+    tafeng:flat([S('M 2.5 25 Q 8 21.5 14 25 Q 20 28.5 26 25 Q 28.5 23.6 30 24.6','l',1.7),S('M 6 29 Q 12 26.2 18 29','d',1.4),
+      F(poly([[16,2.2],[25,11.4],[20.8,11.4],[16,6.6],[11.2,11.4],[7,11.4]]),'b','d',1),F(poly([[16,9.4],[24,17.6],[20,17.6],[16,13.4],[12,17.6],[8,17.6]]),'l','d',1),
+      S(arcPath(16,20.6,5.2,20,160),'w',1.3,.85),
+      F(star(27,4.6,2.8,.85,4),'w'),F(star(4.6,15.6,1.8,.55,4),'w',null,0,.8),F(star(28.6,14.6,1.4,.45,4),'l',null,0,.75)]),
+    fengkou:flat([F(rrect(3,5,3.6,22,1.5),'d','b',1),F(rrect(25.4,5,3.6,22,1.5),'d','b',1),
+      S(arcPath(16,16,7.2,200,380),'l',1.6,.9),S(arcPath(16,16,4.4,20,200),'b',1.4,.9),F(circ(16,16,1.8),'w','b',.8),
+      S('M 1.5 12 L 12 12 Q 20 12 20 19 Q 20 23.6 15.6 23.6','l',1.9),F(head(14.2,23.6,180,2.8),'l'),
+      shuttle(13.6,6.2,3.5,12),F(star(28.2,8,1.8,.55,4),'w',null,0,.85),F(star(6,25,1.5,.5,4),'l',null,0,.8)]),
     // —— 沧澜 ——
-    dishui:[F(drop(14,15.5,1),'b','d',1.2),S('M 9.6 18.5 Q 9.6 23.6 14 24.6','w',1.7),F(circ(11.4,13.2,1.1),'w',null,0,.85),
-      F(drop(25.5,8,.36),'l','d',.8),F(drop(27,18.5,.28),'l',null,0,.7),S('M 23.6 26 L 28.4 26 M 26 23.6 L 26 28.4','w',1.5)],
-    chaolai:[F(ell(16,26.2,13.2,3.6),'d',null,0,.85),S(ell(16,26.2,13.2,3.6),'b',1.2),S(ell(16,26.2,7,1.8),'l',1,.8),
+    dishui:[S(ell(14,25.6,9.6,2.6),'l',1.1,.7),S(ell(14,25.6,5.6,1.5),'w',1,.75),
+      F(drop(14,14.5,1.05),'b','d',1.2),S('M 9.4 17.4 Q 9.4 22.6 14 23.6','w',1.7),F(circ(11.2,12.2,1.2),'w',null,0,.9),
+      F(drop(25.6,8,.38),'l','d',.8),F(drop(27.2,18.6,.3),'l',null,0,.75),S('M 23.4 26 L 28.6 26 M 26 23.4 L 26 28.6','w',1.6)],
+    chaolai:[F(ell(16,26.2,13.4,3.8),'d',null,0,.88),S(ell(16,26.2,13.4,3.8),'b',1.2),S(ell(16,26.2,7.4,2),'l',1,.85),S(ell(16,26.2,3.2,.9),'w',1,.7),
       F('M 3 21 Q 6.4 21 8.2 17 C 11 9.4 18 6.2 24 9 C 27.6 10.8 28.6 14.6 27 17.2 C 25.4 13.6 21 13.6 19.6 16.6 C 18.6 18.8 20 21 23 21 Z','b','d',1.1),
-      S('M 11 13.6 C 14 9.4 19 8.4 23 10.2','w',1.4),F(circ(6,13.6,1.1),'l'),F(circ(3.6,17.4,.8),'l',null,0,.8),F(circ(29,8,1),'w',null,0,.8)],
+      S('M 11 13.6 C 14 9.4 19 8.4 23 10.2','w',1.5),
+      F(circ(6,13.6,1.2),'l'),F(circ(3.6,17.6,.85),'l',null,0,.8),F(circ(29,7.6,1.1),'w',null,0,.85),F(circ(26.4,4.6,.8),'l',null,0,.7)],
     tongyin:[F('M 2 25 Q 7 24 10 17 C 13 9.5 19.5 6.5 25.5 10 C 28 11.6 28.5 15 26.5 17 C 24.5 14 20.5 14.5 19.5 17.5 C 18.8 19.8 21 22.5 26 24.5 L 2 25 Z','b','d',1.1),
-      S('M 11.5 14 C 14.8 9.8 19.8 8.8 24.2 10.8','w',1.6),S('M 4 27.5 Q 11 25.5 18 27.5 Q 24 29 29.5 27.2','l',1.5),
-      S('M 20 5.5 L 28.5 5.5','w',1.5),F(head(29.5,5.5,0,2.6),'w'),F(circ(6.5,14.5,1.2),'l'),F(circ(9.2,10.2,.9),'w',null,0,.85)],
-    huichao:flat([arrowArc(16,16,11.6,30,-232,'b',2.4,3.4),S('M 6.5 17.4 Q 11 12.4 15.5 17.4 Q 20 22.4 25.5 17.4','l',2.2),S('M 9.6 22.4 Q 13 19 16.4 22.4','w',1.4,.8),F(circ(23.2,10.2,1.2),'w',null,0,.8)]),
+      S('M 11.5 14 C 14.8 9.8 19.8 8.8 24.2 10.8','w',1.7),S('M 6.5 22.2 Q 9.5 19.6 12.6 21.4','l',1.1,.75),
+      S('M 3.5 27.6 Q 11 25.6 18 27.6 Q 24 29.2 29.8 27.4','l',1.5),
+      S('M 19.6 5.2 L 28.4 5.2','w',1.6),F(head(29.6,5.2,0,2.7),'w'),
+      F(circ(6.5,14.5,1.3),'l'),F(circ(9.4,10,.95),'w',null,0,.9),F(circ(4.2,18.6,.8),'l',null,0,.75)],
+    huichao:flat([arrowArc(16,16,11.8,30,-232,'b',2.4,3.4),S('M 6.2 17.6 Q 10.8 12.4 15.4 17.6 Q 20 22.8 25.8 17.6','l',2.2),
+      S('M 9.4 22.6 Q 13 19 16.6 22.6','w',1.4,.85),F(circ(23.4,10,1.3),'w',null,0,.85),F(circ(8.4,11.4,.9),'l',null,0,.75),F(drop(16,13.4,.3),'w',null,0,.9)]),
     // —— 小红 ——
     biaochi:[S('M 5 25 L 15 5 L 27 24 Z','b',1.2,.5),F(circ(5,25,3),'w','b',1),F(circ(15,5,3),'w','b',1),F(circ(27,24,3),'w','b',1)],
     fanshe:[F('M 10 6 L 22 10 L 22 27 L 10 23 Z','d','b',1.5),S('M 2 24 L 16 15 L 29 4','w',1.7),F(head(29,4,-45,3),'w'),F(circ(16,15,2.3),'b','w',1)],
@@ -256,6 +266,25 @@
   paths.qianhua=botanical.jaw;
   paths.luchao=[F('M 4 20 Q 7 12 16 17 Q 24 9 29 17 Q 25 29 14 28 Q 6 27 4 20 Z','d','l'),F(leaf(16,18,1.6,-65),'b','w'),F(circ(7,8,2.6),'l'),F(circ(15,5,2.6),'b'),F(circ(23,7,2.6),'w')];
   paths.xingyin=[S('M 5 3 Q 13 9 7 15 Q 2 22 9 26 M 16 3 Q 23 9 16 18 Q 10 27 17 29 M 25 4 Q 31 10 25 16 Q 21 22 27 25','b',2.6),F(leaf(8,11,.8,32),'w'),F(drop(17,22,.22),'l'),F(star(25,14,3.2,1.4,5),'w')];
+  // —— 滕总：马戏团演员 ——
+  paths.hecai=flat([F('M 16 3 L 4 28 L 28 28 Z','b',null,0,.32),S('M 16 3 L 5 27 M 16 3 L 27 27','l',1.2,.7),
+    F(ell(16,27,11.5,2.6),'d','b',1.2),F(rrect(12,2,8,4,1.4),'d','w',1),
+    F(star(16,15,6.2,2.2,4),'w','d',1),F(star(7.5,11,3.0,1.0,4),'l'),F(star(24.5,10,3.2,1.1,4),'l'),
+    F(circ(26,20,1.2),'w'),F(circ(6,20,1.1),'w')]);
+  paths.feisuo=flat([F(circ(16,4.2,2.6),'w','d',1),S('M 16 6.8 Q 11 16 7.4 20.4','l',1.8),
+    S('M 4 19.4 L 11 22.4','b',2.6),S('M 6.8 23.6 Q 16 28.4 26.8 14.6','w',2.0),
+    F(head(27.8,13.2,-52,3.1),'w'),S(arcPath(16,16,11.2,20,130),'b',1.5,.75),
+    F(star(24.8,7.4,3.8,1.3,4),'l','d',.8),F(star(8.2,10.2,2.2,.8,4),'w')]);
+  paths.caiqiu=flat([S('M 2.5 28.4 L 29.5 28.4','d',1.5),F(circ(15.5,17.2,9.2),'b','d',1.4),
+    F('M 9.2 10.6 Q 14.5 17.2 9.2 23.8 Q 6.2 17.2 9.2 10.6 Z','d',null,0,.65),
+    F('M 21.8 10.6 Q 16.5 17.2 21.8 23.8 Q 24.8 17.2 21.8 10.6 Z','w',null,0,.85),
+    S('M 6.5 17.2 Q 15.5 21.2 24.5 17.2','l',1.8),F(star(15.5,14.6,3.4,1.2,4),'w','d',.8),
+    S('M 15.5 7.4 Q 20 3.2 26.2 5.4','w',1.6),F(head(27.6,6.0,18,2.6),'w')]);
+  paths.huoquan=flat([S(ell(16,16.5,8.6,11.6),'d',3.8),S(ell(16,16.5,8.6,11.6),'b',2.4),S(ell(16,16.5,6.8,9.6),'l',1.1,.85),
+    F('M 16 2 C 18.4 4.8 20.6 5.4 19 8.6 C 17 7.4 15 7.4 13 8.6 C 11.4 5.4 13.6 4.8 16 2 Z','w','b',.8),
+    F('M 24.5 9.5 C 27.6 10.5 28.5 13 26.2 15.4 C 25 13.4 24.4 11.4 24.5 9.5 Z','l'),
+    F('M 7.5 9.5 C 4.4 10.5 3.5 13 5.8 15.4 C 7 13.4 7.6 11.4 7.5 9.5 Z','l'),
+    S('M 3.2 19.5 Q 15.5 17.2 26.6 14.4','w',1.8),shuttle(27.2,14.2,3.4,-16)]);
   // —— 着色：技能主色派生亮/暗/白/墨四档 ——
   function hex(c){const v=parseInt(c.slice(1),16);return [v>>16&255,v>>8&255,v&255];}
   function mix(c,t,k){const a=hex(c),b=hex(t);return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*k).toString(16).padStart(2,'0')).join('');}
@@ -267,11 +296,689 @@
   function svg(id,color){const ls=paths[id]||botanical[id];if(!ls)return '';const t=tones(baseColor(id,color));
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+(YY.SKILLS?.[id]?.name||id)+'">'+
       ls.map(l=>'<path d="'+l.d+'" fill="'+(l.f?t[l.f]:'none')+'"'+(l.s?' stroke="'+(t[l.s]||l.s)+'" stroke-width="'+l.w+'"':'')+(l.o!=null?' opacity="'+l.o+'"':'')+'/>').join('')+'</svg>';}
-  function draw(ctx,id,x,y,size,color){const ls=paths[id]||botanical[id];if(!ls)return false;const t=tones(baseColor(id,color));
+  // Copper enamel and the lit escapement are shared by the four emblems
+  // and the world-space hubs. No part of the artwork owns a hit radius.
+  function cog(g,x,y,r,spin=0){
+    g.save();g.translate(x,y);g.rotate(spin);g.scale(r/16,r/16);
+    const metal=g.createLinearGradient(-9,-15,8,15);
+    for(const [u,c] of [[0,'#ffe6a3'],[.19,'#c87740'],[.39,'#fff6b7'],[.58,'#f3ae51'],[.83,'#aa5227'],[1,'#ffda8a']])metal.addColorStop(u,c);
+    g.fillStyle=metal;g.strokeStyle='#583724';g.lineWidth=1.1;
+    g.beginPath();
+    for(let i=0;i<40;i++){
+      const a=i*Math.PI/20,d=i%4<2?16:13;
+      g.lineTo(Math.cos(a)*d,Math.sin(a)*d);
+    }
+    g.closePath();g.fill();g.stroke();
+    g.beginPath();g.arc(0,0,11.1,0,Math.PI*2);g.fillStyle='#122539';g.fill();g.strokeStyle='#ffe5a9';g.stroke();
+    if(r>=11){
+      g.lineWidth=.62;g.strokeStyle='#fff1b8';g.beginPath();
+      for(let j=0;j<10;j++){
+        const a=j*Math.PI/5+.078;
+        g.moveTo(Math.cos(a)*12,Math.sin(a)*12);g.lineTo(Math.cos(a)*14.9,Math.sin(a)*14.9);
+      }
+      g.stroke();
+    }
+    g.lineWidth=1.3;g.strokeStyle='#50f2ea';
+    for(let i=0;i<3;i++){g.beginPath();g.arc(0,0,9,i*2.094,i*2.094+1.5);g.stroke();}
+    g.restore();
+  }
+  // —— 齿轮之心：铜珐琅表盘 + 四枚技能徽记 ——
+  const FORGE_ICONS=['jixie','shensuo','xuanpai','youyou'], TAU=Math.PI*2;
+  function brassGrad(g,x0=-13,y0=-13,x1=13,y1=13){
+    const gr=g.createLinearGradient(x0,y0,x1,y1);
+    for(const [u,c] of [[0,'#6f371b'],[.17,'#e8943f'],[.39,'#fff3b5'],[.56,'#f0a244'],[.8,'#a24d29'],[1,'#ffd28a']])gr.addColorStop(u,c);
+    return gr;
+  }
+  function forgeGear(g,cx,cy,R,r,n,rot=0){
+    g.save();g.translate(cx,cy);g.rotate(rot);g.beginPath();
+    for(let i=0;i<n*4;i++){
+      const a=((i>>2)+[0,.2,.5,.7][i%4])*TAU/n,k=i%4<2?R:r;
+      i?g.lineTo(Math.cos(a)*k,Math.sin(a)*k):g.moveTo(Math.cos(a)*k,Math.sin(a)*k);
+    }
+    g.closePath();g.strokeStyle='#4c2a16';g.lineWidth=Math.max(1.1,R*.2);g.stroke();
+    g.fillStyle=brassGrad(g,-R,-R,R,R);g.fill();g.restore();
+  }
+  function forgeHead(g,cx,cy,rx,ry,rot=0){
+    g.save();g.translate(cx,cy);g.rotate(rot);
+    g.beginPath();g.ellipse(0,0,rx,ry,0,0,TAU);g.fillStyle='#10314a';g.fill();
+    const gl=g.createRadialGradient(0,0,0,0,0,rx);
+    gl.addColorStop(0,'rgba(90,240,235,.32)');gl.addColorStop(1,'rgba(90,240,235,0)');
+    g.fillStyle=gl;g.fill();
+    g.save();g.clip();g.strokeStyle='rgba(130,250,244,.95)';g.lineWidth=.55;g.beginPath();
+    for(let i=-2;i<=2;i++){
+      g.moveTo(i*rx/2.7,-ry*1.2);g.lineTo(i*rx/2.7,ry*1.2);
+      g.moveTo(-rx*1.2,i*ry/2.5);g.lineTo(rx*1.2,i*ry/2.5);
+    }
+    g.stroke();g.restore();
+    g.beginPath();g.ellipse(0,0,rx,ry,0,0,TAU);g.strokeStyle='#4c2a16';g.lineWidth=2.2;g.stroke();
+    g.beginPath();g.ellipse(0,0,rx,ry,0,0,TAU);g.strokeStyle=brassGrad(g,-rx,-ry,rx,ry);g.lineWidth=1.4;g.stroke();
+    g.restore();
+  }
+  function forgeArcArrow(g,r,a0,a1,w,sz){
+    const s=a0*D2R,e=a1*D2R;
+    g.beginPath();g.arc(0,0,r,s,e);g.strokeStyle='#4c2a16';g.lineWidth=w+1.1;g.stroke();
+    g.beginPath();g.arc(0,0,r,s,e);g.strokeStyle=brassGrad(g);g.lineWidth=w;g.stroke();
+    g.save();g.translate(Math.cos(e)*r,Math.sin(e)*r);g.rotate(e+Math.PI/2);
+    g.beginPath();g.moveTo(sz,0);g.lineTo(-sz*.45,-sz*.8);g.lineTo(-sz*.08,0);g.lineTo(-sz*.45,sz*.8);g.closePath();
+    g.strokeStyle='#4c2a16';g.lineWidth=1.5;g.stroke();
+    g.fillStyle=brassGrad(g,-sz,-sz,sz,sz);g.fill();g.restore();
+  }
+  function forgeShuttle(g,x,y,deg,s){
+    g.save();g.translate(x,y);g.rotate(deg*D2R);g.scale(s,s);
+    g.beginPath();g.moveTo(-.15,-.42);g.lineTo(-1.55,-1.05);g.quadraticCurveTo(-1.85,0,-1.55,1.05);g.lineTo(-.15,.42);g.closePath();
+    g.fillStyle='#e9fffb';g.fill();g.strokeStyle='#2f6c7c';g.lineWidth=.42;g.stroke();
+    g.strokeStyle='rgba(84,150,168,.9)';g.lineWidth=.3;g.beginPath();
+    g.moveTo(-.3,0);g.lineTo(-1.6,0);g.moveTo(-.3,-.26);g.lineTo(-1.52,-.64);g.moveTo(-.3,.26);g.lineTo(-1.52,.64);g.stroke();
+    g.beginPath();g.arc(0,0,.55,0,TAU);g.fillStyle='#ffdc98';g.fill();g.strokeStyle='#6b3c1d';g.lineWidth=.38;g.stroke();
+    g.restore();
+  }
+  function forgeDisc(g,time){
+    const halo=g.createRadialGradient(0,0,9,0,0,16);
+    halo.addColorStop(0,'rgba(64,226,220,0)');halo.addColorStop(.7,'rgba(64,226,220,.16)');halo.addColorStop(1,'rgba(64,226,220,0)');
+    g.fillStyle=halo;g.beginPath();g.arc(0,0,16,0,TAU);g.fill();
+    const bg=g.createLinearGradient(-12,-14,11,14);
+    bg.addColorStop(0,'#1d3f5c');bg.addColorStop(.5,'#11283d');bg.addColorStop(1,'#091727');
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.fillStyle=bg;g.fill();
+    g.strokeStyle='rgba(255,210,145,.4)';g.lineWidth=.72;g.beginPath();
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6+time*.25,r0=i%3?12.35:11.85,r1=13.25;
+      g.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);g.lineTo(Math.cos(a)*r1,Math.sin(a)*r1);
+    }
+    g.stroke();
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.strokeStyle=brassGrad(g,-14,-14,14,14);g.lineWidth=1.55;g.stroke();
+    g.beginPath();g.arc(0,0,12.15,0,TAU);g.strokeStyle='rgba(88,244,236,.45)';g.lineWidth=.55;g.stroke();
+  }
+  function forgeGlyph(g,id,time){
+    if(id==='jixie'){
+      forgeGear(g,0,0,8.3,6.35,10,time*.3);
+      g.strokeStyle='rgba(255,250,232,.5)';g.lineWidth=.85;g.beginPath();g.arc(0,0,5.2,-2.55,-1.65);g.stroke();
+      g.beginPath();g.arc(0,0,4.05,0,TAU);g.fillStyle='#0b1d30';g.fill();
+      g.strokeStyle='rgba(255,214,140,.6)';g.lineWidth=.75;g.stroke();
+      const gl=g.createRadialGradient(0,0,0,0,0,4.2);
+      gl.addColorStop(0,'rgba(120,255,246,.55)');gl.addColorStop(1,'rgba(88,244,236,0)');
+      g.fillStyle=gl;g.beginPath();g.arc(0,0,4.2,0,TAU);g.fill();
+      g.beginPath();g.moveTo(1.0,-3.4);g.lineTo(-2.0,.5);g.lineTo(-.25,.5);g.lineTo(-1.05,3.4);g.lineTo(2.1,-.75);g.lineTo(.35,-.75);g.closePath();
+      g.fillStyle='#a6fff4';g.fill();g.strokeStyle='rgba(24,120,130,.8)';g.lineWidth=.45;g.stroke();
+      forgeArcArrow(g,11.1,-158,-52,1.75,2.5);
+      forgeArcArrow(g,11.1,22,128,1.75,2.5);
+    }else if(id==='shensuo'){
+      g.save();g.rotate(-Math.PI/4);
+      g.beginPath();g.moveTo(-11.2,0);g.lineTo(-6.6,0);g.strokeStyle='#4c2a16';g.lineWidth=3.8;g.stroke();
+      g.beginPath();g.moveTo(-11.2,0);g.lineTo(-6.6,0);g.strokeStyle=brassGrad(g,-11,-2,-6,2);g.lineWidth=2.7;g.stroke();
+      g.strokeStyle='rgba(90,48,22,.6)';g.lineWidth=.6;g.beginPath();
+      for(const x of [-10.3,-8.8,-7.4]){g.moveTo(x,-1.25);g.lineTo(x+.9,1.25);}
+      g.stroke();
+      g.beginPath();g.arc(-11.2,0,2.0,0,TAU);g.fillStyle='#4c2a16';g.fill();
+      g.beginPath();g.arc(-11.2,0,1.45,0,TAU);g.fillStyle=brassGrad(g,-12,-1,-10,1);g.fill();
+      for(const [x0,x1,w] of [[-6.4,-3.1,2.8],[-3.35,-.35,2.15],[-.6,1.8,1.55]]){
+        g.beginPath();g.moveTo(x0,0);g.lineTo(x1,0);g.strokeStyle='#4c2a16';g.lineWidth=w+1.15;g.stroke();
+        g.beginPath();g.moveTo(x0,0);g.lineTo(x1,0);g.strokeStyle=brassGrad(g,x0,-w/2,x1,w/2);g.lineWidth=w;g.stroke();
+      }
+      g.strokeStyle='rgba(120,255,246,.95)';g.lineWidth=.95;g.beginPath();
+      g.moveTo(-3.25,-1.45);g.lineTo(-3.25,1.45);g.moveTo(-.5,-1.15);g.lineTo(-.5,1.15);g.stroke();
+      g.beginPath();g.moveTo(1.7,0);g.lineTo(3.3,0);g.strokeStyle='#4c2a16';g.lineWidth=2.1;g.stroke();
+      g.beginPath();g.moveTo(1.7,0);g.lineTo(3.3,0);g.strokeStyle=brassGrad(g,1.7,-1,3.3,1);g.lineWidth=1.15;g.stroke();
+      forgeHead(g,6.75,0,3.75,2.9,0);
+      g.strokeStyle='rgba(255,250,235,.5)';g.lineWidth=.75;g.beginPath();
+      g.arc(6.75,0,2.75,Math.PI*1.08,Math.PI*1.42);g.stroke();
+      g.restore();
+    }else if(id==='xuanpai'){
+      forgeArcArrow(g,11.25,-162,-18,1.8,2.55);
+      forgeArcArrow(g,11.25,18,162,1.8,2.55);
+      g.strokeStyle='rgba(120,255,246,.5)';g.lineWidth=.75;
+      g.beginPath();g.arc(0,0,9.2,-Math.PI/2-.42,-Math.PI/2+.42);g.stroke();
+      g.beginPath();g.arc(0,0,9.2,Math.PI/2-.42,Math.PI/2+.42);g.stroke();
+      g.save();g.rotate(-Math.PI/4);
+      g.beginPath();g.arc(0,0,3.1,0,TAU);g.fillStyle='#4c2a16';g.fill();
+      g.beginPath();g.arc(0,0,2.4,0,TAU);g.fillStyle=brassGrad(g,-2.5,-2.5,2.5,2.5);g.fill();
+      g.beginPath();g.arc(0,0,1.1,0,TAU);g.fillStyle='#7dfff0';g.fill();
+      for(const d of [-1,1]){
+        g.beginPath();g.moveTo(d*2.2,0);g.lineTo(d*3.8,0);g.strokeStyle='#4c2a16';g.lineWidth=2.4;g.stroke();
+        g.beginPath();g.moveTo(d*2.2,0);g.lineTo(d*3.8,0);g.strokeStyle=brassGrad(g,-4,-1,4,1);g.lineWidth=1.45;g.stroke();
+        forgeHead(g,d*6.7,0,3.35,2.55,0);
+      }
+      g.restore();
+    }else if(id==='youyou'){
+      g.strokeStyle='rgba(120,255,246,.55)';g.lineWidth=.95;
+      g.beginPath();g.arc(0,0,8.7,-2.45,-.35);g.stroke();
+      g.save();g.translate(Math.cos(-.35)*8.7,Math.sin(-.35)*8.7);g.rotate(-.35+Math.PI/2);
+      g.beginPath();g.moveTo(1.9,0);g.lineTo(-.6,-1.2);g.lineTo(-.15,0);g.lineTo(-.6,1.2);g.closePath();
+      g.fillStyle='rgba(120,255,246,.8)';g.fill();g.restore();
+      forgeGear(g,-3.0,-2.2,5.95,4.6,9,time*.25);
+      g.beginPath();g.arc(-3.0,-2.2,2.75,0,TAU);g.fillStyle='#0b1d30';g.fill();
+      g.strokeStyle='rgba(255,214,140,.6)';g.lineWidth=.65;g.stroke();
+      const gl=g.createRadialGradient(-3.0,-2.2,0,-3.0,-2.2,3.3);
+      gl.addColorStop(0,'rgba(130,255,247,.6)');gl.addColorStop(1,'rgba(88,244,236,0)');
+      g.fillStyle=gl;g.beginPath();g.arc(-3.0,-2.2,3.3,0,TAU);g.fill();
+      g.beginPath();g.arc(-3.0,-2.2,1.6,0,TAU);g.fillStyle='#a6fff4';g.fill();
+      g.save();g.translate(-3.0,-2.2);g.rotate(-38*D2R);
+      g.beginPath();g.moveTo(5.4,0);g.lineTo(8.5,-1.9);g.lineTo(8.5,1.9);g.closePath();
+      g.strokeStyle='#4c2a16';g.lineWidth=1.35;g.stroke();g.fillStyle=brassGrad(g,5,-2,8.5,2);g.fill();
+      g.beginPath();g.arc(9.3,0,1.1,0,TAU);g.fillStyle='#4c2a16';g.fill();
+      g.beginPath();g.arc(9.3,0,.72,0,TAU);g.fillStyle='#ffd28a';g.fill();
+      g.restore();
+      g.beginPath();g.moveTo(-3.0,-2.2);g.bezierCurveTo(1.0,-2.0,5.2,0,7.6,5.3);
+      g.strokeStyle='#4c2a16';g.lineWidth=2.5;g.stroke();
+      g.beginPath();g.moveTo(-3.0,-2.2);g.bezierCurveTo(1.0,-2.0,5.2,0,7.6,5.3);
+      g.strokeStyle=brassGrad(g,-2,-2,8,6);g.lineWidth=1.5;g.stroke();
+      g.beginPath();g.moveTo(-3.0,-2.2);g.bezierCurveTo(1.0,-2.0,5.2,0,7.6,5.3);
+      g.strokeStyle='rgba(120,255,246,.55)';g.lineWidth=.55;g.stroke();
+      g.save();g.translate(7.9,5.9);g.rotate(50*D2R);
+      g.beginPath();g.moveTo(3.4,0);g.lineTo(-1.5,-2.35);g.lineTo(-.2,0);g.lineTo(-1.5,2.35);g.closePath();
+      g.strokeStyle='#4c2a16';g.lineWidth=1.5;g.stroke();g.fillStyle=brassGrad(g,-1.5,-2.4,3.4,2.4);g.fill();
+      g.restore();
+      g.strokeStyle='rgba(120,255,246,.8)';g.lineWidth=.75;g.beginPath();
+      g.moveTo(4.0,5.0);g.lineTo(5.7,3.7);g.moveTo(6.0,7.4);g.lineTo(8.0,6.0);g.stroke();
+    }
+  }
+  function forgeIcon(g,id,x,y,size,time=0){
+    if(!FORGE_ICONS.includes(id))return false;
+    g.save();g.translate(x,y);g.scale(size/32,size/32);g.lineCap='round';g.lineJoin='round';
+    forgeDisc(g,time);forgeGlyph(g,id,time);
+    g.restore();return true;
+  }
+  // —— 星轨棱镜（小红大师皮肤）：深星蓝鎏金星盘 + 四枚棱镜星轨技能徽记 ——
+  const PRISM_ICONS=['biaochi','fanshe','zipao','pingyi'];
+  const PRISM_SPECTRUM=['#ff6884','#ffb852','#fff078','#6cf5dc','#6aa6ff','#cc88ff'];
+  function prismGold(g,x0=-13,y0=-13,x1=13,y1=13){
+    const gr=g.createLinearGradient(x0,y0,x1,y1);
+    for(const [u,c] of [[0,'#fff7d2'],[.24,'#f7cf73'],[.56,'#c88432'],[.82,'#ffecb0'],[1,'#96571b']])gr.addColorStop(u,c);
+    return gr;
+  }
+  function prismStar(g,x,y,r,col='#fff7d4'){
+    g.fillStyle=col;g.beginPath();
+    g.moveTo(x-r,y);g.lineTo(x-r*.22,y-r*.22);g.lineTo(x,y-r*1.28);g.lineTo(x+r*.22,y-r*.22);
+    g.lineTo(x+r,y);g.lineTo(x+r*.22,y+r*.22);g.lineTo(x,y+r*1.28);g.lineTo(x-r*.22,y+r*.22);
+    g.closePath();g.fill();
+  }
+  function prismDisc(g,time){
+    const halo=g.createRadialGradient(0,0,9,0,0,16);
+    halo.addColorStop(0,'rgba(110,247,238,0)');halo.addColorStop(.68,'rgba(110,247,238,.20)');halo.addColorStop(1,'rgba(255,124,176,0)');
+    g.fillStyle=halo;g.beginPath();g.arc(0,0,16,0,TAU);g.fill();
+    const bg=g.createLinearGradient(-12,-14,12,14);
+    bg.addColorStop(0,'#20376b');bg.addColorStop(.52,'#112044');bg.addColorStop(1,'#1e1338');
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.fillStyle=bg;g.fill();
+    // Astrolabe degree ticks
+    g.strokeStyle='rgba(247,207,115,.46)';g.lineWidth=.68;g.beginPath();
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6+time*.22,r0=i%3?12.45:11.75,r1=13.3;
+      g.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);g.lineTo(Math.cos(a)*r1,Math.sin(a)*r1);
+    }
+    g.stroke();
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.strokeStyle=prismGold(g,-14,-14,14,14);g.lineWidth=1.55;g.stroke();
+    g.beginPath();g.arc(0,0,12.15,0,TAU);g.strokeStyle='rgba(110,247,238,.48)';g.lineWidth=.58;g.stroke();
+  }
+  function prismGlyph(g,id){
+    if(id==='biaochi'){
+      // 落点成图：鎏金星轨圆 + 等边星图三角 + 三枚四芒晶钻顶点
+      g.strokeStyle='rgba(110,247,238,.55)';g.lineWidth=.85;
+      g.beginPath();g.arc(0,1.2,8.6,0,TAU);g.stroke();
+      const pts=[[0,-8.8],[8.4,6.4],[-8.4,6.4]];
+      g.fillStyle='rgba(110,247,238,.18)';
+      g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill();
+      g.strokeStyle=prismGold(g,-9,-9,9,9);g.lineWidth=1.5;g.stroke();
+      g.strokeStyle='rgba(255,250,232,.55)';g.lineWidth=.7;
+      for(const p of pts){g.beginPath();g.moveTo(0,1.2);g.lineTo(p[0],p[1]);g.stroke();}
+      prismStar(g,0,1.2,2.4,'#ffffff');
+      pts.forEach((p,i)=>{
+        g.beginPath();g.arc(p[0],p[1],2.4,0,TAU);g.fillStyle='#0d1a35';g.fill();
+        g.strokeStyle=prismGold(g);g.lineWidth=.9;g.stroke();
+        prismStar(g,p[0],p[1],2.2,i===0?'#fff7d4':i===1?'#6ef7ee':'#ff88b8');
+      });
+    }else if(id==='fanshe'){
+      // 几何反射板：六面星晶折光镜 + 鎏金星盘外环 + 折返高光弹射射线
+      g.strokeStyle='rgba(247,207,115,.48)';g.lineWidth=.8;
+      g.beginPath();g.arc(0,0,10.2,0,TAU);g.stroke();
+      // Faceted diamond-hex prism mirror
+      g.save();g.rotate(-12*D2R);
+      const hex=[[0,-7.4],[5.2,-3.6],[5.2,3.6],[0,7.4],[-5.2,3.6],[-5.2,-3.6]];
+      const fg=g.createLinearGradient(-5,-7,5,7);
+      fg.addColorStop(0,'#e8fffe');fg.addColorStop(.45,'#6ef7ee');fg.addColorStop(1,'#ff7cb0');
+      g.beginPath();hex.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();
+      g.fillStyle=fg;g.fill();g.strokeStyle=prismGold(g,-6,-7,6,7);g.lineWidth=1.35;g.stroke();
+      g.restore();
+      // Incoming & reflected luminous beam
+      g.strokeStyle='#ffffff';g.lineWidth=1.75;g.beginPath();g.moveTo(-10.2,7.2);g.lineTo(0,0);g.lineTo(9.2,-7.6);g.stroke();
+      g.strokeStyle='#6ef7ee';g.lineWidth=.8;g.beginPath();g.moveTo(-10.2,7.2);g.lineTo(0,0);g.lineTo(9.2,-7.6);g.stroke();
+      // Arrowhead
+      g.save();g.translate(9.6,-8.0);g.rotate(-40*D2R);
+      g.beginPath();g.moveTo(2.4,0);g.lineTo(-1.8,-1.8);g.lineTo(-.7,0);g.lineTo(-1.8,1.8);g.closePath();
+      g.fillStyle='#fff6d2';g.fill();g.restore();
+      prismStar(g,0,0,3.4,'#ffffff');
+    }else if(id==='zipao'){
+      // 折线回击：流星折轨 + 双星轨转折节点 + 冲刺星箭
+      g.strokeStyle='rgba(255,124,176,.42)';g.lineWidth=3.2;
+      g.beginPath();g.moveTo(-9.5,8.2);g.lineTo(-4.4,-5.8);g.lineTo(4.6,5.2);g.lineTo(9.4,-8.0);g.stroke();
+      g.strokeStyle='#ffffff';g.lineWidth=1.7;
+      g.beginPath();g.moveTo(-9.5,8.2);g.lineTo(-4.4,-5.8);g.lineTo(4.6,5.2);g.lineTo(9.4,-8.0);g.stroke();
+      g.strokeStyle=prismGold(g,-9,-8,9,8);g.lineWidth=.95;
+      g.beginPath();g.moveTo(-9.5,8.2);g.lineTo(-4.4,-5.8);g.lineTo(4.6,5.2);g.lineTo(9.4,-8.0);g.stroke();
+      for(const [x,y,col] of [[-4.4,-5.8,'#6ef7ee'],[4.6,5.2,'#ff88b8']]){
+        g.beginPath();g.arc(x,y,2.8,0,TAU);g.fillStyle='#0d1a35';g.fill();
+        g.strokeStyle=prismGold(g);g.lineWidth=1;g.stroke();
+        prismStar(g,x,y,2.6,col);
+      }
+      g.save();g.translate(9.7,-8.6);g.rotate(-72*D2R);
+      g.beginPath();g.moveTo(2.8,0);g.lineTo(-1.9,-2.0);g.lineTo(-.7,0);g.lineTo(-1.9,2.0);g.closePath();
+      g.fillStyle='#fff7d4';g.fill();g.restore();
+    }else if(id==='pingyi'){
+      // 三角棱镜：星盘晶钻三棱镜 + 白光入射 + 六道彩虹极光扇
+      g.strokeStyle='#ffffff';g.lineWidth=1.8;g.beginPath();g.moveTo(-11.4,3.4);g.lineTo(-3.4,1.0);g.stroke();
+      PRISM_SPECTRUM.forEach((col,i)=>{
+        g.strokeStyle=col;g.lineWidth=1.35;
+        g.beginPath();g.moveTo(2.2,.2);g.lineTo(11.4,-6.4+i*2.55);g.stroke();
+      });
+      const tri=[[-1.5,-8.8],[6.8,7.4],[-9.4,7.4]];
+      const pg=g.createLinearGradient(-9,-8,7,8);
+      pg.addColorStop(0,'#ffffff');pg.addColorStop(.45,'#6ef7ee');pg.addColorStop(1,'#ff7cb0');
+      g.beginPath();tri.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();
+      g.fillStyle=pg;g.fill();g.strokeStyle=prismGold(g,-9,-9,7,8);g.lineWidth=1.5;g.stroke();
+      prismStar(g,-1.4,.6,3.0,'#ffffff');
+    }
+  }
+  function prismIcon(g,id,x,y,size,time=0){
+    if(!PRISM_ICONS.includes(id))return false;
+    g.save();g.translate(x,y);g.scale(size/32,size/32);g.lineCap='round';g.lineJoin='round';
+    prismDisc(g,time);prismGlyph(g,id);
+    g.restore();return true;
+  }
+  // —— 月澜汐影（沧澜七日签到皮肤）：深海青碧鎏金月盘 + 四枚潮月技能徽记 ——
+  const TIDE_ICONS=['dishui','chaolai','tongyin','huichao'];
+  function tideGold(g,x0=-13,y0=-13,x1=13,y1=13){
+    const gr=g.createLinearGradient(x0,y0,x1,y1);
+    for(const [u,c] of [[0,'#fffbe0'],[.26,'#f6d178'],[.58,'#c88e34'],[.84,'#ffefc0'],[1,'#94601b']])gr.addColorStop(u,c);
+    return gr;
+  }
+  function tidePearl(g,x,y,r){
+    const gr=g.createRadialGradient(x-r*.3,y-r*.3,0,x,y,r);
+    gr.addColorStop(0,'#ffffff');gr.addColorStop(.45,'#98fbff');gr.addColorStop(1,'#1890aa');
+    g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,TAU);g.fill();
+    g.strokeStyle=tideGold(g,-r,-r,r,r);g.lineWidth=.7;g.stroke();
+  }
+  function tideDisc(g){
+    const halo=g.createRadialGradient(0,0,9,0,0,16);
+    halo.addColorStop(0,'rgba(118,248,255,0)');halo.addColorStop(.68,'rgba(118,248,255,.22)');halo.addColorStop(1,'rgba(246,209,120,0)');
+    g.fillStyle=halo;g.beginPath();g.arc(0,0,16,0,TAU);g.fill();
+    const bg=g.createLinearGradient(-12,-14,12,14);
+    bg.addColorStop(0,'#175c74');bg.addColorStop(.52,'#0c3950');bg.addColorStop(1,'#061f33');
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.fillStyle=bg;g.fill();
+    // Subtle crescent rim highlight inside disc
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.strokeStyle=tideGold(g,-14,-14,14,14);g.lineWidth=1.55;g.stroke();
+    g.beginPath();g.arc(0,0,12.15,0,TAU);g.strokeStyle='rgba(118,248,255,.52)';g.lineWidth=.62;g.stroke();
+    // Four delicate cardinal pearl dots on bezel
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      g.fillStyle='#fff7d2';g.beginPath();g.arc(Math.cos(a)*13.2,Math.sin(a)*13.2,.85,0,TAU);g.fill();
+    }
+  }
+  function tideGlyph(g,id){
+    if(id==='dishui'){
+      // 滴水回澜：月珠凝露 + 双层鎏金碧波涟漪 + 弯月微光
+      g.strokeStyle='rgba(246,209,120,.82)';g.lineWidth=1.1;
+      g.beginPath();g.ellipse(0,6.6,8.8,3.0,0,0,TAU);g.stroke();
+      g.strokeStyle='rgba(118,248,255,.9)';g.lineWidth=1.15;
+      g.beginPath();g.ellipse(0,6.6,5.0,1.7,0,0,TAU);g.stroke();
+      const dg=g.createLinearGradient(0,-9.5,0,4.2);
+      dg.addColorStop(0,'#fffbe0');dg.addColorStop(.38,'#8cfaff');dg.addColorStop(1,'#148ca8');
+      g.fillStyle=dg;g.beginPath();
+      g.moveTo(0,-9.6);
+      g.bezierCurveTo(1.8,-5.4,5.8,-1.4,5.5,1.2);
+      g.arc(0,1.2,5.5,0,Math.PI);
+      g.bezierCurveTo(-5.8,-1.4,-1.8,-5.4,0,-9.6);
+      g.fill();
+      g.strokeStyle=tideGold(g,-6,-9,6,6);g.lineWidth=1.1;g.stroke();
+      g.fillStyle='#ffffff';g.beginPath();g.ellipse(-1.8,.2,1.1,2.0,-.4,0,TAU);g.fill();
+      prismStar(g,6.8,-5.8,2.1,'#fff7d4');
+    }else if(id==='chaolai'){
+      // 潮来：弯月映潮池 + 双层碧金波纹 + 漂浮月珠
+      g.fillStyle=tideGold(g,-5,-10,5,-2);
+      g.beginPath();g.arc(-1.0,-5.4,4.4,0.45,TAU-0.45,false);g.arc(1.0,-5.4,3.3,TAU-0.75,0.75,true);g.closePath();g.fill();
+      g.strokeStyle='#86faff';g.lineWidth=1.65;
+      g.beginPath();g.moveTo(-9.6,1.6);g.quadraticCurveTo(-4.8,-1.4,0,1.6);g.quadraticCurveTo(4.8,4.6,9.6,1.6);g.stroke();
+      g.strokeStyle=tideGold(g,-9,2,9,7);g.lineWidth=1.45;
+      g.beginPath();g.moveTo(-9.2,5.4);g.quadraticCurveTo(-4.6,2.8,0,5.4);g.quadraticCurveTo(4.6,8.0,9.2,5.4);g.stroke();
+      g.strokeStyle='rgba(154,252,255,.72)';g.lineWidth=1.15;
+      g.beginPath();g.moveTo(-6.8,8.8);g.quadraticCurveTo(0,6.8,6.8,8.8);g.stroke();
+      tidePearl(g,5.6,-4.2,2.1);
+      prismStar(g,-7.0,-5.2,1.9,'#fff8da');
+    }else if(id==='tongyin'){
+      // 涌浪推潮：青碧翻卷月浪 + 鎏金浪脊 + 珠光飞沫
+      const wg=g.createLinearGradient(-9,-8,8,9);
+      wg.addColorStop(0,'#f2ffff');wg.addColorStop(.35,'#76f8ff');wg.addColorStop(.82,'#168da8');wg.addColorStop(1,'#093c54');
+      g.fillStyle=wg;g.beginPath();
+      g.moveTo(-10.2,6.8);
+      g.bezierCurveTo(-9.2,-3.8,-2.2,-9.6,4.8,-7.2);
+      g.bezierCurveTo(9.4,-5.4,9.8,.6,5.2,2.2);
+      g.bezierCurveTo(2.4,3.1,.2,.8,2.2,-1.6);
+      g.bezierCurveTo(3.4,-3.0,1.2,-4.6,-1.4,-3.2);
+      g.bezierCurveTo(-4.4,-1.4,-3.6,3.4,1.2,4.4);
+      g.bezierCurveTo(4.4,5.0,7.6,5.4,10.0,6.8);
+      g.closePath();g.fill();
+      g.strokeStyle=tideGold(g,-10,-9,9,7);g.lineWidth=1.45;
+      g.beginPath();g.moveTo(-9.2,4.6);g.bezierCurveTo(-7.8,-4.0,-1.4,-9.2,5.2,-7.0);g.bezierCurveTo(8.6,-5.6,9.2,-1.0,6.4,1.4);g.stroke();
+      tidePearl(g,7.4,-7.4,1.8);
+      prismStar(g,-5.8,-6.4,2.0,'#fff8da');
+    }else if(id==='huichao'){
+      // 回潮：银碧鎏金倒流双弧 + 居中月珠核
+      g.strokeStyle=tideGold(g,-9,-9,9,9);g.lineWidth=1.85;
+      g.beginPath();g.arc(0,0,8.2,-Math.PI*.88,Math.PI*.06);g.stroke();
+      // Upper-left reverse arrowhead
+      g.save();g.translate(-7.6,-3.2);g.rotate(-128*D2R);
+      g.beginPath();g.moveTo(2.6,0);g.lineTo(-1.8,-2.0);g.lineTo(-.7,0);g.lineTo(-1.8,2.0);g.closePath();
+      g.fillStyle='#fff6d2';g.fill();g.restore();
+      g.strokeStyle='#7cfaff';g.lineWidth=1.85;
+      g.beginPath();g.arc(0,0,8.2,Math.PI*.12,Math.PI*1.06);g.stroke();
+      // Lower-right reverse arrowhead
+      g.save();g.translate(7.6,3.2);g.rotate(52*D2R);
+      g.beginPath();g.moveTo(2.6,0);g.lineTo(-1.8,-2.0);g.lineTo(-.7,0);g.lineTo(-1.8,2.0);g.closePath();
+      g.fillStyle='#e8ffff';g.fill();g.restore();
+      // Central moon-pearl core + crescent halo
+      tidePearl(g,0,0,3.8);
+      prismStar(g,0,0,2.2,'#ffffff');
+    }
+  }
+  function tideIcon(g,id,x,y,size){
+    if(!TIDE_ICONS.includes(id))return false;
+    g.save();g.translate(x,y);g.scale(size/32,size/32);g.lineCap='round';g.lineJoin='round';
+    tideDisc(g);tideGlyph(g,id);
+    g.restore();return true;
+  }
+  // —— 月下美少女（星星大师皮肤）：午夜紫蓝星月盘 + 四枚月华技能徽记 ——
+  const LUNA_ICONS=['yueliang','xingmen','zhongli','yekong'];
+  function lunaGold(g,x0=-13,y0=-13,x1=13,y1=13){
+    const gr=g.createLinearGradient(x0,y0,x1,y1);
+    for(const [u,c] of [[0,'#fffdf0'],[.28,'#ffe9a8'],[.58,'#c9a24e'],[.82,'#fff3c2'],[1,'#8a6a2a']])gr.addColorStop(u,c);
+    return gr;
+  }
+  function lunaStar(g,x,y,r,col='#fffbe8'){
+    if(!(r>0))return;
+    g.save();g.translate(x,y);g.fillStyle=col;g.beginPath();
+    for(let i=0;i<8;i++){const a=i*Math.PI/4-Math.PI/2,rr=i%2?r*.36:r;i?g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):g.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}
+    g.closePath();g.fill();g.restore();
+  }
+  function lunaDisc(g){
+    const halo=g.createRadialGradient(0,0,9,0,0,16);
+    halo.addColorStop(0,'rgba(185,166,255,0)');halo.addColorStop(.68,'rgba(185,166,255,.24)');halo.addColorStop(1,'rgba(255,233,168,0)');
+    g.fillStyle=halo;g.beginPath();g.arc(0,0,16,0,TAU);g.fill();
+    const bg=g.createLinearGradient(-12,-14,12,14);
+    bg.addColorStop(0,'#34336f');bg.addColorStop(.5,'#1c1c48');bg.addColorStop(1,'#0d0e2b');
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.fillStyle=bg;g.fill();
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.strokeStyle=lunaGold(g,-14,-14,14,14);g.lineWidth=1.55;g.stroke();
+    g.beginPath();g.arc(0,0,12.15,0,TAU);g.strokeStyle='rgba(185,166,255,.55)';g.lineWidth=.62;g.stroke();
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2+Math.PI/4;
+      lunaStar(g,Math.cos(a)*13.2,Math.sin(a)*13.2,.95,'#fff7d4');
+    }
+  }
+  function lunaGlyph(g,id){
+    if(id==='yueliang'){
+      // 月亮：弯月 + 星轨环 + 月晕
+      g.strokeStyle='rgba(185,166,255,.8)';g.lineWidth=1.1;
+      g.beginPath();g.ellipse(0,4.0,9.4,3.3,-.26,0,TAU);g.stroke();
+      const mg=g.createLinearGradient(-8,-9,6,4);
+      mg.addColorStop(0,'#fffdf0');mg.addColorStop(.5,'#ffe9a8');mg.addColorStop(1,'#c9a24e');
+      g.fillStyle=mg;g.beginPath();g.arc(-1.2,-2.0,6.4,0.52,TAU-0.52,false);g.arc(1.3,-2.0,5.0,TAU-0.82,0.82,true);g.closePath();g.fill();
+      lunaStar(g,6.8,-6.2,2.7,'#fffbe8');
+      lunaStar(g,-7.6,5.4,1.5,'#cfc4ff');
+    }else if(id==='xingmen'){
+      // 星门：鎏金拱门 + 门中星芒 + 门柱星尘
+      g.strokeStyle=lunaGold(g,-9,-9,9,8);g.lineWidth=1.9;g.lineCap='round';
+      g.beginPath();g.moveTo(-8.0,8.2);g.lineTo(-8.0,-1.2);g.arc(0,-1.2,8.0,Math.PI,0);g.lineTo(8.0,8.2);g.stroke();
+      g.strokeStyle='rgba(185,166,255,.8)';g.lineWidth=1.05;
+      g.beginPath();g.moveTo(-4.6,8.2);g.lineTo(-4.6,-1.2);g.arc(0,-1.2,4.6,Math.PI,0);g.lineTo(4.6,8.2);g.stroke();
+      lunaStar(g,0,-1.4,4.0,'#fffbe8');
+      lunaStar(g,-8.0,8.6,1.5,'#cfc4ff');
+      lunaStar(g,8.0,8.6,1.5,'#cfc4ff');
+      lunaStar(g,0,-10.0,1.5,'#ffe9a8');
+    }else if(id==='zhongli'){
+      // 重力：星核 + 下压重力环 + 下坠箭头
+      g.strokeStyle='rgba(185,166,255,.86)';g.lineWidth=1.15;
+      g.beginPath();g.ellipse(0,3.8,9.6,3.2,0,0,TAU);g.stroke();
+      g.strokeStyle='rgba(255,233,168,.8)';g.lineWidth=1.0;
+      g.beginPath();g.ellipse(0,3.8,6.0,1.9,0,0,TAU);g.stroke();
+      lunaStar(g,0,-3.2,4.2,'#fffbe8');
+      g.strokeStyle=lunaGold(g,-6,-9,6,8);g.lineWidth=1.9;g.lineCap='round';
+      g.beginPath();g.moveTo(0,-9.6);g.lineTo(0,0.2);g.stroke();
+      g.fillStyle='#fffbe8';g.beginPath();g.moveTo(-2.2,-1.2);g.lineTo(2.2,-1.2);g.lineTo(0,1.6);g.closePath();g.fill();
+    }else if(id==='yekong'){
+      // 夜空：弯月 + 星座连线 + 三颗星
+      g.strokeStyle='rgba(185,166,255,.72)';g.lineWidth=.95;g.lineCap='round';
+      g.beginPath();g.moveTo(-8.2,4.4);g.lineTo(-3.6,-2.4);g.lineTo(2.6,-6.0);g.lineTo(7.4,-1.0);g.lineTo(3.4,4.6);g.closePath();g.stroke();
+      lunaStar(g,-3.6,-2.4,2.0,'#fffbe8');
+      lunaStar(g,2.6,-6.0,2.4,'#ffe9a8');
+      lunaStar(g,7.4,-1.0,1.8,'#cfc4ff');
+      lunaStar(g,3.4,4.6,1.6,'#fffbe8');
+      lunaStar(g,-8.2,4.4,1.4,'#cfc4ff');
+    }
+  }
+  function lunaIcon(g,id,x,y,size){
+    if(!LUNA_ICONS.includes(id))return false;
+    g.save();g.translate(x,y);g.scale(size/32,size/32);g.lineCap='round';g.lineJoin='round';
+    lunaDisc(g);lunaGlyph(g,id);
+    g.restore();return true;
+  }
+  const VIBE_ICONS=['tangqiu','hongxian','jiewang','hudie'];
+  function vibeNeon(g,x0=-13,y0=-13,x1=13,y1=13){
+    const gr=g.createLinearGradient(x0,y0,x1,y1);
+    gr.addColorStop(0,'#ff4fd8');gr.addColorStop(.52,'#c77dff');gr.addColorStop(1,'#5ef2ff');return gr;
+  }
+  function vibeDisc(g){
+    const bg=g.createRadialGradient(-3,-4,1,0,0,15);
+    bg.addColorStop(0,'#3a2a57');bg.addColorStop(.55,'#191426');bg.addColorStop(1,'#0a0812');
+    g.fillStyle=bg;g.beginPath();g.arc(0,0,14.8,0,TAU);g.fill();
+    // glass shine + holographic shard
+    g.save();g.beginPath();g.arc(0,0,13.9,0,TAU);g.clip();
+    const shine=g.createLinearGradient(-12,-14,8,6);
+    shine.addColorStop(0,'rgba(255,255,255,.24)');shine.addColorStop(.45,'rgba(255,255,255,.04)');shine.addColorStop(1,'rgba(94,242,255,0)');
+    g.fillStyle=shine;g.beginPath();g.moveTo(-15,-14);g.lineTo(3,-15);g.lineTo(-4,4);g.lineTo(-15,9);g.closePath();g.fill();
+    g.fillStyle='rgba(255,79,216,.20)';g.beginPath();g.moveTo(5,-15);g.lineTo(15,-10);g.lineTo(10,4);g.closePath();g.fill();
+    g.restore();
+    // segmented neon halo
+    g.lineCap='round';
+    for(let i=0;i<12;i++){
+      const a=i*TAU/12+.04,b=(i+1)*TAU/12-.20;
+      g.strokeStyle=i%3===0?'rgba(255,79,216,.92)':'rgba(94,242,255,.66)';
+      g.lineWidth=i%3===0?1.5:1.0;g.beginPath();g.arc(0,0,13.2,a,b);g.stroke();
+    }
+    g.beginPath();g.arc(0,0,14.4,0,TAU);g.strokeStyle=vibeNeon(g,-14,-14,14,14);g.lineWidth=1.1;g.stroke();
+    g.beginPath();g.arc(0,0,11.2,0,TAU);g.strokeStyle='rgba(94,242,255,.36)';g.lineWidth=.7;g.stroke();
+    // tiny equalizer ears at the lower edge
+    g.strokeStyle='rgba(94,242,255,.7)';g.lineWidth=.9;g.lineCap='round';
+    for(const [bx,bh] of [[-6.8,1.7],[-4.9,3.2],[-3.0,2.2],[3.0,2.2],[4.9,3.2],[6.8,1.7]]){
+      g.beginPath();g.moveTo(bx,11.8-bh*.5);g.lineTo(bx,11.8+bh*.5);g.stroke();
+    }
+  }
+  function vibeBolt(g,x,y,r,col='#5ef2ff'){
+    g.fillStyle=col;g.beginPath();
+    g.moveTo(x+r*.15,y-r);g.lineTo(x-r*.55,y+r*.06);g.lineTo(x-r*.05,y+r*.06);
+    g.lineTo(x-r*.2,y+r);g.lineTo(x+r*.55,y-r*.08);g.lineTo(x+r*.05,y-r*.08);
+    g.closePath();g.fill();
+  }
+  function vibeGlyph(g,id){
+    if(id==='tangqiu'){
+      g.strokeStyle='rgba(94,242,255,.86)';g.lineWidth=1.35;
+      g.beginPath();g.arc(0,.4,8.5,-Math.PI*.86,-Math.PI*.14);g.stroke();
+      g.strokeStyle='rgba(255,79,216,.66)';g.lineWidth=1.1;
+      g.beginPath();g.arc(0,.4,6.4,-Math.PI*.82,-Math.PI*.18);g.stroke();
+      g.strokeStyle='rgba(233,252,255,.78)';g.lineWidth=1.0;
+      g.beginPath();g.arc(0,.4,10.3,Math.PI*.16,Math.PI*.34);g.stroke();
+      const orb=g.createRadialGradient(-2,0,1,0,1.5,5.2);
+      orb.addColorStop(0,'#fff0fc');orb.addColorStop(.5,'#ff4fd8');orb.addColorStop(1,'#8c1d7c');
+      g.fillStyle=orb;g.beginPath();g.arc(0,1.2,4.8,0,TAU);g.fill();
+      g.strokeStyle='rgba(233,252,255,.72)';g.lineWidth=.8;g.beginPath();g.arc(0,1.2,4.8,Math.PI*.95,Math.PI*1.55);g.stroke();
+      vibeBolt(g,6.8,-6.0,3.2,'#5ef2ff');
+      g.fillStyle='#e9fcff';g.beginPath();g.arc(-6.3,-5.4,1.05,0,TAU);g.fill();
+    }else if(id==='hongxian'){
+      g.strokeStyle='#ff4fd8';g.lineWidth=2.0;
+      g.beginPath();g.moveTo(-9.5,4.2);g.lineTo(-4.5,4.2);g.lineTo(-2.2,-4.8);g.lineTo(1.6,5.2);g.lineTo(4.6,-2.4);g.lineTo(9.5,-2.4);g.stroke();
+      g.strokeStyle='rgba(94,242,255,.88)';g.lineWidth=1.2;
+      g.beginPath();g.moveTo(-9.0,6.6);g.lineTo(9.0,-5.4);g.stroke();
+      g.strokeStyle='rgba(233,252,255,.55)';g.lineWidth=.8;
+      g.beginPath();g.moveTo(-8.4,-4.2);g.quadraticCurveTo(-1.0,-8.6,7.8,-4.6);g.stroke();
+      vibeBolt(g,-6.6,-5.8,2.6,'#5ef2ff');
+    }else if(id==='jiewang'){
+      g.strokeStyle='rgba(94,242,255,.62)';g.lineWidth=1.1;
+      for(let i=-6;i<=6;i+=4){
+        g.beginPath();g.moveTo(i,-4.5);g.lineTo(i,7.5);g.stroke();
+      }
+      g.strokeStyle='#d8e4f5';g.lineWidth=1.8;
+      g.beginPath();g.moveTo(-9.2,-4.5);g.lineTo(9.2,-4.5);g.stroke();
+      g.strokeStyle=vibeNeon(g,-8,-8,8,6);g.lineWidth=2.1;
+      g.beginPath();g.moveTo(-7.5,5.5);g.quadraticCurveTo(0,-9.5,8.2,-1.5);g.stroke();
+      g.strokeStyle='rgba(233,252,255,.74)';g.lineWidth=.8;
+      g.beginPath();g.moveTo(-7.6,-6.6);g.lineTo(7.6,-6.6);g.stroke();
+      g.fillStyle='rgba(255,79,216,.75)';g.beginPath();g.arc(-8.6,7.3,1.4,0,TAU);g.fill();
+      vibeBolt(g,6.2,-6.8,3.0,'#ff4fd8');
+    }else if(id==='hudie'){
+      const wing=g.createLinearGradient(-9,-8,9,7);wing.addColorStop(0,'#ff4fd8');wing.addColorStop(.55,'#c77dff');wing.addColorStop(1,'#5ef2ff');
+      g.fillStyle=wing;
+      for(const s of [-1,1]){
+        g.beginPath();g.moveTo(0,0);
+        g.quadraticCurveTo(s*8.2,-7.6,s*9.4,-1.4);
+        g.quadraticCurveTo(s*7.8,5.8,0,1.8);
+        g.closePath();g.fill();
+      }
+      g.strokeStyle='rgba(233,252,255,.78)';g.lineWidth=1.05;
+      for(const s of [-1,1]){
+        g.beginPath();g.moveTo(s*2.2,-1.4);g.lineTo(s*6.8,-3.6);g.stroke();
+        g.beginPath();g.moveTo(s*2.0,1.1);g.lineTo(s*6.0,2.9);g.stroke();
+      }
+      g.fillStyle='#e9fcff';g.beginPath();g.arc(0,0,2.2,0,TAU);g.fill();
+      g.fillStyle='#5ef2ff';g.beginPath();g.arc(0,0,1.2,0,TAU);g.fill();
+      vibeBolt(g,0,-7.8,2.6,'#5ef2ff');
+      g.fillStyle='rgba(233,252,255,.86)';g.beginPath();g.arc(-7.0,7.0,1.0,0,TAU);g.fill();
+    }
+  }
+  function vibeIcon(g,id,x,y,size){
+    if(!VIBE_ICONS.includes(id))return false;
+    g.save();g.translate(x,y);g.scale(size/32,size/32);g.lineCap='round';g.lineJoin='round';
+    vibeDisc(g);vibeGlyph(g,id);
+    g.restore();return true;
+  }
+  const TEMPEST_ICONS=['yihan','yuyue','tafeng','fengkou'];
+  function tempestGrad(g,x0=-13,y0=-13,x1=13,y1=13){
+    const gr=g.createLinearGradient(x0,y0,x1,y1);
+    gr.addColorStop(0,'#58f8f2');gr.addColorStop(.52,'#dcf2ff');gr.addColorStop(1,'#ffd966');return gr;
+  }
+  function tempestDisc(g){
+    const bg=g.createRadialGradient(-3,-4,1,0,0,15);
+    bg.addColorStop(0,'#1b3a5c');bg.addColorStop(.60,'#0e1f36');bg.addColorStop(1,'#060d18');
+    g.fillStyle=bg;g.beginPath();g.arc(0,0,14.8,0,TAU);g.fill();
+    g.beginPath();g.arc(0,0,14.3,0,TAU);g.strokeStyle=tempestGrad(g,-14,-14,14,14);g.lineWidth=1.65;g.stroke();
+    g.beginPath();g.arc(0,0,11.6,0,TAU);g.strokeStyle='rgba(56,243,234,.34)';g.lineWidth=.75;g.stroke();
+    g.strokeStyle='rgba(255,217,102,.46)';g.lineWidth=.95;
+    g.beginPath();g.arc(0,0,12.8,-Math.PI*.82,-Math.PI*.42);g.stroke();
+    g.beginPath();g.arc(0,0,12.8,Math.PI*.18,Math.PI*.58);g.stroke();
+  }
+  function tempestBlade(g,x,y,r,rot,col){
+    g.save();g.translate(x,y);g.rotate(rot);g.fillStyle=col;g.beginPath();
+    g.moveTo(-r,0);g.quadraticCurveTo(0,-r*.62,r,-r*.14);g.quadraticCurveTo(r*.18,-r*.12,-r,0);
+    g.closePath();g.fill();g.restore();
+  }
+  function tempestSpark(g,x,y,r,col='#fff9db'){
+    g.fillStyle=col;g.beginPath();
+    g.moveTo(x-r,y);g.lineTo(x-r*.24,y-r*.24);g.lineTo(x,y-r*1.25);g.lineTo(x+r*.24,y-r*.24);
+    g.lineTo(x+r,y);g.lineTo(x+r*.24,y+r*.24);g.lineTo(x,y+r*1.25);g.lineTo(x-r*.24,y+r*.24);
+    g.closePath();g.fill();
+  }
+  function tempestGlyph(g,id){
+    if(id==='yihan'){
+      // Storm compass footprint + rising twin-ring cyclone
+      g.strokeStyle='rgba(56,243,234,.78)';g.lineWidth=1.35;
+      g.beginPath();g.ellipse(0,6.8,8.8,2.6,0,0,TAU);g.stroke();
+      g.strokeStyle='rgba(255,217,102,.85)';g.lineWidth=1.25;
+      g.beginPath();g.arc(.5,-1.2,7.2,Math.PI*.82,Math.PI*1.92);g.stroke();
+      g.strokeStyle='#38f3ea';g.lineWidth=1.2;
+      g.beginPath();g.arc(.5,-1.2,4.4,-Math.PI*.25,Math.PI*.85);g.stroke();
+      // Stylized aero sole print
+      g.save();g.translate(-2.2,1.6);g.rotate(-.26);
+      g.fillStyle='#132c48';g.strokeStyle='#ffd966';g.lineWidth=1.35;
+      g.beginPath();g.ellipse(0,-1.8,3.2,4.2,0,0,TAU);g.fill();g.stroke();
+      g.beginPath();g.ellipse(.2,4.0,2.3,2.0,0,0,TAU);g.fill();g.stroke();
+      g.strokeStyle='#58f8f2';g.lineWidth=1.1;
+      g.beginPath();g.moveTo(-1.5,-2.6);g.lineTo(0,-4.0);g.lineTo(1.5,-2.6);
+      g.moveTo(-1.5,-.4);g.lineTo(0,-1.8);g.lineTo(1.5,-.4);g.stroke();
+      g.restore();
+      tempestBlade(g,6.2,-4.6,3.4,-.4,'#38f3ea');
+      tempestSpark(g,6.8,3.4,2.4,'#fff9db');
+    }else if(id==='yuyue'){
+      // Supersonic Mach shockwave cone + twin hurricane slipstream blades
+      g.strokeStyle='rgba(220,242,255,.55)';g.lineWidth=1.0;
+      g.beginPath();g.moveTo(-9.5,6.8);g.lineTo(9.5,6.8);g.stroke();
+      // High-speed curved hurricane wind streams
+      g.strokeStyle=tempestGrad(g,-10,2,8,-5);g.lineWidth=2.3;
+      g.beginPath();g.moveTo(-9.2,4.2);g.quadraticCurveTo(-1.5,1.2,7.6,-3.6);g.stroke();
+      g.strokeStyle='#38f3ea';g.lineWidth=1.45;
+      g.beginPath();g.moveTo(-8.8,.2);g.quadraticCurveTo(-2.5,-1.6,4.8,-4.8);g.stroke();
+      // Supersonic Mach shock cone
+      g.strokeStyle='#ffd966';g.lineWidth=1.75;
+      g.beginPath();g.moveTo(1.8,-7.6);g.lineTo(8.4,-3.8);g.lineTo(3.6,2.8);g.stroke();
+      g.strokeStyle='#ffffff';g.lineWidth=1.1;
+      g.beginPath();g.moveTo(4.0,-5.4);g.lineTo(8.4,-3.8);g.lineTo(5.2,.4);g.stroke();
+      // Charged shuttle orb at impact tip
+      const orb=g.createRadialGradient(8.4,-3.8,.4,8.4,-3.8,3.2);
+      orb.addColorStop(0,'#ffffff');orb.addColorStop(.5,'#38f3ea');orb.addColorStop(1,'rgba(56,243,234,0)');
+      g.fillStyle=orb;g.beginPath();g.arc(8.4,-3.8,3.2,0,TAU);g.fill();
+      tempestBlade(g,-4.8,-4.8,3.8,-.22,'#ffd966');
+      tempestSpark(g,-7.4,6.2,1.8,'#b8fffd');
+    }else if(id==='tafeng'){
+      // Ascending hurricane tornado base + twin swept cyan-gold aero wing chevrons
+      g.strokeStyle='rgba(56,243,234,.82)';g.lineWidth=1.35;
+      g.beginPath();g.ellipse(0,7.2,8.6,2.6,0,0,TAU);g.stroke();
+      g.strokeStyle='rgba(255,217,102,.76)';g.lineWidth=1.1;
+      g.beginPath();g.ellipse(0,4.2,6.0,1.9,0,Math.PI*.1,Math.PI*1.35);g.stroke();
+      // Upper golden-white swept wing chevron
+      g.fillStyle=tempestGrad(g,-8,-9,8,-2);g.strokeStyle='#091322';g.lineWidth=.8;
+      g.beginPath();g.moveTo(0,-9.6);g.lineTo(8.6,-2.4);g.lineTo(4.8,-2.4);g.lineTo(0,-6.0);g.lineTo(-4.8,-2.4);g.lineTo(-8.6,-2.4);g.closePath();g.fill();g.stroke();
+      // Lower electric-cyan swept wing chevron
+      g.fillStyle='#38f3ea';
+      g.beginPath();g.moveTo(0,-3.2);g.lineTo(7.4,2.8);g.lineTo(4.0,2.8);g.lineTo(0,-.2);g.lineTo(-4.0,2.8);g.lineTo(-7.4,2.8);g.closePath();g.fill();
+      tempestSpark(g,7.4,-6.8,2.4,'#fff9db');
+      tempestSpark(g,-7.6,-3.8,1.7,'#b8fffd');
+    }else if(id==='fengkou'){
+      // Blazing hurricane eye + 3-arm supersonic cyan vortex + piercing gold deflection vector
+      g.strokeStyle='rgba(255,217,102,.55)';g.lineWidth=1.0;
+      g.beginPath();g.arc(0,0,9.4,0,TAU);g.stroke();
+      for(let i=0;i<3;i++){
+        g.save();g.rotate(i*TAU/3-.3);
+        g.strokeStyle=i===1?'#ffd966':'#38f3ea';g.lineWidth=1.85;
+        g.beginPath();g.moveTo(0,-2.4);g.bezierCurveTo(5.6,-7.2,9.8,-1.2,6.4,4.8);g.stroke();
+        g.restore();
+      }
+      // Sharp piercing deflected wind arrow
+      g.strokeStyle='#fff9db';g.lineWidth=1.75;
+      g.beginPath();g.moveTo(-8.8,-2.2);g.lineTo(-1.2,-2.2);g.quadraticCurveTo(3.8,-2.2,4.4,3.8);g.lineTo(4.4,6.4);g.stroke();
+      g.fillStyle='#ffd966';g.beginPath();g.moveTo(4.4,8.6);g.lineTo(1.8,4.6);g.lineTo(7.0,4.6);g.closePath();g.fill();
+      // White-hot hurricane eye core
+      g.fillStyle='#ffffff';g.beginPath();g.arc(0,0,2.3,0,TAU);g.fill();
+      g.strokeStyle='#38f3ea';g.lineWidth=.9;g.stroke();
+      tempestSpark(g,-7.2,6.0,1.9,'#b8fffd');
+    }
+  }
+  function tempestIcon(g,id,x,y,size){
+    if(!TEMPEST_ICONS.includes(id))return false;
+    g.save();g.translate(x,y);g.scale(size/32,size/32);g.lineCap='round';g.lineJoin='round';
+    tempestDisc(g);tempestGlyph(g,id);
+    g.restore();return true;
+  }
+  function draw(ctx,id,x,y,size,color,skin){
+    const useForge=skin===undefined?YY.forgeActive?.():skin===true||skin==='forge'||skin?.forge;
+    const usePrism=skin===undefined?YY.prismActive?.():skin==='prism'||skin?.prism;
+    const useTide=skin===undefined?YY.tideActive?.():skin==='tide'||skin?.tide;
+    const useLuna=skin===undefined?YY.lunaActive?.():skin==='luna'||skin?.luna;
+    const useVibe=skin===undefined?YY.vibeActive?.():skin==='vibe'||skin?.vibe;
+    const useTempest=skin===undefined?YY.tempestActive?.():skin==='tempest'||skin?.tempest;
+    if(useForge&&YY.SkillIcons.forgeIcon(ctx,id,x,y,size))return true;
+    if(usePrism&&YY.SkillIcons.prismIcon(ctx,id,x,y,size))return true;
+    if(useTide&&YY.SkillIcons.tideIcon(ctx,id,x,y,size))return true;
+    if(useLuna&&YY.SkillIcons.lunaIcon(ctx,id,x,y,size))return true;
+    if(useVibe&&YY.SkillIcons.vibeIcon(ctx,id,x,y,size))return true;
+    if(useTempest&&YY.SkillIcons.tempestIcon(ctx,id,x,y,size))return true;
+    const ls=paths[id]||botanical[id];if(!ls)return false;const t=tones(baseColor(id,color));
     const cs=cache[id]||(cache[id]=ls.map(l=>compile(l.d)));ctx.save();ctx.translate(x-size/2,y-size/2);ctx.scale(size/32,size/32);ctx.lineCap='round';ctx.lineJoin='round';
     const a0=ctx.globalAlpha==null?1:ctx.globalAlpha;
     ls.forEach((l,i)=>{ctx.globalAlpha=a0*(l.o==null?1:l.o);ctx.beginPath();for(const [fn,args]of cs[i])ctx[fn](...args);
       if(l.f){ctx.fillStyle=t[l.f];ctx.fill();}if(l.s){ctx.strokeStyle=t[l.s]||l.s;ctx.lineWidth=l.w;ctx.stroke();}});
     ctx.restore();return true;}
-  YY.SkillIcons={paths,botanical,svg,draw,tones};
+  YY.SkillIcons={paths,botanical,svg,draw,tones,cog,forgeIcon,prismIcon,tideIcon,lunaIcon,vibeIcon,tempestIcon};
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

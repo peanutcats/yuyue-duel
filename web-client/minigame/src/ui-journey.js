@@ -22,7 +22,7 @@ module.exports=function install(UI,C,PAD){
  P.collectionSeal=function(b,x,y,r,has){const group=this.YY.Journey.groups.find(g=>g.id===b.group),col=has?group.color:C.dim,g=this.g;
   g.save();g.translate(x,y);g.strokeStyle=col;g.fillStyle=this.alpha(col,has?.16:.04);g.lineWidth=has?2:1;g.beginPath();const n={first:8,touch:6,explore:4,rival:5,hero:10}[b.group];for(let i=0;i<n;i++){const a=i*Math.PI*2/n-Math.PI/2,xx=Math.cos(a)*r,yy=Math.sin(a)*r;i?g.lineTo(xx,yy):g.moveTo(xx,yy);}g.closePath();g.fill();g.stroke();if(b.hero&&has)this.roundPortrait(b.hero,0,0,r*.73,this.YY.lookOf(b.hero).shirt);else this.icon(has?group.icon:'lock',0,0,r*.95,col);g.restore();
  };
- P.result=function(){old.result.call(this);const a=this.app,r=a.result;if(a.mode!=='ai'||a.match?.courtMode==='3d')return;
+ P.result=function(){old.result.call(this);const a=this.app,r=a.result;if(a.mode!=='ai'||a.match?.courtMode==='3d'||a.match?.tournament)return;
   const b=this.buttons.find(b=>b.id==='result-challenges');if(b)b.onClick=()=>a.openCollection('result');
   const fresh=r?.challenge?.journey?.fresh||[],track=this.YY.Journey.badge(this.YY.Journey.data.tracked);
   let msg=fresh.length?'新印记 · '+fresh.map(b=>b.name).join(' / '):track?(()=>{const p=this.YY.Journey.progress(track);return '追踪 · '+track.name+' '+p.current+'/'+p.total;})():'';

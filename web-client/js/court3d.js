@@ -11,6 +11,8 @@
   Y.spatialSkillAim = function(m,p,id,aim) {
     const explicit=Y.cleanSkillAim(aim);
     if(typeof explicit==='object'||aim===0)return explicit;
+    // A tap commands the deployed puppet even while the owner is running.
+    if(id==='jiaoyan'&&m.ents?.some(e=>e.k==='paperPuppet'&&e.o===p.idx&&e.t>0))return 0;
     if(['yueliang','xingmen','xingyin'].includes(id))return explicit;
     const d=Y.courtDirection(m.inputs?.[p.idx]||p.input3D);
     if(Math.hypot(d.move,d.strafe)>.12)return {x:d.strafe,y:d.move};
@@ -24,10 +26,14 @@
   // Radial deadzone and saturation keep diagonals at the same speed as straight running.
   Y.courtStick = (x, y) => {
     const d = Math.hypot(x, y);
-    if (!Number.isFinite(d) || d <= .14) return { x: 0, y: 0 };
+    if (!Number.isFinite(d) || d <= Y.COURT3D.inputDeadzone) return { x: 0, y: 0 };
     const travel=clamp((d-Y.COURT3D.inputDeadzone)/.72,0,1);
     // Fine net steps near centre, full sideline sprint at the outer rim.
-    const k=travel*(.65+.35*travel)/d;
+    // Remove tiny cross-axis drift on straight pushes. Radial strength is
+    // preserved, so sliding onto a diagonal never adds speed.
+    const straighten=v=>v*clamp((Math.abs(v)/d-.055)/.105,0,1);
+    x=straighten(x);y=straighten(y);
+    const k=(.081+.919*travel*(.70+.30*travel))/Math.hypot(x,y);
     return { x: x * k, y: y * k };
   };
   Y.courtDirection = (input) => {
@@ -71,7 +77,8 @@
   Y.courtContactPrompt = (m, p) => {
     const s = m?.shuttle;
     if (!p || m.phase !== 'rally' || !s?.live || s.held || s.netHit || s.hide || s.veil > 0 || s.ctl ||
-        (s.lastHitter === p.idx && s.selfToss !== p.idx) || p.swing || p.cooldown > .10 || Y.clubHintHidden?.(m, p.idx)) return false;
+        (s.lastHitter === p.idx && s.selfToss !== p.idx) || p.swing || p.cooldown > .10 || Y.clubHintHidden?.(m, p.idx) ||
+        m.ents?.some(e=>e.k==='fake'||e.k==='dirty')||p.buff?.jawBind>0||m.mods?.(p).noSwing) return false;
     const radius=Y.courtReceiveRadius(m,p);
     const near = (ball, ahead) => {
       const dx = (ball.x - p.x - p.vx * ahead) * p.dir;
@@ -80,7 +87,7 @@
         Math.hypot(dx,ball.z-p.z-p.vz*ahead)<=radius+(p.onGround?Math.min(.82,ahead*4):0);
     };
     if (near(s, 0)) return true;
-    if (!m.pred || m.pred.hidden || m.ents?.some(e => e.k === 'fake' || e.k === 'dirty')) return false;
+    if (!m.pred || m.pred.hidden) return false;
     const pace = Y.courtFlightScale(m);
     if (Math.abs(s.x - p.x) > radius + .82 + .24 * (Math.abs(s.vx) * pace + Math.abs(p.vx))) return false;
     const next = { ...s }, env = m.flightEnv ? m.flightEnv() : m.physEnv?.() ?? (m.sk ? Y.Match.prototype.physEnv.call(m) : m.env);
@@ -100,20 +107,23 @@
   };
   function stepFree3D(s, dt, env) {
     s.stepTime = 0;
-    if (!(dt > 0) || !Number.isFinite(dt)) return null;
+    if (!(dt > 0) || !Number.isFinite(dt) || !Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z) || !Number.isFinite(s.vx) || !Number.isFinite(s.vy) || !Number.isFinite(s.vz)) return null;
     const air = Y.aero3D(env), wind = finite(air.wind), windZ = finite(air.windZ);
-    let remaining = dt, result = null;
-    while (remaining > 1e-10) {
+    let remaining = dt, result = null, iter = 0;
+    while (remaining > 1e-10 && ++iter <= 256) {
       const px = s.x, py = Math.max(C.SHUTTLE_R, s.y), pz = s.z;
       const rx = s.vx - wind, ry = s.vy, rz = s.vz - windZ;
       const midX = px + s.vx * Math.min(remaining, C.DT) * .5;
       const paper = air.paper && Y.paperAero(midX, air.paper);
-      const drag = Math.max(0, air.drag) * (paper?.drag ?? 1);
+      const drag = Math.max(0, air.drag) * (paper?.drag ?? 1) * (air.cupAir?.glide && midX*air.cupAir.dir>0?.8:1);
       const g = C.G * (air.g ?? 1) * (air.gFar && midX * air.gFar.side > 0 ? air.gFar.m : 1) * (paper?.gravity ?? 1);
       const weight = air.curve ? Y.curveWeight(midX, air.curve) : 0;
       const side = air.curve ? air.curve.side * weight : clamp(finite(air.spin), -1.5, 1.5);
       const lift = air.curve ? air.curve.lift * weight : 0;
-      const k = drag * Math.hypot(rx, ry, rz), h = Math.min(remaining, C.DT, .2 / Math.max(k, 1e-9));
+      const speed3 = Math.hypot(rx, ry, rz);
+      if (!Number.isFinite(speed3)) break;
+      const k = drag * speed3, h = Math.min(remaining, C.DT, .2 / Math.max(k, 1e-9));
+      if (!(h > 0) || !Number.isFinite(h)) break;
       const along = Math.hypot(rx, rz), tilt = along ? lift * ry / along : 0;
       const mx = rx - ((k + tilt) * rx + side * rz) * h / 2;
       const my = ry + (-g - k * ry + lift * along) * h / 2;
@@ -142,6 +152,9 @@
       s.stepTime += used; remaining -= used;
       if (y <= C.SHUTTLE_R && floor <= (net ?? 1)) { s.y = C.SHUTTLE_R; return 'floor'; }
       if (net !== null) {
+        const top=air.netH??C.NET_H,dir=Math.sign(s.vx)||1;
+        s.netImpact={x:0,y:Math.min(s.y,top),z:s.z,dir,surface:s.y>=top-.06?'tape':'mesh',
+          force:clamp((Math.abs(s.vx)*.95+.35*Math.abs(s.vy))/16,0,1),graze:false};
         s.x = (px < 0 || px === 0 && s.vx > 0 ? -1 : 1) * (C.SHUTTLE_R + .0001);
         s.vx *= -.06; s.vz *= .12; s.vy = Math.min(s.vy, 0) * .3 - .5;
         s.netHit = true; s.crossedNet = false; result = 'net';
@@ -344,6 +357,12 @@
       dz:(z < 0 ? 1 : -1) * drive * .26 };
   }
 
+  // Keep the cork outside the torso silhouette, in the non-racket hand.
+  // The same lateral coordinate anchors the actual serve and the pose.
+  Y.serveLane3D=p=>{
+    const z=finite(p.z),side=Math.sign(z)||p.dir;
+    return side*clamp(side*(z-p.dir*.32),.055,WIDTH);
+  };
   class Match3D extends Y.Match {
     constructor(opt) {
       super({ ...opt, courtMode: '3d' });
@@ -362,13 +381,20 @@
       this._ctl3D = null;
       this.placeHeld();
     }
-    placeHeld() { super.placeHeld(); this.shuttle.z = finite(this.players[this.server].z); this.shuttle.vz = 0; }
+    placeHeld() { super.placeHeld(); this.shuttle.z=Y.serveLane3D(this.players[this.server]); this.shuttle.vz = 0; }
     emit(e) {
       if(e.type==='jump')this.players[e.p].scissorAt3D=null;
       if(e.type==='hit'&&e.shot==='smash'&&!e.device&&!e.feed&&!e.serve)
         e.jumpPower3D=jumpPower(this.players[e.p],this.shuttle,e.q);
       if (e.z == null) e.z = finite(e.p != null ? this.players?.[e.p]?.z : this.shuttle?.z);
-      if (e.type === 'hit') { e.speed=Math.hypot(this.shuttle.vx,this.shuttle.vy,this.shuttle.vz); e.z = finite(this.shuttle.z); e.vz = finite(this.shuttle.vz); e.pace = Y.COURT3D.flightPace; e.displaySpeed = (e.speed||0)*this.shuttleScale(); }
+      if (e.type === 'hit') {
+        const ball=e.dirty?e:this.shuttle;
+        e.z=finite(ball.z);e.vz=finite(ball.vz);
+        e.vx=finite(e.vx,finite(ball.vx));e.vy=finite(e.vy,finite(ball.vy));
+        e.speed=Math.hypot(e.vx,e.vy,e.vz);
+        e.pace=e.dirty?1:Y.COURT3D.flightPace;
+        e.displaySpeed=e.speed*(e.dirty?1:this.shuttleScale());
+      }
       super.emit(e);
     }
     step(dt) {
@@ -388,6 +414,7 @@
       const inp = this.inputs[p.idx], x = p.x, z = finite(p.z), oldVz = finite(p.vz), oldMotion=p.motion||{};
       p.input3D = Y.courtDirection(inp);
       if(p.shotQueue3D && p.shotQueue3D.until < this.time){
+        this.cupRules?.miss(p);
         p.shotQueue3D=null;this.spend(p,C.SWING_MISS_COST*this.costMul(p,true));p.cooldown=Math.max(p.cooldown,C.SW_MISS_RECOVER);
         this.emit({type:'whiff',p:p.idx,label:'挥空 · 准备过早，收拍后再试'});
       }
@@ -397,7 +424,7 @@
       const locked = M0.fix || p.buff.prone > 0 || p.cnt.vine || ['over','point'].includes(this.phase) || this.serveMovementLocked(p);
       if(locked)lateral=0;
       const ice=this.iceAt(p),grip=ice?(Math.abs(lateral)<.05||lateral*oldVz<0?.14:.32):1;
-      const accel=grip*(p.onGround?(lateral?C.ACCEL*(lateral*oldVz<-.4?1.12:1):C.DECEL):C.AIR_ACCEL)*p.st.accel*M0.accel*(.6+.4*vig);
+      const accel=grip*(p.onGround?(lateral?C.ACCEL*(lateral*oldVz<-.4?1.12:1):C.DECEL):C.AIR_ACCEL)*p.st.accel*M0.accel*(.6+.4*vig)*Y.courtPlant(p,oldVz,lateral,ice);
       const slow=p.slow>0?1-.4*clamp(p.slow/.22,0,1):1;
       p.vz=locked?0:oldVz+clamp(lateral*this.maxSpeed(p,M0)*Y.courtMoveScale(p,d)*slow-oldVz,-accel*dt,accel*dt);
       const geometryMoving=!!this.entOf('geoDash',p.idx),move=inp.move;inp.move=d.move;
@@ -405,7 +432,7 @@
       const M=this.mods(p),lock=M.fix||p.buff.prone>0||p.cnt.vine||this.serveMovementLocked(p);
       if(lock)p.vz=0;
       if(p.dash3D?.t>0&&!lock){p.vz=p.dash3D.v;if(p.dash3D.x!=null){p.x+=(p.dash3D.x-p.vx)*dt;p.vx=p.dash3D.x;p.x=p.side*clamp(p.side*p.x,C.X_NEAR,C.X_FAR);}p.dash3D.t-=dt;}
-      const nextZ = finite(p.z,z) + (geometryMoving || this.entOf('geoDash',p.idx) ? 0 : p.vz * dt);
+      const nextZ = finite(p.z,z) + (geometryMoving || this.entOf('geoDash',p.idx) || p.cnt.circus?.trapeze ? 0 : p.vz * dt);
       if (Y.isPowerServer(this, p.idx)) {
         const side = this.serviceSide(p);
         p.z = side * clamp(side * nextZ, .12, WIDTH);
@@ -490,7 +517,7 @@
           const plan=p.swing.strike3D;
           plan.prep=Y.courtPrepWeight(queued.until-this.time);
           plan.receive=true;
-          if(plan.step)this.spend(p,(1.6+4.5*plan.step.length)*this.costMul(p,true));
+          if(plan.step)this.spend(p,(1.0+2.8*plan.step.length)*this.costMul(p,true));
         }
       }
     }
@@ -552,7 +579,7 @@
       if (plan && flightTime > 0 && swingDt > 0) {
         // Relative motion is linear within this 1/120 s step. Closest approach
         // catches a smash crossing the entire string bed between two frames.
-        const lo = Math.max(0, (Math.max(C.SW_W0, plan.t-strikeHalfWindow)-start)/swingDt);
+        const lo = Math.max(0, (Math.max(C.SW_W0, plan.t-strikeHalfWindow)-(sw.cupEarly||0)-start)/swingDt);
         const hi = Math.min(1, flightTime/dt, (Math.min(C.SW_W1, plan.t+strikeHalfWindow)-start)/swingDt);
         if (lo <= hi) {
           const head = Y.courtRacketAt({...old,dir:p.dir},plan,start);
@@ -564,7 +591,8 @@
           const closest = -relative.reduce((n,v,i) => n+v*offset[i],0)/Math.max(1e-12,rr);
           const u = clamp(closest,lo,hi), f = u*dt/flightTime;
           const error = Math.hypot(...relative.map((v,i) => offset[i]+u*v));
-          const radius = stringRadius(reach);
+          const stretch=p.idx===0&&this.cupRules?this.cupRules.extension():0;
+          const radius = stringRadius(reach-stretch)+stretch;
           const ball = {x:prev.x+delta[0]*f,y:prev.y+delta[1]*f,z:prev.z+delta[2]*f};
           if (error < radius && this.contactAllowed(p,ball) && ball.y > C.SHUTTLE_R &&
               (closest <= hi || error < .085 || hi < 1)) {
@@ -584,9 +612,11 @@
           const u=clamp((graceTime-start)/swingDt,0,Math.min(1,flightTime/dt)),f=u*dt/flightTime;
           const ball={x:lerp(prev.x,s.x,f),y:lerp(prev.y,s.y,f),z:lerp(prev.z,s.z,f)};
           const px=lerp(old.x,p.x,u),py=lerp(old.y,p.y,u),pz=lerp(old.z,p.z,u);
-          const radius=Y.courtReceiveRadius(this,p),d=Math.hypot(ball.x-px,ball.z-pz);
+          const stretch=p.idx===0&&this.cupRules?this.cupRules.extension():0;
+          const radius=Y.courtReceiveRadius(this,p)+stretch*.45,d=Math.hypot(ball.x-px,ball.z-pz);
           if(this.contactAllowed(p,ball)&&legalHeight(ball.y-py)&&d<=radius){
             const time=sw.t;sw.t=start+u*swingDt;Object.assign(s,ball);
+            if(stretch&&d>radius-stretch)sw.cupReach=true;
             this.doHit(p,sw,.24+.27*d/radius,1);sw.t=time;return true;
           }
         }
@@ -614,7 +644,7 @@
       return false;
     }
     shotTarget(p, type, isServe = false, aim) {
-      return Y.courtShotTarget(p, type, finite(this.shuttle.z), this.halfOf(1-p.idx), this.inputs[p.idx], isServe, aim);
+      return Y.courtShotTarget(p, type, finite(isServe?p.z:this.shuttle.z), this.halfOf(1-p.idx), this.inputs[p.idx], isServe, aim);
     }
     resolvePowerServe(p, type, depth, profile) {
       const { z } = this.shotTarget(p, type, true, { x: 0, y: 0 });
@@ -672,7 +702,7 @@
       const s=this.shuttle;
       s.vz=finite(shot.vz,s.vz); s.space3D=true;
       super.afterHit(p,shot,q,ctx);
-      if(ctx.device&&['haomao','jiaoyan','tianan'].includes(ctx.skill)){this.rePred();return;}
+      if(ctx.device){this.rePred();return;}
       if(p.swing?.contact){p.swing.contact.z=s.z;p.swing.hand3D=(s.z-p.z)*p.dir<-.12?'backhand':'forehand';}
       p.aim3D=shot.direction3D?{x:shot.direction3D.x,z:shot.direction3D.z}:null;
       if(!ctx.device&&p.swing?.contact&&shot.type==='smash'&&!p.onGround)p.scissorAt3D=this.time;
@@ -693,7 +723,6 @@
     }
     scorePoint(x) { super.scorePoint(x); this.shuttle.vz=0; this.landMark.z=this.shuttle.z; for(const p of this.players)p.shotQueue3D=null; }
     racketGap(p,x,y) { return Math.hypot(x-p.x-p.dir*.6,y-p.y-C.SHOULDER,this.shuttle.z-p.z); }
-    deviceContact(e,r) { if(!Y.spatialNear(this,e,this.shuttle,r))return false; return super.deviceContact(e,r); }
     addEnt(k,o,x,y,t,extra) {
       const p=this.players[o], s=this.shuttle;
       const offensive=['cone','packet','peel','quake','sign'].includes(k);
@@ -756,7 +785,7 @@
       const s=this.shuttle,c=s.ctl;
       if(!c)return;
       if(c.k==='geoLine'||c.k==='botanyCup'||c.k==='warp'||c.k==='vineBow'||c.k==='orbit')return super.skControl(dt);
-      if(this._ctl3D!==c){this._ctl3D=c;c.z0=s.z;c.vz=finite(c.vz,s.vz);if(c.k==='relay'){const cl=this.entOf('clone',c.o);c.toZ=c.to==='clone'?finite(cl?.z):finite(this.players[c.o]?.z);}if(c.k==='wok')c.toZ??=finite(this.players[c.o]?.z);}
+      if(this._ctl3D!==c){this._ctl3D=c;c.z0=s.z;c.vz=finite(c.vz,s.vz);if(c.k==='relay'){const cl=this.entOf('clone',c.o);c.toZ??=c.to==='clone'?finite(cl?.z):finite(this.players[c.o]?.z);}if(c.k==='wok')c.toZ??=finite(this.players[c.o]?.z);}
       const p=this.players[c.o];
       super.skControl(dt);
       if(s.ctl===c){
@@ -764,7 +793,8 @@
         else if(c.k==='rewind'&&c.path?.[c.i])s.z=c.path[c.i][4]??c.z0;
         else if(c.k==='relay'||c.k==='wok')s.z=lerp(c.z0,c.toZ,clamp(c.f/c.T,0,1));
         else if(c.k==='warp')s.z=c.z??c.z0;
-        s.vz=0;
+        s.vz=c.k==='relay'?(c.toZ-c.z0)/c.T:0;
+        if(c.k==='relay')s.speed=Math.hypot(s.vx,s.vy,s.vz);
       }else if(!s.ctl){if(['freeze','warp'].includes(c.k))s.vz=finite(c.vz);else if(['relay','wok','cradle','yoyo'].includes(c.k)){if(c.toZ!=null)s.z=c.toZ;s.vz=0;}this.rePred();}
     }
     skShuttle(previous,r) {

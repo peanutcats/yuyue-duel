@@ -448,7 +448,11 @@ module.exports = function createGearArt(YY) {
       c = YY.platform.createCanvas(); c.width = pw; c.height = ph;
       const x = c.getContext('2d'); x.setTransform(res, 0, 0, res, 0, 0); x.translate(w / 2, h / 2); fn(x);
       cache.set(k, c);
-      if (cache.size > 60) cache.delete(cache.keys().next().value);
+      if (cache.size > 60) {
+        const oldKey = cache.keys().next().value, oldCv = cache.get(oldKey);
+        if (oldCv) { try { oldCv.width = 0; oldCv.height = 0; } catch (_) {} }
+        cache.delete(oldKey);
+      }
     }
     return c;
   }
@@ -456,7 +460,11 @@ module.exports = function createGearArt(YY) {
   function blit(g, cv, x, y, w, h, phase = -1) {
     g.drawImage(cv, x, y, w, h);
     if (!(phase >= 0 && phase <= 1)) return;
-    if (!scratch || scratch.width < cv.width || scratch.height < cv.height) { scratch = YY.platform.createCanvas(); scratch.width = Math.max(cv.width, scratch?.width || 0); scratch.height = Math.max(cv.height, scratch?.height || 0); }
+    if (!scratch) scratch = YY.platform.createCanvas();
+    if (scratch.width < cv.width || scratch.height < cv.height) {
+      scratch.width = Math.max(cv.width, scratch.width || 0);
+      scratch.height = Math.max(cv.height, scratch.height || 0);
+    }
     const c = scratch.getContext('2d'), W = cv.width, H = cv.height;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.drawImage(cv, 0, 0);
     c.globalCompositeOperation = 'source-atop';
@@ -594,6 +602,11 @@ module.exports = function createGearArt(YY) {
     meta(item) { return ART[item.cat]?.[item.id] || { tier: 'std', tag: '' }; },
     tier(item) { return TIERS[(ART[item.cat]?.[item.id] || {}).tier || 'std']; },
     art, blit, stage, dial, racket, reel, shoe, weave,
-    clear() { cache.clear(); scratch = null; },
+    clear() {
+      for (const cv of cache.values()) { try { cv.width = 0; cv.height = 0; } catch (_) {} }
+      cache.clear();
+      if (scratch) { try { scratch.width = 0; scratch.height = 0; } catch (_) {} }
+      scratch = null;
+    },
   };
 };

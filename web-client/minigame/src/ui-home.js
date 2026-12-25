@@ -1,20 +1,23 @@
 'use strict';
 const { drawWordmark } = require('./wordmark');
-const { ROUTE } = require('./onboarding');
 
-// 「球馆幕前 · Live Court Editorial Stage」
-// 告别传统功能卡片网格：让底层实时羽球赛场自然透出，左侧开放式球场立绘台 + 赛事下三分之一名牌，
-// 右侧三级斜切动感赛场入口刃面（主赛场自由对战 / 宽银幕故事胶片带 / 隔网对切联机与穿线工坊）。
+// The player stands courtside on the left. The tournament marquee and
+// the three supporting destinations share a single grid on the right.
 module.exports = function install(UI, C, PAD) {
   const P = UI.prototype;
   const TAU = Math.PI * 2;
 
-  P.homeFigure = function (id, x, y, w, h) {
-    const Y = this.YY, look = Y.lookOf(id), g = this.g, time = this.now, img = Y.CharacterSprites?.image(id, 'portrait');
+  P.homeFigure = function (id, x, y, w, h, skin) {
+    const Y = this.YY, look = Y.lookOf(id), g = this.g, time = this.now, artId = skin || this.skinArtId(id), img = Y.CharacterSprites?.image(artId, 'portrait');
     if (img) {
-      Y.CharacterSprites.figure(g, look, x, y, w, h, time);
+      Y.CharacterSprites.figure(g, artId, x, y, w, h, time, undefined, { explicitSkin: true });
       this.homeFigureState = 'painted';
       return;
+    }
+    if (this.P.web && Y.CharacterSprites) {
+      const meta = Y.CharacterSprites.info(artId);
+      const kinds = ['portrait', ...(meta?.expression ? ['expression'] : []), ...(meta?.idle ? ['idle'] : [])];
+      Y.CharacterSprites.load(artId, kinds, 'high');
     }
     // Display a still of the selected player while the painted idle is loading.
     const geo = Y.CharacterArt.figureGeometry(look), left = 42, right = 569, top = geo.head[1] - geo.headRadius * 1.62, bottom = geo.footY + 9;
@@ -54,26 +57,32 @@ module.exports = function install(UI, C, PAD) {
     g.restore();
   };
 
-  /** 顶部无框广播工具条（新手指引 / 设置 / 退出），严格避让微信右上角胶囊 */
-  P.homeUtilityBar = function () {
+  /** 顶部工具条避让微信右上角胶囊，为左侧羽印货币栏留出充足呼吸空间。 */
+  P.homeUtilityBar = function (minLeft) {
     const a = this.app, g = this.g;
-    const { stage, step } = a.guideState.route;
-    const inProgress = stage < ROUTE.length && (stage > 0 || step > 0);
+    const inProgress = a.guideState.started && !a.guideState.graduated && !a.guideState.matchComplete;
     const h = 30, y = 11, gap = 2;
+    const retentionDots = this.YY.Retention ? this.YY.Retention.state(this.YY.Profile.d, Date.now()).badgeCount > 0 : false;
+    const availSpace = Math.max(120, this.capL - minLeft);
+    const compactIcons = availSpace < 410;
+    const wideLabels = availSpace >= 470;
     const items = [
-      { id: 'onboarding-open', label: inProgress ? '继续引导' : '新手指引', icon: 'book', w: 94, color: C.gold, pulse: inProgress, onClick: () => a.openOnboarding() },
-      { id: 'settings', label: '设置', icon: 'gear', w: 66, color: C.sub, onClick: () => a.show('settings') },
-      this.P.web ? { id: 'web-help', label: '操作', icon: 'help', w: 70, color: C.sub, onClick: () => a.show('help') }
-        : { id: 'exit-game', label: a.exitPending ? '退出中…' : '退出', icon: 'exit', w: 70, color: C.dim, disabled: !!a.exitPending, onClick: () => a.exitMiniGame() },
+      { id: 'retention', label: '每日福利', shortLabel: wideLabels ? '每日福利' : '福利', icon: 'star', w: wideLabels ? 82 : 58, color: C.goldHi, pulse: retentionDots, onClick: () => this.openRetention() },
+      { id: 'leaderboard', label: '排行', shortLabel: '排行', icon: 'trophy', w: 58, color: C.goldHi, pulse: !!a.seasonAwardReady, onClick: () => this.openRankings('match') },
+      { id: 'announcement', label: '游戏公告', shortLabel: wideLabels ? '游戏公告' : '公告', icon: 'sound', w: wideLabels ? 82 : 58, color: C.goldHi, onClick: () => a.show('announcement') },
+      { id: 'onboarding-open', label: inProgress ? '继续教程' : '新手教程', shortLabel: inProgress ? '继续教程' : '新手教程', icon: 'book', w: compactIcons ? 76 : 88, color: C.gold, pulse: inProgress, onClick: () => a.openOnboarding() },
+      { id: 'settings', label: '设置', shortLabel: compactIcons ? '' : '设置', icon: 'gear', iconOnly: compactIcons, w: compactIcons ? 32 : 58, color: C.sub, onClick: () => a.show('settings') },
+      this.P.web ? { id: 'web-help', label: '操作', shortLabel: compactIcons ? '' : '操作', icon: 'help', iconOnly: compactIcons, w: compactIcons ? 32 : 58, color: C.sub, onClick: () => a.show('help') }
+        : { id: 'share-game', label: '分享', shortLabel: compactIcons ? '' : '分享', icon: 'share', iconOnly: compactIcons, w: compactIcons ? 32 : 58, color: C.cyan, onClick: () => a.shareGame() },
     ];
-    const totalW = items.reduce((s, it) => s + it.w, 0) + gap * (items.length - 1) + 12;
-    const left = Math.max(PAD + 216, this.capL - totalW);
+    const desiredW = items.reduce((s, it) => s + it.w, 0) + gap * (items.length - 1) + 12;
+    const left = Math.max(minLeft, this.capL - desiredW);
     const dockW = Math.max(120, this.capL - left);
 
-    // 轻透斜切广播底条（非气泡盒子）：底缘金色细标线
+    // 轻透斜切广播底条：底缘金色细标线
     g.save();
     this.bladePath(left, y, dockW, h, 8, 0);
-    g.fillStyle = 'rgba(7,16,29,.68)';
+    g.fillStyle = 'rgba(7,16,29,.72)';
     g.fill();
     g.strokeStyle = 'rgba(176,216,246,.18)';
     g.lineWidth = .9;
@@ -84,39 +93,44 @@ module.exports = function install(UI, C, PAD) {
     g.fillRect(left + 2, y + h - 1.2, dockW - 4, 1.2);
     g.restore();
 
-    let cx = left + 8;
+    let cx = left + 7;
     const availW = dockW - 12 - gap * (items.length - 1);
-    const scale = availW / items.reduce((s, it) => s + it.w, 0);
+    const baseSum = items.reduce((s, it) => s + it.w, 0);
+    const scale = Math.min(1, availW / baseSum);
     items.forEach((it, idx) => {
-      const bw = Math.floor(it.w * Math.min(1, scale));
+      const bw = Math.floor(it.w * scale);
       const pressed = !it.disabled && this.isPressed(it.id);
       if (pressed) {
         g.save();
         this.bladePath(cx, y + 2, bw, h - 4, 4, 4);
-        g.fillStyle = 'rgba(255,244,214,.13)';
+        g.fillStyle = 'rgba(255,244,214,.14)';
         g.fill();
         g.restore();
       }
       g.globalAlpha = it.disabled ? .45 : 1;
-      const fs = 11.5, iconW = 13, tw = this.measure(it.label, fs, 700);
-      const startX = cx + Math.max(4, (bw - (iconW + tw + 4)) / 2);
-      this.icon(it.icon, startX + iconW / 2, y + h / 2, 12, it.color);
-      this.text(it.label, startX + iconW + 4, y + h / 2 + .5, fs, idx === 0 ? C.goldHi : it.color, 700, 'left', bw - iconW - 8);
-      // 提示玩家可以继续离场前的教学进度。
+      const mid = cx + bw / 2;
+      if (it.iconOnly) {
+        this.icon(it.icon, mid, y + h / 2, 13.5, it.color);
+      } else {
+        const label = it.shortLabel;
+        const fs = scale < .92 ? 11.5 : 12, tw = this.measure(label, fs, 750);
+        const showIcon = bw >= tw + 22;
+        if (showIcon) this.icon(it.icon, mid - tw / 2 - 2, y + h / 2, 12, it.color);
+        this.text(label, mid + (showIcon ? 7.5 : 0), y + h / 2 + .5, fs, it.color, 750, 'center', bw - (showIcon ? 20 : 4));
+      }
       if (it.pulse) {
         const p = .55 + .45 * Math.sin(this.now * 3.4);
-        this.circle(cx + bw - 6, y + 7, 4.2, this.alpha(C.gold, .22 * p));
-        this.circle(cx + bw - 6, y + 7, 2.2, C.goldHi);
+        this.circle(cx + bw - 4.5, y + 5.5, 4, this.alpha(C.gold, .22 * p));
+        this.circle(cx + bw - 4.5, y + 5.5, 2.1, C.goldHi);
       }
       g.globalAlpha = 1;
       if (idx < items.length - 1) {
-        // 斜杠分隔线，呼应赛场动势
         g.save();
-        g.strokeStyle = 'rgba(176,216,246,.22)';
+        g.strokeStyle = 'rgba(176,216,246,.20)';
         g.lineWidth = 1;
         g.beginPath();
-        g.moveTo(cx + bw + 2, y + 8);
-        g.lineTo(cx + bw - 2, y + h - 8);
+        g.moveTo(cx + bw + 1.5, y + 8);
+        g.lineTo(cx + bw - 1.5, y + h - 8);
         g.stroke();
         g.restore();
       }
@@ -126,7 +140,7 @@ module.exports = function install(UI, C, PAD) {
   };
 
   P.menu = function () {
-    const a = this.app, Y = this.YY, p = Y.Profile, W = this.W, H = this.H, g = this.g;
+    const a = this.app, Y = this.YY, W = this.W, H = this.H, g = this.g;
     const id = a.myChar(), look = Y.lookOf(id);
 
     // 柔和角色专属聚光氛围，将前景人物自然融进底层实景球馆
@@ -139,7 +153,7 @@ module.exports = function install(UI, C, PAD) {
     g.fillRect(0, 0, W, H);
     g.restore();
 
-    // ---------- 顶栏广播横幅 ----------
+    // ---------- 顶栏广播横幅 + 羽印资源货币栏 ----------
     this.homeCrest(PAD, 11, 29);
     if (!this.homeWordmark) {
       const canvas = this.YY.platform.createCanvas();
@@ -148,9 +162,16 @@ module.exports = function install(UI, C, PAD) {
       drawWordmark(canvas.getContext('2d'), 3, 2, 2);
       this.homeWordmark = canvas;
     }
-    const logoHeight = 43;
-    g.drawImage(this.homeWordmark, PAD + 33, 4, logoHeight * 354 / 92, logoHeight);
-    this.homeUtilityBar();
+    const logoHeight = this.capL < 625 ? 34 : 38;
+    const logoW = logoHeight * 354 / 92;
+    g.drawImage(this.homeWordmark, PAD + 33, (51 - logoHeight) / 2, logoW, logoHeight);
+    const pillX = Math.round(PAD + 33 + logoW + 10);
+    const pill = this.marksPill(pillX, 12, {
+      h: 28, size: 12.5, id: 'home-marks',
+      showLabel: this.capL - pillX >= 475,
+      onClick: () => this.openRetention(),
+    });
+    this.homeUtilityBar(pill.x + pill.w + 10);
 
     // 拉伸球网拉绳分隔线（带球网细格刻痕）
     this.rect(PAD, 49, W - PAD * 2, 1, this.grad(PAD, 0, W - PAD, 0, [
@@ -162,40 +183,53 @@ module.exports = function install(UI, C, PAD) {
     for (let i = 0; i < 6; i++) g.fillRect(netStart + i * 7, 47, 1, 5);
     g.restore();
 
-    // ---------- 舞台主构图：左侧开放球场立绘台 + 右侧三级斜切动感跑道 ----------
-    const topBase = 57, bottomBase = H - 13;
-    const maxStageH = Math.min(bottomBase - topBase, 424);
+    const topBase = Math.max(58, this.capB + 5), bottomBase = H - 22;
+    const maxStageH = Math.min(bottomBase - topBase, 420);
     const top = Math.round(topBase + (bottomBase - topBase - maxStageH) * .42);
     const bottom = top + maxStageH;
     const stageH = bottom - top;
     const innerW = W - PAD * 2;
-    const lw = Math.round(innerW * .375);
+    const lw = Math.round(innerW * .345);
     const colGap = 16;
     const rx = PAD + lw + colGap, rw = W - PAD - rx;
 
     // 左侧：开放式角色球场舞台（无卡片边框）+ 底部赛事下三分之一名牌
-    const profileH = 48, heroGap = 8, heroH = stageH - profileH - heroGap;
+    const profileH = 48, heroGap = 9, heroH = stageH - profileH - heroGap;
     this.openHeroStage(id, look, PAD, top, lw, heroH);
-    this.broadcastNameplate(id, PAD, top + heroH + heroGap, lw, profileH);
+    const profileY=top+heroH+heroGap, clubW=this.P.web?0:Math.min(105,Math.round(lw*.35));
+    this.broadcastNameplate(id, PAD, profileY, lw-(clubW?clubW+6:0), profileH);
+    if(clubW){
+      const x=PAD+lw-clubW,cy=profileY+profileH/2;
+      this.kineticBlade(x,profileY,clubW,profileH,{slantL:5,accent:C.green,accentWidth:2,
+        top:'#254241',bot:'#10282d',pressed:this.isPressed('game-club')});
+      this.icon('users',x+clubW*.21,cy,16,C.green);
+      this.text('游戏圈',x+clubW*.38,cy,13,C.text,750,'left',clubW*.60);
+      this.buttons.push({id:'game-club',label:'游戏圈',x,y:profileY,w:clubW,h:profileH,onClick:()=>a.openCommunity('club')});
+    }
 
-    // 右侧：三级非对称开放式赛场光带（主赛场 / 宽银幕故事胶片 / 隔网对切双翼）
-    const vGap = 10;
-    const h1 = Math.round((stageH - vGap * 2) * .39);
-    const h2 = Math.round((stageH - vGap * 2) * .32);
-    const h3 = stageH - vGap * 2 - h1 - h2;
+    const gap = 10, featureH = Math.round((stageH - gap) * .55);
+    const lowerY = top + featureH + gap, lowerH = bottom - lowerY;
+    const battleW = Math.round((rw - gap) * .49), sideX = rx + battleW + gap;
+    const sideW = rw - battleW - gap, sideH = Math.floor((lowerH - gap) / 2);
+    this.homeTournament(rx, top, rw, featureH);
+    this.battleBlade(rx, lowerY, battleW, lowerH);
+    this.friendBlade(sideX, lowerY, sideW, sideH);
+    this.armoryBlade(sideX, lowerY + sideH + gap, sideW, lowerH - sideH - gap, id);
 
-    this.battleBlade(rx, top, rw, h1);
-
-    const st = Y.STAGES.find(s => !p.stars(s.id)) || Y.STAGES[Y.STAGES.length - 1];
-    const stars = Y.STAGES.reduce((n, s) => n + p.stars(s.id), 0);
-    this.storyFilmstrip(rx, top + h1 + vGap, rw, h2, { chap: st.chapter, stars });
-
-    const y3 = top + h1 + vGap + h2 + vGap;
-    const splitGap = 12;
-    const wLeft = Math.floor((rw - splitGap) * .5);
-    const wRight = rw - splitGap - wLeft;
-    this.friendBlade(rx, y3, wLeft, h3);
-    this.armoryBlade(rx + wLeft + splitGap, y3, wRight, h3, id);
+    const footY = H - 9;
+    if (this.P.web) {
+      const hint = this.P.web.usesKeyboard()
+        ? 'A / D 走位 · Space 跳跃 · J / K / L 击球 · I / O 技能 · Q / E 试炼卡 · Esc 暂停 / 返回'
+        : '横屏双手操作 · 左手走位 · 右手跳跃、击球与释放技能 · 可在「设置」调整键位';
+      this.text('羽跃对决 v' + a.account.config.version + '  ·  ' + hint,
+        PAD, footY + .3, 9, 'rgba(176,208,234,.58)', 550, 'left', W - PAD * 2);
+    } else {
+      // 微信小游戏合规底部栏：CADPA 适龄提示 + 健康游戏忠告
+      this.rect(PAD, footY - 6, 26, 12, 'rgba(34,139,84,.28)', 3, 'rgba(104,218,154,.55)', .8);
+      this.text('12+', PAD + 13, footY + .3, 8.5, '#9ee4b8', 800, 'center');
+      this.text('抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。',
+        PAD + 32, footY + .3, 8.5, 'rgba(176,208,234,.56)', 500, 'left', W - PAD * 2 - 34);
+    }
   };
 
   /** 左侧开放式球场立绘台（无盒子包裹，人物直接立于透视发球区光影之上） */
@@ -348,13 +382,14 @@ module.exports = function install(UI, C, PAD) {
     this.playerAvatar(identity, id, ax, ay, 14.5);
     const tx = x + 50, tw = w - 82;
     const showGoal = goal && !goal.earned;
-    this.text(identity?.nickname || '个人资料', tx, title || showGoal ? ay - 8 : ay, 13, C.text, 800, 'left', tw);
+    const localNick = this.P.web ? this.P.getStorage?.('yuyue.web.nickname') : '';
+    this.text(a.account.cachedUser?.nickname || localNick || '个人资料', tx, title || showGoal ? ay - 8 : ay, 13, C.text, 800, 'left', tw);
     if (title) {
       this.circle(tx + 3, ay + 9, 2.4, title.color);
       this.text(title.name, tx + 9, ay + 9.5, 10, title.color, 700, 'left', tw - 9);
     } else if (showGoal) {
       this.circle(tx + 3, ay + 9, 2.4, C.cyan);
-      this.text('目标 · ' + goal.title, tx + 9, ay + 9.5, 10, C.cyan, 700, 'left', tw - 9);
+      this.text('目标 · ' + (goal.name || goal.title || ''), tx + 9, ay + 9.5, 10, C.cyan, 700, 'left', tw - 9);
     }
     this.icon('next', x + w - 18, ay, 10.5, this.alpha(accent, .88));
     g.restore();
@@ -362,132 +397,35 @@ module.exports = function install(UI, C, PAD) {
     this.buttons.push({ id: 'cloud-account', label: '个人资料', x, y, w, h, onClick: () => a.show('account') });
   };
 
-  /** Tier 1 旗舰主赛场开放光带：自由对战（明确“能玩什么 + 首选该玩什么”） */
   P.battleBlade = function (x, y, w, h) {
-    const a = this.app, g = this.g, pressed = this.isPressed('battle');
-    const prog = this.enterProgress(0, .20);
-    const slideX = (1 - prog) * 12 * this.enterDir;
-    const dy = pressed ? 1 : 0;
-
+    const g = this.g, pressed = this.isPressed('battle'), accent = '#badbe9';
+    const cy = y + (pressed ? 1 : 0), entry = this.enterProgress(.035, .22);
     g.save();
-    g.globalAlpha *= .82 + .18 * prog;
-    g.translate(slideX, 0);
-
-    const pts = this.kineticBlade(x, y, w, h, {
-      slantL: 14, slantR: 0, accent: C.gold, pressed, accentWidth: 4, openRight: false,
-      top:'#29445d', mid:'#1c3047', bot:'#102134',
-      rimAlpha:.52,glowAlpha:.12,
+    g.translate((1 - entry) * 8 * this.enterDir, 0);
+    this.kineticBlade(x, y, w, h, {
+      slantL: 5, accent, pressed, accentWidth: 2,
+      top: '#2b465b', mid: '#1e3449', bot: '#142639', rimAlpha: .42, glowAlpha: .10,
     });
-
-    // 裁剪内部绘羽毛球赛场视觉资产：发球弧线 + 实时飞行光点 + 精致羽球剪影
     g.save();
-    this.bladePath(x, y + dy, w, h, 14, 0);
-    g.clip();
-
-    // A printed half-court and its service line sit under a shuttle medallion.
-    const badgeX=x+w*.80,badgeY=y+dy+h*.50,rad=Math.min(h*.36,w*.105);
-    g.save();g.translate(badgeX,badgeY);g.rotate(-.17);
-    g.strokeStyle='rgba(218,212,189,.14)';g.lineWidth=1.4;
-    g.strokeRect(-w*.36,-h*.51,w*.70,h*.9);
-    g.strokeRect(-w*.33,-h*.44,w*.64,h*.76);
-    g.beginPath();g.moveTo(-w*.36,0);g.lineTo(w*.34,0);g.stroke();g.restore();
-    this.circle(badgeX+3,badgeY+4,rad,'#122234');
-    this.circle(badgeX,badgeY,rad,'#284358','#e6bd73',1.2);
-    this.circle(badgeX,badgeY,rad-4,null,'#597792',1);
-
-    // 羽毛球抛物飞行轨迹 + 轻量流动光珠（视觉引导视线落向行动点）
-    const p0x = x + w * .44, p0y = y + dy + h * .84;
-    const cpx = x + w * .65, cpy = y + dy + h * .10;
-    const p1x = badgeX-rad*.87, p1y = badgeY;
+    this.bladePath(x + 1, cy + 1, w - 2, h - 2, 5, 0); g.clip();
+    const markX = x + w * .73, markY = cy + h * .32;
     g.save();
-    g.strokeStyle = this.grad(p0x, p0y, p1x, p1y, [
-      [0, 'rgba(217,206,178,0)'], [.5, 'rgba(217,206,178,.3)'], [1, 'rgba(217,206,178,.75)'],
-    ]);
-    g.lineWidth = 1.5;
-    if (g.setLineDash) g.setLineDash([4, 5]);
-    g.beginPath(); g.moveTo(p0x, p0y); g.quadraticCurveTo(cpx, cpy, p1x, p1y); g.stroke();
-    if (g.setLineDash) g.setLineDash([]);
-    // 沿抛物线滑行的轻盈羽球流光点
-    const u = (this.now * .34) % 1;
-    const bx = (1 - u) * (1 - u) * p0x + 2 * (1 - u) * u * cpx + u * u * p1x;
-    const by = (1 - u) * (1 - u) * p0y + 2 * (1 - u) * u * cpy + u * u * p1y;
-    const beadA = Math.sin(u * Math.PI);
-    g.globalAlpha = .78 * beadA;
-    this.circle(bx, by, 5.2, this.alpha(C.gold, .30));
-    this.circle(bx, by, 2.3, '#fff9e6');
+    g.translate(markX, markY); g.rotate(-.29);
+    g.strokeStyle = 'rgba(190,225,239,.27)'; g.lineWidth = 1.1;
+    g.strokeRect(-w * .31, -h * .24, w * .66, h * .52);
+    g.strokeRect(-w * .27, -h * .24, w * .58, h * .52);
+    g.beginPath(); g.moveTo(-w * .31, 0); g.lineTo(w * .35, 0);
+    g.moveTo(0, 0); g.lineTo(0, h * .28); g.stroke(); g.restore();
+    const drift = this.P.web?.reducedMotion?.() ? 0 : Math.sin(this.now * 1.6) * 1.4;
+    this.shuttle(markX, markY + drift, Math.min(w * .26, h * .46), 1);
+    g.fillStyle = this.grad(0, cy + h * .38, 0, cy + h, [[0, 'rgba(15,30,45,0)'], [.66, 'rgba(15,30,45,.75)'], [1, '#102132']]);
+    g.fillRect(x, cy + h * .38, w, h * .62);
     g.restore();
-
-    // 轻悬浮羽毛球剪影（细微呼吸起伏）
-    const bob = Math.sin(this.now * 2.1) * 2.2;
-    g.save();
-    this.shuttle(badgeX,badgeY+bob+3,rad*1.48,1);
+    const tx = x + 15, titleY = cy + h - 36;
+    this.text('自由对战', tx, titleY, 21, C.text, 850, 'left', w - 50);
+    this.icon('next', x + w - 17, titleY, 12, accent);
     g.restore();
-
-    g.restore(); // end clip
-
-    const tx = pts.tl + 16, cy = y + dy + h / 2;
-    this.text('自由对战', tx, cy, h < 114 ? 23 : 26, C.text, 900, 'left', w * .56);
-    this.icon('next', x + w - 17, cy, 12, C.goldHi);
-
-    g.restore();
-    this.buttons.push({ id: 'battle', label: '自由对战', x, y, w, h, onClick: () => a.show('battle') });
-  };
-
-  /** Tier 2 宽银幕故事胶片带：故事模式《十六根羽毛》（实景章节插画 + 开放式斜切文字蒙版） */
-  P.storyFilmstrip = function (x, y, w, h, d) {
-    const g = this.g, pressed = this.isPressed('story');
-    const prog = this.enterProgress(.035, .20);
-    const slideX = (1 - prog) * 12 * this.enterDir;
-    const dy = pressed ? 1 : 0;
-
-    g.save();
-    g.globalAlpha *= .82 + .18 * prog;
-    g.translate(slideX, 0);
-
-    const pts = this.kineticBlade(x, y, w, h, {
-      slantL: 11, slantR: 0, accent: C.goldHi, pressed, accentWidth: 3.5, openRight: true,
-      top: 'rgba(20,38,60,.86)', mid: 'rgba(13,26,42,.80)', bot: 'rgba(8,17,30,.58)',
-      rimAlpha: .62, glowAlpha: .14,
-    });
-
-    // 裁剪内部：右侧清晰展示全出血章节插画（极轻慢镜头漂移）+ 左侧斜切暗幕确保文字锐利
-    g.save();
-    this.bladePath(x + 1, y + dy + 1, w - 2, h - 2, 11, 0);
-    g.clip();
-    const pan = Math.sin(this.now * .28) * 4;
-    this.storyImage(d.chap.scene, x + w * .26 + pan - 6, y + dy - 4, w * .78 + 12, h + 8);
-    // 从左向右自然过渡的电影宽银幕蒙版：左半文字清晰，右半插画通透呼吸并自然收暗
-    const hScrim = g.createLinearGradient(x, 0, x + w, 0);
-    hScrim.addColorStop(0, 'rgba(17,32,49,.96)');
-    hScrim.addColorStop(.38, 'rgba(13,27,43,.87)');
-    hScrim.addColorStop(.64, 'rgba(9,19,34,.36)');
-    hScrim.addColorStop(.92, 'rgba(7,15,28,.22)');
-    hScrim.addColorStop(1, 'rgba(6,13,24,.68)');
-    g.fillStyle = hScrim;
-    g.fillRect(x, y + dy, w, h);
-    const bScrim = g.createLinearGradient(0, y + dy, 0, y + dy + h);
-    bScrim.addColorStop(0, 'rgba(6,13,24,.28)');
-    bScrim.addColorStop(.65, 'rgba(6,13,24,.06)');
-    bScrim.addColorStop(1, 'rgba(6,13,24,.70)');
-    g.fillStyle = bScrim;
-    g.fillRect(x, y + dy, w, h);
-    if (pressed) {
-      g.fillStyle = 'rgba(255,244,214,.10)';
-      g.fillRect(x, y + dy, w, h);
-    }
-    g.restore();
-
-    const tx = pts.tl + 15;
-    const cy = y + dy + h / 2;
-    this.text('故事模式', tx, cy - (d.stars ? 9 : 0), h < 92 ? 19 : 21, C.text, 900, 'left', w * .56);
-    if (d.stars) {
-      this.text(d.chap.title.split(' · ').pop(), tx, cy + 15, 12, C.sub, 600, 'left', w * .56);
-      this.text('★ ' + d.stars, x + w - 14, y + dy + 15, 11, C.goldHi, 800, 'right');
-    }
-    this.icon('next', x + w - 17, cy, 11, C.goldHi);
-
-    g.restore();
-    this.buttons.push({ id: 'story', label: '故事模式', x, y, w, h, onClick: () => this.app.show('story') });
+    this.buttons.push({ id: 'battle', label: '自由对战', x, y, w, h, onClick: () => this.app.show('battle') });
   };
 
   /** Tier 3 左翼：联机对决（冰青色开放光带 + 轻量实时信号波纹，零图标遮挡） */
@@ -525,11 +463,19 @@ module.exports = function install(UI, C, PAD) {
     g.restore();
 
     const tx = pts.tl + 13, tw = w - (tx - x) - 34;
-    this.text('联机对决', tx, y + dy + h / 2, h < 70 ? 16.5 : 18, C.text, 900, 'left', tw);
+    const booking = a.bookings.current();
+    const soon=booking && (booking.code || (booking.opponent && booking.at-a.bookings.now()<=300000));
+    this.text(soon?(booking.code?'进入约球房间':'约球即将开赛'):'联机对决', tx, y + dy + h / 2 - (booking ? 8 : 0), h < 70 ? 16.5 : 18, C.text, 900, 'left', tw);
+    if (booking) this.text(booking.code ? '约球房间 ' + booking.code : '约球 · ' + require('./bookings').label(booking, a.bookings.now()),
+      tx, y + dy + h / 2 + 12, 11, C.goldHi, 750, 'left', tw);
     this.icon('next', x + w - 14, y + dy + h / 2, 9, C.cyan);
 
     g.restore();
-    this.buttons.push({ id: 'friend', label: '联机对决', x, y, w, h, onClick: () => a.show('friend') });
+    const invite=!booking && !a.guideCue && a.net.configured();
+    const inviteW=invite?Math.min(84,w*.39):0;
+    this.buttons.push({ id: 'friend', label: '联机对决', x, y, w:w-inviteW, h,
+      onClick: () => soon?a.bookings.enter('mine'):a.show('friend') });
+    if(invite)this.button('quick-invite','约好友',x+w-inviteW,y+(h-38)/2,inviteW,38,()=>a.hostOnline(),{size:12,color:C.cyan});
   };
 
   /** Tier 3 右翼：器械库（无图标盒子，真实装备球拍直接悬浮陈列于穿线网纹之上） */

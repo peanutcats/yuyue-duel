@@ -2,30 +2,44 @@
  * composition, synthesis and mastering live in tools/compose-score.js. */
 (function(G) {
   'use strict';
-  const RATE = 44100, REVISION = 'court-suite-2';
-  // id, title, bpm, tonic, mode, ensemble, bars, package, listening level
+  const RATE = 44100, REVISION = 'feather-lines-4';
+  // Tempo is quarter notes per minute, including the compound metres.
+  // id, title, bpm, tonic, mode, arrangement, bars, package, gain, metre
   const rows = [
-    ['menu', '羽跃 · 今天也要上场', 104, 60, 'major', 'city', 32, 0, .27],
-    ['practice', '把这一拍接稳', 92, 62, 'major', 'lofi', 24, 0, .24],
-    ['arena', '开场哨之后', 120, 60, 'major', 'breaks', 32, 0, .28],
-    ['sunset', '落日边线', 96, 57, 'major', 'guitar', 32, 1, .26],
-    ['neon', '霓虹追球', 128, 57, 'minor', 'electro', 32, 1, .27],
-    ['bamboo', '竹影随拍', 100, 62, 'pentatonic', 'bamboo', 32, 1, .27],
-    ['harbor', '海风过网', 108, 65, 'major', 'island', 32, 2, .27],
-    ['aurora', '极光下的羽毛', 88, 59, 'major', 'ambient', 32, 2, .25],
-    ['clutch', '最后一分', 136, 62, 'minor', 'drive', 24, 2, .29],
-    ['victory', '这一刻属于你', 116, 60, 'major', 'celebrate', 16, 3, .27],
-    ['defeat', '下一球再见', 84, 57, 'minor', 'piano', 16, 3, .24],
-    ['pause', '场边呼吸', 80, 60, 'major', 'ambient', 16, 3, .21],
-    ['rally', '来回之间', 126, 60, 'major', 'breaks', 24, 4, .28],
-    ['story-day', '鹅湾的风', 90, 60, 'major', 'guitar', 32, 4, .20],
-    ['story-night', '十六根羽毛 · 回声', 76, 60, 'major', 'piano', 24, 4, .19],
+    ['menu', '先约一场', 112, 62, 'major', 'city-pop', 32, 0, .265],
+    ['practice', '鞋带系好了吗', 86, 60, 'major', 'swing-trio', 24, 0, .25],
+    ['arena', '灯亮的那一秒', 126, 60, 'mixolydian', 'stadium-funk', 32, 0, .27],
+    ['sunset', '天台寄来的明信片', 102, 65, 'major', 'bossa', 32, 1, .255],
+    ['neon', '萤火接力', 120, 57, 'dorian', 'night-house', 32, 1, .26],
+    ['bamboo', '风穿竹隙', 104, 62, 'major', 'bamboo-duet', 32, 1, .255],
+    ['harbor', '帆影过蓝湾', 110, 60, 'major', 'calypso', 32, 2, .293],
+    ['aurora', '雪线以北', 78, 59, 'lydian', 'polar-ambient', 24, 2, .22],
+    ['clutch', '一线之隔', 148, 62, 'minor', 'string-pulse', 24, 2, .27],
+    ['victory', '把奖杯举高', 132, 65, 'major', 'brass-parade', 20, 3, .26],
+    ['defeat', '等下一班风', 82, 57, 'minor', 'cello-waltz', 24, 3, .19, '3/4'],
+    ['pause', '长椅上的水瓶', 70, 63, 'major', 'rubato-harp', 16, 3, .18],
+    ['rally', '拍与拍之间', 156, 64, 'dorian', 'breakbeat', 24, 4, .265],
+    ['prep', '迎面而来', 116, 59, 'minor', 'garage-rock', 24, 0, .24],
+    ['team', '试一把新球拍', 99, 60, 'dorian', 'neo-soul', 24, 1, .235],
+    ['online', '另一端的灯', 124, 61, 'major', 'two-step', 24, 2, .225],
+    ['tournament', '列队入场', 108, 60, 'minor', 'procession', 32, 3, .25, '6/8'],
+    ['trial', '九关山海', 128, 57, 'minor', 'war-drums', 24, 3, .25],
   ];
-  const TRACKS = Object.fromEntries(rows.map(([id,title,bpm,key,mode,ensemble,bars,pack,gain]) => {
-    const root = 'court-score-' + pack;
-    return [id, { id,title,bpm,key,mode,ensemble,bars,root,gain,duration:bars*240/bpm,
+  const TRACKS = Object.fromEntries(rows.map(([id,title,bpm,key,mode,ensemble,bars,pack,gain,meter='4/4']) => {
+    const root = 'court-score-' + pack, beats = meter==='4/4' ? 4 : 3;
+    return [id, { id,title,bpm,key,mode,ensemble,bars,root,gain,meter,beats,duration:bars*beats*60/bpm,
       src:root+'/bgm-'+id+'.mp3', format:'mp3', sampleRate:RATE, channels:2 }];
   }));
+  // Related subpages share a piece so browsing a panel doesn't restart the music.
+  const pages = {};
+  for(const [theme, screens] of Object.entries({
+    prep:['battle','ai','duo','challenges'],
+    team:['team','gear','collection','forge'],
+    practice:['practice','drills','academy','courtGuide','controlsGuide'],
+    online:['friend','join','lobby','matching','matchmaking','bookings','bookingCreate'],
+    tournament:['tournament','cupBoard','cupCabinet','leaderboard'],
+    trial:['cupBuild','cupStarterSkill','cupCodex'],
+  })) for(const screen of screens) pages[screen]=theme;
   const matchOf = app => app.isOnline?.() ? app.view : app.match;
   function scene(app) {
     const m = matchOf(app);
@@ -33,16 +47,12 @@
       const won = typeof app.result?.won === 'boolean' ? app.result.won : app.mode === 'local' || m?.winner === (app.mode === 'guest' ? 1 : app.playerIndex || 0);
       return won ? 'victory' : 'defeat';
     }
+    if (app.screen === 'academyComplete') return 'victory';
     if (app.paused && app.mode !== 'attract') return 'pause';
-    if (app.mode === 'story' && app.screen) {
-      const line = app.dlg?.lines?.[app.dlg.i], meta = line?.[4];
-      // Deliberate silence and chapter piano reveals remain audible on their own.
-      if (app.screen === 'dialog' && (meta?.silent || meta?.intro || (app.story?.st?.id === '11-5' && line?.[1] === '我喜欢你。'))) return null;
-      const backdrop = app.dlg?.scene || app.dlg?.step?.scene || app.activity?.step?.scene || app.story?.st?.scene || '';
-      return /night|rain|memory|winter|jar|backroom/.test(backdrop) ? 'story-night' : 'story-day';
-    }
     if (app.mode === 'practice' && !app.screen) return 'practice';
-    if (app.screen || app.mode === 'attract') return 'menu';
+    if ((app.screen === 'tournament' || app.screen === 'cupBoard') && app.activeCupFormat?.() === 'trial') return 'trial';
+    if (app.screen === 'matchSettings') return pages[app.matchSettingsBack] || 'prep';
+    if (app.screen || app.mode === 'attract') return pages[app.screen] || 'menu';
     if (m && m.phase !== 'over' && Math.max(...(m.score || [0,0])) >= (m.opt?.target || 7)-1) return 'clutch';
     if (m?.phase === 'rally' && m.rally >= 10) return 'rally';
     return TRACKS[app.R?.venueId] ? app.R.venueId : 'arena';

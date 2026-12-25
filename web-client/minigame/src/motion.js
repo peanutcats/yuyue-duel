@@ -1,5 +1,7 @@
 'use strict';
 const { clips, sample, smooth, passiveBeat, passiveProps } = require('./motion-clips');
+const skillMaterials=require('./skill-materials');
+const strokes=require('./skill-strokes');
 const TAU=Math.PI*2;
 const joints=['H','H1','H2','K1','K2','F1','F2','N','S','S2','S1','E','W','E2','W2','hd','headR'];
 const mix=(a,b,u)=>a+(b-a)*u;
@@ -10,17 +12,27 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // shared asset is replaced. All state here is disposable presentation state.
 module.exports=function installMotion(Y,app) {
   const R=app.R;
-  const state={source:null,casts:[],passives:[],actors:[],feet:[],shuttles:[],frame:0,serial:0,rendering:false,options:[],cache:new Map(),rigs:new Map(),clips};
+  const state={source:null,casts:[],passives:[],triggers:[],actors:[],strokes:[],feet:[],shuttles:[],frame:0,serial:0,rendering:false,options:[],cache:new Map(),rigs:new Map(),clips};
   R.nativeMotion=state;
   function reset(m=null) {
-    state.source=m;state.casts=[];state.passives=[];state.actors=[];state.feet=[];state.shuttles.length=0;state.cache.clear();state.rigs.clear();
+    state.source=m;state.casts=[];state.passives=[];state.triggers=[];state.actors=[];state.strokes=[];state.feet=[];state.shuttles.length=0;state.cache.clear();state.rigs.clear();
   }
   const visible=(m,p)=>p&&!Y.teacherConcealed?.(m,p)&&(Y.teacherAlpha?.(m,p,app.mode==='local'?null:R.mirror?1:0)??1)>0;
   function event(e,m) {
     if(state.source!==m)reset(m);
-    if(['serveReady','point','over'].includes(e.type)) {state.casts=[];state.passives=[];state.feet=[];return;}
+    if(['serveReady','point','over'].includes(e.type)) {state.casts=[];state.passives=[];state.triggers=[];state.strokes=[];state.feet=[];return;}
     const p=m.players[e.p];if(!visible(m,p))return;
-    if((e.type==='skillProc'||e.type==='hit')&&p.passive&&(e.id||e.skill)===p.passive&&passiveProps[p.passive]){
+    if(!e.device&&!e.feed&&!e.serve&&!e.dirty&&['swing','hit','whiff'].includes(e.type)){
+      const btn=e.btn||p.swing?.btn||state.strokes[e.p]?.btn;
+      if(btn)state.strokes[e.p]={btn,at:R.time,type:e.type,tier:Y.hitTier(e.q),force:e.impactForce??.5};
+    }
+    if(e.type==='skillProc' && skillMaterials[e.id] && !skillMaterials[e.id].passive &&
+        (!Y.SKILLS[e.id]?.stealth||app.isMe(e.p))){
+      const old=state.triggers[e.p];
+      if(old?.id!==e.id||R.time-old.start>.24)state.triggers[e.p]={id:e.id,start:R.time,
+        point:Number.isFinite(e.x)&&Number.isFinite(e.y)?[e.x,e.y,e.z??p.z??0]:null};
+    }
+    if((e.type==='skillProc'||e.type==='passiveCue'||e.type==='hit')&&p.passive&&(e.id||e.skill)===p.passive&&passiveProps[p.passive]){
       if(!Y.SKILLS[p.passive]?.stealth||app.isMe(e.p)||app.mode==='local'){
         const previous=state.passives[e.p];
         if(!previous||R.time-previous.start>.52)state.passives[e.p]={id:p.passive,start:R.time};
@@ -32,7 +44,7 @@ module.exports=function installMotion(Y,app) {
         .slice(-4).map(q=>({id:q.id,x:q.x,y:q.y||0,z:q.z||0}));
       state.casts[e.p]={id:e.id,start:R.time,serial:++state.serial,stage:e.stage||'cast',targets,trace:[]};
     }
-    if(!p.gear?.s&&['step','turn','land','jump'].includes(e.type)) {
+    if(!p.gear?.s&&!(p.cnt?.circus?.riding>0)&&['step','turn','land','jump'].includes(e.type)) {
       const actor=state.actors[e.p],F=actor?.pose;
       const foot=F?(F.F1[1]<F.F2[1]?F.F1:F.F2):[0,0,0];
       const spatial=m.courtMode==='3d';
@@ -76,6 +88,7 @@ module.exports=function installMotion(Y,app) {
 
   function action(p,m) {
     const cast=state.casts[p.idx];
+    if(m.courtMode!=='3d'&&p.cnt?.circus?.kick)return null;
     const sketch=Y.CharacterArt.sketchAction(m,p);
     if(sketch)return sketch;
     if(!['rally','serve','idle'].includes(m.phase))return null;
@@ -99,11 +112,12 @@ module.exports=function installMotion(Y,app) {
     const teleport=a.root&&Math.hypot(p.x-a.root[0],p.y-a.root[1],(p.z||0)-a.root[2])>.7;
     const newSwing=sw&&(a.mode!=='swing'||sw.t<(a.swingT||0)-.01);
     if(!teleport&&a.pose&&(mode!==a.mode||newSwing)){
-      a.transition={pose:a.pose,root:a.root,start:R.time};
-      if(spatial){
+      const settling=!spatial&&!sw&&(a.mode.startsWith('hold:')||a.mode.startsWith('cast:')||a.mode==='swing');
+      a.transition={pose:a.pose,root:a.root,start:R.time,duration:settling?.136:.085};
+      if(spatial||!pose.diveWeight&&!pose.spinAngle){
         // Decay the initial joint offset while the new stride keeps moving.
         // Blending toward a frozen leg pose otherwise drags a planted shoe.
-        const rootDelta=[p.x-a.root[0],p.y-a.root[1],p.z-a.root[2]];
+        const rootDelta=spatial?[p.x-a.root[0],p.y-a.root[1],p.z-a.root[2]]:[0,0];
         const offsets={};
         for(const name of ['H1','H2','K1','K2','F1','F2']){
           offsets[name]=a.pose[name].map((v,i)=>v+rootDelta[i]-pose[name][i]);
@@ -111,10 +125,11 @@ module.exports=function installMotion(Y,app) {
         a.transition.legOffsets=offsets;
       }
     }
-    if(teleport){a.transition=null;a.trail=[];}
+    if(teleport||!spatial&&p.cnt?.circus?.kick){a.transition=null;a.trail=[];}
     const tr=a.transition;
     if(tr) {
-      let w=1-smooth((R.time-tr.start)/.085);
+      const t=(R.time-tr.start)/tr.duration;
+      let w=1-smooth(t);
       // Full hit authority: do not smooth the racket off the real contact.
       if(sw)w*=1-smooth(sw.t/Math.max(.018,Math.min(.055,sw.contact?.t??Y.C.SW_W0)));
       if(sw?.contact&&sw.t>=sw.contact.t)w=0;
@@ -123,10 +138,37 @@ module.exports=function installMotion(Y,app) {
         const rootDelta=spatial?[p.x-tr.root[0],p.y-tr.root[1],p.z-tr.root[2]]:[0,0];
         for(const name of joints)if(pose[name]&&tr.pose[name]){
           const offset=tr.legOffsets?.[name];
-          pose[name]=pose[name].map((v,i)=>offset?v+offset[i]*w:mix(v,tr.pose[name][i]+rootDelta[i],w));
+          const weight=spatial||sw?w:1-smooth(t*(offset?1.38:/^[WH]2?$/.test(name)?1:1.08));
+          pose[name]=pose[name].map((v,i)=>offset?v+offset[i]*weight:mix(v,tr.pose[name][i]+rootDelta[i],weight));
+        }
+        if(!spatial&&!pose.diveWeight&&!pose.spinAngle){
+          // Rebuild bends after cross-fading the joint targets. Straight
+          // position blends otherwise shrink both knees and forearms.
+          const minFootY=p.cnt?.circus?.riding?-.12:0;
+          for(const i of [1,2]){
+            const f=pose['F'+i];
+            f[1]=Math.max(minFootY,f[1]);
+            pose['K'+i]=knee(pose['H'+i],f,1);
+          }
+          for(const suffix of ['','2']){
+            const shoulder=pose['S'+suffix],wrist=pose['W'+suffix];
+            const upper=suffix?.27:.29,fore=suffix?.25:.27;
+            const dx=wrist[0]-shoulder[0],dy=wrist[1]-shoulder[1],d=Math.hypot(dx,dy);
+            if(d>.08&&d<upper+fore){
+              const elbow=pose['E'+suffix];
+              const cross=dx*(elbow[1]-shoulder[1])-dy*(elbow[0]-shoulder[0]);
+              const bend='bend'+suffix;
+              if(Math.abs(cross)>.014||!a[bend])a[bend]=Math.sign(cross)||-1;
+              const side=a[bend];
+              const theta=Math.atan2(dy,dx)+side*Math.acos(clamp((upper*upper+d*d-fore*fore)/(2*upper*d),-1,1));
+              pose['E'+suffix]=[shoulder[0]+upper*Math.cos(theta),shoulder[1]+upper*Math.sin(theta)];
+            }
+          }
         }
         if(spatial){
-          pose.F1[1]=Math.max(p.y,pose.F1[1]);pose.F2[1]=Math.max(p.y,pose.F2[1]);
+          const minY=p.y+(p.cnt?.circus?.riding?-.12:0);
+          pose.F1[1]=Math.max(minY,pose.F1[1]);pose.F2[1]=Math.max(minY,pose.F2[1]);
+          Y.refitCourtLimbs(pose);
           const shaft=pose.headR.map((v,i)=>v-pose.W[i]);
           const length=Math.hypot(...shaft)||1;
           pose.racketAxis=shaft.map(v=>v/length);
@@ -163,7 +205,7 @@ module.exports=function installMotion(Y,app) {
       // racket chain, which has to meet the real shuttle on the exact frame.
       const free=Y.charPose({...p,swing:null},this.time,{...opt,mechanical:null});
       for(const key of ['E2','W2'])target[key]=target[key].map((v,i)=>mix(v,free[key][i],ac.e*.65));
-    } else if(ac?.step&&ac.id!=='yuyue'&&p.onGround&&!o.mechanical) {
+    } else if(ac?.step&&ac.id!=='yuyue'&&p.onGround&&!o.mechanical&&!(p.cnt?.circus?.riding>0)) {
       const planted=1-smooth(Math.abs(p.vx||0)/3);
       target.F1=[target.F1[0]+ac.step*.55*planted,target.F1[1]];
       target.F2=[target.F2[0]-ac.step*.25*planted,target.F2[1]+(ac.heel||0)*.42*planted];
@@ -175,16 +217,6 @@ module.exports=function installMotion(Y,app) {
     if(!extra)state.options[p.idx]={actor:p,value};
     return value;
   };
-  const courtPose=Y.courtPose3D;
-  Y.courtPose3D=function(p,m,time,opt={}) {
-    if(!state.rendering||m.courtMode!=='3d'||p!==m.players[p.idx])return courtPose(p,m,time,opt);
-    if(state.cache.has(p)){const rig={...state.cache.get(p)};state.rigs.set(p,rig);return rig;}
-    const ac=action(p,m),target=courtPose(p,m,time,{...opt,action:ac});
-    if(ac&&ac.id!=='yuyue'&&p.swing){const free=courtPose({...p,swing:null},m,time,{...opt,action:ac});for(const key of ['E2','W2'])target[key]=target[key].map((v,i)=>mix(v,free[key][i],ac.e*.65));}
-    const pose=compose(p,m,target,ac,true);
-    state.cache.set(p,pose);const rig={...pose};state.rigs.set(p,rig);return rig;
-  };
-
   // Small, physical props at the wrist. These never cover the shuttle or act as
   // a second collision marker. The actual device/ball remains fully visible.
   function prop(g,kind,x,y,size,rotation,color,alpha) {
@@ -267,42 +299,76 @@ module.exports=function installMotion(Y,app) {
     const skill=Y.SKILLS[e.skill],prop=clips[e.skill]?.prop||passiveProps[e.skill];
     if(!prop||!skill||e.feed||!Number.isFinite(e.x+e.y)||skill.stealth||!visible(m,m.players[e.p]))return false;
     const vx=e.vx||0,vy=e.vy||0,vz=e.vz||0,speed=Math.hypot(vx,vy,vz)||1;
-    const n=R.quality&&!R.reducedEffects?6:3,lateral=Math.hypot(vx,vz)||1;
+    const n=R.quality&&!R.reducedEffects?8:3,lateral=Math.hypot(vx,vz)||1;
+    const look=R.lookOf(m,e.p);
+    const spec=skillMaterials[e.skill],forge=!!look?.forge&&['shensuo','xuanpai','youyou','jixie'].includes(e.skill);
+    const prism=!!look?.prism&&['biaochi','fanshe','zipao','pingyi'].includes(e.skill);
+    const tide=!!look?.tide&&['dishui','chaolai','tongyin','huichao'].includes(e.skill);
+    const luna=!!look?.luna&&['yueliang','xingmen','zhongli','yekong'].includes(e.skill);
+    const vibe=!!look?.vibe&&['tangqiu','hongxian','jiewang','hudie'].includes(e.skill);
+    const tempest=!!look?.tempest&&['yihan','yuyue','tafeng','fengkou'].includes(e.skill);
     for(let i=0;i<n;i++){
-      const a=(i+.5)*TAU/n,fan=e.big?2.1:1.4,spread=Math.cos(a)*fan;
-      R.add({type:'skillMaterial',form:materials[prop]||'metal',color:skill.color,
-        x:e.x,y:e.y,z:e.z??m.shuttle.z??0,t:0,life:.19+.06*(i%3),size:.065+.018*(i%2),rot:a,
-        vx:vx/speed*2.7-vz/lateral*spread,vy:vy/speed*2.7+Math.sin(a)*fan,
-        vz:vz/speed*2.7+vx/lateral*spread,g:1.3,drag:3});
+      const a=(i+.5)*TAU/n,fan=e.big?2.35:1.55,spread=Math.cos(a)*fan;
+      R.add({type:'skillMaterial',form:forge?'forge':prism?'prism':tide?'tide':luna?'luna':vibe?'vibe':tempest?'tempest':materials[prop]||'metal',material:forge||prism||tide||luna||vibe||tempest?null:spec?(i%3===1?spec.material:spec.accent):null,color:forge?(i%3?'#ffbd68':'#5af8ea'):prism?(['#f7cf73','#6ef7ee','#ff7cb0'][i%3]):tide?(['#76f8ff','#f6d178','#ebffff'][i%3]):luna?(['#ffe9a8','#b9a6ff','#e8f4ff'][i%3]):vibe?(['#ff4fd8','#5ef2ff','#e9fcff'][i%3]):tempest?(['#38f3ea','#ffd966','#dcf2ff'][i%3]):skill.color,
+        x:e.x,y:e.y,z:e.z??m.shuttle.z??0,t:0,life:.22+.07*(i%3),size:.076+.020*(i%2),rot:a,
+        vx:vx/speed*2.9-vz/lateral*spread,vy:vy/speed*2.9+Math.sin(a)*fan,
+        vz:vz/speed*2.9+vx/lateral*spread,g:1.25,drag:2.9});
     }
     return true;
   };
   state.drawFragment=function(g,q,x,y,k,u){
-    const scale=Math.max(1.5,q.size*k)*(1-.45*u);
-    g.save();g.translate(x,y);g.rotate(q.rot+.7*u);g.scale(scale,scale);
-    g.globalAlpha*=(1-u)*(1-u*.3);materialStroke(g,q.form,q.color,0,u);g.restore();
+    const scale=Math.max(1.6,q.size*k)*(1-.42*u);
+    g.save();g.translate(x,y);g.rotate(q.rot+.75*u);g.scale(scale,scale);
+    g.globalAlpha*=(1-u)*(1-u*.28);
+    if(R.quality&&!R.reducedEffects&&u<.72){
+      g.save();g.globalCompositeOperation='lighter';g.globalAlpha*=(1-u/.72)*.42;
+      g.fillStyle=q.color;g.beginPath();g.arc(0,0,1.05,0,TAU);g.fill();g.restore();
+    }
+    if(q.form==='forge'){
+      g.fillStyle=q.color;g.beginPath();g.moveTo(-1.15,0);g.lineTo(.15,-.24);g.lineTo(.88,0);g.lineTo(.15,.24);g.closePath();g.fill();
+      Y.ForgeArt.glint(g,.3,0,.42,q.color==='#ffbd68');
+    }else if(q.form==='prism'&&Y.PrismArt){
+      g.fillStyle=q.color;g.beginPath();g.moveTo(0,-1.05);g.lineTo(.75,0);g.lineTo(0,1.05);g.lineTo(-.75,0);g.closePath();g.fill();
+      Y.PrismArt.star(g,0,0,.55,'#fff7d4');
+    }else if(q.form==='tide'&&Y.TideArt){
+      Y.TideArt.pearlBead(g,0,0,.78,1);
+      Y.TideArt.glint(g,0,0,.52,'#fff8da');
+    }else if(q.form==='luna'&&Y.LunaArt){
+      Y.LunaArt.crescent(g,0,0,.78,.4,q.color);
+      Y.LunaArt.star(g,.42,-.30,.42,'#fffbe8');
+    }else if(q.form==='vibe'&&Y.VibeArt){
+      Y.VibeArt.bolt(g,0,0,.82,.25,q.color);
+      Y.VibeArt.glint(g,.40,-.32,.40,'#e9fcff');
+    }else if(q.form==='tempest'&&Y.TempestArt){
+      Y.TempestArt.blade(g,0,0,.92,.35,q.color);
+      Y.TempestArt.glint(g,.42,-.30,.40,'#fff9db');
+    }else if(q.material)strokes.mark(g,q.material,q.color,0,u);else materialStroke(g,q.form,q.color,0,u);
+    g.restore();
   };
   function feedback(g,p,m,F,project,spatial,groundProject=project) {
     if(!visible(m,p)||!F)return;
     const toWorld=pt=>spatial?pt:[p.x+pt[0]*p.dir,p.y+pt[1],0];
     const actor=state.actors[p.idx],cast=state.casts[p.idx],ac=action(p,m);
     const head=spatial?F.headR:toWorld(Y.racketHead(F)),now=R.time;
-    if(actor&&p.swing&&!spatial) {
+    const forged=!!R.lookOf(m,p.idx)?.forge;
+    const attached=forged&&m.ents?.some(e=>e.o===p.idx&&(e.k==='spin'||e.k==='pole'));
+    if(actor&&p.swing&&!spatial&&!attached) {
       const sw=p.swing,hit=sw.contact?.t??Y.C.SW_SWEET;
       const smash=sw.style==='smash'||sw.style==='halfsmash'||sw.style==='kill';
+      const drive=sw.style==='drive';
       const soft=Y.MOTION_CLIPS[sw.style]?.family==='short'&&!smash;
-      const lifetime=smash?.090:soft?.048:.070,trail=actor.trail;
+      const lifetime=smash?.090:drive?.082:soft?.048:.070,trail=actor.trail;
       if(trail.length&&sw.t<trail[trail.length-1].swingT)trail.length=0;
       const prev=trail[trail.length-1];
       const moving=!prev||Math.hypot(head[0]-prev.pt[0],head[1]-prev.pt[1])>.01;
-      if(!sw.serve&&sw.t>hit*.36&&sw.t<hit+(smash?.13:.09)&&moving&&(!prev||now-prev.t>=1/120)){
-        const reach=(smash?.125:.08)*(F.rs||1),dx=Math.cos(F.Rk)*reach*p.dir,dy=Math.sin(F.Rk)*reach;
+      if(!sw.serve&&sw.t>hit*.36&&sw.t<hit+(smash?.13:drive?.11:.09)&&moving&&(!prev||now-prev.t>=1/120)){
+        const reach=(smash?.125:drive?.112:.08)*(F.rs||1),dx=Math.cos(F.Rk)*reach*p.dir,dy=Math.sin(F.Rk)*reach;
         trail.push({pt:head,edge:[head[0]+dx,head[1]+dy,0],inner:[head[0]-dx,head[1]-dy,0],t:now,swingT:sw.t});
       }
       while(trail.length&&(now-trail[0].t>lifetime||trail.length>(R.quality&&!R.reducedEffects?10:5)))trail.shift();
       if(trail.length>1) {
         const armed=cast&&ac?Y.SKILLS[cast.id]?.color:null;
-        const color=armed||(smash?'#ffcf76':'#bedfe6');
+        const color=armed||(smash?'#ffcf76':drive?'#78e6ff':'#bedfe6');
         g.save();g.lineCap='round';
         const opacity=g.globalAlpha;
         for(let i=1;i<trail.length;i++){
@@ -310,83 +376,127 @@ module.exports=function installMotion(Y,app) {
           const fade=1-(now-trail[i-1].t)/lifetime;
           if(R.quality&&!R.reducedEffects){
             const c=project(trail[i].inner),d=project(trail[i-1].inner);
-            g.fillStyle=color;g.globalAlpha=opacity*fade*(smash?.26:.14);
+            g.save();g.globalCompositeOperation='lighter';
+            g.fillStyle=color;g.globalAlpha=opacity*fade*(smash?.32:drive?.27:.17);
             g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.lineTo(c.x,c.y);g.lineTo(d.x,d.y);g.closePath();g.fill();
+            g.restore();
           }
-          g.strokeStyle=color;g.globalAlpha=opacity*fade*(smash?.66:.42);
-          g.lineWidth=Math.max(.8,b.k*(smash?.03:.016)*fade);
+          g.strokeStyle=color;g.globalAlpha=opacity*fade*(smash?.74:drive?.66:.48);
+          g.lineWidth=Math.max(.9,b.k*(smash?.034:drive?.028:.018)*fade);
           g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();
+          if((smash||drive)&&R.quality&&!R.reducedEffects){
+            g.strokeStyle=drive?'#eefcff':'#fffbe8';g.globalAlpha=opacity*fade*(drive?.58:.62);
+            g.lineWidth=Math.max(.6,b.k*(drive?.011:.012)*fade);
+            g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();
+          }
         }
         g.restore();
       }
     } else if(actor)actor.trail=[];
     const passive=state.passives[p.idx],age=passive?now-passive.start:1;
-    if(passive&&age>=0&&age<.41){
-      const u=age/.41,at=project(toWorld(F.W2)),size=clamp(at.k*.20,8,20);
-      g.save();g.globalAlpha*=smooth(u/.18)*(1-smooth((u-.46)/.54))*.88;
-      Y.SkillIcons.draw(g,passive.id,at.x,at.y-size*(.6+u),size*(.85+.25*u),Y.SKILLS[passive.id]?.color);
+    const screenDir=p.dir*(R.mirror?-1:1),low=!R.quality||R.reducedEffects;
+    // The visible device already carries its own motion trail and contact light.
+    const deviceFx=attached||forged&&cast?.id==='youyou'&&!!ac||
+      !spatial&&(!!p.cnt?.circus?.kick||cast?.id==='weichui'&&!!ac);
+    const trigger=state.triggers[p.idx];
+    if(!deviceFx&&trigger&&now-trigger.start<.28&&!(cast?.id===trigger.id&&now-cast.start<clips[cast.id].duration)){
+      const at=project(trigger.point||toWorld(F.W2));
+      strokes.draw(g,skillMaterials[trigger.id],at.x,at.y,Math.max(3,at.k*.12),screenDir,
+        (now-trigger.start)/.28,Y.SKILLS[trigger.id].color,low,true);
+    }
+    if(passive&&age>=0&&age<.44&&!(forged&&passive.id==='jixie')){
+      const u=age/.44,at=project(toWorld(F.W2)),size=clamp(at.k*.22,9,22),col=Y.SKILLS[passive.id]?.color||'#ffe294';
+      strokes.draw(g,skillMaterials[passive.id],at.x,at.y,size*.56,screenDir,u,col,low,true);
+      const iy=at.y-size*(.68+u*1.05),ia=smooth(u/.18)*(1-smooth((u-.48)/.52))*.92;
+      g.save();g.globalAlpha*=ia;
+      if(!low){
+        g.save();g.globalCompositeOperation='lighter';
+        const halo=g.createRadialGradient(at.x,iy,0,at.x,iy,size*1.15);
+        halo.addColorStop(0,col+'66');halo.addColorStop(1,col+'00');
+        g.fillStyle=halo;g.beginPath();g.arc(at.x,iy,size*1.15,0,TAU);g.fill();
+        g.strokeStyle=col;g.lineWidth=1.2;g.globalAlpha*=1-u*.7;
+        g.beginPath();g.arc(at.x,iy,size*(.55+u*.58),0,TAU);g.stroke();
+        g.restore();
+      }
+      Y.SkillIcons.draw(g,passive.id,at.x,iy,size*(.90+.24*u),col,R.lookOf(m,p.idx));
       g.restore();
     }
-    if(cast&&ac&&ac.id===cast.id&&!ac.holding&&!ac.passive) {
+    if(!deviceFx&&cast&&ac&&ac.id===cast.id&&!ac.holding&&!ac.passive) {
       const c=clips[cast.id],color=Y.SKILLS[cast.id]?.color||'#a9edf0';
       const origin=c.source==='racket'?head:c.source==='feet'?toWorld(F.F1):toWorld(F.W2);
-      const a=project(origin),size=Math.max(3.5,a.k*.125)*(.6+ac.e*.45);
+      const a=project(origin),size=Math.max(4,a.k*.145)*(.65+ac.e*.48);
       // Reproject a short world-space trace. The afterimage follows the
       // actual hand, including mirrors, instead of sweeping a fixed UI arc.
-      if(c.source!=='feet'&&ac.u<.77){
+      if(c.source!=='feet'&&ac.u<.78){
         const points=cast.trace,last=points[points.length-1];
         if(!last||now-last.time>=1/90)points.push({pt:origin.slice(),time:now});
-        while(points.length&&(now-points[0].time>.095||points.length>(R.quality&&!R.reducedEffects?7:3)))points.shift();
-        g.save();g.lineCap='round';g.globalAlpha*=ac.e*.66;
+        while(points.length&&(now-points[0].time>.11||points.length>(R.quality&&!R.reducedEffects?9:3)))points.shift();
+        g.save();g.lineCap='round';g.globalAlpha*=ac.e*.76;
         for(let i=1;i<points.length;i++){
           const start=project(points[i-1].pt),end=project(points[i].pt),weight=i/points.length;
           if(Math.hypot(end.x-start.x,end.y-start.y)>a.k*.65)continue;
-          g.strokeStyle=color;g.lineWidth=Math.max(1,a.k*.046*weight);
+          if(R.quality&&!R.reducedEffects){
+            g.save();g.globalCompositeOperation='lighter';g.globalAlpha*=.45;
+            g.strokeStyle=color;g.lineWidth=Math.max(2.6,a.k*.105*weight);
+            g.beginPath();g.moveTo(start.x,start.y);g.lineTo(end.x,end.y);g.stroke();
+            g.restore();
+          }
+          g.strokeStyle=color;g.lineWidth=Math.max(1.2,a.k*.052*weight);
           g.beginPath();g.moveTo(start.x,start.y);g.lineTo(end.x,end.y);g.stroke();
-          if(R.quality&&!R.reducedEffects){g.strokeStyle='#fff4d9';g.lineWidth=Math.max(.65,a.k*.012*weight);g.stroke();}
+          if(R.quality&&!R.reducedEffects){g.strokeStyle='#fffaf0';g.lineWidth=Math.max(.8,a.k*.018*weight);g.stroke();}
         }
         g.restore();
       }
-      const ink=materials[c.prop]||'metal',u=ac.u;
-      const open=smooth((u-.09)/.34),fade=1-smooth((u-.45)/.43);
-      if(open>0&&fade>0){
-        const count=R.quality&&!R.reducedEffects?5:3,radius=size*(.50+open*2.25);
-        g.save();g.translate(a.x,a.y);g.lineCap='round';g.lineJoin='round';
-        for(let i=0;i<count;i++){
-          const phase=i/(count-1),turn=(phase-.5)*(ink==='water'?3.7:2.65);
-          const theta=turn-p.dir*.72+open*(c.body[3]||0)*.7;
-          const radiusAt=radius*(.74+.26*Math.sin(phase*7+.4));
-          g.save();g.globalAlpha*=open*fade*(.72-.28*phase);
-          g.translate(p.dir*Math.cos(theta)*radiusAt,Math.sin(theta)*radiusAt*.78);
-          g.rotate(theta+(p.dir<0?Math.PI:0));g.scale(size,size);
-          materialStroke(g,ink,color,i,open);g.restore();
+      const u=ac.u,open=smooth((u-.07)/.36);
+      strokes.draw(g,skillMaterials[cast.id],a.x,a.y,clamp(a.k*.175,4.2,17.5),screenDir,u,color,low);
+      // Expressive ground stance ripple on active casts so every cast anchors in the court.
+      if(u<.75){
+        const footAnchor=groundProject(toWorld(F.F1).map((v,i)=>i===1?.018:v));
+        const strongGround=c.source==='feet'||c.family==='place'||c.family==='leap';
+        const width=footAnchor.k*((strongGround?.18:.14)+(strongGround?.54:.38)*open);
+        const ry=width*(spatial?.30:.18);
+        g.save();g.globalCompositeOperation='lighter';
+        g.globalAlpha*=ac.e*(1-open*.82)*(strongGround?.78:.48);
+        g.strokeStyle=color;g.lineWidth=strongGround?1.8:1.3;
+        for(const side of [-1,1]){g.beginPath();g.ellipse(footAnchor.x,footAnchor.y,width,ry,0,
+          side>0?-.92:Math.PI-.92,side>0?.92:Math.PI+.92);g.stroke();}
+        if(!low&&strongGround){
+          g.strokeStyle='#fffbe8';g.lineWidth=1;g.globalAlpha*=.65;
+          g.beginPath();g.ellipse(footAnchor.x,footAnchor.y,width*.66,ry*.66,0,0,TAU);g.stroke();
         }
         g.restore();
       }
-      if(c.source==='feet'||c.family==='place'){
-        const anchor=groundProject(toWorld(F.F1).map((v,i)=>i===1?.018:v));
-        const width=anchor.k*(.16+.45*open);
-        g.save();g.globalAlpha*=ac.e*(1-open*.8)*.7;g.strokeStyle=color;g.lineWidth=1.35;
-        for(const side of [-1,1]){g.beginPath();g.ellipse(anchor.x,anchor.y,width,width*(spatial?.3:.16),0,
-          side>0?-.8:Math.PI-.8,side>0?.8:Math.PI+.8);g.stroke();}g.restore();
+      if(ac.id!=='suxieben'){
+        if(!low){
+          g.save();g.globalCompositeOperation='lighter';g.globalAlpha*=ac.e*.38;
+          const pg=g.createRadialGradient(a.x,a.y,0,a.x,a.y,size*1.85);
+          pg.addColorStop(0,'#fffdf2');pg.addColorStop(.45,color);pg.addColorStop(1,'rgba(255,255,255,0)');
+          g.fillStyle=pg;g.beginPath();g.arc(a.x,a.y,size*1.85,0,TAU);g.fill();g.restore();
+        }
+        prop(g,c.prop,a.x,a.y,size,ac.release*.65*p.dir,color,ac.e*.96);
       }
-      if(ac.id!=='suxieben')prop(g,c.prop,a.x,a.y,size,ac.release*.65*p.dir,color,ac.e*.95);
-      // 3) 施法点 → 场内技能装置的双层流光牵引弧
+      // 3) 施法点 → 场内技能装置的双层流光牵引弧 + 到达绽放环
       for(const target of cast.targets.slice(0,R.quality&&!R.reducedEffects?3:1)) {
-        const entity=m.ents?.find(e=>e.id===target.id&&e.o===p.idx);if(!entity||ac.u>.68)continue;
+        const entity=m.ents?.find(e=>e.id===target.id&&e.o===p.idx);if(!entity||ac.u>.70)continue;
         const b=project([entity.x,entity.y||0,entity.z||0]);
         if(Math.hypot(a.x-b.x,a.y-b.y)<8)continue;
-        const progress=smooth(ac.u/.34),x=mix(a.x,b.x,progress),y=mix(a.y,b.y,progress)-Math.sin(progress*Math.PI)*a.k*.22;
-        const ctrlX=mix(a.x,x,.5),ctrlY=Math.min(a.y,y)-a.k*.16;
-        const arcAlpha=ac.e*(1-smooth((ac.u-.34)/.34));
+        const progress=smooth(ac.u/.34),x=mix(a.x,b.x,progress),y=mix(a.y,b.y,progress)-Math.sin(progress*Math.PI)*a.k*.25;
+        const ctrlX=mix(a.x,x,.5),ctrlY=Math.min(a.y,y)-a.k*.18;
+        const arcAlpha=ac.e*(1-smooth((ac.u-.34)/.36));
         g.save();
-        g.globalAlpha*=arcAlpha*.32;g.strokeStyle=color;g.lineWidth=Math.max(2.4,a.k*.052);
+        g.globalCompositeOperation='lighter';
+        g.globalAlpha*=arcAlpha*.42;g.strokeStyle=color;g.lineWidth=Math.max(3.0,a.k*.065);
         g.beginPath();g.moveTo(a.x,a.y);g.quadraticCurveTo(ctrlX,ctrlY,x,y);g.stroke();
-        g.globalAlpha*=1.7;g.strokeStyle='#fffaf0';g.lineWidth=Math.max(1,a.k*.018);
+        g.globalAlpha*=1.7;g.strokeStyle='#fffdf4';g.lineWidth=Math.max(1.2,a.k*.022);
         g.beginPath();g.moveTo(a.x,a.y);g.quadraticCurveTo(ctrlX,ctrlY,x,y);g.stroke();
-        g.fillStyle='#fffaf0';g.beginPath();g.arc(x,y,Math.max(2,a.k*.035),0,TAU);g.fill();
+        g.fillStyle='#fffdf4';g.beginPath();g.arc(x,y,Math.max(2.4,a.k*.044),0,TAU);g.fill();
+        if(!low&&progress>.65){
+          const bloom=(progress-.65)/.35;
+          g.strokeStyle=color;g.lineWidth=1.5;g.globalAlpha*=(1-bloom)*.8;
+          g.beginPath();g.arc(b.x,b.y,a.k*(.12+bloom*.28),0,TAU);g.stroke();
+        }
         g.restore();
-        prop(g,c.prop,x,y,size*.68,progress*2.2,color,ac.e*(1-progress)*.75);
+        prop(g,c.prop,x,y,size*.72,progress*2.4,color,ac.e*(1-progress)*.78);
       }
     }
     for(const f of state.feet) {
@@ -403,12 +513,6 @@ module.exports=function installMotion(Y,app) {
     const F=this.poseCache?.get(p),m=state.view;
     feedback(g,p,m,F,pt=>({x:this.sx(pt[0]),y:this.sy(pt[1]),k:this.sc}),false);
   };
-  const player=Y.CourtView3D.prototype.player;
-  Y.CourtView3D.prototype.player=function(g,p,m,ghost) {
-    const out=player.call(this,g,p,m,ghost);
-    if(this.r===R&&!ghost&&state.rendering)feedback(g,p,m,state.rigs.get(p),pt=>this.project(...pt),true);
-    return out;
-  };
   const interpolate=R.interpolate;
   R.interpolate=function(m,alpha){const v=interpolate.call(this,m,alpha);state.view=v;return v;};
   // Record what was actually painted, including decoys. Hidden shuttles must
@@ -421,20 +525,10 @@ module.exports=function installMotion(Y,app) {
     }
     return flatShuttle.call(this,g,s,time);
   };
-  const spatialShuttle=Y.CourtView3D.prototype.shuttle;
-  Y.CourtView3D.prototype.shuttle=function(g,s,...args){
-    if(this.r===R&&state.rendering&&!s.hide&&!(s.veil>0)){
-      const q=this.project(s.x,s.y,s.z||0);
-      const top=this.shuttleTop(clamp(q.x,18,R.W-18));
-      if(q.y<top||q.x<14||q.x>R.W-14||q.y>R.H-16)
-        state.shuttles.push({x:clamp(q.x,18,R.W-18),y:clamp(q.y,top+9,R.H-20),r:13});
-      else state.shuttles.push({x:q.x,y:q.y,r:clamp(q.k*.11,3.8,11.2)*2.4+3});
-    }
-    return spatialShuttle.call(this,g,s,...args);
-  };
   const draw=R.draw;
   R.draw=function(m,o,dt) {
-    if(state.source!==m)reset(m);
+    const source=m.replaySource||m;
+    if(state.source!==source)reset(source);
     state.frame++;state.options.length=0;state.cache.clear();state.rigs.clear();state.shuttles.length=0;state.rendering=true;state.view=m;
     state.feet=state.feet.filter(f=>this.time-f.start<.24);
     try{return draw.call(this,m,o,dt);}finally{state.rendering=false;}

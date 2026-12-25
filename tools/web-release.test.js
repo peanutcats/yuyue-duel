@@ -21,20 +21,27 @@ test('the updated static release includes its matching bundle, character assets 
  const {webBundle}=require('../web-client/tools/build-web');
  assert.equal(fs.readFileSync(path.join(client,'js/web-game.bundle.js'),'utf8'),webBundle());
  const audio=require('../web-client/minigame/src/audio-bank');
- const tracks=Object.values(audio).filter(clip=>clip.format==='mp3');
- assert.equal(tracks.length,15);
+ const tracks=Object.values(audio).filter(clip=>clip.group==='music'&&clip.format==='mp3');
+ assert.equal(tracks.length,18);
  for(const [id,clip] of Object.entries(audio)){
-  const file=clip.src||(clip.root||'assets/audio')+'/'+id+'.wav';
+  const ext=clip.format==='mp3'?'.mp3':'.wav';
+  const file=clip.src||(clip.root||'assets/audio')+'/'+id+ext;
   const data=fs.readFileSync(path.join(client,'minigame',file));
   assert.equal(data.toString('ascii',0,clip.format==='mp3'?3:4),clip.format==='mp3'?'ID3':'RIFF',file);
  }
  const art={YY:{}};
  vm.runInNewContext(fs.readFileSync(path.join(client,'js/character-sprite-data.js'),'utf8'),art);
- for(const [id,info] of Object.entries(art.YY.CharacterSpriteData.characters)){
+ const spriteData=art.YY.CharacterSpriteData;
+ const all={...spriteData.characters,...Object.fromEntries(['forge','prism','tide','luna','vibe','tempest'].filter(id=>spriteData[id]).map(id=>[id,spriteData[id]]))};
+ for(const [id,info] of Object.entries(all)){
   for(const kind of ['avatar','portrait','rig',...['idle','expression','hair'].filter(name=>info[name])]){
    assert.ok(fs.existsSync(path.join(client,'minigame',info.package,id,kind+'.png')),id+'/'+kind);
+   assert.ok(fs.existsSync(path.join(client,'assets/characters/web',id,kind+'.webp')),id+'/'+kind+' webp');
   }
  }
+ const manifest=JSON.parse(fs.readFileSync(path.join(client,'manifest.webmanifest'),'utf8'));
+ assert.equal(manifest.start_url,'../index.html');
+ for(const icon of manifest.icons)assert.ok(fs.existsSync(path.join(client,'manifest.webmanifest','..',icon.src)),icon.src);
  assert.ok(!fs.existsSync(path.join(root,'server')));
  const context={window:{}};vm.runInNewContext(fs.readFileSync(path.join(client,'js/online-config.js'),'utf8'),context);
  assert.equal(context.window.YY.MATCH_CONFIG.enabled,false);assert.equal(context.window.YY.MATCH_CONFIG.accountEnabled,false);

@@ -286,7 +286,7 @@
       p: m.players.map((p) => [
         r3(p.x), r3(p.y), r3(p.vx), r3(p.vy), p.onGround ? 1 : 0, Math.round(p.stamina),
         p.swing ? [r3(p.swing.t), KIND.indexOf(p.swing.kind), p.swing.dur, p.swing.serve ? 1 : 0,
-          p.swing.contact ? [r3(p.swing.contact.x), r3(p.swing.contact.y), r3(p.swing.contact.t)] : null, p.swing.style || 0, p.swing.fromStyle || 0, p.swing.fromDur || 0,p.swing.q??null,p.swing.btn||null,...(p.swing.rewritten?[1]:[])] : 0,
+          p.swing.contact ? [r3(p.swing.contact.x), r3(p.swing.contact.y), r3(p.swing.contact.t), ...(p.swing.contact.force!=null?[r3(p.swing.contact.force)]:[])] : null, p.swing.style || 0, p.swing.fromStyle || 0, p.swing.fromDur || 0,p.swing.q??null,p.swing.btn||null,...(p.swing.rewritten?[1]:[])] : 0,
         r3(p.runPhase), r3(p.flash), r3(p.land),
         p.motion ? [p.motion.speed, p.motion.accel, p.motion.air, p.motion.land, p.motion.split, ...(m.courtMode==='3d'?[p.motion.lateral||0,p.motion.bank||0]:p.motion.scissor!=null?[0,0,p.motion.scissor]:[])].map(r3) : null,
       ]),
@@ -294,7 +294,7 @@
       s: [r3(m.shuttle.x), r3(m.shuttle.y), r3(m.shuttle.vx), r3(m.shuttle.vy), m.shuttle.live ? 1 : 0, m.shuttle.held ? 1 : 0, r3(m.shuttle.speed || 0), m.shuttle.lastHitter, m.shuttle.netHit ? 1 : 0, m.shuttle.crossedNet ? 1 : 0, m.shuttle.shot || 0, m.shuttle.isServe ? 1 : 0],
       lm: m.landMark ? [r3(m.landMark.x), m.landMark.inB ? 1 : 0, r3(m.landMark.t)] : 0,
       pl: m.pred && m.shuttle.live && !m.pred.hidden ? r3(m.pred.landX) : null, // 技能藏起的落点，好友端也看不到
-      fx: [m.players.map(p => [Math.round(p.energy || 0), ...buffOf(p)]), r3(m.slowT || 0), m.slowFor ?? -1, m.shuttle.fire ? 1 : 0, r3(m.shuttle.feint || 0), m.shuttle.meteor ? 1 : 0, m.skillsOn ? 1 : 0],
+      fx: [m.players.map(p => [r3(p.energy || 0), ...buffOf(p)]), r3(m.slowT || 0), m.slowFor ?? -1, m.shuttle.fire ? 1 : 0, r3(m.shuttle.feint || 0), m.shuttle.meteor ? 1 : 0, m.skillsOn ? 1 : 0],
       k: YY.skPack ? YY.skPack(m) : 0,
       ev: events,
       rtt: r3(Net.rtt),
@@ -396,6 +396,8 @@
           t: sameSwing ? L(pa[6][0], pb[6][0]) : sw[0], kind: KIND[sw[1]] || 'over', dur: sw[2], serve: !!sw[3],
           contact: sw[4] ? { x: sw[4][0], y: sw[4][1], t: sw[4][2] } : null, style: sw[5] || null, fromStyle: sw[6] || null, fromDur: sw[7] || null, q: sw[8] ?? undefined,btn:sw[9]||null,rewritten:!!sw[10], // 技术动作（旧服务器没有该字段）
         } : null;
+        if(p.swing?.contact && sw[4][3]!=null)p.swing.contact.force=sw[4][3];
+        p.sideReady=!!cur.sideReady?.[i];
         p.runPhase = continuous ? L(pa[7], pb[7]) : pc[7]; p.flash = pc[8]; p.land = pc[9];
         p.stamDelay=cur.stamina?.[i]?.[0]||0; const queued=cur.stamina?.[i]?.[1];p.shotQueue3D=Array.isArray(queued)?{btn:queued[0],until:queued[1]}:null;
         p.motion = null;

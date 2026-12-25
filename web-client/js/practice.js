@@ -66,6 +66,7 @@
         }
         return false;
       };
+      const high = (x, y, dist) => shoot(x,y,YY.clearAngle(y,x+dist,4.8,env),dist);
       const fire = (x, y, speed, dist, lo, hi) => {
         const a = YY.solveAngle(x, y, -1, speed, dist + x, lo, hi, env);
         // 平抽 / 接杀也要验网；固定高速无法兼顾落点和过网时，改用稍高、较慢的弧线。
@@ -73,19 +74,19 @@
       };
       switch (kind) {
         // 入门接球从可见的发球机口发出，只喂中场缓球，留出观察和移动时间。
-        case 'intro': shoot(m.players[1].x - 0.5, 1.17, 48, rand(2.8, 4.0)); break;
-        case 'high': shoot(this.def.source || 2.6, this.def.source ? 1.8 : 1.2, 62, this.def.feedDepth || rand(4.0, 5.2)); break;
+        case 'intro': shoot(m.players[1].x - 0.5, 1.17, 46, rand(2.8, 4.0)); break;
+        case 'high': high(this.def.source || 2.6, this.def.source ? 1.8 : 1.2, this.def.feedDepth || rand(4.0, 5.2)); break;
         case 'smash':
-          if (this.drill === 'receive') fire(2.8, 3.0, 21, rand(2.6, 4.2), -45, 5);
-          else shoot(this.def.source || 1.6, 1.0, 66, rand(2.6, 3.6));
+          if (this.drill === 'receive') fire(2.8, 3.0, 48, rand(2.6, 4.2), -45, 5);
+          else shoot(this.def.source || 1.6, 1.0, 62, rand(2.6, 3.6));
           break;
-        case 'clear': shoot(2.6, 2.3, 50, rand(4.6, 5.8)); break;
-        case 'lift': shoot(1.2, 0.8, 62, rand(4.4, 5.6)); break;
-        case 'drop': shoot(3.6, 2.5, 6, rand(1.0, 1.9)); break;
-        case 'net': shoot(0.9, 1.0, 60, rand(0.6, 1.2)); break;
-        case 'netlift': shoot(0.8, 1.1, 72, rand(1.3, 1.9)); break;
-        case 'drive': fire(2.6, 1.9, 15, rand(3.0, 4.5), -15, 25); break;
-        default: shoot(2.6, 2.3, 50, 5);
+        case 'clear': high(2.6, 2.3, rand(4.8, 6.1)); break;
+        case 'lift': high(1.2, 0.8, rand(4.6, 6.0)); break;
+        case 'drop': shoot(3.6, 2.5, 4, rand(1.0, 1.9)); break;
+        case 'net': shoot(0.9, 1.0, 58, rand(0.6, 1.2)); break;
+        case 'netlift': shoot(0.8, 1.1, 70, rand(1.3, 1.9)); break;
+        case 'drive': fire(2.6, 1.9, 30, rand(3.2, 4.8), -15, 22); break;
+        default: high(2.6, 2.3, 5.2);
       }
       if (x0 == null) { this.wait = 0.6; return; } // 无有效轨迹则稍后重试，不发坏球、不计次数。
       this.lastKind = kind;
@@ -236,12 +237,12 @@
   // ---------- 训练场：可调发球机 + 技能试用 ----------
   // 球路决定出球点与默认弧线；落点、高度、速度在此基础上求出一条一定过网的真实轨迹。
   const FEED_TYPES = YY.FEED_TYPES = {
-    clear: { name: '高远球', short: '高远', x: 3.4, y: 2.5, ang: 50, depth: [4.8, 6.2], net: .5, tip: '退到后场，练头顶高点出手与回中' },
-    drop: { name: '吊球', short: '吊球', x: 4.6, y: 2.5, ang: 6, depth: [0.8, 2.0], net: .12, tip: '启动上网，在球过网后尽早接住' },
-    smash: { name: '杀球', short: '杀球', x: 2.9, y: 3.0, ang: -14, depth: [2.4, 4.4], net: .15, tip: '降低重心，练接杀挡网与反抽' },
-    drive: { name: '平抽', short: '平抽', x: 2.6, y: 1.8, ang: 8, depth: [3.0, 5.0], net: .15, tip: '中场快速平抽挡，拍子提前举起' },
-    net: { name: '网前球', short: '网前', x: 0.9, y: 1.0, ang: 60, depth: [0.4, 1.3], net: .04, tip: '贴网小球：搓、勾、推或扑' },
-    lift: { name: '挑球', short: '挑球', x: 1.2, y: 0.8, ang: 64, depth: [4.4, 6.0], net: .6, tip: '高球下落：起跳扣杀或打回高远' },
+    clear: { name: '高远球', short: '高远', x: 3.4, y: 2.5, ang: 44, depth: [4.8, 6.2], net: .5, tip: '退到后场，练头顶高点出手与回中' },
+    drop: { name: '吊球', short: '吊球', x: 4.6, y: 2.5, ang: 4, depth: [0.8, 2.0], net: .12, tip: '启动上网，在球过网后尽早接住' },
+    smash: { name: '杀球', short: '杀球', x: 2.9, y: 3.0, ang: -16, depth: [2.4, 4.4], net: .15, tip: '降低重心，练接杀挡网与反抽' },
+    drive: { name: '平抽', short: '平抽', x: 2.6, y: 1.8, ang: 4, depth: [3.2, 5.0], net: .12, tip: '中场快速平抽挡，拍子提前举起' },
+    net: { name: '网前球', short: '网前', x: 0.9, y: 1.0, ang: 58, depth: [0.4, 1.3], net: .04, tip: '贴网小球：搓、勾、推或扑' },
+    lift: { name: '挑球', short: '挑球', x: 1.2, y: 0.8, ang: 60, depth: [4.6, 6.1], net: .12, tip: '高球下落：起跳扣杀或打回高远' },
   };
   const MIX = { clear: 3, drop: 2, smash: 1.5, drive: 1.3, net: 1.6, lift: 1.6 };
   const DEPTHS = { front: [0.5, 1.8], mid: [2.3, 4.2], back: [4.7, 6.3], any: [0.6, 6.2] };
@@ -286,15 +287,19 @@
       const a = deg * Math.PI / 180, r = YY.simulate(x0, y0, -Math.cos(a) * v, Math.sin(a) * v, 6, false, true, env);
       return { r: x0 - r.landX, net: r.netY == null ? -Infinity : r.netY, apex: r.apex, t: r.t };
     };
-    const clean = (x0, y0, c) => { const a = c.ang * Math.PI / 180; return !YY.simulate(x0, y0, -Math.cos(a) * c.v, Math.sin(a) * c.v, 6, false, false, env).netHit; };
+    const clean = (x0, y0, c) => {
+      const a = c.ang * Math.PI / 180;
+      const flight = YY.simulate(x0,y0,-Math.cos(a)*c.v,Math.sin(a)*c.v,6,false,false,env);
+      return !flight.netHit && !flight.netImpact && Math.abs(flight.landX+d)<.035;
+    };
     /** 出球点 (x0,y0) 下，所有落到 d 且过网的弧线 */
-    const family = (x0, y0, lo, hi, guess) => {
+    const family = (x0, y0, lo, hi, guess, step = 3) => {
       const dist = d + x0, list = [];
       // 每个角度求出落到 dist 的球速（以上一个角度的结果为初值，区间试位法，误差 3 厘米即可）
       const speedFor = (ang, g) => {
         let vl = g * 0.8, vh = g * 1.25, rl = fly(x0, y0, vl, ang).r, rh = fly(x0, y0, vh, ang).r;
         for (let i = 0; i < 6 && rl > dist; i++) { vh = vl; rh = rl; vl *= 0.7; rl = fly(x0, y0, vl, ang).r; }
-        for (let i = 0; i < 6 && rh < dist; i++) { vl = vh; rl = rh; vh *= 1.4; if (vh > 60) return null; rh = fly(x0, y0, vh, ang).r; }
+        for (let i = 0; i < 6 && rh < dist; i++) { vl = vh; rl = rh; vh *= 1.4; if (vh > 140) return null; rh = fly(x0, y0, vh, ang).r; }
         if (rl > dist || rh < dist) return null;
         for (let i = 0; i < 12; i++) {
           const v = vl + (vh - vl) * clamp((dist - rl) / (rh - rl || 1), 0.08, 0.92), res = fly(x0, y0, v, ang);
@@ -303,29 +308,33 @@
         }
         return null;
       };
-      for (let ang = lo; ang <= hi; ang += 3) {
+      for (let ang = lo; ang <= hi; ang += step) {
         const hit = speedFor(ang, guess);
         if (!hit) continue;
         guess = hit.v;
-        if (hit.res.net > margin && hit.v < 54) list.push({ v: hit.v, ang, apex: hit.res.apex, t: hit.res.t });
+        if (hit.res.net > margin && hit.v < 120) list.push({ v: hit.v, ang, apex: hit.res.apex, t: hit.res.t });
       }
       return list;
     };
     let x0 = T.x, y0 = Math.max(0.6, T.y + (RAISE[height] || 0));
-    const base = YY.solveSpeed(x0, y0, -1, T.ang, d + x0, env), std = fly(x0, y0, base, T.ang);
+    const high = type === 'clear' || type === 'lift';
+    const angle = high ? YY.clearAngle(y0, d+x0, 4.35, env) : T.ang;
+    const base = YY.solveSpeed(x0, y0, -1, angle, d + x0, env), std = fly(x0, y0, base, angle);
     const rise = Math.max(0.6, std.apex - Math.min(y0, 1.2));
     const aim = std.apex + rise * ({ low: -0.4, mid: 0, high: 0.45 }[height] || 0), aimT = std.t * ({ slow: 1.3, mid: 1, fast: 0.74 }[speed] || 1);
     const cost = c => ((c.apex - aim) / Math.max(0.45, rise * 0.35)) ** 2 + ((c.t - aimT) / Math.max(0.12, std.t * 0.22)) ** 2;
     // 先在球路常用角度里找；找不到再放宽角度、恢复标准出球高度、把发球机后撤一米
-    const tries = [[x0, y0, Math.max(-50, T.ang - 45), Math.min(80, T.ang + 35)], [x0, y0, -50, 80], [x0, Math.max(y0, T.y), -50, 80], [x0 + 1, Math.max(y0, T.y) + 0.3, -50, 80]];
+    // 高球围绕实际落点对应的角度细搜，保留低弧、标准、高弧之间的差异。
+    const first = high ? [x0,y0,angle-16,Math.min(80,angle+9),1] : [x0,y0,Math.max(-50,angle-45),Math.min(80,angle+35)];
+    const tries = [first, [x0, y0, -50, 80], [x0, Math.max(y0, T.y), -50, 80], [x0 + 1, Math.max(y0, T.y) + 0.3, -50, 80]];
     let pick = null;
-    for (const [tx, ty, lo, hi] of tries) {
-      const list = family(tx, ty, lo, hi, base).sort((a, b) => cost(a) - cost(b));
-      pick = list.find(c => clean(tx, ty, c)); // 网带有厚度：取第一条真实模拟不挂网的弧线
+    for (const [tx, ty, lo, hi, step] of tries) {
+      const list = family(tx, ty, lo, hi, base, step).sort((a, b) => cost(a) - cost(b));
+      pick = list.find(c => (!high || c.apex <= 4.96) && clean(tx, ty, c)); // 网带有厚度：取第一条真实模拟不挂网的弧线
       if (pick) { x0 = tx; y0 = ty; break; }
     }
     if (!pick) { // 兜底：沿用旧发球机的抬角逻辑
-      let ang = T.ang, v = base;
+      let ang = angle, v = base;
       for (let i = 0; i < 14; i++, ang += 5) { v = YY.solveSpeed(x0, y0, -1, ang, d + x0, env); if (clean(x0, y0, { v, ang })) break; }
       pick = { v, ang };
     }

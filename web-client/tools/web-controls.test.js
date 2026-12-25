@@ -180,3 +180,18 @@ test('mobile skill dragging still uses touch displacement, and immediate recasts
   key('KeyI', false);
   assert.deepEqual(first.drain(), []);
 });
+
+for(const spatial of [false,true])test('tournament pole charge is measured on touch and keyboard release in '+(spatial?'3D':'2D'),()=>{
+  const {input,first,key,advance}=fixture({spatial});
+  input.controls[0].skillId='shensuo';
+  first.cupPole=true;
+  const origin={identifier:1,x:450,y:200};
+  input.start([origin]);advance(300);input.end([origin],false);
+  assert.equal(first.drain()[0].cupHold,.3);
+  key('KeyI');advance(300);key('KeyI',false);
+  assert.equal(first.drain()[0].cupHold,.3);
+  input.start([origin]);advance(299);input.end([origin],false);
+  assert.equal(first.drain()[0].cupHold,undefined);
+  input.start([origin]);advance(310);input.end([origin],true);
+  assert.deepEqual(first.drain(),[]);
+});

@@ -1,0 +1,17 @@
+{
+  "name": "羽跃对决",
+  "short_name": "羽跃对决",
+  "description": "横版羽毛球对战、羽冠试炼、25名角色百种技能、羽球课堂与好友联机。",
+  "start_url": "../index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a1422",
+  "theme_color": "#0a1422",
+  "icons": [
+    {
+      "src": "./minigame/assets/images/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,7 +1,5 @@
 'use strict';
-// The native game's unified visual & motion contract:
-// 「球馆幕前 · Kinetic Court」— living badminton arena + precision-angled sport blades + court-line typography.
-// Character/venue art retains its own signature colors; UI chrome uses high-contrast stadium obsidian & shuttle gold.
+// Kinetic Court visual & motion contract.
 const colors = Object.freeze({
   ink:'#101d2e', text:'#fff8ec', sub:'#d2e2f0', dim:'#a1bad0', line:'rgba(154,205,240,.24)',
   panelTop:'#243e59', panelBot:'#132438', gold:'#ffcf76', goldHi:'#ffebb3', goldLo:'#e2a03c', goldLip:'#996226',
@@ -24,12 +22,134 @@ function install(UI, PAD) {
     this.text(title,x+12,y+16,size,C.text,weight,'left',w-18);
     return w;
   };
-  // ---------- 轻量动效工具：服务反馈与空间连续性，绝不拖慢或阻塞交互 ----------
+
+  /** 羽印专属货币徽章：八角鎏金印章 + 居中羽球三翎浮雕，用作全游统一资源货币图标 */
+  P.marksEmblem = function (cx, cy, size = 18) {
+    const g = this.g, r = size * .5, k = size / 24;
+    const oct = rad => {
+      const a = rad * .42;
+      g.beginPath();
+      g.moveTo(-a, -rad); g.lineTo(a, -rad);
+      g.lineTo(rad, -a); g.lineTo(rad, a);
+      g.lineTo(a, rad); g.lineTo(-a, rad);
+      g.lineTo(-rad, a); g.lineTo(-rad, -a);
+      g.closePath();
+    };
+    g.save();
+    g.translate(cx, cy);
+    // 轻柔金辉
+    const glow = g.createRadialGradient(0, 0, r * .15, 0, 0, r * 1.45);
+    glow.addColorStop(0, 'rgba(255,216,126,.34)');
+    glow.addColorStop(1, 'rgba(255,207,118,0)');
+    g.fillStyle = glow;
+    g.beginPath(); g.arc(0, 0, r * 1.45, 0, Math.PI * 2); g.fill();
+
+    g.scale(k, k);
+    // 外层鎏金八角印
+    oct(10.8);
+    g.fillStyle = this.grad(-9, -10, 9, 10, [[0, '#fff7dc'], [.38, '#ffd478'], [.78, '#d9932c'], [1, '#9d5f16']]);
+    g.fill();
+    g.strokeStyle = 'rgba(255,250,226,.78)';
+    g.lineWidth = .9;
+    g.stroke();
+
+    // 内凹深铜金印面（高对比衬托羽翎）
+    oct(8.1);
+    g.fillStyle = this.grad(0, -8, 0, 8, [[0, '#2a3d52'], [.55, '#152538'], [1, '#0d1928']]);
+    g.fill();
+    g.strokeStyle = 'rgba(255,218,136,.52)';
+    g.lineWidth = .8;
+    g.stroke();
+
+    // 居中三翎羽球纹章
+    g.save();
+    g.translate(0, .4);
+    g.fillStyle = this.grad(0, -6.6, 0, 2.2, [[0, '#fffdf2'], [.6, '#ffe097'], [1, '#f0b24a']]);
+    // 中翎
+    g.beginPath();
+    g.moveTo(0, -6.5); g.quadraticCurveTo(2.0, -3.2, 1.0, 2.2);
+    g.lineTo(-1.0, 2.2); g.quadraticCurveTo(-2.0, -3.2, 0, -6.5); g.closePath();
+    g.fill();
+    // 左右展翎
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(s * 5.4, -4.6);
+      g.quadraticCurveTo(s * 5.0, -1.0, s * 1.6, 2.4);
+      g.lineTo(s * .8, 1.5);
+      g.quadraticCurveTo(s * 2.4, -1.6, s * 5.4, -4.6);
+      g.closePath();
+      g.fill();
+    }
+    // 羽球金托底点
+    g.fillStyle = '#ffcf76';
+    g.beginPath(); g.arc(0, 4.3, 2.35, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff9e4';
+    g.beginPath(); g.arc(-.6, 3.7, .8, 0, Math.PI * 2); g.fill();
+    g.restore();
+
+    // 左上微光高光点
+    g.fillStyle = 'rgba(255,253,240,.85)';
+    g.beginPath(); g.arc(-4.8, -6.2, 1.05, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+
+  /** 顶部通用羽印资源条（统一货币展示，返回占用宽高便于右侧衔接） */
+  P.marksPill = function (x, y, opt = {}) {
+    const marks = opt.marks ?? this.YY.Profile.d?.tournament?.progress?.marks ?? 0;
+    const text = marks >= 100000 ? (marks / 10000).toFixed(1).replace(/\.0$/, '') + '万' : String(marks);
+    const h = opt.h || 28, r = h / 2, fs = opt.size || 13;
+    const prefix = opt.showLabel ? '羽印 ' : '';
+    const iconSize = Math.round(h * .72);
+    const valW = this.measure(text, fs, 850);
+    const prefW = prefix ? this.measure(prefix, 10.5, 700) : 0;
+    const plusW = opt.plus ? 14 : 0;
+    const minW = opt.minW || 68;
+    const w = Math.max(minW, Math.ceil(10 + iconSize + 6 + prefW + valW + plusW + 11));
+    const drawX = opt.align === 'right' ? x - w : x;
+    const id = opt.id || null;
+    const pressed = id && this.isPressed(id);
+    const g = this.g;
+
+    g.save();
+    this.rect(drawX, y, w, h,
+      this.grad(drawX, y, drawX, y + h, pressed
+        ? [[0, '#294662'], [1, '#162b42']]
+        : [[0, 'rgba(22,42,64,.90)'], [1, 'rgba(10,21,36,.92)']]),
+      r,
+      this.grad(drawX, y, drawX + w, y + h, [
+        [0, 'rgba(255,228,160,.72)'], [.55, 'rgba(255,207,118,.40)'], [1, 'rgba(154,205,240,.24)'],
+      ]),
+      pressed ? 1.35 : 1.05);
+    // 顶部细微鎏金高光线
+    g.fillStyle = this.grad(drawX + r * .5, y, drawX + w - r * .5, y, [
+      [0, 'rgba(255,245,210,0)'], [.35, 'rgba(255,245,210,.26)'], [1, 'rgba(255,245,210,0)'],
+    ]);
+    g.fillRect(drawX + r * .5, y + 1, Math.max(0, w - r), 1);
+
+    const cy = y + h / 2;
+    this.marksEmblem(drawX + 7 + iconSize / 2, cy, iconSize);
+    let tx = drawX + 7 + iconSize + 6;
+    if (prefix) {
+      this.text(prefix, tx, cy + .5, 10.5, C.dim, 700, 'left');
+      tx += prefW;
+    }
+    this.text(text, tx, cy + .5, fs, C.goldHi, 850, 'left', w - (tx - drawX) - (plusW ? 18 : 8));
+    if (opt.plus) {
+      const px = drawX + w - 12;
+      this.circle(px, cy, 6.5, 'rgba(255,207,118,.18)', 'rgba(255,220,145,.55)', .9);
+      this.icon('plus', px, cy, 7.5, C.goldHi);
+    }
+    g.restore();
+
+    if (id && opt.onClick) {
+      this.buttons.push({ id, label: '羽印 · ' + marks, x: drawX, y, w, h, onClick: opt.onClick });
+    }
+    return { x: drawX, y, w, h };
+  };
   P.easeOut = function (t) {
     const u = 1 - Math.max(0, Math.min(1, t));
     return 1 - u * u * u;
   };
-  /** 屏幕切入平滑进度 (0..1)：单帧静止测试或首帧立即可读，60fps 下流畅滑入且从不偏移命中区 */
   P.enterProgress = function (delay = 0, dur = .20) {
     if (this.enterAt == null) return 1;
     const elapsed = this.now - this.enterAt;
@@ -37,7 +157,6 @@ function install(UI, PAD) {
     if (elapsed <= delay) return 0;
     return this.easeOut((elapsed - delay) / dur);
   };
-  /** 记录一次轻触反馈脉冲（不阻塞、不挤动布局，220ms 自然消散） */
   P.emitTap = function (btn) {
     if (!btn || !(btn.w > 0 && btn.h > 0)) return;
     if (!this.tapFx) this.tapFx = [];
@@ -62,10 +181,8 @@ function install(UI, PAD) {
     fx.length = keep;
   };
 
-  /** 构建斜切运动羽翼路径（用于首页与枢纽入口，打破传统圆角功能卡片） */
   P.bladePath = function (x, y, w, h, slantL = 12, slantR = 0) {
     const g = this.g;
-    // slantL > 0: 顶部向左收进 slantL (即左缘斜向右上方); slantR < 0: 底部向左收进 |slantR|
     const tl = x + Math.max(0, slantL), bl = x + Math.max(0, -slantL);
     const tr = x + w - Math.max(0, slantR), br = x + w - Math.max(0, -slantR);
     g.beginPath();
@@ -77,7 +194,6 @@ function install(UI, PAD) {
     return { tl, bl, tr, br };
   };
 
-  /** 保证深色服装角色（如黑裙朱朱）在深底舞台上也有清晰可见的主题光色 */
   P.vibrantAccent = function (hex, fallback = C.gold) {
     if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return fallback;
     const n = parseInt(hex.slice(1), 16);
@@ -87,26 +203,19 @@ function install(UI, PAD) {
     return this.mixHex ? this.mixHex(hex, fallback, 0.58) : fallback;
   };
 
-  /**
-   * 赛场折光斜切刃面：打破圆角功能卡片，用球场边界线与斜切光刃构建高辨识度交互入口。
-   * openRight: true 时取消右缘封闭盒框，让刃面如球场光带般自然汇入背景，彻底告别卡片盒感。
-   */
   P.kineticBlade = function (x, y, w, h, opt = {}) {
     const g = this.g, pressed = !!opt.pressed, accent = opt.accent || C.gold;
     const slantL = opt.slantL ?? 12, slantR = opt.slantR ?? 0, openRight = !!opt.openRight;
     const top = opt.top || 'rgba(22,42,64,.88)', mid = opt.mid || 'rgba(13,27,44,.90)', bot = opt.bot || 'rgba(8,17,30,.94)';
 
-    // 轻触时仅微沉 1px + 边缘提亮，无任何布局位移
     const dy = pressed ? 1 : 0;
     g.save();
-    // 贴地投影（开放式光带仅保留轻柔和底影）
     if (!pressed && !openRight) {
       this.bladePath(x + 2, y + 5, w, h, slantL, slantR);
       g.fillStyle = 'rgba(2,6,14,.36)';
       g.fill();
     }
 
-    // 主体填充
     const pts = this.bladePath(x, y + dy, w, h, slantL, slantR);
     if (openRight) {
       g.fillStyle = this.grad(x, y + dy, x + w, y + dy, [
@@ -117,11 +226,9 @@ function install(UI, PAD) {
     }
     g.fill();
 
-    // 裁剪内部绘制环境光、球场细线与流光
     g.save();
     g.clip();
 
-    // 左侧前导色光晕（指向视觉重心）
     const leadGlow = g.createRadialGradient(pts.tl + 10, y + dy + h * .45, 0, pts.tl + 10, y + dy + h * .45, w * .62);
     leadGlow.addColorStop(0, this.alpha(accent, opt.glowAlpha ?? (pressed ? .30 : .19)));
     leadGlow.addColorStop(.55, this.alpha(accent, .04));
@@ -129,7 +236,6 @@ function install(UI, PAD) {
     g.fillStyle = leadGlow;
     g.fillRect(x, y + dy, w, h);
 
-    // 顶部细微球馆折光
     const sheenH = Math.min(h * .30, 24);
     const topSheen = g.createLinearGradient(x, y + dy, x, y + dy + sheenH);
     topSheen.addColorStop(0, 'rgba(255,255,255,.075)');
@@ -137,7 +243,6 @@ function install(UI, PAD) {
     g.fillStyle = topSheen;
     g.fillRect(x, y + dy, w, sheenH);
 
-    // 可选周期轻量扫光（仅用于主焦点，克制不抢眼）
     if (opt.sheen) {
       const cycle = (this.now * .24) % 1;
       if (cycle < .28) {
@@ -163,7 +268,6 @@ function install(UI, PAD) {
     }
     g.restore();
 
-    // 轮廓线条：openRight 模式仅绘上下渐隐球场边线，彻底去除封闭卡片框感
     if (openRight) {
       g.fillStyle = this.grad(pts.tl, y + dy, pts.tr, y + dy, [
         [0, this.alpha(accent, pressed ? .95 : (opt.rimAlpha ?? .72))],
@@ -194,7 +298,6 @@ function install(UI, PAD) {
       g.fillRect(pts.tl + (opt.accentWidth ?? 3.2), y + dy + .8, Math.max(0, pts.tr - pts.tl - (opt.accentWidth ?? 3.2) - 4), 1);
     }
 
-    // 标志性斜切前导光刃（紧贴左斜边）
     const barW = opt.accentWidth ?? 3.2;
     g.fillStyle = this.grad(pts.tl, y + dy, pts.bl, y + dy + h, [
       [0, pressed ? '#ffffff' : C.goldHi === accent ? C.goldHi : accent],
@@ -213,7 +316,6 @@ function install(UI, PAD) {
     return pts;
   };
 
-  // 全站通用建筑感运动表面：收窄圆角 (8px)，强调球场线锋芒与方向折光，告别臃肿圆角卡片。
   P.inkSurface = function (x, y, w, h, opt = {}) {
     const pressed = opt.pressed, primary = opt.primary, selected = opt.selected, r = opt.radius ?? 8, g = this.g;
     const style=this.pageStyle();
@@ -254,14 +356,14 @@ function install(UI, PAD) {
     }
     if (opt.accent) { this.rect(x + 10, y + 1, Math.min(44, w - 20), 2, opt.accent, 1); }
     if (pressed) this.rect(x, y, w, h, primary ? 'rgba(255,255,255,.16)' : 'rgba(224,244,255,.11)', r);
+    else if (opt.hovered) this.rect(x, y, w, h, primary ? 'rgba(255,255,255,.09)' : 'rgba(224,244,255,.06)', r, primary ? 'rgba(255,252,235,.55)' : 'rgba(255,235,179,.36)', 1);
   };
 
-  /** 确保子页面离屏球馆背景缓存有效（支持尺寸变化重建与内存告警释放） */
   P.ensureInkPaper = function (w, h) {
     const key=[this.W,this.H,this.scale,this.app.R.dpr].join(':');
     if(this.inkPaper?.key===key)return this.inkPaper;
     const res=Math.min(1.5,this.res?.()||1);
-    const cv=this.YY.platform.createCanvas();cv.width=Math.ceil(w*res);cv.height=Math.ceil(h*res);
+    const cv=this.inkPaper?.cv||this.YY.platform.createCanvas();cv.width=Math.ceil(w*res);cv.height=Math.ceil(h*res);
     const c=cv.getContext('2d');c.setTransform(res,0,0,res,0,0);
     const fill=c.createLinearGradient(0,0,w*.9,h);
     fill.addColorStop(0,'#142333');fill.addColorStop(.48,'#0e1d2f');fill.addColorStop(1,'#060c14');
@@ -294,7 +396,7 @@ function install(UI, PAD) {
     const { W: w, H: h } = this.v;
     const key = w + ':' + h;
     if (this.homeCurtain?.key === key) return this.homeCurtain.cv;
-    const cv = this.YY.platform.createCanvas();
+    const cv = this.homeCurtain?.cv || this.YY.platform.createCanvas();
     cv.width = Math.ceil(w / 2); cv.height = Math.ceil(h / 2);
     const g = cv.getContext('2d');
     const horizontal = g.createLinearGradient(0, 0, cv.width, 0);

@@ -39,7 +39,7 @@ module.exports=function(UI,C){
     const alpha=g.globalAlpha;
     // Overlapping translucent strokes blend with the court individually. Keep that path live.
     if(on||editing||faceAlpha<1||(alpha!==1&&alpha!==.65)||pixels>384)return this.paintControlFace(b,r,on,editing,faceAlpha);
-    const skin=this.app.R.hudTheme?.(),key=[b.action,b.glyph,b.skillId,b.recipe?.species,b.recipe?.name,b.recipe?.color,b.label,b.color,r,alpha].join('|');
+    const skin=this.app.R.hudTheme?.(),key=[b.action,b.glyph,b.skillId,b.forge,b.prism,b.tide,b.luna,b.vibe,b.tempest,b.recipe?.species,b.recipe?.name,b.recipe?.color,b.label,b.color,r,alpha].join('|');
     if(!this.faceTiles||this.faceScale!==scale||this.faceSkin!==skin){
       this.faceTiles=new Map();this.faceScale=scale;this.faceSkin=skin;
     }
@@ -81,7 +81,8 @@ module.exports=function(UI,C){
     g.restore();
     if(skill&&b.skillId&&!editing){
       if(b.recipe)this.YY.SkillIcons.draw(g,b.recipe.species,b.x,b.y-6,r*1.12,b.recipe.color);
-      else this.icon(b.skillId,b.x,b.y-6,r*1.06,on?'#fffaf0':color);
+      else if(!this.YY.SkillIcons.draw(g,b.skillId,b.x,b.y-6,r*1.06,on?'#fffaf0':color,{forge:!!b.forge,prism:!!b.prism,tide:!!b.tide,luna:!!b.luna,vibe:!!b.vibe,tempest:!!b.tempest}))
+        this.icon(b.skillId,b.x,b.y-6,r*1.06,on?'#fffaf0':color);
       this.text(b.recipe?.name||b.label,b.x,b.y+r*.36,9,on?'#fffaf0':color,700,'center');
     }
     else{this.actionGlyph(b.glyph||b.action,b.x,b.y-r*.16,r*1.04,on?'#fffaf0':color);this.text(b.action==='jump'?'跃起':b.label,b.x,b.y+r*.60,Math.max(9,r*.25),C.text,700,'center');}

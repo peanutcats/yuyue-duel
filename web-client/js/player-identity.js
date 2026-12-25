@@ -7,8 +7,8 @@
       let entry=images.get(url);
       if(!entry){
         const img=Y.platform.wx?.createImage?.()||(typeof G.Image==='function'?new G.Image():null);if(!img)return null;
-        entry={img,ready:false};images.set(url,entry);if(images.size>24)images.delete(images.keys().next().value);
-        img.onload=()=>{entry.ready=true;};img.onerror=()=>{entry.ready=false;};img.src=url;
+        entry={img,ready:false};images.set(url,entry);if(images.size>64)images.delete(images.keys().next().value);
+        img.onload=()=>{entry.ready=true;Y.CharacterSprites?.onLoad?.('player','avatar',img);};img.onerror=()=>{entry.ready=false;};img.src=url;
       }
       return entry.ready?entry.img:null;
     },

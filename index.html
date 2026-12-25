@@ -2,16 +2,21 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1520">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1422">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="description" content="羽跃对决。2D 与 3D 羽毛球对战、羽球课堂、十六根羽毛和好友联机。">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="羽跃对决">
+  <meta name="description" content="羽跃对决。横版羽毛球对战、羽冠试炼、25名角色百种技能、羽球课堂与好友联机。">
   <base href="./web-client/minigame/">
   <title>羽跃对决</title>
   <link rel="icon" href="assets/images/icon.png">
-  <link rel="stylesheet" href="../css/web-game.css?v=341c438b0504">
+  <link rel="apple-touch-icon" href="assets/images/icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="stylesheet" href="../css/web-game.css?v=bf47a9a2a73f">
   <script src="../js/online-config.js?v=3096b72aa1ef" defer></script>
-  <script src="../js/web-game.bundle.js?v=5b843d42f1ae" defer></script>
+  <script src="../js/web-game.bundle.js?v=9f6e8b7838aa" defer></script>
 </head>
 <body>
   <main id="web-court" aria-label="羽跃对决">
@@ -21,8 +26,9 @@
         <div id="court-focus" aria-label="游戏操作" role="group"></div>
         <div id="court-safe" aria-hidden="true"></div>
         <div id="loading" role="status">
-          <img src="assets/images/icon.png" width="56" height="56" alt="">
+          <img src="assets/images/icon.png" width="60" height="60" alt="">
           <strong>正在进入球馆</strong>
+          <small>25 位球友 · 羽冠试炼 · 60–120 FPS 丝滑对战</small>
         </div>
       </div>
       <div id="court-tools">
@@ -32,11 +38,17 @@
     </div>
     <section id="orientation-panel" aria-labelledby="orientation-title" hidden>
       <div class="orientation-court">
-        <img src="assets/images/icon.png" width="64" height="64" alt="">
+        <img src="assets/images/icon.png" width="68" height="68" alt="">
       </div>
       <h1 id="orientation-title">羽跃对决</h1>
-      <p>横握手机，使用双手走位与击球。</p>
+      <p>横握手机，左手走位、右手击球与放招，畅享完整横版羽球对战。</p>
       <button id="landscape" class="court-primary" type="button">进入横屏球馆</button>
+      <div class="orientation-tags" aria-hidden="true">
+        <span>25 位球友</span>
+        <span>羽冠试炼</span>
+        <span>多指触控</span>
+        <span>同屏与联机</span>
+      </div>
     </section>
     <output id="court-toast" aria-live="polite" hidden></output>
     <dialog id="court-dialog" aria-labelledby="dialog-title">

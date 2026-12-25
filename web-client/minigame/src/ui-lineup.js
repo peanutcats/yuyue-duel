@@ -17,10 +17,11 @@ module.exports = function install(UI, C) {
     }
     g.restore();
     const band=this.mixHex('#35536e',color,.10);
+    const artId=this.skinArtId(o.char,o.identity);
     this.rect(x+5,y+2,w-8,headerH-3,this.grad(x,y,x+w,y,[[0,band],[.50,this.pageStyle().panel],[1,this.pageStyle().deep]]),3);
     if(o.identity){
       const identity=o.identity;
-      this.playerAvatar(identity,o.char,x+22,y+19,11);
+      this.playerAvatar(identity,o.char,x+22,y+19,11,C.green,2,artId);
       this.text(identity.nickname||o.label,x+41,y+13,12,C.text,800,'left',w-154);
       const caption=identity.id?o.label+' · '+identity.id:identity.nickname!==o.label?o.label:'';
       if(caption)this.text(caption,x+41,y+27,10,C.sub,650,'left',w-150);
@@ -47,12 +48,16 @@ module.exports = function install(UI, C) {
     wash.addColorStop(0,this.alpha(color,.14));wash.addColorStop(1,this.alpha(color,0));
     this.rect(heroX,heroY,heroW,bh,wash,6);
     const artH=bh-31,zoom=Math.min(artH*1.95,bh+111);
-    const [iw,ih]=Y.PortraitMotion.frameSize(Y.CharacterSprites.info(char.id).portrait,char.id),artW=Math.max(heroW-4,zoom*iw/ih);
+    const meta=Y.CharacterSprites.info(artId);
+    const [iw,ih]=Y.PortraitMotion.frameSize(meta.portrait,artId),artW=Math.max(heroW-4,zoom*iw/ih);
+    const faceShift=meta.expression?((meta.expression[0]+meta.expression[2]/2)-meta.portrait[0]/2)*(zoom/ih):0;
+    const maxShift=Math.max(0,(artW-heroW)/2);
+    const drawX=heroX+(heroW-artW)/2-Math.max(-maxShift,Math.min(maxShift,faceShift));
     g.save();Y.rr(g,heroX,heroY,heroW,artH,5);g.clip();
-    this.homeFigure(char.id,heroX+(heroW-artW)/2,heroY+1,artW,zoom);
+    this.homeFigure(char.id,drawX,heroY+1,artW,zoom,artId);
     this.rect(heroX,heroY+artH-14,heroW,14,this.grad(0,heroY+artH-14,0,heroY+artH,[[0,'rgba(20,40,58,0)'],[1,'#172c40']]),0);
     g.restore();
-    this.roundPortrait(char.id,heroX+faceR+3,nameY,faceR,color,1.5);
+    this.roundPortrait(char.id,heroX+faceR+3,nameY,faceR,color,1.5,artId);
     if(o.onAvatar&&!o.disabled){
       this.circle(heroX+faceR+13,nameY+8,6.5,color);this.icon('retry',heroX+faceR+13,nameY+8,8,C.ink);
     }

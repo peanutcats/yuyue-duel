@@ -65,8 +65,10 @@ test('web audio waits for a gesture, preloads each contact once, and reuses deco
   audio.prepareContacts();
   audio.prepareContacts();
   await drain();
-  assert.equal(downloads.length, 15);
-  assert.equal(decoded.length, 15);
+  const contacts=Object.entries(require('../minigame/src/audio-bank')).filter(([,m])=>m.group==='impact');
+  assert.equal(contacts.length,19);
+  assert.deepEqual(downloads.map(url=>url.split('/').pop()).sort(),contacts.map(([k])=>k+'.wav').sort());
+  assert.equal(decoded.length,contacts.length);
   for (let i = 0; i < 12; i++) {
     audio.hit(.7, i % 2 === 0, {}, 1.05);
     h.advance(180);
@@ -74,9 +76,39 @@ test('web audio waits for a gesture, preloads each contact once, and reuses deco
   }
   assert.equal(sources.length, 12);
   assert.ok(sources.every(source => source.playbackRate.value === 1.05));
-  assert.equal(downloads.length, 15);
+  assert.equal(downloads.length,contacts.length);
   assert.equal(audio.diagnostics().voices, 0);
   audio.destroy();
+});
+
+test('only the active pair preload their effort clips, independently of the racket fallback', async t => {
+  const {engine,downloads,sources}=browser();
+  t.after(()=>engine.destroy());
+  engine.unlock();
+  engine.prepareContacts(['xingxing','zhu']);
+  await drain();
+  const urls=downloads.filter(url=>url.includes('/voice-'));
+  assert.equal(urls.length,6);
+  assert.ok(urls.every(url=>/court-foley\/voice-(xingxing|zhu)(-drive|-save)?\.wav$/.test(url)));
+  engine.hit(.9,true,{shot:'smash',p:0,hitId:2,charId:'xingxing'});
+  assert.deepEqual(sources.map(s=>s.buffer.url.split('/').pop()),['power.wav','voice-xingxing.wav']);
+});
+
+test('jump height and force never retune recorded strings, and flat shots use their own buffers', async () => {
+  const {engine:a,sources}=browser();
+  a.unlock();a.prepareContacts();await drain();
+  for(const e of [
+    {shot:'smash',jumpPower3D:1,highSmash:true,impactForce:1},
+    {shot:'drive',impactForce:.85},{shot:'flatclear',impactForce:.58},
+    {shot:'tumble',impactForce:.22},{shot:'slice',impactForce:.92},
+  ]) {
+    a.hit(.97,e.shot==='smash',e);
+    sources.at(-1).onended();
+  }
+  assert.deepEqual(sources.map(s=>s.buffer.url.split('/').pop()),
+    ['power.wav','drive.wav','drive-2.wav','brush.wav','brush-2.wav']);
+  assert.ok(sources.every(s=>s.playbackRate.value===1));
+  a.destroy();
 });
 
 test('undecoded contact variants use a ready hit and an interrupted voice never replays after resuming', async () => {

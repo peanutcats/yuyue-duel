@@ -50,8 +50,10 @@ function bundleClient(entry, { sharedSource = false, before = '', after = '' } =
     factory(relative => run(dependencies[relative]), module, module.exports);
     return module.exports;
   }
-${before ? '  ' + before + '\n' : ''}  run(${JSON.stringify(entry)});
-${after ? '  ' + after + '\n' : ''}})();
+  ${before}
+  run(${JSON.stringify(entry)});
+  ${after}
+})();
 `;
 }
 
