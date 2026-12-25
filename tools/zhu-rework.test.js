@@ -34,16 +34,16 @@ for(const space of[false,true])for(const seat of[0,1]){
   m.handlePress(p,{btn:'jump'});p.y=10;p.vy=0;run(m,.84);assert.equal(p.onGround,false);assert.equal(p.cnt.teacher.show,0);assert.equal(Y.teacherAlpha(m,p,1-seat),1);
   run(m,.8);assert.equal(p.onGround,true);assert.ok(p.buff.teacherHide>0);assert.equal(Y.teacherConcealed(m,p),true);
  });
- test(tag+': echo returns without input and cannot spend manual charges, resources or reveal the body',()=>{
+ test(tag+': echo earns assisted return energy and keeps manual charges and concealment',()=>{
   const {m,p}=arena(space,seat);use(m,p,'jiezou');use(m,p,'tingyixia');const e=m.entOf('teacherEcho',seat),plan=m.entOf('teacherPlan',seat);
   e.age=.4;e.react=0;e.seen=m.hitCount;const energy=p.energy,layers=p.cnt.teacher.layers;
-  feed(m,p,e.x+p.dir*.43,1.43,4);m.step(dt);
+  feed(m,p,e.x+p.dir*.43,1.43,4);assert.equal(m.teacherEchoContact(dt,null),false);use(m,p,'jiezou');m.step(dt);
   const event=m.events.findLast(e=>e.type==='hit'&&e.device&&e.skill==null);assert.ok(event);assert.ok(['lift','drop'].includes(event.shot));assert.equal(m.shuttle.lastHitter,seat);
-  assert.equal(plan.n,2);assert.equal(p.energy,energy);assert.equal(p.cnt.teacher.layers,layers);assert.equal(Y.teacherConcealed(m,p),true);assert.equal(p.swing,null);assert.equal(e.hits,1);
+  assert.equal(plan.n,2);assert.equal(p.energy,energy+1);assert.equal(m.rally,1);assert.equal(p.cnt.teacher.layers,layers);assert.equal(Y.teacherConcealed(m,p),true);assert.equal(p.swing,null);assert.equal(e.hits,1);
   assert.ok(e.cool>.5);assert.equal(e.y,0);assert.equal(e.sw.btn==='smash',false);
  });
  test(tag+': finite echo reaction, coverage and recovery leave real weaknesses',()=>{
-  const {m,p}=arena(space,seat);use(m,p,'jiezou');const e=m.entOf('teacherEcho',seat);e.age=.4;e.seen=m.hitCount;
+  const {m,p}=arena(space,seat);use(m,p,'jiezou');const e=m.entOf('teacherEcho',seat);e.age=.4;e.seen=m.hitCount;use(m,p,'jiezou');
   feed(m,p,e.x+p.dir*.43,1.43);e.react=.2;assert.equal(m.teacherEchoContact(dt,null),false);
   e.react=0;feed(m,p,e.x+p.dir*.43,3.6);assert.equal(m.teacherEchoContact(dt,null),false);
   feed(m,p,e.x+p.dir*.43,.22);assert.equal(m.teacherEchoContact(dt,null),false);
@@ -56,7 +56,7 @@ for(const space of[false,true])for(const seat of[0,1]){
   hit(m,p,'drop');assert.equal(p.cnt.teacher.layers,0);cross(m,p);assert.equal(p.cnt.teacher.layers,1);
   hit(m,p,'clear');cross(m,p);assert.equal(p.cnt.teacher.layers,2);
   hit(m,p,'smash',.3);assert.equal(p.cnt.teacher.layers,2,'smash cannot spend control preparation');
-  p.energy=30;p.stamina=50;const event=hit(m,p,'drop',.4);assert.ok(event.q>=.94);assert.equal(p.cnt.teacher.layers,0);assert.ok(p.energy>=41);assert.ok(p.stamina>50);
+  p.energy=30;p.stamina=50;const event=hit(m,p,'drop',.4);assert.ok(event.q>=.94);assert.equal(p.cnt.teacher.layers,0);assert.equal(p.energy,36);assert.ok(p.stamina>50);
   assert.equal(m.events.filter(e=>e.id==='kandong'&&e.label.includes('精准落子')).length,1);
   cross(m,p);assert.equal(p.cnt.teacher.layers,1,'a new cross begins the next layout cycle');
   const before=p.cnt.teacher.layers;hit(m,p,'clear');m.shuttle.netHit=true;m.teacherCommit();assert.equal(p.cnt.teacher.layers,before,'netted shot gives no stack');
@@ -89,6 +89,21 @@ for(const space of[false,true])for(const seat of[0,1]){
 }
 test('native skill pages render all stages and the match can use both new active skills',()=>{
  const h=loadGame();try{const {app:a,YY:Y}=h;for(const id of['kandong','jiezou','tingyixia'])for(const mode of['2d','3d']){a.show('team');a.ui.openSkillInfo(id);a.ui.info.mode=mode;for(const t of[.1,2.5,4.8]){a.ui.info.time=t;a.ui.draw();}assert.equal(Y.skillGuide(id,mode).steps.length,3);assert.ok(!/示范圈|三拍|首次识别/.test(Y.skillDescription(id,mode).desc));}
-  a.ui.info=null;Y.Profile.choose('char','zhu');Y.Profile.setKit('zhu',['jiezou','tingyixia']);a.startAI('easy');a.ais=[];const m=a.match,p=m.players[0];m.phase='rally';m.shuttle.live=false;p.energy=100;m.useSkill(p,0);p.skillCd=0;m.useSkill(p,1);h.frames(36);assert.ok(m.entOf('teacherEcho',0));assert.ok(m.entOf('teacherPlan',0));assert.equal(Y.teacherAlpha(m,p,1),0);
+  a.ui.info=null;Y.Profile.unlock('char','zhu');assert.ok(Y.Profile.choose('char','zhu'));Y.Profile.setKit('zhu',['jiezou','tingyixia']);a.startAI('easy');a.ais=[];const m=a.match,p=m.players[0];m.phase='rally';m.shuttle.live=false;p.energy=100;m.useSkill(p,0);p.skillCd=0;m.useSkill(p,1);h.frames(36);assert.ok(m.entOf('teacherEcho',0));assert.ok(m.entOf('teacherPlan',0));assert.equal(Y.teacherAlpha(m,p,1),0);
  }finally{h.app.destroy();}
+});
+
+for (const space of [false,true]) for (const seat of [0,1]) test('静川 · 分区协防后首次手动接应 '+space+'/'+seat,()=>{
+ const {m,p}=arena(space,seat);
+ p.x=p.side*1.7;use(m,p,'jiezou');assert.equal(p.energy,78);
+ const e=m.entOf('teacherEcho',seat);
+ e.react=0;e.think=0;e.seen=m.hitCount;
+ m.teacherEchoStep(e,p,dt);assert.ok(e.tx*p.side>4,'covers the unguarded deep court');
+ e.age=.35;e.cool=0;use(m,p,'jiezou');feed(m,p,e.x+p.dir*.43,1.43,5);
+ assert.ok(m.teacherEchoContact(dt,null));assert.equal(p.cnt.teacher.reply,true);
+ assert.match(Y.skillRecastText(m,p,'jiezou'),/反击/);
+ const snapshot=Y.skPack(m);assert.equal(snapshot.teacher[seat].reply,true);
+ const actual=hit(m,p,'clear',.31);assert.ok(actual.q>=.96);assert.equal(p.cnt.teacher.reply,false);
+ e.cool=0;e.react=0;e.age+=1;use(m,p,'jiezou');feed(m,p,e.x+p.dir*.43,1.43,5);assert.ok(m.teacherEchoContact(dt,null));
+ assert.equal(p.cnt.teacher.reply,false,'cannot recharge on a second echo contact');
 });

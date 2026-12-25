@@ -44,12 +44,9 @@ class Network {
     if (typeof cloud?.init !== 'function' || typeof cloud?.connectContainer !== 'function') {
       throw new Error('当前环境暂不支持在线对战，请在微信中重新进入');
     }
-    if (!this.cloudInit) {
-      this.cloudInit = Promise.resolve(cloud.init({ env: config.env, traceUser: false })).catch(e => { this.cloudInit = null; throw e; });
-    }
-    await this.cloudInit;
+    await require('./cloud-ready')(this.P, config.env);
     if (generation !== this.generation || this.manual) return;
-    const result = await cloud.connectContainer({ config: { env: config.env }, service: config.service, path: config.path || '/ws' });
+    const result = await cloud.connectContainer({ config: { env: config.env }, service: config.matchService || config.service, path: config.path || '/ws' });
     this.attach(result?.socketTask, generation);
   }
   attach(socket, generation) {
@@ -90,10 +87,17 @@ class Network {
         const rtt = (this.P.now() - d.ts) / 1000;
         if (Number.isFinite(rtt) && rtt >= 0 && rtt < 10) {
           this.latencyMs = Math.round(rtt * 1000);
-          this.rtt = .6 * this.rtt + .4 * rtt; this.clockOffset = d.nt - (this.P.now() / 1000 - rtt / 2);
+          this.rtt = .6 * this.rtt + .4 * rtt;
+          const sample = d.nt - (this.P.now() / 1000 - rtt / 2);
+          this.clockOffset = this.clockOffset == null ? sample : this.clockOffset * .75 + sample * .25;
         }
       } else if (d.t === 'error' || d.t === 'ended') this.fail(d.message || '连接已结束');
-      else this.onMessage?.(d);
+      else {
+        if (d.t === 'st' && this.clockOffset == null && Number.isFinite(d.nt)) {
+          this.clockOffset = d.nt - this.P.now() / 1000;
+        }
+        this.onMessage?.(d);
+      }
     });
     socket.onError(() => { if (current()) this.disconnected('网络连接失败'); });
     socket.onClose(() => { if (current()) this.disconnected(); });
@@ -114,10 +118,10 @@ class Network {
   flush() {
     if (this.inFlight || !this.queue.length || this.status !== 'connected') return;
     const socket = this.socket, generation = this.generation;
-    this.inFlight = true;
+    this.inFlight = true; this.inFlightSince = this.P.now();
     socket.send({ data: JSON.stringify(this.queue.shift()), success: () => {
       if (generation !== this.generation || socket !== this.socket) return;
-      this.inFlight = false; this.flush();
+      this.inFlight = false; this.inFlightSince = 0; this.flush();
     }, fail: () => { if (generation === this.generation && socket === this.socket) this.disconnected('发送失败'); } });
   }
   ping() { this.lastPing = this.P.now(); this.send({ t: 'ping', ts: this.lastPing, active: this.active && !this.P.hidden() }); }
@@ -144,6 +148,7 @@ class Network {
     if (!this.socket && !this.opening && this.status === 'reconnecting' && now >= this.retryAt) return this.open();
     if (this.awaitingWelcome && (this.socket || this.opening) && now - this.openedAt > 8000) return this.disconnected('连接超时');
     if (this.status === 'connected') {
+      if (this.inFlight && this.inFlightSince && now - this.inFlightSince > 4000) return this.disconnected('发送超时');
       if (now - this.lastReceived > 12000) return this.disconnected('服务器暂时没有响应');
       if (now - (this.lastPing || 0) >= 1000) this.ping();
     }

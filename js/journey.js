@@ -2,8 +2,8 @@
  * progression is awarded only by explicitly registered native 2D sessions. */
 (function(G){
  'use strict';const Y=G.YY,C=Y.AIChallenge;
- const LESSONS=['move','serve','shots','return','timing','stamina','energy','footwork','placement','rallyPlan','spatial'];
- const legacyLessons=['receive','clear','drop','net','drive','kill','smash','aim','tactics','skills'];
+ const LESSONS=['move','serve','shots','return','timing','stamina','energy','footwork','placement','rallyPlan'];
+ const legacyLessons=['spatial','receive','clear','drop','net','drive','kill','smash','aim','tactics','skills'];
  const GROUPS=[{id:'first',name:'初羽启程',color:'#7edbb3',icon:'racket'},{id:'touch',name:'球路手札',color:'#76cde4',icon:'target'},{id:'explore',name:'球馆足迹',color:'#d7b8f1',icon:'map'},{id:'rival',name:'挑战印记',color:'#ffb978',icon:'bolt'},{id:'hero',name:'球友纪念',color:'#f1ce7e',icon:'shirt'}];
  const BADGES=[
   ['first-step','first','第一步','完成移动与回位课','move',1,'羽坛新芽'],

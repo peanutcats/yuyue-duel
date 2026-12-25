@@ -146,8 +146,10 @@ test('xingxing: the gate exit holds for 0.4 s and gravity gives a bounded lift a
   assert.ok(aimed.apex>natural.apex+.3 && aimed.apex<=YY.GRAV_CEIL);
   assert.ok(aimed.t>natural.t && Math.abs(aimed.landX)<g.halfOf(0));
   const e0=q.energy; run(g, .3);
-  assert.ok(Math.abs(e0-q.energy-1.8)<.1, 'drains 6 energy per second');
-  run(g, 1.23);
+  assert.equal(q.energy,e0,'opening price includes the first half second');
+  run(g,.3);
+  assert.ok(Math.abs(e0-q.energy-.6)<.1, 'drains 6 energy per second after the prepaid window');
+  run(g, .93);
   assert.equal(q.buff.gravOn, 0, 'automatically switches off after 1.5 seconds'); assert.ok(q.buff.gravRest > 0); q.skillCd = 0; assert.equal(cast(g,0,'zhongli'),false,'settling window cannot be bypassed');
   run(g, 2);
   assert.deepEqual(g.score, [0, 1]);

@@ -9,8 +9,10 @@ const secretHeader = 'x-yuyue-bridge-key';
 const clientHeader = 'x-yuyue-client-ip';
 const verifyPath = '/internal/account-bridge/verify';
 const readyPath = '/internal/account-bridge/ready';
+const bookingPath = '/internal/account-bridge/bookings';
 const resultPath='/internal/account-bridge/match-result';
 const accountRoutes = new Set([
+  'GET /api/account/season/match','GET /api/account/season/cup','POST /api/account/season/reward',
   'GET /api/account/leaderboard/match','GET /api/account/leaderboard/cup',
   'POST /api/account/login', 'GET /api/account/save', 'PUT /api/account/save',
   'POST /api/account/profile', 'POST /api/account/userinfo', 'GET /api/account/history',
@@ -36,6 +38,7 @@ function send(res, status, data) {
 
 function bridgeHandler(accounts, secret) {
   const expected = Buffer.from(bridgeKey(secret));
+  const bookings = require('./booking-store').bookingStore(accounts);
   return async (req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') return send(res, 200, { ok: true, mode: 'account-bridge' });
     const key = req.headers[secretHeader];
@@ -49,12 +52,16 @@ function bridgeHandler(accounts, secret) {
     if (req.method === 'POST' && req.url === verifyPath) {
       try {
         const token = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1];
-        const { user,openid } = await accounts.authenticate(token);
-        return send(res, 200, { user,openid });
+        const { user, openid, unlockedTitles } = await accounts.authenticate(token);
+        return send(res, 200, { user, openid, ...(unlockedTitles ? { unlockedTitles: [...unlockedTitles] } : {}) });
       } catch (error) {
         if (error.status === 401) return send(res, 401, { code: error.code, message: error.message });
         return send(res, 503, upstreamUnavailable);
       }
+    }
+    if (req.method === 'POST' && req.url === bookingPath) {
+      try { return send(res, 200, await bookings(await readAccountBody(req))); }
+      catch (_) { return send(res, 503, upstreamUnavailable); }
     }
     if(req.method==='POST'&&req.url===resultPath){
       try{await accounts.recordRankedMatch(await readAccountBody(req));return send(res,200,{ok:true});}
@@ -73,6 +80,7 @@ function createAccountBridge(accounts, secret) {
   return {
     server,
     async close() {
+      server.closeIdleConnections?.();
       await new Promise(resolve => server.close(resolve));
       await accounts.close();
     },
@@ -133,18 +141,23 @@ class RemoteAccounts {
       throw Object.assign(new Error('登录已过期，请重新登录'), { status: 401 });
     }
     if (status !== 200 || typeof body.user?.id !== 'string') throw new Error('Account service verification failed');
-    return { user: body.user,openid:body.openid };
+    return { user: body.user, openid: body.openid, unlockedTitles: Array.isArray(body.unlockedTitles) ? new Set(body.unlockedTitles) : null };
+  }
+  async bookingOperation(data) {
+    const { status, body } = await this.call(bookingPath, { method: 'POST', data, timeout: 16000 });
+    if (status !== 200) throw Error('约球服务暂不可用');
+    return body;
   }
   async recordRankedMatch(result){
     const {status}=await this.call(resultPath,{method:'POST',data:result});
     if(status!==200)throw Error('排行榜结算暂未保存');
   }
-  async handle(req, res, pathname) {
+  async handle(req, res, pathname, clientAddress = req.socket.remoteAddress) {
     if (!accountRoutes.has(`${req.method} ${pathname}`)) return send(res, 404, { code: 'NOT_FOUND', message: '接口不存在' });
     try {
       const data = req.method === 'GET' || pathname === '/api/account/logout' ? undefined : await readAccountBody(req);
       const { status, body } = await this.call(pathname, {
-        method: req.method, data, authorization: req.headers.authorization, address: req.socket.remoteAddress,
+        method: req.method, data, authorization: req.headers.authorization, address: clientAddress,
       });
       return send(res, status, body);
     } catch (error) {

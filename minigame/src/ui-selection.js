@@ -5,10 +5,79 @@ const REPLAY_TRIM = '#3f596b', REPLAY_FRAME = '#0c1927', REPLAY_PAPER = '#142638
 /* 赛前选择与研习页：浏览保存在草稿中，确认后才提交。 */
 module.exports = function (UI, C, PAD) {
   const P = UI.prototype;
+  P.trialBadge = function(x,y) {
+    this.rect(x,y,26,14,C.cyan,4);
+    this.text('限免',x+13,y+7.5,9,C.ink,850,'center');
+  };
   P.modalBase = function () {
     this.buttons = []; this.regions = [];
     this.inkBackdrop('page');
     this.buttons.push({id:'modal-block',x:0,y:0,w:this.W,h:this.H,onClick:()=>{}});
+  };
+  P.promptUnlockCharacter = function (id, opt = {}) {
+    const Y = this.YY, p = Y.Profile, st = p.charStatus(id), name = Y.charName(id);
+    if (st.open) { opt.onUnlocked?.(id); return; }
+    if (st.source === 'cup') {
+      if (opt.inRoom) { this.P.toast('锦标赛限定 · ' + (st.progressText || st.text)); return; }
+      this.openDialog({
+        title: '锦标赛限定 · ' + name,
+        body: `达成成就「${st.title}」后永久解锁：${st.progressText}。解锁后全部模式通用。`,
+        bodyHeight: 64,
+        icon: 'star',
+        action: this.app.screen === 'tournament' ? '知道了' : '前往锦标赛',
+        cancel: '返回',
+        submit: () => {
+          if (this.app.screen !== 'tournament') {
+            this.characterPicker = null;
+            this.galleryPanel = null;
+            this.app.openTournament();
+          }
+        },
+      });
+      return;
+    }
+    if (st.source === 'marks') {
+      if (st.canAfford) {
+        this.openDialog({
+          title: '羽印兑换 · ' + name,
+          body: `消耗 ${st.price} 羽印永久解锁「${name}」（当前 ${st.marks} 羽印，兑换后剩 ${st.marks - st.price}）。`,
+          bodyHeight: 60,
+          icon: 'star',
+          action: `兑换 (${st.price} 羽印)`,
+          cancel: '再想想',
+          submit: () => {
+            const res = p.buyChar(id);
+            if (!res.ok) return this.P.toast(res.reason==='trial'?'限免期间可直接出战':'羽印不足，无法兑换');
+            Y.Audio.menu('reward');
+            this.app.telemetry?.event('marks_spend',{source:'character',id,marks:res.price,balance:res.marks});
+            this.P.toast(`已解锁 ${name}！剩余 ${res.marks} 羽印`);
+            this.openCharCelebration?.(id, {
+              sourceText: `${res.price} 羽印兑换 · 永久解锁`,
+              onClose: () => opt.onUnlocked?.(id),
+            });
+            if (!this.openCharCelebration) opt.onUnlocked?.(id);
+            this.app.requestDraw();
+          },
+        });
+      } else {
+        const need = Math.max(0, st.price - st.marks);
+        this.openDialog({
+          title: `羽印不足 · 还差 ${need} 羽印`,
+          body: `解锁「${name}」需 ${st.price} 羽印（当前 ${st.marks}），可通过每日福利或锦标赛获取。`,
+          bodyHeight: 60,
+          icon: 'lock',
+          action: opt.inRoom ? '知道了' : '去每日福利',
+          cancel: '关闭',
+          submit: () => {
+            if (!opt.inRoom) {
+              this.characterPicker = null;
+              this.galleryPanel = null;
+              this.openRetention();
+            }
+          },
+        });
+      }
+    }
   };
   P.openCharacterPicker = function (opt) {
     this.characterPicker = {...opt, initial:opt.value, value:opt.value, filter:'全部', screen:this.app.screen};
@@ -17,7 +86,7 @@ module.exports = function (UI, C, PAD) {
   };
   P.chooseBattleCharacter = function (seat) {
     const a=this.app, opp=seat==='opponent';
-    this.openCharacterPicker({title:opp?'选择电脑对手':'选择你的出战角色',value:opp?a.quick.opp:a.myChar(),allowRandom:opp,exclude:opp?a.myChar():null,onConfirm:id=>{
+    this.openCharacterPicker({title:opp?'选择电脑对手':'选择你的出战角色',value:opp?a.quick.opp:a.myChar(),allowRandom:opp,exclude:opp?a.myChar():null,requireOwned:!opp,onConfirm:id=>{
       if(opp){a.quick.opp=id;a.quick.kit=null;}else{this.YY.Profile.choose('char',id);a.quickFix();}
       a.saveQuick();
     }});
@@ -26,35 +95,53 @@ module.exports = function (UI, C, PAD) {
     const a=this.app, me=a.roomState?.players[a.net.player]; if(!me)return;
     if(!this.roomSelectionAvailable())return;
     if(me.ready)a.roomReady();
-    this.openCharacterPicker({title:'更换出战角色',room:true,value:me.char,onConfirm:id=>{
+    this.openCharacterPicker({title:'更换出战角色',room:true,requireOwned:true,value:me.char,onConfirm:id=>{
       if(this.roomSelectionAvailable()){this.YY.Profile.choose('char',id);a.roomSetCharacter(id);}
     }});
   };
   P.characterPickerPanel = function () {
     if(this.characterPicker.room)return this.roomCharacterPickerPanel();
     const p=this.characterPicker,Y=this.YY,W=this.W,H=this.H,g=this.g;
+    const enforce=!!(p.requireOwned||p.goal);
+    const statusOf=id=>id==='random'?{open:true}:p.goal?p.goal(id):Y.Profile.charStatus(id);
+    const marks=Y.Profile.d?.tournament?.progress?.marks||0;
+    const sub=p.subtitle||(enforce?`已解锁 ${Y.Profile.ownedChars().length} / ${Y.CHARS.length}  ·  ${marks} 羽印`:'');
     this.modalBase();
-    this.header(p.title,p.subtitle||'',()=>{this.characterPicker=null;});
+    this.header(p.title,sub,()=>{this.characterPicker=null;});
     const left=Math.round((W-2*PAD)*.59),dx=PAD+left+16,dw=W-PAD-dx;
     const filters=['全部','强攻','控场','灵动','技巧'];
     this.seg('roster-filter',PAD,64,left,34,filters.map(v=>[v,v]),p.filter,v=>{p.filter=v;this.scroll['character-grid']=0;},{size:12});
-    let ids=(p.ids||Y.CHARS.map(c=>c.id)).filter(id=>id!==p.exclude&&(p.filter==='全部'||Y.characterRole(id)===p.filter));
+    const baseIds=p.ids||(enforce?Y.characterOrder():Y.CHARS.map(c=>c.id));
+    let ids=baseIds.filter(id=>id!==p.exclude&&(p.filter==='全部'||Y.characterRole(id)===p.filter));
     if(p.allowRandom&&p.filter==='全部')ids.unshift('random');
     const cols=Math.max(4,Math.min(6,Math.floor(left/84))),gap=8,cw=(left-(cols-1)*gap)/cols,ch=70,top=108,bottom=H-76;
     this.scrollArea('character-grid',PAD,top,left,bottom-top,Math.ceil(ids.length/cols)*(ch+gap)-gap,yy=>ids.forEach((id,i)=>{
       const x=PAD+i%cols*(cw+gap),y=yy+Math.floor(i/cols)*(ch+gap),sel=id===p.value,lk=id==='random'?null:Y.lookOf(id);
-      this.button('roster-'+id,'',x,y,cw,ch,()=>{p.value=id;this.scroll['character-detail']=0;},{selected:sel,radius:12});
+      if(y+ch<top||y>bottom)return;
+      const st=enforce?statusOf(id):{open:true};
+      this.button('roster-'+id,'',x,y,cw,ch,()=>{
+        p.value=id;this.scroll['character-detail']=0;
+        if(this.P.web&&id!=='random'&&Y.CharacterSprites)Y.CharacterSprites.load(this.skinArtId(id),['portrait','idle','expression'],'high');
+      },{selected:sel,radius:12});
       if(lk)this.roundPortrait(id,x+cw/2,y+26,18,sel?C.gold:lk.shirt,1.5);
       else {this.circle(x+cw/2,y+26,18,'#335c79',C.cyan);this.text('?',x+cw/2,y+26,23,C.cyan,800,'center');}
       this.text(lk?Y.charName(id):'随机对手',x+cw/2,y+56,12,sel?C.gold:C.text,700,'center',cw-8);
-      if(p.goal && !p.goal(id).open){
-        this.rect(x+1,y+1,cw-2,ch-2,'rgba(9,18,31,.47)',11);
-        this.icon('lock',x+cw-12,y+12,13,C.sub);
+      if(st.source==='trial')this.trialBadge(x+4,y+4);
+      if(!st.open){
+        this.rect(x+1,y+1,cw-2,ch-2,'rgba(9,18,31,.52)',11);
+        this.icon('lock',x+11,y+11,11,st.source==='cup'?C.cyan:st.canAfford?C.goldHi:C.sub);
+        const tag=st.source==='cup'?'赛':st.price?String(st.price):'';
+        if(tag){
+          const tw=st.source==='cup'?18:26;
+          this.rect(x+cw-tw-4,y+4,tw,14,st.source==='cup'?'rgba(45,142,179,.85)':st.canAfford?'rgba(218,170,66,.92)':'rgba(26,45,66,.92)',4);
+          this.text(tag,x+cw-tw/2-4,y+11.5,8.5,st.canAfford?C.ink:st.source==='cup'?'#e7fbff':C.gold,800,'center');
+        }
       }
       if(sel){this.circle(x+cw-11,y+11,7,C.gold);this.icon('check',x+cw-11,y+11,8,C.ink);}
       if(id===p.initial)this.rect(x+8,y+ch-4,cw-16,2,C.green,1);
     }));
     this.card(dx,64,dw,H-140,{glow:this.alpha(C.cyan,.12),stroke:'rgba(180,181,137,.25)',radius:18});
+    const curSt=enforce?statusOf(p.value):{open:true};
     if(p.value==='random'){
       this.circle(dx+dw/2,116,30,'#335c79',C.cyan);this.text('?',dx+dw/2,116,36,C.cyan,800,'center');
       this.text('随机对手',dx+dw/2,168,21,C.text,800,'center');
@@ -64,8 +151,15 @@ module.exports = function (UI, C, PAD) {
       this.text(Y.charName(c.id),dx+16,87,22,C.text,900,'left',dw-32);
       if(c.passive==='jihui')this.button('roster-forms','形态图鉴',dx+dw-92,71,80,32,()=>this.openMarketForms(p.skillMode),{size:12,icon:'book',radius:9});
       this.chip(Y.characterRole(c.id),dx+16,115,C.gold,{size:10.5,h:20});
+      if(enforce&&!curSt.open){
+        const badge=curSt.source==='cup'?'锦标赛限定':`${curSt.price} 羽印`;
+        this.chip(badge,dx+72,115,curSt.source==='cup'?C.cyan:curSt.canAfford?C.goldHi:C.sub,{size:10,h:20});
+      }
       this.galleryFigure(c.id,dx+38,103,dw-56,H-240);
-      if(p.goal) this.text(p.goal(p.value).text,dx+dw/2,H-128,12,C.goldHi,750,'center',dw-16);
+      if(enforce&&curSt.text){
+        const hintCol=!curSt.open?(curSt.source==='cup'?C.cyan:curSt.canAfford?C.goldHi:C.sub):C.goldHi;
+        this.text(curSt.text,dx+dw/2,H-128,11.5,hintCol,750,'center',dw-16);
+      }
       const keys=[c.passive,...c.acts],size=Math.min(34,(dw-44)/4),step=(dw-32)/4,yy=H-117;
       keys.forEach((id,i)=>{
         const sk=Y.SKILLS[id],xx=dx+16+i*step+step/2,on=kit.includes(id);
@@ -74,15 +168,24 @@ module.exports = function (UI, C, PAD) {
         if(on)this.circle(xx+size/2-2,yy+3,3,C.gold);
         this.buttons.push({id:'roster-skill-'+id,x:xx-size/2,y:yy,w:size,h:size,onClick:()=>this.openSkillInfo(id,p.skillMode)});
       });
-
     }
 
     this.button('roster-cancel','取消',dx,H-62,Math.min(84,dw*.3),46,()=>{this.characterPicker=null;},{size:14});
     const cb=dx+Math.min(84,dw*.3)+8;
-    const locked=p.goal && !p.goal(p.value).open;
-    this.button('roster-confirm',locked?'尚未取得参赛资格':p.value==='random'?'确认随机':'确认 · '+Y.charName(p.value),cb,H-62,W-PAD-cb,46,()=>{
+    const locked=enforce&&!curSt.open;
+    const canBuy=locked&&curSt.source==='marks';
+    const label=canBuy?`${curSt.price} 羽印解锁`:locked?'锦标赛成就解锁':p.value==='random'?'确认随机':'确认 · '+Y.charName(p.value);
+    this.button('roster-confirm',label,cb,H-62,W-PAD-cb,46,()=>{
+      if(canBuy){
+        const targetId=p.value;
+        this.promptUnlockCharacter(targetId,{onUnlocked:id=>{
+          const current=this.characterPicker;
+          if(current){this.characterPicker=null;current.onConfirm(id);}
+        }});
+        return;
+      }
       const current=this.characterPicker;this.characterPicker=null;current.onConfirm(current.value);
-    },{primary:true,disabled:!!locked,icon:locked?'lock':'check',size:15});
+    },{primary:!locked||curSt.canAfford,disabled:locked&&!canBuy,icon:canBuy?(curSt.canAfford?'star':'lock'):locked?'lock':'check',size:15});
   };
 
   // 房间选择保留四周的准备页，遮罩隔离底层触控，取消只丢弃草稿。
@@ -99,26 +202,46 @@ module.exports = function (UI, C, PAD) {
   };
 
   P.roomCharacterPickerPanel = function () {
-    const p=this.characterPicker,Y=this.YY;
-    const {x,y,w,h}=this.roomPickerShell(p.title,'','roster-close',()=>{this.characterPicker=null;});
+    const p=this.characterPicker,Y=this.YY,marks=Y.Profile.d?.tournament?.progress?.marks||0;
+    const sub=`已解锁 ${Y.Profile.ownedChars().length} / ${Y.CHARS.length}  ·  ${marks} 羽印`;
+    const {x,y,w,h}=this.roomPickerShell(p.title,sub,'roster-close',()=>{this.characterPicker=null;});
     const left=Math.floor((w-44)*.59),dx=x+left+28,dw=x+w-14-dx,top=y+62,foot=y+h-52;
     const filters=['全部','强攻','控场','灵动','技巧'];
     this.seg('roster-filter',x+14,top,left,32,filters.map(v=>[v,v]),p.filter,v=>{p.filter=v;this.scroll['character-grid']=0;},{size:12});
-    const ids=Y.CHARS.filter(c=>p.filter==='全部'||Y.characterRole(c.id)===p.filter).map(c=>c.id);
+    const ordered=Y.characterOrder();
+    const ids=ordered.filter(id=>p.filter==='全部'||Y.characterRole(id)===p.filter);
     const cols=Math.max(4,Math.min(6,Math.floor(left/76))),gap=7,cw=(left-(cols-1)*gap)/cols,ch=72,gy=top+40;
     this.scrollArea('character-grid',x+14,gy,left,foot-gy-8,Math.ceil(ids.length/cols)*(ch+gap)-gap,yy=>ids.forEach((id,i)=>{
-      const bx=x+14+i%cols*(cw+gap),by=yy+Math.floor(i/cols)*(ch+gap),sel=p.value===id;
-      this.button('roster-'+id,'',bx,by,cw,ch,()=>{p.value=id;},{selected:sel,radius:10});
+      const bx=x+14+i%cols*(cw+gap),by=yy+Math.floor(i/cols)*(ch+gap),sel=p.value===id,st=Y.Profile.charStatus(id);
+      if(by+ch<gy||by>foot-8)return;
+      this.button('roster-'+id,'',bx,by,cw,ch,()=>{
+        p.value=id;
+        if(this.P.web&&Y.CharacterSprites)Y.CharacterSprites.load(this.skinArtId(id),['portrait','idle','expression'],'high');
+      },{selected:sel,radius:10});
       this.roundPortrait(id,bx+cw/2,by+27,20,sel?C.gold:Y.lookOf(id).shirt,1.5);
       this.text(Y.charName(id),bx+cw/2,by+59,12,sel?C.gold:C.text,700,'center',cw-8);
+      if(st.source==='trial')this.trialBadge(bx+3,by+3);
+      if(!st.open){
+        this.rect(bx+1,by+1,cw-2,ch-2,'rgba(9,18,31,.52)',9);
+        this.icon('lock',bx+10,by+10,10,st.source==='cup'?C.cyan:st.canAfford?C.goldHi:C.sub);
+        const tag=st.source==='cup'?'赛':st.price?String(st.price):'';
+        if(tag){
+          const tw=st.source==='cup'?17:24;
+          this.rect(bx+cw-tw-3,by+3,tw,13,st.source==='cup'?'rgba(45,142,179,.85)':st.canAfford?'rgba(218,170,66,.92)':'rgba(26,45,66,.92)',4);
+          this.text(tag,bx+cw-tw/2-3,by+10,8,st.canAfford?C.ink:st.source==='cup'?'#e7fbff':C.gold,800,'center');
+        }
+      }
       if(sel){this.circle(bx+cw-10,by+10,7,C.gold);this.icon('check',bx+cw-10,by+10,9,C.ink);}
       if(id===p.initial)this.rect(bx+10,by+ch-3,cw-20,2,C.green,1);
     }));
-    const c=Y.char(p.value);
+    const c=Y.char(p.value),curSt=Y.Profile.charStatus(c.id);
     this.rect(dx,top,dw,foot-top-8,'#152b40',12,C.line);
     this.text(Y.charName(c.id),dx+12,top+19,19,C.text,900,'left',dw-78);
     this.text(Y.characterRole(c.id),dx+dw-12,top+19,11,C.gold,700,'right');
-    this.galleryFigure(c.id,dx+12,top+34,dw-24,foot-top-88);
+    this.galleryFigure(c.id,dx+12,top+34,dw-24,foot-top-100);
+    if(!curSt.open||curSt.source==='trial'){
+      this.text(curSt.text,dx+dw/2,foot-58,10.5,curSt.source==='marks'?(curSt.canAfford?C.goldHi:C.sub):C.cyan,750,'center',dw-14);
+    }
     const keys=[c.passive,...c.acts],step=(dw-16)/4,sy=foot-48;
     keys.forEach((id,i)=>{
       const cx=dx+8+(i+.5)*step;
@@ -128,10 +251,18 @@ module.exports = function (UI, C, PAD) {
     });
     const cancelW=Math.min(76,dw*.34);
     this.button('roster-cancel','取消',dx,foot,cancelW,40,()=>{this.characterPicker=null;},{size:14});
-    this.button('roster-confirm','确认更换',dx+cancelW+8,foot,dw-cancelW-8,40,()=>{
+    const locked=!curSt.open, canBuy=locked&&curSt.source==='marks';
+    const okLabel=canBuy?`${curSt.price} 羽印解锁`:locked?'锦标赛成就解锁':'确认更换';
+    this.button('roster-confirm',okLabel,dx+cancelW+8,foot,dw-cancelW-8,40,()=>{
       if(!this.roomSelectionAvailable())return;
+      if(canBuy){
+        this.promptUnlockCharacter(c.id,{inRoom:true,onUnlocked:id=>{
+          if(this.roomSelectionAvailable()){this.characterPicker=null;p.onConfirm(id);}
+        }});
+        return;
+      }
       this.characterPicker=null;p.onConfirm(p.value);
-    },{primary:true,size:14,disabled:!this.roomSelectionAvailable()});
+    },{primary:!locked||curSt.canAfford,size:14,disabled:!this.roomSelectionAvailable()||(locked&&!canBuy)});
   };
 
   P.kitPicker = function () {
@@ -183,7 +314,7 @@ module.exports = function (UI, C, PAD) {
     if(isGear)this.kitGearTab(p,shown,PAD,top,detailW,bottom-top,x,w,footer);
     else{
       this.kitDetail(p,skill,mode,PAD,top,detailW,bottom-top);
-      this.kitSkillList(p,char,x,top,w,footer);
+      this.kitSkillList(p,char,x,top,w,footer,mode);
     }
     const actW=Math.min(131,w*.49),leftW=w-actW-8;
     if(isGear){
@@ -211,7 +342,7 @@ module.exports = function (UI, C, PAD) {
     this.text(n,0,-.5,14,C.ink,900,'center');g.restore();
   };
 
-  P.kitSkillList = function(p,char,x,top,w,footer){
+  P.kitSkillList = function(p,char,x,top,w,footer,mode){
     const Y=this.YY,gap=8,slotW=(w-gap)/2,slotY=top+31,slotH=44;
     this.text(p.readOnly?'已装配':'已装配 · 点击卸下',x,top+15,13,C.text,800);
     this.text(p.sel.filter(Boolean).length+' / 2',x+w,top+15,11,C.dim,750,'right');
@@ -233,7 +364,7 @@ module.exports = function (UI, C, PAD) {
     this.text(!p.readOnly&&p.sel.includes(null)?'主动技能 · 点击填入空位':'主动技能 · 点击查看',x,listY-13,12,C.sub,750,'left',w);
     const rowH=Math.min(70,(footer-9-listY-10)/3);
     ids.forEach((id,i)=>{
-      const sk=Y.SKILLS[id],sy=listY+i*(rowH+5),cy=sy+rowH/2,order=p.sel.indexOf(id);
+      const sk=Y.skillDescription(id,mode),sy=listY+i*(rowH+5),cy=sy+rowH/2,order=p.sel.indexOf(id);
       const used=order>=0,focus=p.focus===id;
       this.rect(x+1,sy+2,w-1,rowH,'rgba(12,23,26,.3)',10);
       const stock=focus?[[0,'#304e60'],[1,'#294452']]:[[0,'#182e41'],[1,'#14283a']];
@@ -378,6 +509,7 @@ module.exports = function (UI, C, PAD) {
     }
     this.scrollArea('kit-gear-list',rx,listY,rw,vh,Math.ceil(items.length/2)*stride-gap,yy=>items.forEach((it,i)=>{
       const xx=rx+i%2*(cw+gap),sy=yy+Math.floor(i/2)*stride,used=p.gear[cat]===it.id,on=it.id===shown;
+      if(sy+rowH<listY||sy>listY+vh)return;
       this.rect(xx,sy,cw,rowH,used?'#2b485b':'#152b3f',11,on?C.gold:used?'#526e82':C.line,on?2:1);
       const size=Math.min(37,rowH-5,cw*.31),mid=sy+rowH/2;
       this.gearThumb(it,xx+5,mid-size/2,size,size,{bare:true,pad:1});
@@ -423,7 +555,7 @@ module.exports = function (UI, C, PAD) {
     this.button('match-format',n+' 分 · '+label,x,y,w,40,()=>this.openMatchSettings(back),{size:12,icon:'map',color:C.gold});
   };
   P.matchSettings = function () {
-    const a=this.app,Y=this.YY,W=this.W,H=this.H,room=a.matchSettingsBack==='lobby'?a.roomState:null,host=!room||a.net.player===0,matching=a.matchSettingsBack==='matchmaking';
+    const a=this.app,Y=this.YY,W=this.W,H=this.H,room=a.matchSettingsBack==='lobby'?a.roomState:null,host=!room||a.net.player===0&&room.kind!=='booking',matching=a.matchSettingsBack==='matchmaking';
     const d=a.matchSettingsDraft||(a.matchSettingsDraft={target:room?.rules.target||a.settings.target,venue:room?.venueChoice||room?.venue||a.settings.venue,revision:room?.revision});
     this.header('赛制与场馆','',()=>a.show(a.matchSettingsBack||'ai'));
     const left=Math.min(222,W*.29),gap=16,rx=PAD+left+gap,rw=W-PAD-rx,top=64,bottom=H-76;
@@ -556,16 +688,7 @@ module.exports = function (UI, C, PAD) {
     if (layout.height <= h) { draw(y); return 0; }
     return this.scrollArea(id, x, y, w, h, layout.height, draw, { bleed: 2, fade: false });
   };
-  P.skillModeToggle = function (x, y, w, h) {
-    const inf = this.info;
-    if (inf.fixedMode) return;
-    this.seg('skill-info-mode', x, y, w, h, [['2d','2D 横版'],['3d','3D 纵深']], inf.mode, mode => {
-      if (mode === inf.mode) return;
-      inf.mode = this.app.skillInfoMode = mode;
-      inf.time = 0;
-      this.scroll['skill-info'] = this.scroll['gallery-detail'] = 0;
-    }, {size:11});
-  };
+  P.skillModeToggle = function(){};
   P.skillDetailsScroll = function (id, x, y, w, h, sections) {
     const size = 14, lead = 21, width = w - 6;
     const blocks = sections.filter(([, value]) => value).map(([label, value]) => {
@@ -725,7 +848,7 @@ module.exports = function (UI, C, PAD) {
   P.skillInfoPanel = function () {
     if(this.info.id==='luchao'&&this.info.tab==='botany')return this.plantRecipePanel();
     if(this.info.id==='jihui'&&this.info.tab==='performance')return this.marketFormsPanel();
-    const Y=this.YY,a=this.app,W=this.W,H=this.H,inf=this.info,sk=Y.skillDescription(inf.id,inf.mode),guide=Y.skillGuide(inf.id);
+    const Y=this.YY,a=this.app,W=this.W,H=this.H,inf=this.info,sk=Y.skillDescription(inf.id,inf.mode),guide=Y.skillGuide(inf.id,inf.mode);
     if(!sk||!guide){this.info=null;return;}
     const now=this.now;
     if(!inf.paused)inf.time+=Math.max(0,Math.min(.06,now-inf.last))*inf.speed;
@@ -797,14 +920,10 @@ module.exports = function (UI, C, PAD) {
   };
 
   P.controlsGuide = function () {
-    const a=this.app,W=this.W,H=this.H,spatial=a.settings.courtMode==='3d';
+    const a=this.app,W=this.W,H=this.H;
     this.header('操作与球路','',()=>a.show(a.controlsGuideBack||'ai'));
     const cols=3,gap=12,cw=(W-2*PAD-gap*2)/cols,top=68,ch=H-154;
-    const cards=spatial?[
-      ['01','跟着来球站位','左侧浮动摇杆四向走位。先靠近青色落点，击球键亮起时准备出拍。','球飞出画面时，看场边的方向标记。'],
-      ['02','看空位，划出下一拍','轻点快速出拍。按住击球键左右划选方向，上划打深、下划收短，松手出拍。','瞄准时，对面球场会显示目标圈。'],
-      ['03','选好机位和进攻时机','默认固定底线机位，暂停可切全场。藤蔓和星门可拖动技能键选位置，点按使用默认位置。','高球可以先跳再扣，回位站稳恢复体力。']
-    ]:[
+    const cards=[
       ['01','左手走位，右手出拍','方向键可滑动换向；摇杆轻推微调、推远加速。支持移动、起跳和击球同时操作。','站稳回位恢复体力，少做无效起跳。'],
       ['02','同一拍，也能打出长短','点按模式立即起拍；划动模式上划打深、下划收短，松手挥拍。收短进攻会适当收力，按击球高度与距离选择可过网的近点。','高点靠网可压得更近；后场低点先稳稳过网。'],
       ['03','先看站位，再决定变招','2D 引拍早期可补按另一击球键变拍一次。技能拖动选方向，松手释放；二段再次按原键。','变拍保留原起拍时间，触球与收招仍需完成。']
@@ -812,10 +931,9 @@ module.exports = function (UI, C, PAD) {
     cards.forEach(([n,title,body,tip],i)=>{const x=PAD+i*(cw+gap);this.card(x,top,cw,ch,{accent:[C.cyan,C.gold,C.green][i]});this.chip(n,x+16,top+24,[C.cyan,C.gold,C.green][i],{size:12});const titleH=this.lines(title,cw-32,17,800).length*24,bodyH=this.lines(body,cw-32,13).length*21,content=titleH+bodyH+90;
       this.scrollArea('control-card-'+i,x+16,top+49,cw-34,ch-62,content,yy=>{this.wrap(title,x+16,yy+12,cw-34,17,C.text,24,2,800);const by=yy+titleH+25;this.wrap(body,x+16,by,cw-34,13,C.sub,21);this.wrap(tip,x+16,by+bodyH+16,cw-34,11.5,C.gold,18);});
     });
-    if(!spatial)this.seg('guide-shot',PAD,H-66,270,40,[['tap','点按即挥拍'],['swipe','划动控落点']],a.settings.shotControl||'tap',v=>{a.settings.shotControl=v;a.saveSettings();a.ui.layoutControls();},{size:13});
-    if(spatial)this.button('guide-train','去 3D 训练',W-PAD-200,H-66,200,42,()=>a.openSpatialTraining(),{primary:true,icon:'target',size:15});
-    this.button(spatial?'guide-classroom':'guide-train',spatial?'3D 指导课':'进入羽球课堂',W-PAD-(spatial?376:200),H-66,spatial?166:200,42,()=>{
-      a.academyTab=spatial?'advanced':'core';a.academyPick=spatial?'spatial':null;a.openAcademy('controlsGuide');
-    },{primary:!spatial,icon:'book',size:15});
+    this.seg('guide-shot',PAD,H-66,270,40,[['tap','点按即挥拍'],['swipe','划动控落点']],a.settings.shotControl||'tap',v=>{a.settings.shotControl=v;a.saveSettings();a.ui.layoutControls();},{size:13});
+    this.button('guide-train','进入羽球课堂',W-PAD-200,H-66,200,42,()=>{
+      a.academyTab='core';a.academyPick=null;a.openAcademy('controlsGuide');
+    },{primary:true,icon:'book',size:15});
   };
 };

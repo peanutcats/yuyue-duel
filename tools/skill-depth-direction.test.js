@@ -20,8 +20,8 @@ for(const space of[false,true])for(const seat of[0,1]){
    if(id==='biaozhi')assert.equal(m.entOf('cone',seat).x*m.players[1-seat].side,dir>0?4:2);
   }
  });
- test(tag+' ribbon and flywheel releases genuinely land deeper on a forward drag',()=>{
-  for(const id of['hongxian','youyou']){
+ test(tag+' aimed releases genuinely land deeper on a forward drag',()=>{
+  for(const id of space?['hongxian','youyou']:['hongxian']){
    const lands=[];
    for(const dir of[-1,1]){const{m,p}=arena(id,space,seat);incoming(m,p);m.inputs[seat].move=dir;const v=Y.skillVector(id,{x:dir,y:0});
     if(id==='hongxian'){m.shuttle.ctl={k:'tether',o:seat,t:1};m.ribbonFling(p,v);}

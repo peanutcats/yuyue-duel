@@ -13,7 +13,6 @@ const lessons=[
   {id:'footwork',advanced:true,name:'省力回位',goal:'低体力时用吊球过渡，回中场站稳，再抢高球。',icon:'steps',steps:['economy','recover','attack']},
   {id:'placement',advanced:true,name:'瞄准与二段释放',goal:'用技能二拖放第一扇星门，在另一侧免费部署第二扇。',icon:'spark',char:'xingxing',kit:['zhongli','xingmen'],steps:['firstGate','secondGate']},
   {id:'rallyPlan',advanced:true,name:'长短调动',goal:'上划打深、吊向前场，最后独立完成跳杀。',icon:'racket',steps:['swipe','short','finish']},
-  {id:'spatial',advanced:true,mode:'3d',name:'纵深步法与选线',goal:'用摇杆向前、横移，再向右划动打出变线球。',icon:'target',steps:['forward3d','across3d','lane3d']},
 ];
 const openingRally = {id:'openingRally',name:'发球与五种回球',icon:'racket',steps:['openingServe','intercept','drop','tumble','drive','smash']};
 const staminaPlan = {id:'staminaPlan',name:'一回合的体力分配',icon:'steps',steps:['attack','sprint','economy','recover','matchServe']};
@@ -99,7 +98,10 @@ class CourtLesson {
     }
     if(s==='forward3d'||s==='across3d'){this.origin={x:p.x,z:p.z};}
     if(s==='charge')p.energy=this.Y.skillEnergyCost(p,'zipao')-C.ENERGY_RETURN;
-    if(s==='combine')p.energy=Math.max(p.energy,this.Y.skillEnergyCost(p,'zipao'));
+    if(s==='combine'){
+      p.energy=Math.max(p.energy,this.Y.skillEnergyCost(p,'zipao'));
+      m.geometryNode(p,p.side*1.35,3.2);
+    }
     if(poleShots[s])p.energy=this.Y.skillEnergyCost(p,'shensuo');
     if(!m.shuttle.held && !m.shuttle.live){m.shuttle.x=m.players[1].x;m.shuttle.y=.45;}
     if(s==='firstGate')p.energy=this.Y.skillEnergyCost(p,'xingmen');
@@ -367,7 +369,8 @@ class CourtLesson {
     if(ok && this.serveAction)ok=hit.serve && (s==='openingServe'||s==='matchServe'||this.Y.SHOT_CAT[hit.shot]===this.serveAction) && e.x>=this.Y.C.SHORT_LINE-this.Y.C.LINE_TOL;
     if(ok && s==='lane3d')ok=(e.z??this.m.shuttle.z)>.45;
     if(ok && shots[s]){
-      if(s==='tumble'||s==='drive')ok=hit.shot===s;
+      if(s==='combine')ok=hit.btn===shots[s]; // 折线把高远键的出球改为下压或快抽。
+      else if(s==='tumble'||s==='drive')ok=hit.shot===s;
       else ok=this.Y.SHOT_CAT[hit.shot]===shots[s] && (shots[s]!=='smash'||hit.shot==='smash');
     }
     if(ok && (s==='independent'||s==='sweet'&&!this.app.academy.elective))ok=this.Y.hitTier(hit.q)==='perfect';
@@ -502,7 +505,7 @@ class CourtLesson {
       if(dir>.35&&this.gatePlacementReady(held.aim))return {key:this.gate,aligned:true,text:'预览位置可放置。松手，把星门留在这里。'};
       return {key:this.gate,text:s==='firstGate'?'按住「星门」向左拖，看球场预览。松手放在己方半场。':'第二扇免费。按住「星门」向右拖，两门至少相距 '+this.Y.starGate.minSpacing+' 米。'};
     }
-    if(s==='combine'&&!this.cast)return {text:'点「折线」消耗 '+this.Y.skillEnergyCost(p,'zipao')+' 能量，再用高远打出折线回击。',key:this.gate};
+    if(s==='combine'&&!this.cast)return {text:'点「折线」消耗 '+this.Y.skillEnergyCost(p,'zipao')+' 能量，再按「高远」借前场高点下压。',key:this.gate};
     if(this.freeTiming)return {text:s==='independent'?'这次你来！球快落到肩前时，点「高远」。':'看高球下降，先跳，在空中高点按扣杀。'};
     if(this.gate==='jump')return {text:'点「跃起」。跳到空中高点，再点「扣杀」。',key:'jump'};
     if(this.gate&&['drop','tumble','drive','intercept','smash'].includes(s)){

@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {loadGame}=require('./wechat-test-harness'),{YY:Y}=require('../server/rooms');
 const plain=v=>JSON.parse(JSON.stringify(v));
 test('completed battle records actual character, score and statistics once and survives story reset and cloud cleaning',()=>{
- const h=loadGame();try{const {app:a,YY}=h;YY.Profile.choose('char','miaomiao');a.startQuick();const m=a.match;m.phase='over';m.winner=0;m.score=[7,3];m.stats[0].hits=12;m.stats[0].perfect=5;
+ const h=loadGame();try{const {app:a,YY}=h;YY.Profile.unlock('char','miaomiao');assert.ok(YY.Profile.choose('char','miaomiao'));a.startQuick();const m=a.match;m.phase='over';m.winner=0;m.score=[7,3];m.stats[0].hits=12;m.stats[0].perfect=5;
  a.showResult(m);a.showResult(m);let b=YY.Profile.d.battles;assert.equal(b.total,1);assert.equal(b.wins,1);assert.equal(b.characters.miaomiao.wins,1);assert.equal(b.history[0].perfect,5);assert.ok(b.history[0].at>1700000000000);assert.deepEqual(plain(b.history[0].score),[7,3]);
  const save=YY.CloudSave.clean(a.account.capture());assert.deepEqual(plain(save.profile.battles),plain(b));YY.Profile.resetStory();assert.equal(YY.Profile.d.battles.total,1);
  a.mode='practice';a.resultShown=false;a.showResult(m);assert.equal(YY.Profile.d.battles.total,1);

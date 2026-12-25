@@ -1,16 +1,34 @@
 'use strict';
 
-// 精彩得分特写回放：轻量环形帧缓冲 + 动态慢镜特写镜头 + 随时轻触跳过
+// Match-time snapshots are independent of playback and the next live rally.
+const cameras = require('./replay-camera');
 const SAMPLE_DT = 1 / 60;
-const BUFFER_SEC = 2.25;
+const BUFFER_SEC = 3.2;
 const MAX_FRAMES = Math.ceil(BUFFER_SEC / SAMPLE_DT) + 12;
 const LIVE_DELAY = 0.42;      // 落地后先保留 0.42s 实时反馈，再切入特写回放
-const FREEZE_END = 0.30;      // 末帧定格高亮落点
+const FREEZE_END = 0.48;      // 末帧定格高亮落点
 const CLIP_WINDOW = 1.38;     // 回放截取的赛场实况时长（秒）
 const COOLDOWN_POINTS = 2;    // 普通精彩分间隔至少 2 分，避免打断连贯节奏
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t=clamp(t,0,1);return t*t*(3-2*t); };
+// Hermite interpolation with limited tangents avoids overshooting the ground,
+// the net or a sudden reversal at the bounds of the court.
+function position(a,b,key,u,dt){
+  const delta=b[key]-a[key];
+  if(!delta||dt<=0)return a[key];
+  const slope=p=>clamp((p['v'+key]||0)*dt/delta,0,2);
+  return lerp(a[key],b[key],smooth(u))+delta*u*(1-u)*((1-u)*slope(a)-u*slope(b));
+}
+function entityView(e,next,u){
+  if(!next||next.id!==e.id||next.k!==e.k||next.o!==e.o||next.ph!==e.ph||
+    Math.hypot((next.x||0)-(e.x||0),(next.y||0)-(e.y||0),(next.z||0)-(e.z||0))>1.4)return e;
+  const out={...e};
+  for(const k of ['x','y','z','age','spin','angle','charge','radius','life'])
+    if(Number.isFinite(e[k])&&Number.isFinite(next[k])&&Math.abs(next[k]-e[k])<2)out[k]=lerp(e[k],next[k],u);
+  return out;
+}
 
 function clonePlayer(p) {
   return {
@@ -19,12 +37,24 @@ function clonePlayer(p) {
     vx: p.vx, vy: p.vy, vz: p.vz || 0,
     onGround: p.onGround, stamina: p.stamina, energy: p.energy,
     runPhase: p.runPhase, flash: p.flash, land: p.land, slow: p.slow,
-    swing: p.swing ? { ...p.swing } : null,
+    swing: p.swing ? { ...p.swing, contact:p.swing.contact && {...p.swing.contact} } : null,
     motion: p.motion ? { ...p.motion } : null,
     buff: p.buff ? { ...p.buff } : {},
-    cnt: p.cnt?.borrow ? { borrow: p.cnt.borrow } : {},
+    cnt: { ...(p.cnt?.borrow && {borrow:{...p.cnt.borrow}}), ...(p.cnt?.teacher && {teacher:{...p.cnt.teacher}}) },
     gear: p.gear, market: p.market, kit: p.kit, passive: p.passive, st: p.st,
   };
+}
+
+// Keep only render data. Flight histories and entity references belong to
+// the live simulator and would retain prior rallies or mutable positions.
+function cloneEntity(e) {
+  const {path,ref,bump,ver,...copy}=e;
+  for(const key of Object.keys(copy)) {
+    const v=copy[key];
+    if(v && typeof v==='object')copy[key]=Array.isArray(v)
+      ? v.map(q=>q && typeof q==='object'?{...q}:q) : {...v};
+  }
+  return copy;
 }
 
 function cloneShuttle(s) {
@@ -36,19 +66,20 @@ function cloneShuttle(s) {
     lastHitter: s.lastHitter, hide: s.hide, veil: s.veil,
     fire: s.fire, rocket: s.rocket, gold: s.gold,
     geoPace: s.geoPace, vinePace: s.vinePace, monkey: s.monkey,
-    space3D: s.space3D, ver: s.ver,
+    space3D: s.space3D, ver: s.ver, rainbow:s.rainbow&&{...s.rainbow}, selfToss:s.selfToss,
   };
 }
 
-function interpPlayer(a, b, u) {
+function interpPlayer(a, b, u, dt) {
   if (!b || Math.hypot(b.x - a.x, b.y - a.y) > 1.2) return a;
   const out = {
     ...a,
-    x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u),
+    x: position(a,b,'x',u,dt), y: position(a,b,'y',u,dt), z: position(a,b,'z',u,dt),
     vx: lerp(a.vx, b.vx, u), vy: lerp(a.vy, b.vy, u), vz: lerp(a.vz, b.vz, u),
     runPhase: lerp(a.runPhase || 0, b.runPhase || 0, u),
     onGround: u < 0.5 ? a.onGround : b.onGround,
   };
+  for(const k of ['flash','land','slow','stamina','energy'])if(Number.isFinite(a[k]+b[k]))out[k]=lerp(a[k],b[k],u);
   if (a.motion && b.motion) {
     out.motion = {};
     for (const k of Object.keys(a.motion)) out.motion[k] = lerp(a.motion[k] || 0, b.motion[k] || 0, u);
@@ -59,11 +90,11 @@ function interpPlayer(a, b, u) {
   return out;
 }
 
-function interpShuttle(a, b, u) {
+function interpShuttle(a, b, u, dt) {
   if (!b || a.live !== b.live || a.ver !== b.ver || Math.hypot(b.x - a.x, b.y - a.y) > 2.2) return a;
   return {
     ...a,
-    x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u),
+    x: position(a,b,'x',u,dt), y: position(a,b,'y',u,dt), z: position(a,b,'z',u,dt),
     vx: lerp(a.vx, b.vx, u), vy: lerp(a.vy, b.vy, u), vz: lerp(a.vz, b.vz, u),
     speed: lerp(a.speed || 0, b.speed || 0, u),
   };
@@ -83,6 +114,7 @@ function createHighlightReplay(YY) {
     onDone: null,
 
     reset() {
+      this.outro=null;
       this.frames = [];
       this.hits = [];
       this.sampleAcc = 0;
@@ -106,18 +138,19 @@ function createHighlightReplay(YY) {
 
     /** 仅在本地单机/双人对局的活跃回合与落点瞬间采样 */
     canRecord(app, m) {
-      if (!m || !app || m.practice) return false;
+      if (!m || !app || m.practice || app.academyMatch) return false;
       if (!['ai', 'local', 'story'].includes(app.mode)) return false;
       if (app.settings?.highlightReplay === false) return false;
       return m.phase === 'rally' || this.state === 'pending';
     },
 
     record(m, dt, app) {
-      if (this.state === 'playing') return;
+      if (this.state === 'playing' || this.state === 'pending' && this.frames.at(-1)?.landMark) return;
       if (!this.canRecord(app, m)) return;
       this.sampleAcc += dt;
       if (this.frames.length && this.sampleAcc < SAMPLE_DT) return;
-      this.sampleAcc = 0;
+      this.sampleAcc = Math.max(0,this.sampleAcc-SAMPLE_DT)%SAMPLE_DT;
+      if(this.frames.at(-1)?.t===m.time)this.frames.pop();
       this.frames.push({
         t: m.time,
         phase: m.phase,
@@ -127,6 +160,8 @@ function createHighlightReplay(YY) {
         score: m.score.slice(),
         shuttle: cloneShuttle(m.shuttle),
         players: m.players.map(clonePlayer),
+        entities: m.ents?.map(cloneEntity) || [],
+        netUp: m.sk?.netUp || 0,
         landMark: m.landMark ? { ...m.landMark } : null,
       });
       if (this.frames.length > MAX_FRAMES) this.frames.shift();
@@ -138,13 +173,14 @@ function createHighlightReplay(YY) {
     onHit(e, m) {
       if (this.state === 'playing' || !e || e.feed || e.serve) return;
       const kmh = Math.round((e.displaySpeed ?? (e.speed || 0) * C.SPEED_DISPLAY) * 3.6);
+      this.sampleAcc=SAMPLE_DT;
       this.hits.push({
         t: m.time,
         p: e.p,
         shot: e.shot,
         name: e.name || '',
-        x: e.x, y: e.y, z: e.z || 0,
-        vx: e.vx || 0, vy: e.vy || 0, vz: e.vz || 0,
+        x: e.x, y: e.y, z: e.z ?? m.shuttle.z ?? 0,
+        vx: e.vx || 0, vy: e.vy || 0, vz: e.vz ?? m.shuttle.vz ?? 0,
         q: e.q ?? 0.7,
         highSmash: !!e.highSmash,
         impactForce: e.impactForce ?? 0.75,
@@ -160,7 +196,7 @@ function createHighlightReplay(YY) {
     /** 评估该分是否够格触发特写回放；够格时进入短暂延迟，先让玩家看清即时得分 */
     evaluatePoint(e, m, app) {
       if (this.state !== 'idle' || !e || !m || !app) return false;
-      if (m.practice || !['ai', 'local', 'story'].includes(app.mode)) return false;
+      if (m.practice || app.academyMatch || !['ai', 'local', 'story'].includes(app.mode)) return false;
       if (app.settings?.highlightReplay === false) return false;
       if (app.P?.web?.reducedMotion?.()) return false;
 
@@ -183,6 +219,10 @@ function createHighlightReplay(YY) {
       let strike = null;
       for (let i = this.hits.length - 1; i >= 0; i--) {
         if (this.hits[i].p === e.winner) { strike = this.hits[i]; break; }
+      }
+      if (!strike || strike.t < this.frames[0].t) {
+        this.pointsSince++;
+        return false;
       }
       const hadSave = this.hits.some(h => h.p === e.winner && (h.save || h.lowSave) && m.time - h.t <= 2.3);
       const shot = strike?.shot || e.shot || '';
@@ -207,11 +247,11 @@ function createHighlightReplay(YY) {
       }
 
       // 记录当前落点帧，确保缓冲里有落地瞬间
+      this.state = 'pending';
       this.sampleAcc = SAMPLE_DT;
       this.record(m, SAMPLE_DT, app);
 
       this.pointsSince = 0;
-      this.state = 'pending';
       this.pending = {
         timer: LIVE_DELAY,
         winner: e.winner,
@@ -264,9 +304,9 @@ function createHighlightReplay(YY) {
         landZ: p.landZ,
         isMatchWin: p.isMatchWin,
         match: p.match,
-        trail: [],
-        firstFrame: true,
+
       };
+      app.input?.releaseAll();
       app.R.trail = [];
       app.R.banner = null;
       YY.Audio?.replayCue?.();
@@ -286,28 +326,24 @@ function createHighlightReplay(YY) {
       if (pl.simT < pl.endT) {
         // 动态变速曲线：起跳蓄力 0.72x -> 击球瞬间 0.24x 子弹时间 -> 球路飞行 0.50x
         const dist = pl.simT - pl.strikeT;
-        let rate;
-        if (dist < -0.18) rate = 0.72;
-        else if (dist < 0.16) rate = 0.24;
-        else if (dist < 0.34) rate = lerp(0.24, 0.52, (dist - 0.16) / 0.18);
-        else rate = 0.52;
+        const rate=(.72-.48*smooth((dist+.31)/.23)+.28*smooth((dist-.09)/.27))*
+          (.63+.37*smooth((pl.endT-pl.simT)/.115));
         pl.speed = rate;
         const prevT = pl.simT;
-        pl.simT = Math.min(pl.endT, pl.simT + dt * rate);
+        pl.simT = Math.min(pl.endT, pl.simT + Math.min(dt,.066) * rate);
 
-        // 穿过制胜击球点时重放一次高光击球特效（音爆环 + 火花 + 速度线）
         if (!pl.fxFired && pl.strike && prevT <= pl.strikeT && pl.simT >= pl.strikeT) {
           pl.fxFired = true;
-          if (pl.match.courtMode === '3d') {
-            app.R.spatialEvent?.({ type: 'hit', ...pl.strike }, pl.match);
-          } else {
-            app.R.hitFx({ ...pl.strike, displaySpeed: null }); // 不重复弹速度字，字样放在播报角标
-          }
+          pl.simT=pl.strikeT; // Always present an exact string-to-cork frame.
         }
       } else {
         pl.speed = 0;
         pl.freezeT += dt;
-        if (pl.freezeT >= FREEZE_END) this.finish(app);
+        if (pl.freezeT >= FREEZE_END) {
+          const layer=app?.R&&cameras.capture(YY,app.R,pl.scene);
+          if(layer)this.outro={layer,age:0};
+          this.finish(app);
+        }
       }
     },
 
@@ -343,57 +379,53 @@ function createHighlightReplay(YY) {
         if (fs[i + 1].t >= t) { idx = i; break; }
         idx = i;
       }
+      if(fs[idx+1]?.t===t)idx++;
       const a = fs[idx], b = fs[Math.min(fs.length - 1, idx + 1)];
       const span = b.t - a.t;
       const u = span > 1e-5 ? clamp((t - a.t) / span, 0, 1) : 0;
 
       const view = Object.create(m);
+      view.replaySource=m;
+      view.ents=a.entities.map((e,i)=>entityView(e,b.entities[i],u));
+      view.sk={...m.sk,netUp:a.netUp};
+      view.pred=null;
+      view.hint=null;
       view.time = t;
       view.phase = u < 0.5 ? a.phase : b.phase;
       view.rally = a.rally;
       view.server = a.server;
       view.hitCount = a.hitCount;
       view.score = a.score;
-      view.shuttle = interpShuttle(a.shuttle, b.shuttle, u);
-      view.players = a.players.map((pa, i) => interpPlayer(pa, b.players[i], u));
-      view.landMark = b.landMark || a.landMark;
-
-      // 构造丝滑拖尾
-      const s = view.shuttle;
-      if (s.live && pl.speed > 0) {
-        const last = pl.trail[pl.trail.length - 1];
-        if (!last || Math.hypot(s.x - last.x, s.y - last.y) > 0.04) {
-          pl.trail.push({ x: s.x, y: s.y, v: s.speed || 0 });
-          if (pl.trail.length > 26) pl.trail.shift();
+      view.shuttle = interpShuttle(a.shuttle, b.shuttle, u, span);
+      view.players = a.players.map((pa, i) => interpPlayer(pa, b.players[i], u, span));
+      view.landMark = a.landMark;
+      if(pl.strike && !pl.strike.device){
+        const sw=view.players[pl.winner].swing;
+        if(sw && !sw.contact && t<pl.strikeT && pl.strikeT-t<.2) {
+          view.players[pl.winner]={...view.players[pl.winner],swing:{...sw,
+            contact:{x:pl.strike.x,y:pl.strike.y,z:pl.strike.z,t:sw.t+pl.strikeT-t}}};
         }
+        if(t===pl.strikeT)view.shuttle={...view.shuttle,x:pl.strike.x,y:pl.strike.y,z:pl.strike.z};
       }
 
-      // 动态特写机位：击球前对准击球手并推进特写 -> 击球后平滑跟拍羽球飞向落点
-      const striker = view.players[pl.winner] || view.players[0];
-      const strikeX = pl.strike?.x ?? striker.x;
-      const strikeY = clamp(pl.strike?.y ?? (striker.y + 1.5), 1.0, 3.6);
-      let camX, camY, camZ;
-      if (t <= pl.strikeT) {
-        const prep = clamp((t - pl.startT) / Math.max(0.15, pl.strikeT - pl.startT), 0, 1);
-        camX = lerp(striker.x * 0.72, strikeX * 0.85, prep);
-        camY = lerp(1.55, clamp(strikeY * 0.82, 1.35, 2.75), prep);
-        camZ = lerp(1.24, 1.44, prep);
-      } else {
-        const flight = clamp((t - pl.strikeT) / Math.max(0.18, pl.endT - pl.strikeT), 0, 1);
-        const followX = s.live ? s.x : pl.landX;
-        const followY = s.live ? clamp(s.y * 0.75 + 0.55, 0.9, 2.8) : 1.05;
-        camX = lerp(strikeX * 0.85, followX * 0.84, Math.min(1, flight * 1.15));
-        camY = lerp(clamp(strikeY * 0.82, 1.35, 2.75), followY, flight);
-        camZ = lerp(1.44, 1.30, flight);
-      }
-      const snap = pl.firstFrame;
-      pl.firstFrame = false;
+      const angle=cameras.angleFor(pl),snap=pl.lastAngle!==angle;
+      pl.lastAngle=angle;
+      return {view,angle,cut:snap};
+    },
 
-      return {
-        view,
-        trail: pl.trail,
-        replayCam: { x: camX, y: camY, z: camZ, snap },
-      };
+    drawOutro(R,dt) {
+      const frame=this.outro;
+      if(!frame)return;
+      frame.age+=dt;
+      if(frame.age>=.145){this.outro=null;return;}
+      const g=R.ctx;
+      g.save();g.setTransform(R.dpr,0,0,R.dpr,0,0);
+      g.globalAlpha=1-smooth(frame.age/.145);
+      g.drawImage(frame.layer,0,0,R.W,R.H);g.restore();
+    },
+
+    drawScene(sample, R) {
+      if(this.play)cameras.draw(YY,this.play,sample,R);
     },
 
     /** 赛事转播级特写回放遮罩：纤细上下电影黑边 + 左上角标 + 底部进度条与跳过提示 */
@@ -434,7 +466,9 @@ function createHighlightReplay(YY) {
       const speedLabel = pl.kmh ? ' · ' + pl.kmh + ' km/h' : '';
       const slowLabel = pl.speed > 0 && pl.speed <= 0.30 ? ' · 慢镜' : '';
       const mainTxt = '精彩回放';
-      const subTxt = pl.tag + speedLabel + slowLabel;
+      const angle = cameras.angleFor(pl);
+      const cameraName = angle==='strike' && pl.strike?.device ? '技能特写' : cameras.names[angle];
+      const subTxt = cameraName + ' · ' + pl.tag + speedLabel + slowLabel;
 
       ctx.font = font(fs, 900);
       const wMain = ctx.measureText(mainTxt).width;
@@ -501,7 +535,7 @@ function createHighlightReplay(YY) {
       ctx.fill();
 
       // 右下跳过提示胶囊
-      const pillH = Math.min(curBar - 4, sfs + 10);
+      const pillH = Math.max(1,Math.min(curBar - 4, sfs + 10));
       const pillX = W - safeR - skipW;
       const pillY = H - curBar / 2 - pillH / 2;
       ctx.fillStyle = 'rgba(255,255,255,0.14)';

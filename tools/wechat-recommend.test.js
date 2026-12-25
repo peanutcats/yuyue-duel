@@ -178,7 +178,7 @@ test('navigating away or hiding the app during slow load cancels presentation', 
   assert.equal(h.app.screen, 'menu');
 });
 
-test('recommend entry appears on match victory, story clear, tournament result and settings with clean non-overlapping layout', t => {
+test('recommend entry appears on match victory, tournament result and settings with clean non-overlapping layout', t => {
   for (const [width, height] of [[667, 375], [844, 390], [932, 430], [1024, 768]]) {
     const h = loadGame({ width, height, safe: true });
     t.after(() => h.app.destroy());
@@ -210,10 +210,9 @@ test('recommend entry appears on match victory, story clear, tournament result a
     finishQuickMatch(a, true);
     assert.ok(assertClean('result-win').some(b => b.id === 'recommend-game'));
 
-    // 4. Story clear SHOULD show recommend
-    a.clearResult = { title: '序章 · 掉磅', scene: 'stringing', difficulty: 'story', stars: 3, rewards: [] };
     a.show('clear');
-    assert.ok(assertClean('story-clear').some(b => b.id === 'recommend-game'));
+    assert.equal(a.screen,'battle');
+    assert.ok(!assertClean('retired-clear').some(b => b.id === 'recommend-game'));
   }
 });
 

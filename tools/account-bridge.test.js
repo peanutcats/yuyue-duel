@@ -148,3 +148,94 @@ test('account forwarding preserves safe WeChat diagnostics and handles invalid u
   assert.throws(() => new RemoteAccounts({ origin: origin + '/other', secret }), /HTTPS 根地址/);
   assert.throws(() => bridgeHandler(accounts, 'short'), /64 位/);
 });
+
+test('booking API passes only public data across the game entry and survives a remote service restart', async t => {
+  const { accounts, remote, handler } = fixture(t);
+  accounts.exchange = async code => ({ openid: 'private-' + code, key: 'private-key' });
+  const alice = await accounts.login('alice'), bob = await accounts.login('bob');
+  const start = Date.now();
+  let now = start;
+  const app = createServer({ accounts:remote, bookings:{now:()=>now} });
+  t.after(() => app.close());
+  const api = async (server, token, action) => {
+    const response = await request(server.server.listeners('request')[0], '/api/account/bookings', {
+      method:action?'POST':'GET', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:action && JSON.stringify(action),
+    });
+    assert.equal(response.status,200);
+    const body = await response.json();
+    assert.doesNotMatch(JSON.stringify(body),/private-|openid|session|player[s]|revision/);
+    return body;
+  };
+  const at = Math.ceil(start/60000)*60000+20*60000;
+  const {changed:id} = await api(app,alice.token,{action:'publish',at,courtMode:'2d',skills:true,target:7});
+  assert.equal((await api(app,bob.token)).open[0].id,id);
+  assert.equal((await api(app,bob.token,{action:'accept',id})).mine[0].code,undefined);
+  const restarted = createServer({accounts:remote, bookings:{now:()=>now}});
+  t.after(() => restarted.close());
+  now = at;
+  await restarted.bookings.tick();
+  const code = (await api(restarted,alice.token)).mine[0].code;
+  assert.match(code,/^[A-Z2-9]{4}$/);
+  assert.equal((await api(restarted,bob.token)).mine[0].code,code);
+  assert.equal(restarted.rooms.rooms.get(code).bookingId,id);
+  assert.equal((await request(handler,'/internal/account-bridge/bookings',{method:'POST'})).status,403);
+  assert.equal((await request(restarted.server.listeners('request')[0],'/internal/account-bridge/bookings',{method:'POST'})).status,404);
+});
+
+test('split API owns appointments and opens no court, authorized WS entry wakes a match after restart', {timeout:10000}, async t=>{
+  const WebSocket=require('ws');
+  const now=Date.parse('2026-12-20T12:00:00+08:00'), at=now+20*60000;
+  t.mock.timers.enable({apis:['Date'],now});
+  const {accounts,remote}=fixture(t);
+  accounts.exchange=async code=>({openid:'private-'+code,key:'mock'});
+  const [host,guest,other]=await Promise.all(['host','guest','other'].map(code=>accounts.login(code)));
+  const api=createServer({accounts:remote,role:'api'});
+  const match=createServer({accounts:remote,role:'match'});
+  const clients=[];
+  t.after(async()=>{clients.forEach(ws=>ws.terminate());await match.close();await api.close();});
+  const listen=async app=>{
+    app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
+    return '127.0.0.1:'+app.server.address().port;
+  };
+  const address=await listen(api);
+  const page=async (account,data)=>{
+    const res=await fetch('http://'+address+'/api/account/bookings',{
+      method:data?'POST':'GET',body:JSON.stringify(data),
+      headers:{Authorization:'Bearer '+account.token,'content-type':'application/json'}});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  assert.equal(api.engine,null);
+  const denied=new WebSocket('ws://'+address+'/ws');
+  await assert.rejects(once(denied,'open'),/404/);
+  const {changed:id}=await page(host,{action:'publish',at,courtMode:'3d',target:15,skills:false});
+  assert.equal((await page(guest,{action:'accept',id})).mine[0].code,undefined);
+  const code=api.bookings.rows.get(id).code;
+  assert.match(code,/^B[A-Z2-9]{3}$/);
+  assert.equal((await remote.bookingOperation({op:'entry',id,code,playerId:guest.user.id})).entry,null);
+  t.mock.timers.setTime(at);
+  assert.equal((await page(host)).mine[0].code,code);
+  assert.equal(api.rooms.rooms.size,0);
+  await api.close();
+  const dest=await listen(match);
+  assert.equal(match.bookings,null);
+  assert.equal((await fetch('http://'+dest+'/api/account/save')).status,404);
+  const join=async (account,bookingId)=>{
+    const ws=new WebSocket('ws://'+dest+'/ws');clients.push(ws);await once(ws,'open');
+    const received=once(ws,'message');
+    ws.send(JSON.stringify({t:'join',session:account.token,room:code,bookingId,roomProtocol:2,courtVersion:2}));
+    return JSON.parse((await received)[0]);
+  };
+  assert.equal((await join(other,id)).t,'error');
+  assert.equal((await join(guest,'f'.repeat(24))).t,'error');
+  assert.equal(match.rooms.rooms.size,0);
+  assert.equal((await join(host)).kind,'booking');
+  assert.equal((await join(guest,id)).room,code);
+  const room=match.rooms.rooms.get(code);
+  assert.equal(room.players.length,2);assert.equal(room.rules.target,15);assert.equal(room.rules.skills,false);
+  assert.equal(match.engine.intervalMs,100);
+  assert.equal(match.rooms.rooms.size,1);
+  t.mock.timers.setTime(at+15*60000);
+  assert.equal((await remote.bookingOperation({op:'entry',id,code,playerId:guest.user.id})).entry,null);
+});

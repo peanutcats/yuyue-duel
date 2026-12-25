@@ -5,7 +5,7 @@ const { WebSocket } = require('ws');
 const Network = require('../minigame/src/network');
 const { createServer } = require('../server');
 const { YY } = require('../server/rooms');
-const join = { t: 'queue_join', courtMode: '3d', skills: true, target: 15, courtVersion: 2, physicsVersion: YY.PHYSICS_VERSION, char: 'dong' };
+const join = { t: 'queue_join', courtMode: '2d', skills: true, target: 15, courtVersion: 2, physicsVersion: YY.PHYSICS_VERSION, char: 'dong' };
 async function until(fn, timeout = 4000) {
   const end = Date.now() + timeout;
   while (!fn()) { if (Date.now() > end) throw Error('Timed out waiting for matchmaking transport'); await new Promise(r => setTimeout(r, 20)); }
@@ -45,10 +45,10 @@ test('real matchmaking WebSocket: long queue heartbeat, reconnect, ready, gamepl
   assert.deepEqual(room.players.map(p=>p.char),['mage','laochen']);assert.equal(room.rules.target,15);
   for (const n of clients) n.send({ t: 'ready', ready: true, revision: room.revision, matchId: n.matchId });
   await until(() => a.start && b.start);
-  assert.equal(a.start.matchId, b.start.matchId); assert.equal(a.start.rules.target, 15); assert.equal(a.start.rules.courtMode, '3d');
+  assert.equal(a.start.matchId, b.start.matchId); assert.equal(a.start.rules.target, 15); assert.equal(a.start.rules.courtMode, '2d');
   for (const n of clients) n.send({ t: 'in', matchId: n.matchId, seq: ++n.seq, move: .5, strafe: -.25, presses: [] });
   await until(() => a.messages.some(d => d.t === 'st' && d.ack.every(Boolean)));
-  const state = a.messages.findLast(d => d.t === 'st'); assert.ok(state.d3); assert.deepEqual(state.sc, [0, 0]);
+  const state = a.messages.findLast(d => d.t === 'st'); assert.ok(!state.d3); assert.deepEqual(state.sc, [0, 0]);
   assert.ok(a.start.info.startedAt>0);assert.equal(a.start.info.kind,'matchmaking');
   b.close(); await until(() => a.messages.some(d => d.t === 'st' && d.ph === 'over'));
   assert.equal(a.messages.findLast(d => d.t === 'st').w, a.player); assert.equal(a.status, 'connected');

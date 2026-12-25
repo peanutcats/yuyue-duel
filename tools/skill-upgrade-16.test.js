@@ -7,8 +7,10 @@ function cast(m,id,aim){const p=m.players[0];p.skillCd=0;return m.useSkill(p,p.k
 function ball(m,o=1){Object.assign(m.shuttle,{x:-2,y:2,vx:-8,vy:1,live:true,held:false,netHit:false,crossedNet:true,lastHitter:o,shot:'drive',ctl:null});m.rePred();}
 
 test('gravity accepts its displayed cost, automatically settles and cannot immediately reopen',()=>{
- const m=game('xingxing',['zhongli','yueliang']),p=m.players[0];ball(m);p.energy=10;
- assert.ok(cast(m,'zhongli'));assert.equal(p.energy,0);m.skPlayer(p,C.DT);assert.equal(p.buff.gravOn,0);
+ const m=game('xingxing',['zhongli','yueliang']),p=m.players[0];ball(m);p.energy=YY.SKILLS.zhongli.cost;
+ assert.ok(cast(m,'zhongli'));assert.equal(p.energy,0);
+ for(let i=0;i<59;i++)m.skPlayer(p,C.DT);
+ assert.ok(p.buff.gravOn>0);m.skPlayer(p,C.DT);assert.equal(p.buff.gravOn,0);
  p.energy=100;assert.equal(cast(m,'zhongli'),false);p.buff.gravRest=0;assert.ok(cast(m,'zhongli'));
  m.shuttle.live=false;for(let i=0;i<182;i++)m.step(C.DT);assert.equal(p.buff.gravOn,0);assert.ok(p.buff.gravRest>0);
 });
@@ -37,7 +39,7 @@ test('geometry nodes reward real manual contact and are consumed by line and pla
 test('night sky extra energy is six per two returns and capped per point',()=>{
  const m=game('xingxing'),p=m.players[0];p.energy=0;
  for(let i=0;i<8;i++){ball(m);m.afterHit(p,{type:'clear'},.7,{});}
- assert.equal(p.energy,8*3+18);m.resetPoint(false);assert.ok(!p.cnt.starGain);
+ assert.equal(p.energy,C.ENERGY_RETURN_CAP+18);m.resetPoint(false);assert.ok(!p.cnt.starGain);
 });
 test('debug needs successful variety; the compile mark lengthens the clone or raises the relayed shot',()=>{
  const m=game('lu',['fuzhi','jieli']),p=m.players[0];ball(m);m.afterHit(p,{type:'clear'},.8,{});

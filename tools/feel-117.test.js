@@ -146,7 +146,7 @@ test('music loads selected scenes on demand, crossfades at most two loops and su
 });
 
 test('soundtrack covers game states and uses bounded clean loops with distinct arrangements',()=>{
-  assert.equal(Object.keys(score.TRACKS).length,15);
+  assert.equal(Object.keys(score.TRACKS).length,21);
   for(const id of Object.keys(score.TRACKS)){assert.ok(BANK['bgm-'+id]);assert.ok(BANK['bgm-'+id].duration>30&&BANK['bgm-'+id].duration<90);assert.equal(BANK['bgm-'+id].channels,2);}
   assert.notEqual(score.TRACKS.bamboo.ensemble,score.TRACKS.neon.ensemble);
   const app={mode:'ai',screen:null,match:{score:[14,13],opt:{target:15}},R:{venueId:'harbor'}};

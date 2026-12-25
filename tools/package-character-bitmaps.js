@@ -11,6 +11,12 @@ module.exports=function({root,out,write}){
     if(!fs.existsSync(file))throw Error('Missing painted character asset: '+id+'/'+kind);
     write(entry.package+'/'+id+'/'+kind+'.png',fs.readFileSync(file));
   }
+  for(const [skin,hero] of [['forge','dingding'],['prism','xiaohong'],['tide','canglan'],['luna','xingxing'],['vibe','ranran'],['tempest','lingfeng']]){
+    for(const kind of ['portrait','avatar','rig','hair','expression','idle']){
+      const file=skin+'/'+kind+'.png';
+      if(fs.existsSync(path.join(source,file)))write((data[skin]?.package||data.characters[hero].package)+'/'+file,fs.readFileSync(path.join(source,file)));
+    }
+  }
   const config=JSON.parse(fs.readFileSync(path.join(out,'game.json'),'utf8'));
   config.subpackages=[...(config.subpackages||[]).filter(p=>!p.name.startsWith('characters-')),...roots.map(name=>({name,root:name}))];
   write('game.json',JSON.stringify(config,null,2)+'\n');

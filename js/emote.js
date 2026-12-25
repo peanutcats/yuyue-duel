@@ -20,7 +20,7 @@
     { id: 'bonk', name: '羽球敲头', kind: 'throw', color: '#ffffff', sfx: 'emote-bonk', mood: 'happy', hitMood: 'surprise', hit: '咚！' },
     { id: 'banana', name: '香蕉皮', kind: 'throw', color: '#ffe066', sfx: 'emote-slip', mood: 'happy', hitMood: 'surprise', hit: '哎呀！', floor: true },
   ];
-  const BY = {}; for (const e of EMOTES) BY[e.id] = e;
+  const BY = Object.create(null); for (const e of EMOTES) BY[e.id] = e;
   YY.EMOTES = EMOTES;
   YY.emote = (id) => BY[id] || null;
   /** 发送频率：两次之间至少 1.2 秒，10 秒内最多 4 个（客户端与服务器同一规则） */

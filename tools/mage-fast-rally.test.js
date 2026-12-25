@@ -107,7 +107,7 @@ test('actual swings use prepared paper twice and passive borrowing immediately a
 });
 test('native skill buttons show remaining two shots at zero energy and the shared view carries paper physics',()=>{
  const h=loadGame();try{
-  const{app:a,YY:Y}=h;Y.Profile.choose('char','mage');Y.Profile.setKit('mage',['gongwei','jiaban']);a.setCourtMode('3d');a.startQuick();a.ais=[];const m=a.match,p=m.players[0];m.phase='rally';m.shuttle.live=false;p.energy=50;
+  const{app:a,YY:Y}=h;Y.Profile.unlock('char','mage');assert.ok(Y.Profile.choose('char','mage'));Y.Profile.setKit('mage',['gongwei','jiaban']);a.setCourtMode('3d');a.startQuick();a.ais=[];const m=a.match,p=m.players[0];m.phase='rally';m.shuttle.live=false;p.energy=50;
   use(m,p,'gongwei');use(m,p,'jiaban');p.energy=0;
   assert.equal(Y.skillPrepared(m,p,'gongwei'),true);assert.equal(Y.skillRecastReady(m,p,'gongwei'),false);
   assert.equal(Y.skillRecastText(m,p,'gongwei'),'余 2 拍');m.useSkill(p,0);assert.ok(!m.events.some(e=>e.type==='skillFail'));

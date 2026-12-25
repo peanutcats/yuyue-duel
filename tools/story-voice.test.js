@@ -21,7 +21,7 @@ test('retired speech files, manifests and voice packages have no runtime or buil
 
 test('score phrases share one subpackage; an old load cannot play after a newer chapter phrase',async()=>{
  const h=fixture();h.A.storyTheme(2);h.A.storyTheme(6);assert.equal(h.requests.length,1);h.requests[0].success();await flush();
- const played=h.contexts.filter(c=>c.plays);assert.equal(played.length,1);assert.ok(played[0].src.endsWith('summer-6.wav'));h.A.destroy();
+ const played=h.contexts.filter(c=>c.plays);assert.equal(played.length,1);assert.ok(played[0].src.endsWith('summer-6.mp3'));h.A.destroy();
 });
 
 test('silence, mute and backgrounding cancel pending music; a failed package may be retried',async()=>{

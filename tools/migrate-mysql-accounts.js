@@ -97,7 +97,7 @@ async function main() {
   if (!values.csv || !/^\d+$/.test(values['expect-rows'] || '')) {
     throw new Error('用法：node tools/migrate-mysql-accounts.js --csv 路径 --expect-rows 数量 [--apply]');
   }
-  const store = new PostgreSQLStore(postgresConfig(), process.env.PGACCOUNT_SCHEMA || 'yuyue');
+  const store = new PostgreSQLStore({ ...postgresConfig(), application_name:'yuyue-migration' }, process.env.PGACCOUNT_SCHEMA || 'yuyue');
   try {
     const result = await importAccounts(store, values.csv, { expectedRows: Number(values['expect-rows']), apply: values.apply });
     console.log(`${result.committed ? '导入成功' : '预演通过（账号写入已回滚）'}。已核对 ${result.count} 个账号，${result.committed ? '新增' : '可新增'} ${result.inserted} 个。`);

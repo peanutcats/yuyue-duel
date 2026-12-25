@@ -322,13 +322,20 @@ module.exports = function install(UI) {
     // 3. 底部摘星任务条
     g.fillStyle = 'rgba(5,11,20,.88)';
     g.fillRect(0, footY, w, footH);
-    g.fillStyle = sel ? this.alpha(T.gold, .45) : 'rgba(154,205,240,.14)';
+    g.fillStyle = sel ? this.alpha(T.gold, .48) : 'rgba(154,205,240,.14)';
     g.fillRect(0, footY, w, 1);
+    if (sel && !still) {
+      for (let i = 0; i < 4; i++) {
+        const seed = ((i * 2311 + 29) % 100) / 100, u = (this.now * (.22 + seed * .14) + seed) % 1;
+        drawSpark(g, 12 + (w - 24) * ((i * 31 + 17) % 100 / 100), artH - u * (artH - 8), 1.8 + seed * 1.6, i % 2 ? T.goldHi : st.hi, Math.sin(u * Math.PI) * .55);
+      }
+    }
     g.restore();
 
-    // 边框 + 顶部折光线
-    this.rect(0, 0, w, h, null, r, sel ? T.goldHi : this.alpha(st.color, .52), sel ? 1.85 : 1.1);
-    this.rect(r * .8, .8, w - r * 1.6, 1, this.grad(0, 0, w, 0, [[0, this.alpha(sel ? T.goldHi : st.hi, .8)], [1, 'rgba(255,255,255,0)']]), 0);
+    // 边框 + 内饰角标 + 顶部折光线
+    this.rect(0, 0, w, h, null, r, sel ? T.goldHi : this.alpha(st.color, .54), sel ? 1.85 : 1.1);
+    if (sel) this.inkTicks(4, 4, w - 8, h - 8, this.alpha(T.goldHi, .42), 5, 2);
+    this.rect(r * .8, .8, w - r * 1.6, 1.1, this.grad(0, 0, w, 0, [[0, this.alpha(sel ? T.goldHi : st.hi, .85)], [1, 'rgba(255,255,255,0)']]), 0);
 
     // 2. 中部：牌名 + 增益胶囊（精准分格，绝不重叠）
     const midH = footY - artH;
@@ -530,155 +537,274 @@ module.exports = function install(UI) {
   };
 
   // ==================== 羽冠试炼典藏卡牌（翻面发牌 / 稀有度材质 / 流派标签 / 契约双区 / 金卡流光） ====================
-  P.cupTrialCardBack=function(w,h,r,kind){
-    const g=this.g,gold=kind==='金色',risk=kind==='契约',ink=gold?T.goldHi:risk?'#ff9b7d':T.cyan;
-    this.rect(1,5,w,h,'rgba(2,6,14,.46)',r);
-    this.rect(0,0,w,h,this.grad(0,0,w,h,gold?[[0,'#5a4520'],[.5,'#2f2516'],[1,'#151210']]:risk?[[0,'#442224'],[.5,'#25151b'],[1,'#120c13']]:[[0,'#223a50'],[.5,'#152739'],[1,'#0b1826']]),r);
-    g.save();this.YY.rr(g,0,0,w,h,r);g.clip();
-    g.strokeStyle=this.alpha(ink,.13);g.lineWidth=1;for(let i=-h;i<w+h;i+=10){g.beginPath();g.moveTo(i,h);g.lineTo(i+h,0);g.stroke();}
-    const halo=g.createRadialGradient(w*.5,h*.48,0,w*.5,h*.48,Math.max(w,h)*.52);halo.addColorStop(0,this.alpha(ink,gold?.34:.22));halo.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=halo;g.fillRect(0,0,w,h);
-    const ds=Math.min(w,h)*.26;g.save();g.translate(w*.5,h*.48);g.rotate(Math.PI/4);this.rect(-ds,-ds,ds*2,ds*2,'rgba(8,15,26,.5)',3,this.alpha(ink,.5),1.1);g.restore();
-    if(gold)this.icon('trophy',w*.5,h*.48,Math.min(w,h)*.26,T.goldHi);else if(risk)this.icon('bolt',w*.5,h*.48,Math.min(w,h)*.24,'#ff9b7d');else this.shuttle(w*.5,h*.48,Math.min(w,h)*.38,.92);
-    g.restore();this.rect(0,0,w,h,null,r,this.alpha(ink,gold?.8:.45),gold?1.5:1.1);
+  P.cupTrialCardBack = function (w, h, r, kind) {
+    const g = this.g, gold = kind === '金色', risk = kind === '契约', rare = kind === '珍藏' || kind === '招式进阶';
+    const ink = gold ? T.goldHi : risk ? '#ff9b7d' : rare ? T.gold : T.cyan;
+    this.rect(2, 6, w, h, 'rgba(2,6,14,.50)', r);
+    this.rect(0, 0, w, h, this.grad(0, 0, w, h,
+      gold ? [[0, '#624b22'], [.48, '#332717'], [1, '#14110f']]
+        : risk ? [[0, '#4c2327'], [.48, '#28151c'], [1, '#120b12']]
+          : [[0, '#253f57'], [.48, '#15283c'], [1, '#0a1624']]), r);
+    g.save(); this.YY.rr(g, 0, 0, w, h, r); g.clip();
+    // Diagonal metallic lattice
+    g.strokeStyle = this.alpha(ink, .12); g.lineWidth = 1;
+    for (let i = -h; i < w + h; i += 10) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); }
+    // Radial center aura
+    const halo = g.createRadialGradient(w * .5, h * .48, 0, w * .5, h * .48, Math.max(w, h) * .56);
+    halo.addColorStop(0, this.alpha(ink, gold ? .38 : .24)); halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo; g.fillRect(0, 0, w, h);
+    // Concentric filigree rings
+    const ringR = Math.min(w, h) * .35;
+    g.strokeStyle = this.alpha(ink, .22); g.lineWidth = 1;
+    g.beginPath(); g.arc(w * .5, h * .48, ringR, 0, TAU); g.stroke();
+    g.strokeStyle = this.alpha(ink, .12);
+    g.beginPath(); g.arc(w * .5, h * .48, ringR * 1.24, 0, TAU); g.stroke();
+    // Inner double-framed diamond medallion
+    const ds = Math.min(w, h) * .25;
+    g.save(); g.translate(w * .5, h * .48); g.rotate(Math.PI / 4);
+    this.rect(-ds - 3, -ds - 3, (ds + 3) * 2, (ds + 3) * 2, null, 4, this.alpha(ink, .26), .9);
+    this.rect(-ds, -ds, ds * 2, ds * 2, 'rgba(7,14,25,.66)', 3, this.alpha(ink, .62), 1.2);
+    g.restore();
+    if (gold) this.cupCrownEmblem(w * .5, h * .48, Math.min(w, h) * .30, T.goldHi);
+    else if (risk) this.icon('bolt', w * .5, h * .48, Math.min(w, h) * .24, '#ff9b7d');
+    else this.shuttle(w * .5, h * .48, Math.min(w, h) * .36, .94);
+    // Top glass edge sheen
+    g.fillStyle = this.grad(0, 0, 0, 26, [[0, 'rgba(255,255,255,.10)'], [1, 'rgba(255,255,255,0)']]);
+    g.fillRect(0, 0, w, 26);
+    g.restore();
+    this.rect(5, 5, w - 10, h - 10, null, Math.max(4, r - 3), this.alpha(ink, .24), .9);
+    this.inkTicks(6, 6, w - 12, h - 12, this.alpha(ink, gold ? .68 : .42), 7, 3);
+    this.rect(0, 0, w, h, null, r, this.alpha(ink, gold ? .86 : .52), gold ? 1.6 : 1.15);
   };
-  P.cupTrialCard=function(c,x,y,w,h,opt={}){
-    const g=this.g,Y=this.YY,st=TRIAL_STYLE[c.kind]||TRIAL_STYLE['球路'],ink=st.ink,hi=st.hi,gold=c.kind==='金色',rare=c.kind==='珍藏'||c.kind==='招式进阶',risk=c.kind==='契约';
-    const sel=!!opt.selected,pressed=!!opt.pressed,still=this.P.web?.reducedMotion?.(),r=Math.min(10,w*.06);
-    const dealAge=opt.dealAt!=null&&!still?Math.max(0,this.now-opt.dealAt):9,delay=opt.delay||0;
-    const slide=still?1:this.easeOut(clamp01((dealAge-delay)/.36)),flip=still?1:clamp01((dealAge-delay-.09)/.28);
-    const pickAge=!still&&opt.pickAt!=null?Math.max(0,this.now-opt.pickAt):9,pickPop=pickAge<.32?Math.sin((pickAge/.32)*Math.PI)*.035:0;
-    const dy=(pressed?1.5:0)-(sel?4:0)+(1-slide)*24,sx=Math.max(.05,Math.abs(Math.cos(flip*Math.PI)))*(1+pickPop),sy=(1+pickPop)*(.94+slide*.06);
-    const boosts=opt.synergyBoost,counts=opt.synergyCounts,willActivate=!!(boosts&&boosts.size);
-    g.save();g.translate(x+w/2,y+h/2+dy);g.rotate((1-slide)*(opt.spin??-.05));g.scale(sx,sy);g.translate(-w/2,-h/2);g.globalAlpha*=.25+slide*.75;
-    if(flip<.5){this.cupTrialCardBack(w,h,r,c.kind);g.restore();return;}
-    if(sel||gold||willActivate){
-      const glowCol=sel||willActivate?T.goldHi:ink;
-      const gl=g.createRadialGradient(w*.5,h*.45,0,w*.5,h*.45,Math.max(w,h)*.74);
-      gl.addColorStop(0,this.alpha(glowCol,sel?.30:gold?.16:.14));gl.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=gl;g.fillRect(-w*.14,-h*.12,w*1.28,h*1.24);
+
+  P.cupTrialCard = function (c, x, y, w, h, opt = {}) {
+    const g=this.g,Y=this.YY;
+    const st=c.roleColor&&c.tier!=null?{ink:c.roleColor,hi:this.mixHex(c.roleColor,'#ffffff',.48),
+      top:this.mixHex('#112335',c.roleColor,.30),mid:this.mixHex('#102032',c.roleColor,.12),bot:'#091525'}:TRIAL_STYLE[c.kind]||TRIAL_STYLE['球路'];
+    const {ink,hi}=st;
+    const gold = c.tier>=4||c.kind === '金色', rare = c.tier===3||c.kind === '珍藏' || c.kind === '招式进阶', risk = c.kind === '契约'||c.kind==='被动·契约';
+    const sel = !!opt.selected, pressed = !!opt.pressed, still = this.P.web?.reducedMotion?.(), r = Math.min(11, w * .065);
+    const dealAge = opt.dealAt != null && !still ? Math.max(0, this.now - opt.dealAt) : 9, delay = opt.delay || 0;
+    const slide = still ? 1 : this.easeOut(clamp01((dealAge - delay) / .36)), flip = still ? 1 : clamp01((dealAge - delay - .09) / .28);
+    const pickAge = !still && opt.pickAt != null ? Math.max(0, this.now - opt.pickAt) : 9;
+    const pickPop = pickAge < .32 ? Math.sin((pickAge / .32) * Math.PI) * .038 : 0;
+    const dy = (pressed ? 1.5 : 0) - (sel ? 4.5 : 0) + (1 - slide) * 24;
+    const sx = Math.max(.05, Math.abs(Math.cos(flip * Math.PI))) * (1 + pickPop), sy = (1 + pickPop) * (.94 + slide * .06);
+    const boosts = opt.synergyBoost, counts = opt.synergyCounts, willActivate = !!(boosts && boosts.size);
+
+    g.save();
+    g.translate(x + w / 2, y + h / 2 + dy);
+    g.rotate((1 - slide) * (opt.spin ?? -.05));
+    g.scale(sx, sy);
+    g.translate(-w / 2, -h / 2);
+    g.globalAlpha *= .25 + slide * .75;
+    if (flip < .5) { this.cupTrialCardBack(w, h, r, c.kind); g.restore(); return; }
+
+    // Outer ambient glow for selected, Gold, or synergy-activating cards
+    if (sel || gold || willActivate) {
+      const glowCol = sel || willActivate ? T.goldHi : ink;
+      const gl = g.createRadialGradient(w * .5, h * .44, 0, w * .5, h * .44, Math.max(w, h) * .78);
+      gl.addColorStop(0, this.alpha(glowCol, sel ? .34 : gold ? .20 : .16));
+      gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gl; g.fillRect(-w * .16, -h * .14, w * 1.32, h * 1.28);
     }
-    if(sel&&!still&&pickAge<.42){const pk=this.easeOut(pickAge/.42),pd=pk*6;g.save();g.globalAlpha*=(1-pk)*.76;this.rect(-pd,-pd,w+pd*2,h+pd*2,null,r+pd*.4,T.goldHi,2.2-pk*1.2);g.restore();}
-    this.rect(2,6,w,h,'rgba(2,6,14,.48)',r);
-    this.rect(0,0,w,h,this.grad(0,0,w*.65,h,[[0,sel?this.mixHex(st.top,T.gold,.18):st.top],[.48,st.mid],[1,st.bot]]),r);
-    const pad=Math.max(10,Math.min(14,w*.065)),headH=Math.round(Math.min(96,Math.max(66,h*.36)));
-    g.save();this.YY.rr(g,0,0,w,h,r);g.clip();
-    const wash=g.createRadialGradient(w*.76,headH*.52,0,w*.76,headH*.52,Math.max(w,h)*.56);
-    wash.addColorStop(0,this.alpha(ink,gold?.42:sel?.36:.26));wash.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=wash;g.fillRect(0,0,w,headH+26);
-    if(gold){
-      g.strokeStyle=this.alpha(T.goldHi,.10);g.lineWidth=1;
-      for(let i=-h;i<w+h;i+=14){g.beginPath();g.moveTo(i,h);g.lineTo(i+h,0);g.stroke();}
-      this.cupRays(w*.76,headH*.52,Math.max(w,h)*.48,.16,still?0:this.now*.18,T.goldHi);
-      if(!still)for(let i=0;i<5;i++){
-        const seed=((i*3571+17)%100)/100,u=(this.now*(.16+seed*.12)+seed)%1;
-        drawSpark(g,pad+(w-pad*2)*((i*37+19)%100/100),h-u*(h+10),2.2+seed*1.8,i%2?'#fff9e6':T.goldHi,Math.sin(u*Math.PI)*.42);
+    if (sel && !still && pickAge < .44) {
+      const pk = this.easeOut(pickAge / .44), pd = pk * 7;
+      g.save(); g.globalAlpha *= (1 - pk) * .80;
+      this.rect(-pd, -pd, w + pd * 2, h + pd * 2, null, r + pd * .4, T.goldHi, 2.3 - pk * 1.3);
+      g.restore();
+    }
+
+    // Card elevation shadow & main metallic enamel body
+    this.rect(2, 7, w, h, 'rgba(2,6,14,.52)', r);
+    this.rect(0, 0, w, h, this.grad(0, 0, w * .65, h, [
+      [0, sel ? this.mixHex(st.top, T.gold, .20) : st.top],
+      [.48, st.mid],
+      [1, st.bot],
+    ]), r);
+
+    const pad = Math.max(10, Math.min(14, w * .065)), headH = Math.round(Math.min(96, Math.max(66, h * .36)));
+    g.save(); this.YY.rr(g, 0, 0, w, h, r); g.clip();
+
+    // Header radial aura spotlight behind medallion
+    const wash = g.createRadialGradient(w * .76, headH * .52, 0, w * .76, headH * .52, Math.max(w, h) * .60);
+    wash.addColorStop(0, this.alpha(ink, gold ? .46 : sel ? .40 : .28));
+    wash.addColorStop(.6, this.alpha(ink, .08));
+    wash.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = wash; g.fillRect(0, 0, w, headH + 28);
+
+    // Rarity-specific surface textures & ambient particles
+    if (gold) {
+      g.strokeStyle = this.alpha(T.goldHi, .11); g.lineWidth = 1;
+      for (let i = -h; i < w + h; i += 14) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); }
+      this.cupRays(w * .76, headH * .52, Math.max(w, h) * .52, .20, still ? 0 : this.now * .18, T.goldHi);
+      if (!still) for (let i = 0; i < 6; i++) {
+        const seed = ((i * 3571 + 17) % 100) / 100, u = (this.now * (.16 + seed * .13) + seed) % 1;
+        drawSpark(g, pad + (w - pad * 2) * ((i * 37 + 19) % 100 / 100), h - u * (h + 10), 2.3 + seed * 2.1, i % 2 ? '#fff9e6' : T.goldHi, Math.sin(u * Math.PI) * .52);
       }
-    }else if(risk){
-      g.strokeStyle='rgba(255,120,96,.09)';g.lineWidth=1.2;
-      for(let i=-h;i<w+h;i+=16){g.beginPath();g.moveTo(i,0);g.lineTo(i+h*.55,h);g.stroke();}
-    }else{
-      g.strokeStyle=this.alpha(ink,.11);g.lineWidth=1;
-      g.beginPath();g.arc(w*.76,headH*.52,Math.min(w*.32,headH*.72),0,TAU);g.stroke();
-      g.beginPath();g.arc(w*.76,headH*.52,Math.min(w*.21,headH*.46),0,TAU);g.stroke();
+    } else if (risk) {
+      g.strokeStyle = 'rgba(255,120,96,.10)'; g.lineWidth = 1.25;
+      for (let i = -h; i < w + h; i += 15) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h * .55, h); g.stroke(); }
+      if (!still) for (let i = 0; i < 3; i++) {
+        const seed = ((i * 2113 + 7) % 100) / 100, u = (this.now * (.18 + seed * .12) + seed) % 1;
+        drawSpark(g, pad + (w - pad * 2) * ((i * 43 + 23) % 100 / 100), h - u * (h * .8), 1.8 + seed * 1.4, '#ffb09c', Math.sin(u * Math.PI) * .36);
+      }
+    } else {
+      g.strokeStyle = this.alpha(ink, .12); g.lineWidth = 1;
+      g.beginPath(); g.arc(w * .76, headH * .52, Math.min(w * .33, headH * .74), 0, TAU); g.stroke();
+      g.beginPath(); g.arc(w * .76, headH * .52, Math.min(w * .22, headH * .48), 0, TAU); g.stroke();
+      if (rare && !still) for (let i = 0; i < 3; i++) {
+        const seed = ((i * 1997 + 13) % 100) / 100, u = (this.now * (.16 + seed * .10) + seed) % 1;
+        drawSpark(g, pad + (w - pad * 2) * ((i * 53 + 11) % 100 / 100), h - u * (h * .7), 1.8 + seed * 1.4, hi, Math.sin(u * Math.PI) * .38);
+      }
     }
-    g.fillStyle=this.grad(0,0,0,26,[[0,'rgba(255,255,255,.11)'],[1,'rgba(255,255,255,0)']]);g.fillRect(0,0,w,26);
-    if(!still){
-      let su=-1;if(flip>=.5&&flip<1)su=(flip-.5)*2;else if(pickAge<.40)su=pickAge/.40;else if(gold||sel||rare||willActivate){const cy=((this.now+(opt.index||0)*.7)/(gold?3.1:4.2))%1;if(cy<.26)su=cy/.26;}
-      if(su>=0&&su<=1){const swx=-w*.35+su*w*1.7;g.fillStyle=this.grad(swx-26,0,swx+26,h,[[0,'rgba(255,255,255,0)'],[.5,this.alpha(gold||sel?T.goldHi:hi,pickAge<.40?.34:gold?.24:.15)],[1,'rgba(255,255,255,0)']]);g.fillRect(0,0,w,h);}
+
+    // Subtle top glass lip highlight
+    g.fillStyle = this.grad(0, 0, 0, 28, [[0, 'rgba(255,255,255,.12)'], [1, 'rgba(255,255,255,0)']]);
+    g.fillRect(0, 0, w, 28);
+
+    // Dynamic metallic foil sheen sweep
+    if (!still) {
+      let su = -1;
+      if (flip >= .5 && flip < 1) su = (flip - .5) * 2;
+      else if (pickAge < .42) su = pickAge / .42;
+      else if (gold || sel || rare || willActivate) {
+        const cy = ((this.now + (opt.index || 0) * .7) / (gold ? 3.0 : 4.1)) % 1;
+        if (cy < .26) su = cy / .26;
+      }
+      if (su >= 0 && su <= 1) {
+        const swx = -w * .35 + su * w * 1.7;
+        g.fillStyle = this.grad(swx - 28, 0, swx + 28, h, [
+          [0, 'rgba(255,255,255,0)'],
+          [.5, this.alpha(gold || sel ? T.goldHi : hi, pickAge < .42 ? .36 : gold ? .26 : .16)],
+          [1, 'rgba(255,255,255,0)'],
+        ]);
+        g.fillRect(0, 0, w, h);
+      }
     }
-    this.rect(0,0,w,3,this.grad(0,0,w,0,[[0,ink],[.62,this.alpha(hi,.75)],[1,'rgba(255,255,255,0)']]),0);
+    // Top luminous ribbon trim
+    this.rect(0, 0, w, 3.2, this.grad(0, 0, w, 0, [[0, ink], [.58, this.alpha(hi, .85)], [1, 'rgba(255,255,255,0)']]), 0);
     g.restore();
 
-    this.rect(0,0,w,h,null,r,sel?T.goldHi:gold?T.gold:willActivate?this.alpha(T.goldHi,.82):this.alpha(ink,rare||risk?.72:.46),sel?2:gold||willActivate?1.6:1.15);
-    if(gold||rare)this.inkTicks(4,4,w-8,h-8,this.alpha(sel?T.goldHi:ink,gold?.64:.36),7,3);
+    // Recessed inner channel + main frame + corner filigree brackets
+    this.rect(2.5, 2.5, w - 5, h - 5, null, Math.max(4, r - 2), this.alpha(sel ? T.goldHi : ink, gold ? .26 : .14), .8);
+    this.rect(0, 0, w, h, null, r,
+      sel ? this.grad(0, 0, w, h, [[0, '#fff7dc'], [.5, T.goldHi], [1, T.gold]])
+        : gold ? this.grad(0, 0, w, h, [[0, '#fff2c2'], [.5, T.gold], [1, T.goldLo]])
+          : willActivate ? this.alpha(T.goldHi, .86)
+            : this.alpha(ink, rare || risk ? .76 : .50),
+      sel ? 2.1 : gold || willActivate ? 1.7 : 1.2);
+    if (gold || rare || sel) this.inkTicks(4, 4, w - 8, h - 8, this.alpha(sel ? T.goldHi : ink, gold || sel ? .68 : .40), 7, 3);
 
-    // 1. 顶部区：类别签 + 角色/能耗微签 + 徽记圆章 + 牌名
-    const kindW=this.measure(c.kind,10,800)+13;
-    this.rect(pad,10,kindW,18,'rgba(6,13,24,.72)',4,this.alpha(ink,.55),.9);
-    this.rect(pad+1,12,2.5,14,ink,1);
-    this.text(c.kind,pad+7.5,19.4,10,hi,800,'left');
-
-    const iconR=Math.min(22,headH*.30,w*.125),ix=w-pad-iconR-2,iy=headH*.56;
-    if(sel){
-      this.circle(w-15,16,8,this.grad(w-23,8,w-7,24,[[0,T.goldHi],[1,T.goldLo]]),'rgba(58,42,16,.6)',1);
-      this.icon('check',w-15,16.4,10,'#3a2a10');
+    // 1. 顶部区：类别签 + 角色/能耗/点数微签 + 徽记圆章 + 牌名
+    if(c.tier>=3){
+      const glint=c.tier===6?this.grad(0,0,w,0,[[0,'#7cfbff'],[.5,'#ffe9af'],[1,'#ff9cea']]):ink;
+      this.rect(10,1,w-20,2.5,glint,1);
+      if(!still)this.inkSheen(1,1,w-2,h-2,{radius:r,period:c.tier>=4?2.2:3.8,alpha:.2});
     }
-    const subTag=c.role?{text:c.role,col:c.roleColor||T.goldHi}:c.cost>0?{text:c.cost+'能',col:T.cyan}:null;
-    if(subTag){
-      const rw=this.measure(subTag.text,9.5,800)+10,rx=pad+kindW+5;
-      if(rx+rw<=ix-iconR-6){
-        this.rect(rx,10,rw,18,this.alpha(subTag.col,.16),4,this.alpha(subTag.col,.60),.9);
-        this.text(subTag.text,rx+rw/2,19.4,9.5,subTag.col,800,'center');
+    const typeName=c.tier!=null?c.role+' · '+c.kind+(c.kind==='学招'?' '+c.cost+'能':''):c.kind;
+    const kindW = this.measure(typeName, 10, 800) + 14;
+    this.rect(pad, 10, kindW, 18, 'rgba(5,12,23,.78)', 4.5, this.alpha(ink, .62), .9);
+    this.rect(pad + 1, 12.5, 2.6, 13, ink, 1.3);
+    this.text(typeName, pad + 8, 19.4, 10, c.roleColor||hi, 800, 'left',w-pad*2-52);
+
+    const iconR = Math.min(31, headH * .355, w * .135), ix = w - pad - iconR - 2, iy = headH * .56;
+    if (sel) {
+      this.circle(w - 15, 16, 8.2, this.grad(w - 23, 8, w - 7, 24, [[0, '#fff7dc'], [.5, T.goldHi], [1, T.goldLo]]), 'rgba(58,42,16,.65)', 1);
+      this.icon('check', w - 15, 16.4, 10, '#3a2a10');
+    }
+    const subTag = c.tier!=null?null:c.price ? { text: c.price + '点', col: c.price === 3 ? T.goldHi : hi } : c.role ? { text: c.role, col: c.roleColor || T.goldHi } : c.cost > 0 ? { text: c.cost + '能', col: T.cyan } : null;
+    if (subTag) {
+      const rw = this.measure(subTag.text, 9.5, 850) + 11, rx = pad + kindW + 5;
+      if (rx + rw <= ix - iconR - 6) {
+        this.rect(rx, 10, rw, 18, this.alpha(subTag.col, .18), 4.5, this.alpha(subTag.col, .65), .9);
+        this.text(subTag.text, rx + rw / 2, 19.4, 9.5, subTag.col, 850, 'center');
       }
     }
-    this.circle(ix,iy,iconR+4,this.alpha(ink,.08),this.alpha(ink,.24),1);
-    this.circle(ix,iy,iconR,this.grad(ix-iconR,iy-iconR,ix+iconR,iy+iconR,[[0,this.alpha(ink,.28)],[1,'rgba(8,16,28,.78)']]),this.alpha(ink,.68),1.2);
-    if(Y.SKILLS?.[c.icon])this.skillIconTile(c.icon,ix,iy,iconR*1.44);
-    else this.icon(c.icon||'spark',ix,iy,iconR*1.04,gold?T.goldHi:hi);
 
-    const titleMaxW=Math.max(58,ix-iconR-pad-8);
-    let titleSize=Math.min(20,Math.max(13.5,w/9.5));
-    while(titleSize>12&&this.measure(c.name,titleSize,900)>titleMaxW)titleSize-=.5;
-    this.text(c.name,pad,headH*.69,titleSize,sel||gold?T.goldHi:T.text,900,'left',titleMaxW);
+    // Layered emblem medallion with halo + outer orbit ring
+    const medGlow = g.createRadialGradient(ix, iy, iconR * .2, ix, iy, iconR * 1.5);
+    medGlow.addColorStop(0, this.alpha(ink, gold || sel ? .36 : .22));
+    medGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = medGlow; g.fillRect(ix - iconR * 1.5, iy - iconR * 1.5, iconR * 3, iconR * 3);
+    this.circle(ix, iy, iconR + 4.2, this.alpha(ink, .08), this.alpha(ink, .28), 1);
+    this.circle(ix, iy, iconR, this.grad(ix - iconR, iy - iconR, ix + iconR, iy + iconR, [[0, this.alpha(ink, .32)], [1, 'rgba(6,14,25,.86)']]), this.alpha(gold ? T.goldHi : ink, .76), 1.3);
+    if (!require('./cup-illustrations').draw(this,c,ix,iy,iconR*1.9))this.icon(c.icon || 'spark', ix, iy, iconR * 1.04, gold ? T.goldHi : hi);
 
-    const sepY=headH+2;
-    g.fillStyle=this.grad(pad,sepY,w-pad,sepY,[[0,this.alpha(ink,.55)],[.6,this.alpha(hi,.24)],[1,'rgba(255,255,255,0)']]);
-    g.fillRect(pad,sepY,w-pad*2,1);
+    const titleMaxW = Math.max(58, ix - iconR - pad - 8);
+    let titleSize = Math.min(20, Math.max(13.5, w / 9.5));
+    while (titleSize > 10.5 && this.measure(c.name, titleSize, 900) > titleMaxW) titleSize -= .5;
+    this.text(c.name, pad, headH * .69, titleSize, sel || gold ? T.goldHi : T.text, 900, 'left', titleMaxW);
+
+    const sepY = headH + 2;
+    g.fillStyle = this.grad(pad, sepY, w - pad, sepY, [[0, this.alpha(ink, .62)], [.55, this.alpha(hi, .28)], [1, 'rgba(255,255,255,0)']]);
+    g.fillRect(pad, sepY, w - pad * 2, 1.1);
 
     // 3. 底部流派共鸣脚条（预留固定高度，绝不挤动正文）
-    const tags=c.tags||[],archs=Y.CupTrial?.archetypes;
-    const hasFooter=tags.length>0&&!!archs;
-    const footH=hasFooter?26:0,footY=h-footH;
+    const tags = c.tags || [], archs = Y.CupTrial?.archetypes;
+    const hasFooter = tags.length > 0 && !!archs || !!c.combo;
+    const footH = hasFooter ? 27 : 0, footY = h - footH;
 
-    // 2. 中部效果面板：嵌入式卡片质感 + 属性胶囊 / 契约双区
-    const bodyY=sepY+8,bodyH=Math.max(44,footY-bodyY-(hasFooter?6:10));
-    if(risk&&c.benefit&&c.cost){
-      const sH=Math.max(26,(bodyH-6)/2),cy2=bodyY+sH+6;
-      this.rect(pad,bodyY,w-pad*2,sH,'rgba(24,62,48,.42)',6,'rgba(158,228,184,.44)',.9);
-      this.rect(pad+1,bodyY+5,2.6,sH-10,T.green,1.2);
-      this.fitWrap('▲ '+c.benefit,pad+9,bodyY+11,w-pad*2-15,sH-8,T.green,{size:12,min:9.5,weight:750,lead:1.28});
-      this.rect(pad,cy2,w-pad*2,sH,'rgba(84,30,28,.44)',6,'rgba(255,150,139,.44)',.9);
-      this.rect(pad+1,cy2+5,2.6,sH-10,T.red,1.2);
-      this.fitWrap('▼ '+c.cost,pad+9,cy2+11,w-pad*2-15,sH-8,'#ffb8ac',{size:11.5,min:9.5,weight:700,lead:1.28});
-    }else{
-      const chips=statChips(c.stats),cH=chips.length?22:0;
-      const boxH=Math.max(32,bodyH-cH-(chips.length?4:0));
-      this.rect(pad,bodyY,w-pad*2,boxH,'rgba(6,14,24,.48)',6,this.alpha(ink,.22),.9);
-      this.rect(pad+1,bodyY+6,2.4,Math.max(6,boxH-12),this.alpha(ink,.72),1.2);
-      this.fitWrap(c.desc,pad+10,bodyY+10,w-pad*2-16,Math.max(20,boxH-12),gold?'#fff1d1':T.sub,{size:12.5,min:10,weight:650,lead:1.36});
-      if(chips.length){
-        let cx0=pad,chipY=bodyY+boxH+5;
-        for(const ch of chips){
-          const col=ch.good?T.green:T.red,cw0=this.measure(ch.text,9.5,800)+11;
-          if(cx0+cw0>w-pad+2)break;
-          this.rect(cx0,chipY,cw0,17,this.alpha(col,.15),4,this.alpha(col,.52),.85);
-          this.text(ch.text,cx0+cw0/2,chipY+8.8,9.5,col,800,'center');
-          cx0+=cw0+5;
+    // 2. 中部效果面板：嵌入式玻璃质感 + 属性胶囊 / 契约双区
+    const bodyY = sepY + 8, bodyH = Math.max(44, footY - bodyY - (hasFooter ? 6 : 10));
+    if (risk && c.benefit && c.cost) {
+      const sH = Math.max(26, (bodyH - 6) / 2), cy2 = bodyY + sH + 6;
+      this.rect(pad, bodyY, w - pad * 2, sH, this.grad(pad, bodyY, pad, bodyY + sH, [[0, 'rgba(26,68,52,.52)'], [1, 'rgba(14,38,32,.56)']]), 6, 'rgba(158,228,184,.48)', .95);
+      this.rect(pad + 1, bodyY + 5, 2.8, sH - 10, T.green, 1.4);
+      this.fitWrap('收益  ' + c.benefit, pad + 9, bodyY + 10, w - pad * 2 - 14, sH - 6, '#cbf7db', { size: 12.5, min: 9.5, weight: 750, lead: 1.22 });
+      this.rect(pad, cy2, w - pad * 2, sH, this.grad(pad, cy2, pad, cy2 + sH, [[0, 'rgba(92,32,30,.52)'], [1, 'rgba(46,16,20,.58)']]), 6, 'rgba(255,150,139,.48)', .95);
+      this.rect(pad + 1, cy2 + 5, 2.8, sH - 10, T.red, 1.4);
+      this.fitWrap('代价  ' + c.cost, pad + 9, cy2 + 10, w - pad * 2 - 14, sH - 6, '#ffc2b8', { size: 12.5, min: 9.5, weight: 700, lead: 1.22 });
+    } else {
+      const chips = c.tier!=null?[]:statChips(c.stats), cH = chips.length ? 22 : 0;
+      const boxH = Math.max(32, bodyH - cH - (chips.length ? 4 : 0));
+      this.rect(pad, bodyY, w - pad * 2, boxH,
+        this.grad(pad, bodyY, pad, bodyY + boxH, [[0, 'rgba(8,18,32,.62)'], [1, 'rgba(5,12,22,.72)']]),
+        6.5, this.alpha(ink, gold ? .36 : .24), .95);
+      this.rect(pad + 1, bodyY + 6, 2.6, Math.max(6, boxH - 12), this.alpha(ink, .82), 1.3);
+      const contentW = w - pad * 2 - 20;
+      const offset = 12;
+      this.fitWrap(c.desc, pad + 12, bodyY + offset, contentW, Math.max(20, boxH - offset + 1), gold ? '#fff4d8' : T.text, { size: 13.5, min: 10, weight: 650, lead: 1.3 });
+      if (chips.length) {
+        let cx0 = pad, chipY = bodyY + boxH + 5;
+        for (const ch of chips) {
+          const col = ch.good ? T.green : T.red, cw0 = this.measure(ch.text, 9.5, 800) + 12;
+          if (cx0 + cw0 > w - pad + 2) break;
+          this.rect(cx0, chipY, cw0, 17, this.alpha(col, .17), 4.5, this.alpha(col, .56), .85);
+          this.text(ch.text, cx0 + cw0 / 2, chipY + 8.8, 9.5, col, 800, 'center');
+          cx0 += cw0 + 5;
         }
       }
     }
 
-    // 底部流派共鸣条：显示实时进度（如 猛攻 1→2 激活 / 猛攻 2/4）
-    if(hasFooter){
-      g.save();this.YY.rr(g,0,0,w,h,r);g.clip();
-      g.fillStyle='rgba(5,11,20,.64)';g.fillRect(0,footY,w,footH);
-      g.fillStyle=willActivate?this.alpha(T.gold,.48):'rgba(154,205,240,.12)';g.fillRect(0,footY,w,1);
+    // 底部流派共鸣条：显示实时进度与归属流派
+    if (hasFooter) {
+      g.save(); this.YY.rr(g, 0, 0, w, h, r); g.clip();
+      g.fillStyle = 'rgba(4,10,19,.74)'; g.fillRect(0, footY, w, footH);
+      g.fillStyle = willActivate ? this.alpha(T.gold, .54) : 'rgba(154,205,240,.14)'; g.fillRect(0, footY, w, 1);
       g.restore();
-      let tx=pad,ty=footY+footH/2+.3;
-      for(const tid of tags.slice(0,2)){
-        const ar=archs[tid];if(!ar)continue;
-        const wt=boosts?.has(tid),cur=counts?(counts[tid]||0):null;
-        const next=cur!=null?cur+1:null,goal=next!=null?(next<=2?2:4):null;
-        const lb=wt?'✦ '+ar.short+(next===4?'满阶':'激活'):cur!=null?ar.short+' '+next+'/'+goal:ar.short;
-        const fz=9.5,tw=this.measure(lb,fz,800)+12;
-        if(tx+tw>w-pad+2)break;
-        const col=wt?T.goldHi:ar.color;
-        this.rect(tx,ty-8.5,tw,17,this.alpha(wt?T.gold:ar.color,wt?.26:.14),4,this.alpha(col,wt?.85:.45),.85);
-        this.text(lb,tx+tw/2,ty,fz,col,800,'center');
-        tx+=tw+5;
+      let tx = pad, ty = footY + footH / 2 + .3;
+      if(c.combo){
+        const done=!c.combo.missing.length,tone=done?T.green:T.goldHi;
+        const title=c.combo.name+'  '+c.combo.next+'/'+c.combo.ids.length+(done?' · 集齐':'');
+        this.text(title,w-pad,ty,10.5,tone,850,'right',w-2*pad-30);
+        if(c.direction)this.text(archs[c.direction].short,pad,ty,10,archs[c.direction].color,800,'left',26);
+      }
+      for (const tid of c.combo?[]:tags.slice(0, 2)) {
+        const ar = archs[tid]; if (!ar) continue;
+        const wt = boosts?.has(tid), cur = counts ? (counts[tid] || 0) : null;
+        const next = cur != null ? cur + 1 : null, goal = next != null ? (next <= 2 ? 2 : 4) : null;
+        const isDir = c.direction === tid;
+        const lb = c.tier!=null?ar.short+(isDir?' '+next+(next===2?' · 共鸣':' ✓'):''):c.price ? ar.short + (isDir ? ' ✓' : '') : wt ? ar.short + (next === 4 ? ' 升级' : ' 激活') : cur != null ? ar.short + (cur >= 4 ? ' 已满' : ' ' + next + '/' + goal) : ar.short;
+        const fz = 9.5, tw = this.measure(lb, fz, 800) + 14;
+        if (tx + tw > w - pad + 2) break;
+        const col = wt ? T.goldHi : ar.color;
+        this.rect(tx, ty - 8.5, tw, 17, this.alpha(wt ? T.gold : ar.color, wt || isDir ? .26 : .14), 4.5, this.alpha(col, wt || isDir ? .88 : .48), .9);
+        this.text(lb, tx + tw / 2, ty, fz, col, 800, 'center');
+        tx += tw + 5;
       }
     }
-    if(opt.dim){g.fillStyle='rgba(5,11,20,.18)';this.YY.rr(g,0,0,w,h,r);g.fill();}
+    if (opt.dim) { g.fillStyle = 'rgba(5,11,20,.20)'; this.YY.rr(g, 0, 0, w, h, r); g.fill(); }
     g.restore();
   };
 };

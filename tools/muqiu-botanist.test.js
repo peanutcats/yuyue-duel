@@ -231,7 +231,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
 
 test('every second-stage skill uses the same gold-ring availability on both courts',()=>{
   const holders={huichao:'rewind',hongxian:'tether',yueliang:'orbit',dangteng:'vineBow',dixia:'schoolRoll'};
-  const devices={shensuo:'pole',xuanpai:'spin',youyou:'yoyo',jindou:'cloudRest',fanlun:'paperStage',jiaoyan:'paperPuppet'};
+  const devices={shensuo:'pole',xuanpai:'spin',youyou:'yoyo',jindou:'cloudRest',fanlun:'paperStage',...Y.assistKinds};
   for(const c of Y.CHARS)for(const id of c.acts)for(const mode of ['2d','3d']){
     const m=Y.createMatch({courtMode:mode,skills:[Y.skillSet(c.id,[id,c.acts.find(a=>a!==id)]),null]}),p=m.players[0];
     m.phase='rally';p.energy=100;incoming(m,p);
@@ -239,6 +239,10 @@ test('every second-stage skill uses the same gold-ring availability on both cour
     if(!Y.SKILLS[id].recast&&id!=='fanshe')continue;
     const ent=(k,extra={})=>m.addEnt(k,0,p.x,1,5,{age:1,...extra});
     if(holders[id])m.shuttle.ctl={k:holders[id],o:0,t:.4};
+    else if(id==='youyou'&&mode==='2d'){
+      ent('reel',{stroke:m.hitCount,open:true});
+      Object.assign(m.shuttle,{live:true,held:false,x:p.dir,netHit:false,crossedNet:true,lastHitter:p.idx});
+    }
     else if(devices[id])ent(devices[id],{ph:0,...(['fanlun','jiaoyan'].includes(id)?{n:2}:{})});
     else if(['jibei','yimo','yipai','bianpai','jieli_jump','dianbu'].includes(id)){
       ent('newskill',{sid:id,n:2});if(id==='jieli_jump')p.onGround=false;
@@ -257,6 +261,10 @@ test('every second-stage skill uses the same gold-ring availability on both cour
     else if(id==='xingmen')ent('gate',{pair:0});
     else if(id==='xingyin')p.cnt.garden.vines={order:[...'CDF'],placed:1,spent:0};
     else if(id==='luchao')ent('specimen',{sid:id,recipe:'cannon',stage:2,followUp:true});
+    else if(id==='feisuo')p.cnt.circus={trapeze:{ax:p.x,ay:3.8,az:0,sx:p.x,sy:.4,sz:0,tx:p.x+2,tz:0,t:.6,T:1.15}};
+    else if(id==='fuzhi'){ent('clone');if(mode==='3d'){assert.equal(Y.skillFollowUpAvailable(m,p,id),false);continue;}}
+    else if(id==='caiqiu')ent('circusGlobe',{kicks:3,kickCd:0});
+    else if(id==='huoquan')ent('circusHoop',{n:4,max:4,moves:2});
     else assert.fail('Missing follow-up fixture for '+id);
     p.energy=0;assert.ok(Y.skillFollowUpAvailable(m,p,id),mode+' '+id);
     m.phase='point';assert.equal(Y.skillFollowUpAvailable(m,p,id),false,id+' between points');

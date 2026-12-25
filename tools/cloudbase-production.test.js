@@ -16,7 +16,36 @@ function native(version) {
   return { getAccountInfoSync: () => ({ miniProgram: { envVersion: version } }) };
 }
 
-test('mini game boots with version-based networking and isolated local progress', () => {
+test('ordinary builds keep develop and trial leaderboards out of production', async t => {
+  const { loadGame } = require('./wechat-test-harness');
+  assert.equal(config.cloud.service, 'yuyue-prod');
+  for (const version of ['develop', 'trial', 'release']) {
+    const calls = [];
+    const h = loadGame({ firstVisit: true, wxOverrides: {
+      ...native(version),
+      cloud: {
+        init() {},
+        async callContainer({config, header, path, method}) {
+          calls.push([config.env, header['X-WX-SERVICE'], method, path]);
+          return {statusCode:200, data:{kind:path.split('/').pop(), rows:[], total:0}};
+        },
+      },
+    } });
+    t.after(() => h.app.destroy());
+    const {app} = h;
+    const [env, service] = version === 'release' ? ['useful-albatross-d6ejnj7ac8f66fb','yuyue-prod'] : ['prod-d9g91zv98490ac83f','yuyue-dev'];
+    assert.equal(app.net.config.cloud.service, service, version);
+    assert.equal(app.account.config.storagePrefix, version === 'release' ? undefined : 'development:');
+    for (const scope of ['season','all']) for (const kind of ['match','cup']) {
+      await app.ui.loadRankings(kind, scope);
+      assert.equal(app.ui.rankPage.data.kind, kind);
+    }
+    const paths = ['season/match','season/cup','leaderboard/match','leaderboard/cup'];
+    assert.deepEqual(calls, paths.map(path=>[env,service,'GET','/api/account/'+path]), version);
+  }
+});
+
+test('explicit test builds isolate local progress and never redirect release traffic', () => {
   const { loadGame } = require('./wechat-test-harness');
   const storage = new Map([['yuyue.settings', '{"original":true}']]);
   const development = loadGame({ storage, wxOverrides: native('develop'), productionPreview: false });
@@ -52,17 +81,26 @@ test('mini game boots with version-based networking and isolated local progress'
   }
 });
 
-test('production verification sends native login and matchmaking to the same deployed game service', async t => {
+for (const [version, productionPreview, env, service, wsService, prefix] of [
+  ['trial', undefined, 'prod-d9g91zv98490ac83f', 'yuyue-dev', 'yuyue-dev', 'development:'],
+  ['trial', 'production', 'useful-albatross-d6ejnj7ac8f66fb', 'yuyue-prod', 'yuyue-prod', 'cloudbase-production-check:'],
+  ['release', {preview:false,matchService:'yuyue-match'}, 'useful-albatross-d6ejnj7ac8f66fb', 'yuyue-prod', 'yuyue-match', ''],
+  ['develop', {preview:false,matchService:'yuyue-match'}, 'prod-d9g91zv98490ac83f', 'yuyue-dev', 'yuyue-dev', 'development:'],
+]) test(`${version} sends login to ${service} and matchmaking to ${wsService}`, async t => {
   const { loadGame } = require('./wechat-test-harness');
   const calls = [];
-  let onMessage;
-  const game = loadGame({ productionPreview: 'production', wxOverrides: {
-    ...native('trial'),
+  let onMessage, inits=0;
+  const game = loadGame({
+    productionPreview, showAnnouncement: true,
+    storage: new Map([[prefix+'yuyue.courtGuide.v3', '{"seen":true,"required":false}']]),
+    wxOverrides: {
+    ...native(version),
     login({ success }) { success({ code: 'test-code' }); },
     cloud: {
-      init() {},
+      init() { inits++; },
       async callContainer({ config, header, path }) {
         calls.push([config.env, header['X-WX-SERVICE'], path]);
+        if (path === '/api/announcement') return {statusCode:200,data:{ok:true}};
         return { statusCode: 200, data: {
           token: 'test-session', user: { id: 'YYTEST', nickname: '验收账号' },
           revision: 1, save: game.YY.CloudSave.clean(null),
@@ -87,11 +125,13 @@ test('production verification sends native login and matchmaking to the same dep
     },
   } });
   t.after(() => game.app.destroy());
+  assert.equal(inits,0);
   await game.app.startMatchmaking();
+  assert.equal(inits,1,'HTTP and WebSocket share the CloudBase initialization');
   assert.equal(game.app.net.queueToken, 'test-ticket');
   assert.deepEqual(calls, [
-    ['useful-albatross-d6ejnj7ac8f66fb', 'yuyue-prod', '/api/account/login'],
-    ['useful-albatross-d6ejnj7ac8f66fb', 'yuyue-prod', '/ws'],
+    [env, service, '/api/account/login'],
+    [env, wsService, '/ws'],
   ]);
 });
 
@@ -157,8 +197,11 @@ test('real PostgreSQL preserves revision transactions and migrates account snaps
   await store.pool.query(`CREATE SCHEMA "${schema}"`);
   const openid = 'case-Sensitive';
   const account = {
-    openid, user: { id: 'YYEXISTING', nickname: '小羽，"原存档"', avatarUrl: '' },
-    revision: 12, save: { v: 1, profile: {} }, updatedAt: '2026-12-06T10:00:00.000Z',
+    openid, user: { id: 'YYEXISTING', nickname: '小羽，"原存档"', avatarUrl: 'https://thirdwx.qlogo.cn/mmopen/test/132' },
+    revision: 12, save: { v: 1, profile: {
+      sel: { char: 'pupil' },
+      tournament: { records: { rookie: { played: 9, wins: 9, crowns: { trial: 1 } } }, progress: { best: 9, braveBest: 5 } },
+    } }, updatedAt: '2026-12-06T10:00:00.000Z',
     history: [{ revision: 11, save: { v: 1, profile: {} } }],
   };
   const data = Buffer.from(JSON.stringify(account));
@@ -179,6 +222,7 @@ test('real PostgreSQL preserves revision transactions and migrates account snaps
   assert.equal(await store.read(openid.toLowerCase()), null);
   assert.equal((await importAccounts(store, csv, { expectedRows: 1, apply: true })).inserted, 0);
 
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-17T10:00:00+08:00')});
   const accounts = new Accounts({ store, exchange: async () => ({ openid, key: 'test-session' }) });
   const login = await accounts.login('test-code');
   assert.equal(login.user.id, account.user.id);
@@ -186,6 +230,17 @@ test('real PostgreSQL preserves revision transactions and migrates account snaps
   await store.recordRankedMatch('a'.repeat(32),openid,'opponent');
   const standings=await accounts.leaderboard('match',login.user.id);
   assert.equal(standings.me.wins,1);assert.equal(standings.me.games,1);
+  assert.equal(standings.me.avatarUrl, account.user.avatarUrl);
+  assert.equal(standings.me.char, 'pupil');
+  assert.equal((await accounts.seasonPage('match',login.user)).me.wins,1);
+  const cup = (await accounts.leaderboard('cup', login.user.id)).me;
+  assert.deepEqual((await accounts.seasonPage('cup',login.user)).me,cup);
+  assert.equal(cup.formatCrowns.trial, 1);
+  assert.equal(cup.seriesCrowns.rookie, 1);
+  assert.equal(cup.braveBest, 5);
+  assert.deepEqual(cup.trialBySeries.rookie, { best: 9, passes: 1, braveBest: 0, bravePasses: 0 });
+  assert.deepEqual(cup.trialBySeries.open, { best: 0, passes: 0, braveBest: 0, bravePasses: 0 });
+  assert.equal(cup.points, 9 + 9 + 15);
   assert.equal(login.revision, 12);
   assert.equal((await accounts.authenticate(login.token)).openid, openid);
   const results = await Promise.allSettled([1, 2].map(bgm => accounts.write({ openid }, {

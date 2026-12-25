@@ -69,7 +69,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
     assert.equal(m.shuttle.shot,'smash');assert.equal(m.pred.netHit,false);
     advance(m,1);assert.ok(!m.entOf('paperCart',seat));assert.ok(!m.entOf('paperStage',seat));
   });
-  test(tag+' puppet automatically returns two legal arrivals, with no manual strike and no third hit',()=>{
+  test(tag+' puppet only intercepts during an open window or a timed stage flip',()=>{
     const m=match(mode,'linyu',['jiaoyan','fanlun'],seat),p=m.players[seat],s=m.shuttle;
     cast(m,p,'jiaoyan',direction(.15));const doll=m.entOf('paperPuppet',seat);
     const incoming=()=>feed(m,p,doll.x+p.dir*.32,doll.y+1.45,doll.z);
@@ -79,6 +79,11 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
     }
     if(mode==='3d'){incoming();s.z+=1.65;assert.equal(m.skShuttle({...s}),false);}
     assert.equal(state().charges,2);incoming();s.isServe=true;
+    assert.equal(m.skShuttle({...s}),false,'placement alone does not block');
+    p.energy=p.skillCd=0;assert.ok(m.useSkill(p,0));assert.equal(state().label,'截击中');
+    advance(m,.43);assert.equal(m.skShuttle({...s}),false,'early command misses');
+    assert.equal(state().charges,2);p.skillCd=0;assert.equal(m.useSkill(p,0),false);
+    advance(m,.48);assert.ok(m.useSkill(p,0));assert.equal(p.energy,0);
     assert.ok(m.skShuttle({...s}));assert.equal(s.skillTag,'jiaoyan');assert.equal(state().charges,1);
     assert.equal(m.skShuttle({...s}),false);assert.equal(doll.n,1);
     m.skReset(false);assert.equal(doll.n,1);
@@ -93,7 +98,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
   test(tag+' low contact at the net brushes over from the actual contact position',()=>{
     const m=match(mode,'linyu',['jiaoyan','fanlun'],seat),p=m.players[seat];
     cast(m,p,'jiaoyan',direction(1));
-    feed(m,p,p.side*.15,.38,0);
+    feed(m,p,p.side*.15,.38,0);p.skillCd=p.energy=0;assert.ok(m.useSkill(p,0));
     assert.ok(m.skShuttle({...m.shuttle}));
     assert.equal(m.shuttle.shot,'net');assert.equal(m.pred.netHit,false);
     assert.ok(m.pred.landX*p.dir>0&&m.pred.landX*p.dir<2);
@@ -103,22 +108,26 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
     cast(m,p,'jiaoyan',direction(.1));const doll=m.entOf('paperPuppet',seat);
     const incoming=()=>feed(m,p,doll.x+p.dir*(.32+1.2),doll.y+1.25,doll.z);
     incoming();assert.equal(m.skShuttle({...s}),false);
-    p.skillCd=p.energy=0;assert.ok(m.useSkill(p,1));assert.equal(doll.n,2);advance(m,.95);
+    p.skillCd=p.energy=0;assert.ok(m.useSkill(p,1,{aim:{x:0,y:1}}));assert.ok(doll.air);assert.equal(doll.n,2);advance(m,.95);
     p.x=doll.x;p.z=doll.z;cast(m,p,'tianan',direction(.1));advance(m,.32);assert.ok(doll.rider);
     for(const [depth,type] of [[5.5,'drop'],[1.5,'clear']]){
-      opp.x=opp.side*depth;incoming();assert.ok(m.skShuttle({...s}));assert.equal(s.shot,type);assert.equal(m.pred.netHit,false);
+      opp.x=opp.side*depth;incoming();p.skillCd=0;doll.age+=1;assert.ok(m.useSkill(p,1));assert.ok(m.skShuttle({...s}));assert.equal(s.shot,type);assert.equal(m.pred.netHit,false);
       assert.ok(type==='drop'?Math.abs(m.pred.landX)<2:Math.abs(m.pred.landX)>4.5);
     }
     assert.equal(doll.n,0);
   });
 }
-test('fresh and returning players can select both characters',t=>{
+test('tournament achievements unlock both characters and then both can be selected',t=>{
   const h=loadGame();t.after(()=>h.app.destroy());const {app,YY:U}=h;
+  assert.equal(U.Profile.has('char','linyu'),false);assert.equal(U.Profile.has('char','muqiu'),false);
+  U.Profile.d.tournament.progress.riskBoss=3;
+  U.Profile.d.tournament.progress.champions=['dingding','canglan','lingfeng'];
+  assert.deepEqual([...U.Profile.syncCupChars()].sort(),['linyu','muqiu']);
   for(const id of ['linyu','muqiu']){
     app.show('team');app.teamPeek=id;h.click('char-use');assert.equal(app.myChar(),id);
     app.startAI('normal');assert.equal(app.match.players[0].passive,U.char(id).passive);app.quit();
   }
-  const old=JSON.parse(JSON.stringify(U.Profile.d));old.chars=['dingding'];U.Profile.load(old);
+  const old=JSON.parse(JSON.stringify(U.Profile.d));old.chars=['dingding'];delete old.rosterV;U.Profile.load(old);
   assert.ok(['linyu','muqiu'].every(id=>U.Profile.d.chars.includes(id)));
 });
 
@@ -127,7 +136,7 @@ for(const mode of ['2d','3d'])test(mode+' puppet prepares for an incoming cork a
   const e=m.addEnt('paperPuppet',0,-3,0,16,{dir:p.dir,sid:'jiaoyan',n:2,z:.25});
   feed(m,p,-1.1,1.55,.25);s.vx=-8;s.vy=0;m.skStep(.05);
   assert.ok(e.poise>0&&Number.isFinite(e.aimX));
-  feed(m,p,-2.45,2.05,.25);assert.ok(m.skShuttle({...s}));
+  feed(m,p,-2.45,2.05,.25);assert.ok(m.useSkill(p,0));assert.ok(m.skShuttle({...s}));
   assert.equal(e.n,1);assert.equal(e.strike.type,s.shot);
   assert.deepEqual([e.strike.x,e.strike.y,e.strike.z],[s.x,s.y,s.z||0]);
   assert.ok(Math.abs(e.strike.dx*s.vy-e.strike.dy*s.vx)<1e-5);
@@ -142,7 +151,7 @@ for(const mode of ['2d','3d'])test(mode+' puppet checks the actual outgoing flig
     const m=match(mode,'linyu',['jiaoyan','fanlun'],seat),p=m.players[seat],s=m.shuttle;
     m.env={wind:wind*p.dir};m.sk.netUp=netUp;cast(m,p,'jiaoyan');
     const doll=m.entOf('paperPuppet',seat);doll.x=x*p.side-.32*p.dir;doll.z=1.35;
-    feed(m,p,x*p.side,y,1.35);const old={...s},before=m.hitCount;
+    feed(m,p,x*p.side,y,1.35);p.skillCd=0;assert.ok(m.useSkill(p,0));const old={...s},before=m.hitCount;
     const prev={...s,x:s.x+p.dir*.018};
     if(!m.skShuttle(prev)){
       declines++;assert.deepEqual(s,old);assert.equal(doll.n,2);assert.equal(m.hitCount,before);continue;

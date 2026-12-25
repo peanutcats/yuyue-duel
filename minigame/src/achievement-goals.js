@@ -50,12 +50,19 @@ module.exports=function(app,Y) {
     }
     const level=t.metric?.match(/^(easy|normal|hard|nightmare)Wins$/)?.[1]||'easy';
     let hero=t.hero;
-    if(t.metric==='heroes')hero=Y.CHARS.find(c=>!J.data.heroes[c.id]?.games)?.id;
-    if(hero)Y.Profile.choose('char',hero);
+    const owned=Y.Profile.playableChars();
+    if(t.metric==='heroes')hero=owned.find(k=>!J.data.heroes[k]?.games)||Y.CHARS.find(c=>!J.data.heroes[c.id]?.games)?.id;
+    if(hero&&!Y.Profile.choose('char',hero)){
+      this.teamPeek=hero;
+      this.teamFilter='全部';
+      this.show('team');
+      this.ui.promptUnlockCharacter(hero,{onUnlocked:()=>this.goToAchievement(id)});
+      return true;
+    }
     let opp='random';
     if(t.metric==='rivals'){
       opp=Y.CHARS.find(c=>!J.data.rivals.includes(c.id)&&c.id!==this.myChar())?.id||Y.CHARS.find(c=>!J.data.rivals.includes(c.id))?.id||'random';
-      if(opp===this.myChar())Y.Profile.choose('char',Y.CHARS.find(c=>c.id!==opp).id);
+      if(opp===this.myChar())Y.Profile.choose('char',owned.find(k=>k!==opp));
     }
     this.quick={level,opp,kit:null};
     if(['seal','linked','dual'].includes(t.metric))this.settings.skills=true;

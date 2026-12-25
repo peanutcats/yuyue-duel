@@ -4,7 +4,23 @@
 (function (G) {
   'use strict';
   const YY = (G.YY = G.YY || {});
-  YY.PHYSICS_VERSION = 78;
+  YY.cleanCourtMode = ()=>'2d';
+  YY.createMatch = opt=>new YY.Match({...opt,courtMode:'2d'});
+  YY.createAI = (m,...args)=>new YY.AI(m,...args);
+  YY.skillDescription = id=>YY.SKILLS[id]||null;
+  YY.courtStick = (x, y) => {
+    const d = Math.hypot(x, y);
+    if (!Number.isFinite(d) || d <= .14) return { x: 0, y: 0 };
+    const travel=YY.clamp((d-.14)/.72,0,1);
+    // Fine net steps near centre, full sideline sprint at the outer rim.
+    // Remove tiny cross-axis drift on straight pushes. Radial strength is
+    // preserved, so sliding onto a diagonal never adds speed.
+    const straighten=v=>v*YY.clamp((Math.abs(v)/d-.055)/.105,0,1);
+    x=straighten(x);y=straighten(y);
+    const k=(.081+.919*travel*(.70+.30*travel))/Math.hypot(x,y);
+    return { x: x * k, y: y * k };
+  };
+  YY.PHYSICS_VERSION = 86;
   YY.matchFrameRates = Object.freeze([60, 90, 120]);
   YY.matchFrameRate = value => YY.matchFrameRates.includes(value) ? value : 120;
   YY.nextFrameDue = (due, now, rate) => {
@@ -12,13 +28,15 @@
     return due + (1 + Math.floor(Math.max(0, now + 1 - due) / period)) * period;
   };
   YY.starGate = Object.freeze({ minSpacing:4, netClearance:1.2, minHeight:1.3, radius:.62, rearmRadius:.76, transitTime:.4, absorbTime:.09, exitSpeed:.88 });
-  YY.starGravity = Object.freeze({ active: 1.5, pulse: .65, invert: .7, ceiling: 6.6, drain: 6 });
-  YY.zhuzhuRules = Object.freeze({ recall: 2, slide: .27, conceal: .50 });
+  YY.starGravity = Object.freeze({ active: 1.5, prepaid: .5, pulse: .65, invert: .7, ceiling: 6.6, drain: 6 });
+  YY.zhuzhuRules = Object.freeze({ recall: 2, slide: .27, conceal: .26 });
   YY.yunhengRules = Object.freeze({
     cache: Object.freeze({ max: 3, energy: 3, speed: 15, high: 2.45, low: .65 }),
     fog: Object.freeze({ height: 2.35, lowered: 1.85, shortfall: 1 }),
     counter: Object.freeze({ cacheLimit: 2, stamina: 5, perCache: 5, absorbEnergy: 4 }),
   });
+  YY.assistRules = Object.freeze({window:.42, interval:.9});
+  YY.assistKinds = Object.freeze({jiaoyan:'paperPuppet', haomao:'mini', yueqiu:'appoint', jiezou:'teacherEcho'});
   YY.miniGuard=Object.freeze({life:12,returns:3,warm:.30,reach:1.12,vertical:1.10,lane:1.0,hop:.72,follow:.44});
   YY.sketchRules = Object.freeze({
     life: 12, cooldown: 3.2, window: 3,
@@ -36,6 +54,33 @@
   YY.ribbonInPosition = (p, field, spatial) => p.side*p.x>=0 && p.side*p.x<=YY.ranranRules.forecourt &&
     (!spatial || Math.abs((p.z||0)-field.z)<=field.width);
   YY.siphonVine=Object.freeze({window:4,life:12,radius:2.85,minHeight:.16});
+  YY.circusRules = Object.freeze({
+    side: Object.freeze({rideMove:1.24, hoopUses:3, ballStamDrain:10, kickReach:1.02, kickWindup:.075, kickDuration:.34}),
+    encore: Object.freeze({
+      max: 3, movePer: .06, accelPer: .08, reachPer: .04,
+      energy: 5, stamina: 6, cap: 5,
+      finaleDur: 7.5, refund: 8, finaleStamina: 10, finalePace: 1.18, finaleFlamePace: 1.28,
+      window: 1.8,
+    }),
+    trapeze: Object.freeze({
+      dur: .92, span: 3.6, arcH: 1.15, reach: 1.25, timing: 1.2,
+      flipSpeed: 8.8, flipUp: 5.2, sweetLo: .18, sweetHi: .78,
+      sweetEnergy: 6, sweetHover: .85, hitHover: .35,
+      acroPace: 1.12, acroSmashCost: .65, globeRefund: 4,
+    }),
+    globe: Object.freeze({
+      life: 14, radius: 1.0, ballRadius: .34, rideMove: 1.30, rideAccel: 1.45, rideLift: .66, rideReach: 1.12,
+      jumpBoost: 1.26, kicks: 3, kickCd: .45, kickSpeed: 11.2,
+      tossRadius: 1.65, tossHeight: 2.25, guardRadius: 1.15, guardHeight: 1.55, guardUses: 2,
+      burnDur: 5.5, burnSpeed: 1.25, burnRadius: 1.25, followPace: 1.10,
+    }),
+    hoop: Object.freeze({
+      life: 12, uses: 4, moves: 2, radius: 1.48, width3D: 1.65,
+      dashDur: 1.25, dashMove: 1.32, dashSwing: .72, dashCd: .75, dashStamina: 10,
+      flameBladeDur: 2.5,
+      ballBoost: 1.22, ballStamDrain: 12, ballRecoil: 3.4, burnSlowDur: .9, burnSlowMul: .78,
+    }),
+  });
   YY.mouthFlowerBite = Object.freeze({radius:.83, height:.52, bind:.65, slow:1.5, speed:.65, recoil:.18});
   YY.mouthFlowerLife = Object.freeze({sprout:.28, mature:8, rootDelay:2.5, rootLife:12, bites:3});
   YY.mouthFlowerGrowth = e => Math.min(1, Math.max(0, (e.age - YY.mouthFlowerLife.sprout) /
@@ -84,7 +129,7 @@
     LINE_TOL: 0.05,     // 压线容差
 
     G: 9.8,
-    DRAG: 0.08,         // 二次阻力系数，终端速度约 11 m/s
+    DRAG: 1 / 4.6,      // 羽毛球真实二次阻力系数（气动特征长度 4.6 m，终端速度约 6.71 m/s）
     DT: 1 / 120,
 
     SHOULDER: 1.42,     // 肩高
@@ -98,10 +143,14 @@
     JUMP_V: 4.4, JUMP_V_LOW: 2.7,
     X_NEAR: 0.45, X_FAR: 7.3,  // 离网可站位范围
 
+    ENERGY_START: 10, ENERGY_MAX: 100, ENERGY_RETURN: 2, ENERGY_PERFECT: 1, ENERGY_SAVE: 2, ENERGY_RETURN_CAP: 10,
+    ENERGY_WIN: 3, ENERGY_LOSS: 5, ENERGY_PER_STAMINA: 2, ENERGY_OVERFLOW_STAM_CAP: 10,
+    ENERGY_RALLY_RATE: .5, ENERGY_RALLY_CAP: 2, ENERGY_SMASH: 1, ENERGY_FORCED_ERROR: 1,
+    ENERGY_ASSIST_MULTIPLIER: .5,
+
     // 体力：跨分持续博弈的核心资源。单回合可承受更流畅的跑动与多拍对抗，但每分间恢复克制，
     // 逼迫玩家在抢攻爆发、拉高远回气与调度消耗对手之间做出取舍。
     // 体力低于 STAM_FRESH 进入气喘，低于 STAM_LOW 进入力竭，移动/起跳/扣杀威力显著下降。
-    ENERGY_MAX: 100, ENERGY_RETURN: 3, ENERGY_PERFECT: 2, ENERGY_SAVE: 3, ENERGY_WIN: 4, ENERGY_LOSS: 13,
     STAM_MAX: 100, JUMP_COST: 6.5, SMASH_COST: 10.5, STAM_REGEN: 5.5, STAM_DELAY: 0.65,
     STAM_RUN: 0.70,     // 冲刺跑动：超过慢步速度的部分，每 (m/s) 每秒消耗
     STAM_JOG: 1.85,     // 慢步/碎步调整：低于此速度移动不消耗体力
@@ -127,13 +176,21 @@
     JUMP_BUFFER: 0.14,  // 即将落地 / 落地缓冲期间保留一次起跳输入
     SMASH_MIN_Y: 2.45,  // 扣杀最低击球点
 
-    SPEED_DISPLAY: 2.4, // 显示球速的夸张倍率（游戏内速度做了放慢）
+    SPEED_DISPLAY: 1.6, // 显示球速倍率（匹配真实气动阻力下的出球初速）
     SERVE_AUTO: 8,      // 超时自动发球
   });
   C.NET_CLEAR = C.NET_H + C.SHUTTLE_R; // 球头底部越过网带才算过网
 
   YY.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   YY.lerp = (a, b, t) => a + (b - a) * t;
+  // Quicker first push, planting and direction changes on a dry floor.
+  // Keep top speed, airborne steering, fatigue and skill restrictions intact.
+  YY.courtPlant = (p,v,axis,ice) => {
+    if(ice||!p.onGround||p.land>0||p.slow>0||p.drive!=null)return 1;
+    if(Math.abs(axis)<.05)return 1.12;
+    if(axis*v<-.4)return 1.10;
+    return 1+.16*YY.clamp(1-Math.abs(v)/2.4,0,1);
+  };
   // Local cork coordinates, from the pinched skirt to underhand contact.
   // The server and the drawn athlete use the same release clock.
   YY.serveCork2D = time => {
@@ -216,28 +273,38 @@
   };
   function stepFree2D(s, dt, env) {
     s.stepTime = 0;
-    if (!Number.isFinite(dt) || dt <= 0) return null;
+    if (!Number.isFinite(dt) || dt <= 0 || !Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.vx) || !Number.isFinite(s.vy)) return null;
     const drag = Math.max(0, env && env.drag != null ? env.drag : C.DRAG);
     const wind = (env && env.wind) || 0;
     // 技能环境：netH 临时网高（防火墙），g 重力倍率（重力换班，负值＝向上飘）
     const netH = (env && env.netH) || C.NET_H, g0 = C.G * (env && env.g != null ? env.g : 1);
     const gFar = env && env.gFar; // 重力球：过到 gFar.side 那一侧后重力 ×gFar.m
     const ceil = env && env.ceil; // 重力翻转的球最高飘到这里，悬停等着落
-    let remaining = dt, result = null;
-    while (remaining > 1e-10) {
+    let remaining = dt, result = null, iter = 0;
+    while (remaining > 1e-10 && ++iter <= 256) {
       const aero=env?.paper?YY.paperAero(s.x+s.vx*Math.min(remaining,C.DT)*.5,env.paper):null;
-      const g = (gFar && s.x * gFar.side > 0 ? g0 * gFar.m : g0)*(aero?.gravity??1);
+      // 鱼跃在过网后逐渐收速、加重。实飞与预测都在同一物理子步采样。
+      const u=env?.plungeDir ? YY.clamp(((s.x+s.vx*Math.min(remaining,C.DT)*.5)*env.plungeDir-C.SHUTTLE_R)/.92,0,1) : 0;
+      const plunge=u*u*(3-2*u);
+      // 收线先绷紧再制动，按飞行距离渐入。只消去上升动量，下降段仍受重力和空气阻力作用。
+      const reel=env?.reel;
+      const v=reel?YY.clamp((s.x+s.vx*Math.min(remaining,C.DT)*.5-reel.x)*reel.dir/.36,0,1):0;
+      const taut=v*v*(3-2*v);
+      const g = (gFar && s.x * gFar.side > 0 ? g0 * gFar.m : g0)*(aero?.gravity??1)+C.G*(1.65*plunge+.55*taut);
       const rx = s.vx - wind, speed = Math.hypot(rx, s.vy);
+      if (!Number.isFinite(speed)) break;
       // Midpoint integration preserves ballistic motion without drag and is
       // substantially less step-size dependent than the previous Euler update.
       // Small substeps also prevent strong drag from reversing the velocity.
-      const air=drag*(aero?.drag??1);
+      const air=drag*(aero?.drag??1)*(env?.cupAir?.glide&&s.x*env.cupAir.dir>0?.8:1);
       const h = Math.min(remaining, C.DT, 0.2 / Math.max(1e-9, air * speed));
+      if (!(h > 0) || !Number.isFinite(h)) break;
       const spin=env?.curve ? env.curve.lift * env.curve.dir * YY.curveWeight(s.x, env.curve) : YY.clamp(Number(env?.spin)||0,-1.5,1.5);
       const k = air * speed;
-      const mx = s.vx + (-k * rx-spin*s.vy) * h / 2, my = s.vy + (-g - k * s.vy+spin*rx) * h / 2;
+      const brake=2.45*plunge+(reel?reel.brake*taut:0);
+      const mx = s.vx + (-k * rx-spin*s.vy-brake*s.vx) * h / 2, my = s.vy + (-g - k * s.vy+spin*rx-6*taut*Math.max(0,s.vy)) * h / 2;
       const mk = air * Math.hypot(mx - wind, my);
-      const vx = s.vx + (-mk * (mx - wind)-spin*my) * h, vy = s.vy + (-g - mk * my+spin*(mx-wind)) * h;
+      const vx = s.vx + (-mk * (mx - wind)-spin*my-brake*mx) * h, vy = s.vy + (-g - mk * my+spin*(mx-wind)-6*taut*Math.max(0,my)) * h;
       const px = s.x, py = Math.max(C.SHUTTLE_R, s.y);
       const x = px + mx * h, y = py + my * h;
       const floor = y <= C.SHUTTLE_R ? clampFraction((py - C.SHUTTLE_R) / Math.max(1e-12, py - y)) : null;
@@ -286,6 +353,14 @@
   }
   // Use the same finite reversal for live play and trajectory prediction.
   YY.stepGravityFlight = function (s, dt, env, step) {
+    // Short speed phases alter the flight clock and its prediction together, without shifting the target.
+    const air=env?.cupAir;
+    if(air?.pace && (s.x-air.until)*air.dir<0){
+      const scale=air.pace;
+      const result=YY.stepGravityFlight(s,dt*scale,{...env,cupAir:{...air,pace:0}},step);
+      s.stepTime/=scale;
+      return result;
+    }
     if (!(env?.gravityPulse > 0) || !(dt > 0)) return step(s, dt, env);
     const reverse = Math.min(dt, Math.max(0, env.gravityPulse - (s.gravityElapsed || 0)));
     if (!reverse) return step(s, dt, env);
@@ -311,6 +386,7 @@
     while (t < maxT - 1e-10) {
       const px = s.x, py = s.y;
       const r = YY.stepShuttle(s, Math.min(dt, maxT - t), env);
+      if (!(s.stepTime > 0)) break;
       t += s.stepTime;
       i++;
       if (netY === null && (px < 0) !== (s.x < 0) && r !== 'net') {
@@ -324,13 +400,55 @@
     return { landX: s.x, t, netHit: s.netHit, netY, apex, pts, ...(s.netImpact?{netImpact:s.netImpact}:{}) };
   };
 
+  // 横屏高球的目标弧顶以场地米数计，两端和落点预测共用，不能依赖设备尺寸。
+  // 无阻力抛体由上升、下降时间求初始斜率。按球场范围拟合二次阻力下的
+  // 水平减速补偿，再由 solveSpeed 用实际积分器求落点，省去逐角度试射。
+  YY.clearAngle = function (height, range, top = 4.8, env) {
+    const rise = Math.max(.12, top - height);
+    const drag = env?.drag ?? C.DRAG;
+    const correction = 1 + drag * ((.55 - .035 * rise) * range + .23 * rise);
+    const vertical = 2 * (rise + Math.sqrt(rise * (top - C.SHUTTLE_R)));
+    return Math.min(72, Math.atan2(vertical, range * correction) * 180 / Math.PI);
+  };
+
+  // 匆忙拦截、低点击球或球已越过肩后时，蹬转和引拍都不能做满。
+  YY.clearPreparation = function (at, height, forward) {
+    const time = YY.clamp((at - C.SW_W0) / (.10 - C.SW_W0), 0, 1);
+    const reach = YY.clamp((height - 1.65) / .45, 0, 1) * YY.clamp((forward + .55) / .55, 0, 1);
+    return (.45 + .55 * time) * (.55 + .45 * reach);
+  };
+
+  // 贴网陡挑和拍面误差可能放大弧顶。只在出球前校验上升段，必要时收力让球落短。
+  YY.clearSpeed = function (x, y, dir, angle, speed, env) {
+    const r = angle * Math.PI / 180, cos = Math.cos(r) * dir, sin = Math.sin(r);
+    const limit = Math.max(4.96, y + .2);
+    const tooHigh = v => {
+      const ball = {x, y, vx:v*cos, vy:v*sin, netHit:true};
+      for (let t=0; t<1.5 && ball.vy>0; t+=C.DT) {
+        YY.stepShuttle(ball, C.DT, env);
+        if (ball.y > limit) return true;
+      }
+      return false;
+    };
+    if (!tooHigh(speed)) return speed;
+    let lo = 0, hi = speed;
+    for (let i=0; i<9; i++) {
+      const mid = (lo+hi)*.5;
+      if (tooHigh(mid)) hi = mid;
+      else lo = mid;
+    }
+    return lo;
+  };
+
   /** 固定角度，二分求初速度，使落点距离击球点 dist（沿 dir 方向） */
   YY.solveSpeed = function (x0, y0, dir, angDeg, dist, env) {
     const a = (angDeg * Math.PI) / 180;
     const ca = Math.cos(a) * dir, sa = Math.sin(a);
-    let lo = 0.5, hi = env && env.drag > 0.12 ? 120 : 55;
+    const effDrag = env && env.drag != null ? env.drag : C.DRAG;
+    let lo = 0.5, hi = effDrag > 0.12 ? 95 : 55;
     const range = (v) => (YY.simulate(x0, y0, v * ca, v * sa, 6, false, true, env).landX - x0) * dir;
     let rLo = range(lo), rHi = range(hi);
+    while (rHi < dist && hi < 360) { lo = hi; rLo = rHi; hi *= 2; rHi = range(hi); }
     if (rHi < dist) return hi;
     if (rLo > dist) return lo;
     for (let i = 0; i < 24; i++) {

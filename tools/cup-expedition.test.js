@@ -1,4 +1,5 @@
 'use strict';
+const legacy=require('./cup-legacy-fixture');
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadGame}=require('./wechat-test-harness');
 const attach=require('../minigame/src/cup-effects');
@@ -9,7 +10,7 @@ test('draws vary route topology, encounters, rewards and guardians and replay ea
   const h=loadGame(),Y=h.YY,T=Y.Tournament,R=Y.CupTrial;
   t.after(()=>h.app.destroy());const shapes=new Set(),routes=new Set(),bosses=new Set();
   for(let seed=0;seed<48;seed++){
-    const d=T.empty(),run=T.enroll(d,cfg);run.seed=seed;
+    const d=T.empty(),run=legacy(T.enroll(d,cfg));run.seed=seed;
     shapes.add(Array.from({length:9},(_,i)=>Number(R.isFork(run,i))).join(''));
     const names=[];
     for(let i=0;i<9;i++){
@@ -40,7 +41,7 @@ test('draws vary route topology, encounters, rewards and guardians and replay ea
   assert.ok(Math.abs(openings/5-R.gateChance([7,4]))<7);
 });
 
-for(const mode of ['2d','3d'])test(mode+' Dingding unlock counts only the actual long-racket point winner and banks once at official settlement',t=>{
+for(const mode of ['2d','3d'])test(mode+' Dingding long-racket achievement counts only the actual long-racket point winner and banks once at official settlement',t=>{
   const h=loadGame(),Y=h.YY,T=Y.Tournament,R=Y.CupTrial;t.after(()=>h.app.destroy());
   const d=T.empty(),run=T.enroll(d,{...cfg,court:mode});
   const m=Y.createMatch({courtMode:mode,skills:[Y.skillSet('dingding',['shensuo',null]),Y.skillSet('pupil')]});
@@ -57,7 +58,8 @@ for(const mode of ['2d','3d'])test(mode+' Dingding unlock counts only the actual
   start();m.mechanicalReturn(p,{},'shensuo',false);m.touchShuttle(m.players[1],'clear','普通回球',null,.8,true);m.scorePoint(8);
   assert.equal(m.cupEffects.feats.polePoints,4);
   assert.equal(d.progress.polePoints,0);m.score=[7,2];m.winner=0;m.phase='over';assert.ok(T.settle(d,m));assert.equal(T.settle(d,m),false);
-  assert.equal(d.progress.polePoints,4);assert.equal(R.goal(d.progress,'ranran').open,true);
+  assert.equal(d.progress.polePoints,4);assert.equal(R.goal(d.progress,'ranran').open,false);
+  assert.equal(R.goal(d.progress,'ranran').price,Y.Profile.charStatus('ranran').price);
   assert.equal(R.goal(d.progress,'ruibao').open,false);
 });
 
@@ -75,7 +77,7 @@ test('previous cups retain their earned player licenses, old hand, route and abs
 test('gold builds pay at the advertised event, respect point resets and leave the opponent loadout intact',t=>{
   const h=loadGame(),Y=h.YY,T=Y.Tournament,R=Y.CupTrial;t.after(()=>h.app.destroy());
   function game(ids){
-    const run=T.enroll(T.empty(),cfg);run.build.picks=ids.map((id,i)=>({round:i+1,id,gold:true}));
+    const run=legacy(T.enroll(T.empty(),cfg));run.build.picks=ids.map((id,i)=>({round:i+1,id,gold:true}));
     const mine=R.loadout(run,{}),m=Y.createMatch({skills:[mine.skill,Y.skillSet('pupil')],stats:[mine.stats],random:()=>1});
     attach(Y,m,run);const p=m.players[0],r=m.players[1];
     return {m,p,r,hit:(type,q=.8,ctx={})=>m.cupEffects.hit(type,q,ctx)};
@@ -94,9 +96,9 @@ test('gold builds pay at the advertised event, respect point resets and leave th
     m.emit({type:'serveReady'});hit('smash');assert.equal(r.stamina,44);
   }
   {
-    const {m,p}=game(['gNerve','gDrum','gFlare']);assert.equal(p.energy,28);p.stamina=20;
-    m.emit({type:'point',winner:1,loser:0});assert.equal(p.energy,40);assert.equal(p.stamina,29);
-    m.emit({type:'point',winner:0,loser:1});assert.equal(p.energy,48);
+    const {m,p}=game(['gNerve','gDrum','gFlare']);assert.equal(p.energy,Y.C.ENERGY_START+28);p.stamina=20;
+    m.emit({type:'point',winner:1,loser:0});assert.equal(p.energy,Y.C.ENERGY_START+40);assert.equal(p.stamina,29);
+    m.emit({type:'point',winner:0,loser:1});assert.equal(p.energy,Y.C.ENERGY_START+48);
   }
   for(const id of ['gSilk','gWings','gSpring']){
     const base=game([]),{p,r}=game([id]);for(const [key,factor] of Object.entries(R.cards[id].stats)){

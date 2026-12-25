@@ -1,0 +1,35 @@
+[Unit]
+Description=Yuyue game server (%i)
+After=network.target postgresql@16-main.service
+Wants=postgresql@16-main.service
+
+[Service]
+User=yuyue-%i
+Group=yuyue-%i
+WorkingDirectory=/opt/yuyue/%i
+StateDirectory=yuyue-%i
+StateDirectoryMode=0700
+UMask=0077
+Environment=NODE_ENV=production HOST=127.0.0.1 TRUST_PROXY=1
+Environment=ALLOWED_ORIGINS=https://servicewechat.com
+Environment=RANK_OUTBOX_FILE=/var/lib/yuyue-%i/ranks.sqlite
+EnvironmentFile=/etc/yuyue/%i.env
+ExecStartPre=/opt/yuyue/node/bin/node -e "const e=process.env; if(e.ACCOUNT_MODE!=='local'||e.ACCOUNT_DB!=='postgres'||!e.WX_APP_SECRET?.trim()||e.HOST!=='127.0.0.1'||e.PGDATABASE!==({stage:'yuyue_stage',prod:'yuyue'})['%i'])process.exit(1)"
+ExecStart=/opt/yuyue/node/bin/node server/index.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

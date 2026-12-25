@@ -1,0 +1,155 @@
+{
+  "rate": 44100,
+  "flacSha256": "42059fa191231dccbca9bdfd6fc0f9e6ec7b580a6dd9c71e840518e7af06bf92",
+  "counts": {
+    "hit": 8379,
+    "hit-2": 8379,
+    "hit-3": 8379,
+    "perfect": 9702,
+    "perfect-2": 9702,
+    "perfect-3": 9702,
+    "power": 12348,
+    "power-2": 12348,
+    "power-3": 12348,
+    "kill": 7497,
+    "kill-2": 7497,
+    "drive": 6615,
+    "drive-2": 6615,
+    "touch": 5292,
+    "touch-2": 5292,
+    "mishit": 7497,
+    "mishit-2": 7497,
+    "brush": 5733,
+    "brush-2": 5733,
+    "swing": 5733,
+    "swing-2": 5733,
+    "swing-power": 7938,
+    "whiff": 5027,
+    "step": 6174,
+    "step-wood": 6174,
+    "step-deck": 6174,
+    "step-snow": 6174,
+    "skid": 7497,
+    "jump": 7497,
+    "land": 7497,
+    "floor": 7497,
+    "net-tape": 7497,
+    "net": 8820
+  },
+  "strikes": {
+    "hit": {
+      "take": "a",
+      "recording": "bsb-0537",
+      "start": 0.14555,
+      "channel": 0
+    },
+    "hit-2": {
+      "take": "rally",
+      "recording": "fs-455778",
+      "start": 17.09544,
+      "channel": 0
+    },
+    "hit-3": {
+      "take": "d",
+      "recording": "bsb-0537",
+      "start": 8.49082,
+      "channel": 0
+    },
+    "perfect": {
+      "take": "centre",
+      "recording": "fs-379325",
+      "start": 4.96915,
+      "channel": 0
+    },
+    "perfect-2": {
+      "take": "a",
+      "recording": "bsb-0537",
+      "start": 0.14555,
+      "channel": 0
+    },
+    "perfect-3": {
+      "take": "flat",
+      "recording": "fs-455778",
+      "start": 89.74237,
+      "channel": 0
+    },
+    "power": {
+      "take": "b",
+      "recording": "bsb-0537",
+      "start": 2.80735,
+      "channel": 0
+    },
+    "power-2": {
+      "take": "attack",
+      "recording": "fs-455778",
+      "start": 11.418,
+      "channel": 0
+    },
+    "power-3": {
+      "take": "centre",
+      "recording": "fs-379325",
+      "start": 4.96915,
+      "channel": 0
+    },
+    "kill": {
+      "take": "field",
+      "recording": "fs-324244",
+      "start": 0.11957,
+      "channel": 1
+    },
+    "kill-2": {
+      "take": "b",
+      "recording": "bsb-0537",
+      "start": 2.80735,
+      "channel": 0
+    },
+    "drive": {
+      "take": "flat",
+      "recording": "fs-455778",
+      "start": 89.74237,
+      "channel": 0
+    },
+    "drive-2": {
+      "take": "field",
+      "recording": "fs-324244",
+      "start": 0.11957,
+      "channel": 0
+    },
+    "touch": {
+      "take": "short",
+      "recording": "fs-379325",
+      "start": 0.28517,
+      "channel": 0
+    },
+    "touch-2": {
+      "take": "block",
+      "recording": "fs-455778",
+      "start": 88.32136,
+      "channel": 0
+    },
+    "mishit": {
+      "take": "hall",
+      "recording": "fs-418533",
+      "start": 0.72289,
+      "channel": 1
+    },
+    "mishit-2": {
+      "take": "edge",
+      "recording": "fs-379325",
+      "start": 3.3365,
+      "channel": 0
+    },
+    "brush": {
+      "take": "c",
+      "recording": "bsb-0537",
+      "start": 5.7229,
+      "channel": 0
+    },
+    "brush-2": {
+      "take": "tap",
+      "recording": "fs-379325",
+      "start": 1.0695,
+      "channel": 0
+    }
+  }
+}

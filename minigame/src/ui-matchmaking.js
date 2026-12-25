@@ -20,10 +20,9 @@ module.exports=function(UI,C,PAD){
   UI.prototype.matchmaking=function(){
     const a=this.app,Y=this.YY,W=this.W,H=this.H,g=this.g,still=this.P.web?.reducedMotion?.(),online=a.net.configured();
     this.header('在线匹配','',()=>a.show('friend'));
-    this.courtModeSelector(a.settings.courtMode,v=>a.setCourtMode(v),false,{reserve:112});
     this.button('rank-match','匹配排行',this.capL-92,10,88,36,()=>this.openRankings('match'),{icon:'trophy',color:C.gold,size:12});
     const top=Math.max(60,this.capB+4),foot=H-58,gap=14,left=Math.round((W-PAD*2-gap)*.50),rx=PAD+left+gap,rw=W-PAD-rx,h=foot-top-12;
-    const prog=still?1:this.enterProgress(0,.24),modeLabel=a.settings.courtMode==='3d'?'3D 纵深赛场':'2D 横版赛场';
+    const prog=still?1:this.enterProgress(0,.24),modeLabel='横版赛场';
     g.save();g.globalAlpha*=.82+.18*prog;g.translate((1-prog)*-8,0);
     this.kineticBlade(PAD,top,left,h,{slantL:5,accent:C.cyan,accentWidth:3,top:'#244157',bot:'#0d1b2c',rimAlpha:.62,glowAlpha:.16});
     const stageH=Math.max(96,h-68);
@@ -79,7 +78,7 @@ module.exports=function(UI,C,PAD){
   UI.prototype.matching=function(){
     const a=this.app,Y=this.YY,n=a.net,room=a.roomState,q=n.queueState,W=this.W,H=this.H,g=this.g;
     const found=room?.kind==='matchmaking',rules=found?room.rules:q?.rules,still=this.P.web?.reducedMotion?.();
-    this.header(found?'赛前准备':'正在寻找球友',rules?`${rules.courtMode==='3d'?'3D 纵深':'2D 横版'} · ${found?'':rules.target+' 分 · '}${rules.skills?'角色技能':'基础对战'}`:'正在连接比赛服务…',()=>a.cancelMatchmaking());
+    this.header(found?'赛前准备':'正在寻找球友',rules?`横版对战 · ${found?'':rules.target+' 分 · '}${rules.skills?'角色技能':'基础对战'}`:'正在连接比赛服务…',()=>a.cancelMatchmaking());
     const top=Math.max(58,this.capB+4),h=H-top-106;
     if(found){
       if(!this.matchFoundKey||this.matchFoundKey!==(room.code||room.id||'paired')){this.matchFoundKey=room.code||room.id||'paired';this.matchFoundAt=this.now;}
@@ -136,6 +135,18 @@ module.exports=function(UI,C,PAD){
       const note=q?.reason||(q?.capacity?'球场已满，等待空位':'');
       if(note)this.text(note,W/2,H-78,13,C.orange,700,'center',W-2*PAD);
     }
-    this.button('match-cancel',found?'离开匹配':'取消匹配',PAD,found?H-56:H-60,found?132:W-2*PAD,found?40:46,()=>a.cancelMatchmaking(),{size:16,icon:'cross'});
+    const onCancel = () => {
+      if (found) {
+        this.openDialog({
+          title: '离开当前匹配？', icon: 'cross', danger: true, preferCancel: true,
+          body: '已匹配到对手，现在离开将取消本场准备，确定离开吗？',
+          cancel: '留在房间', action: '确认离开',
+          submit: () => a.cancelMatchmaking(),
+        });
+        return;
+      }
+      a.cancelMatchmaking();
+    };
+    this.button('match-cancel',found?'离开匹配':'取消匹配',PAD,found?H-56:H-60,found?132:W-2*PAD,found?40:46,onCancel,{size:16,icon:'cross'});
   };
 };

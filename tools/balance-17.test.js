@@ -7,21 +7,59 @@ function incoming(m,i=0,extra={}){const p=m.players[i];Object.assign(m.shuttle,{
 function cast(m,i,id,aim){const p=m.players[i];p.skillCd=0;assert.ok(m.useSkill(p,p.kit.act.indexOf(id),{aim}));}
 const copy=x=>JSON.parse(JSON.stringify(x));
 
-test('yoyo default brings the shuttle home for a player-selected second shot; ignoring it still loses the rally',()=>{
- for(const i of [0,1]){
-  const m=match('dingding',['youyou','shensuo'],i),p=m.players[i];incoming(m,i);cast(m,i,'youyou',{x:.6,y:.3});const e=m.entOf('yoyo',i);e.ph=1;e.x=p.x+p.dir*1.4;e.y=2;
-  incoming(m,i,{x:e.x,y:e.y});m.skStep(Y.C.DT);assert.equal(m.shuttle.ctl.k,'yoyo');assert.equal(m.shuttle.lastHitter,i);
-  const energy=p.energy;assert.ok(m.entOf('yoyo',i));assert.equal(p.energy,energy);
-  for(let j=0;j<160&&m.shuttle.ctl;j++)m.step(Y.C.DT);
-  assert.equal(m.shuttle.ctl,null);assert.equal(m.shuttle.selfToss,i);assert.equal(m.shuttle.tossSkill,'youyou');assert.ok(p.side*m.shuttle.x>.2);
-  assert.equal(m.mods(p).reach,1,'no hidden handle reach penalty');
-  m.events.length=0;for(let j=0;j<180&&m.phase==='rally';j++){if(!p.swing&&m.shuttle.selfToss===i&&m.shuttle.y<2.5)m.handlePress(p,{btn:'clear'});m.step(Y.C.DT);}
-  assert.ok(m.events.some(e=>e.type==='hit'&&e.p===i&&!e.device&&e.skill==='youyou'),'manual followup reaches the ball');assert.ok(m.shuttle.lastHitter===i);
+function reelClear(i,armed=true){
+ const m=match('dingding',['youyou','shensuo'],i),p=m.players[i],s=m.shuttle;
+ m.opt.random=()=>.5;p.energy=22;incoming(m,i);
+ if(armed){
+  cast(m,i,'youyou');assert.equal(p.energy,0);
+  assert.equal(Y.skillState(m,p,'youyou').label,'下拍挂线');
  }
- const m=match('dingding',['youyou']);incoming(m);cast(m,0,'youyou');const e=m.entOf('yoyo',0);m.yoyoCatch(m.players[0],e);
- for(let j=0;j<500&&m.phase==='rally';j++)m.step(Y.C.DT);
- assert.deepEqual(m.score,[0,1],'no swing means the recalled ball lands on your side');
-});
+ const sw=p.swing={btn:'clear',style:'clear',t:Y.C.SW_SWEET,dur:.45};
+ m.doHit(p,sw,.05,m.reachFor(p));p.swing=null;
+ if(armed){
+  assert.equal(Y.skillState(m,p,'youyou').label,'等过网');
+  assert.ok(m.events.some(e=>e.type==='hit'&&e.p===i&&!e.device&&e.skill==='youyou'));
+  assert.ok(p.buff.overclock>0);p.skillCd=0;assert.equal(m.useSkill(p,0),false);
+ }
+ return {m,p,s};
+}
+
+for(const i of [0,1]){
+ test('2D reel seat '+i+' brakes smoothly once after crossing, preserves untouched clears and predicts the landing',()=>{
+  const lands=[];
+  for(const at of [null,Infinity,.1,1.5]){
+   const {m,p,s}=reelClear(i,at!==null),original=m.pred.landX*p.dir;
+   assert.ok(original>4.5);
+   if(Number.isFinite(at)){
+    for(let n=0;n<200&&s.x*p.dir<at;n++)m.step(Y.C.DT);
+    assert.ok(Y.skillRecastReady(m,p,'youyou'));assert.equal(Y.skillState(m,p,'youyou').label,'收线');
+    const flight=()=>[s.x,s.y,s.vx,s.vy,s.lastHitter,m.hitCount,s.ver],before=flight();
+    p.energy=0;assert.ok(m.useSkill(p,0));assert.equal(p.energy,0);assert.deepEqual(flight(),before);
+    assert.equal(Y.skillState(m,p,'youyou').label,'已收线');assert.ok(!Y.skillRecastReady(m,p,'youyou'));
+    assert.ok(m.pred.landX*p.dir<original-1.5);
+    m.step(Y.C.DT);assert.ok(Math.abs(s.vx-before[2])<.5&&Math.abs(s.vy-before[3])<.5);
+    p.skillCd=0;p.energy=100;assert.equal(m.useSkill(p,0),false);assert.equal(p.energy,100);
+   }
+   const predicted=m.pred.landX;
+   for(let n=0;n<480&&m.phase==='rally';n++)m.step(Y.C.DT);
+   assert.equal(m.phase,'point');assert.ok(Math.abs(predicted-s.x)<.02);
+   assert.equal(m.hitCount,1);assert.equal(s.reel,null);assert.ok(!m.entOf('reel',i));
+   lands.push(s.x*p.dir);
+  }
+  assert.equal(lands[0],lands[1]);assert.ok(lands[2]>0&&lands[2]<2&&lands[3]>lands[2]+.8,lands.join(','));
+ });
+ test('2D reel seat '+i+' only attaches on a manual return and ends when the opponent replies',()=>{
+  const {m,p,s}=reelClear(i);
+  for(let n=0;n<200&&!Y.skillRecastReady(m,p,'youyou');n++)m.step(Y.C.DT);
+  assert.ok(Y.skillRecastReady(m,p,'youyou'));
+  m.afterHit(m.players[1-i],{type:'drive'},.9,{});
+  assert.ok(!Y.skillRecastReady(m,p,'youyou'));m.skStep(Y.C.DT);
+  assert.ok(!m.entOf('reel',i));assert.equal(s.reel,null);
+  p.energy=22;cast(m,i,'youyou');incoming(m,i);
+  m.afterHit(p,{type:'clear'},.9,{device:true,skill:'shensuo'});
+  assert.equal(m.entOf('reel',i).stroke,undefined);assert.equal(s.skillTag,'shensuo');
+ });
+}
 
 test('short story games have bounded orders, a distinct knot finish and eight batch sorting decisions',t=>{
  const h=loadGame();t.after(()=>h.app.destroy());const {StoryGame}=h.YY;

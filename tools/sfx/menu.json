@@ -1,0 +1,33 @@
+{
+  "schema": "sound-effects/1",
+  "title": "羽跃对决 · 球馆菜单",
+  "notes": "触碰用短木击，选择以 D、A 为主音。确认向上，返回向下。连续操作保持干声，领取奖励才保留较长余音。",
+  "variants": 1,
+  "seed": 64137,
+  "channels": 1,
+  "style": {"tilt_db": -1.2},
+  "level": {"mode":"match","target_lufs":-22,"ceiling_dbtp":-3,"limit_db":3},
+  "sounds": [
+    {"id":"click","category":"ui","notes":"轻触按钮","variants":2,"trim_db":-7,"vary":{"pitch_cents":45,"time_pct":8},
+      "layers":[
+        {"source":{"type":"modal","material":"wood","hardness":0.65,"ratios":[1,1.66,2.9,4.2]},"length":0.051,"pitch":880,"env":{"attack":0.0003,"decay":0.049}},
+        {"source":{"type":"noise","color":"white"},"filter":{"type":"bandpass","cutoff":3100},"length":0.011,"gain_db":-11,"env":{"attack":0.0001,"decay":0.01}},
+        {"source":{"type":"osc","wave":"sine"},"pitch":[[0,590],[0.02,395]],"length":0.041,"gain_db":-10,"env":{"attack":0.0007,"decay":0.04}}
+      ]},
+    {"id":"select","category":"ui","notes":"切换角色、场馆、选项","recipe":"ui.select","params":{"base_hz":880,"length":0.075,"brightness":0.37},"variants":2,"trim_db":-4},
+    {"id":"open","category":"ui","notes":"展开菜单或弹窗","recipe":"ui.open","params":{"base_hz":440,"length":0.142,"brightness":0.43,"tone_db":-7},"trim_db":-4},
+    {"id":"close","category":"ui","notes":"收起面板","recipe":"ui.close","params":{"base_hz":440,"length":0.118,"brightness":0.32,"tone_db":-8},"trim_db":-5},
+    {"id":"back","category":"ui","notes":"返回、取消","recipe":"ui.back","params":{"base_hz":660,"interval":7,"note_length":0.046,"brightness":0.28},"trim_db":-3},
+    {"id":"confirm","category":"ui","notes":"确认、出战、继续","recipe":"ui.confirm","params":{"base_hz":587.33,"interval":7,"note_length":0.058,"brightness":0.39},"trim_db":-1},
+    {"id":"on","category":"ui","notes":"启用设置","recipe":"ui.toggle_on","params":{"base_hz":587.33,"sweep":5,"length":0.074,"brightness":0.34},"trim_db":-3},
+    {"id":"off","category":"ui","notes":"关闭设置","recipe":"ui.toggle_off","params":{"base_hz":587.33,"sweep":5,"length":0.07,"brightness":0.27},"trim_db":-3},
+    {"id":"error","category":"ui","notes":"输入校验失败","recipe":"ui.error","params":{"base_hz":392,"roughness":0.23,"pulse_length":0.047,"brightness":0.28},"trim_db":-2},
+    {"id":"reward","category":"ui","notes":"签到、任务领奖、角色解锁","recipe":"ui.success","params":{"base_hz":587.33,"brightness":0.4,"warmth_db":-8,"ring":0.36,"sparkle":0.24,"note_length":0.086},"trim_db":0}
+  ],
+  "flows": [
+    {"name":"进入球馆 · 选角 · 开赛","sounds":["open","select","select","confirm"],"gap":0.18},
+    {"name":"设置 · 切换 · 返回","sounds":["open","off","on","back"],"gap":0.24},
+    {"name":"弹窗 · 校验 · 确认","sounds":["open","click","error","click","confirm","close"],"gap":0.25},
+    {"name":"每日任务 · 领取","sounds":["open","select","reward"],"gap":0.22}
+  ]
+}

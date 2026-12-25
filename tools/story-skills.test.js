@@ -21,11 +21,12 @@ test('every story dialog has a drawable scene, known speakers and valid expressi
   app.destroy();
 });
 
-test('new cast unlocks match the screenplay and old story saves do not enter the new summer', () => {
+test('screenplay roles have no character rewards and old story saves do not enter the new summer', () => {
   const storage=new Map([['yuyue.profile',JSON.stringify({v:1,chars:['lingfeng','canglan','xiaohong'],stages:{'0-3':3,'2-3':2},sel:{char:'xiaohong'}})]]);
   const h=loadGame({storage}),{YY}=h;
-  assert.deepEqual({...YY.Profile.d.stages},{});assert.deepEqual([...YY.Profile.d.chars],['dingding','zhuzhu','sun','dong','pupil','linyu','muqiu','xiaoguan']);
-  for(const c of YY.CHARS)if(c.lock){const st=YY.stage(c.lock);assert.ok(st, c.id);assert.ok(st.rewards.chars.includes(c.id),c.id);}
+  assert.deepEqual({...YY.Profile.d.stages},{});assert.deepEqual([...YY.Profile.d.chars],['dingding','canglan','lingfeng']);
+  for(const c of YY.CHARS)assert.equal(c.lock,undefined,c.id);
+  for(const st of YY.STAGES)assert.equal(st.rewards.chars,undefined,st.id);
   assert.ok(YY.stageOpen('0-1'));assert.ok(!YY.stageOpen('0-2'));h.app.destroy();
 });
 
@@ -68,8 +69,10 @@ test('same-screen duel: both players pick characters and each gets a working ski
   const h = loadGame(), { app, YY } = h;
   ['xingxing', 'lu'].forEach(id => YY.Profile.unlock('char', id));
   app.show('friend'); h.click('local'); assert.equal(app.screen, 'duo');
-  h.click('duo-choose-1');h.app.ui.characterPicker.value='lu';h.click('roster-confirm');h.frames();
-  app.duoPick = ['xingxing', 'lu']; YY.Profile.setKit('lu', ['fuzhi', 'zangshu']);
+  h.click('duo-choose-1');h.click('roster-lu');h.click('roster-confirm');h.frames();
+  h.click('duo-choose-0');h.click('roster-xingxing');h.click('roster-confirm');h.frames();
+  assert.deepEqual([...app.duoPick], ['xingxing', 'lu']);
+  YY.Profile.setKit('lu', ['fuzhi', 'zangshu']);
   h.click('duo-start');
   assert.equal(app.mode, 'local');
   assert.deepEqual([...app.match.players.map(p => p.skill)], ['yueliang', 'fuzhi']);

@@ -22,7 +22,8 @@ function kit(YY) {
 test('every character has one passive and three distinct, affordable actives with counters and descriptions', () => {
   const { YY, app } = loadGame();
   const seen = new Set();
-  const portraitCosts = { nuoxiang: 16, gaifeng: 12, jiebi: 11 };
+  const portraitCosts = { nuoxiang: 16, gaifeng: 12, jiebi: 20 };
+  const bands = [[10, 16], [18, 22], [26, 30]];
   for (const c of YY.CHARS) {
     const pas = YY.SKILLS[c.passive];
     assert.ok(pas && pas.passive && pas.desc.length > 10, c.id + ' passive');
@@ -32,7 +33,7 @@ test('every character has one passive and three distinct, affordable actives wit
       assert.ok(sk && !sk.passive, id);
       assert.ok(!seen.has(id), id + ' is unique to one character'); seen.add(id);
       if (sk.portraitSkill) assert.equal(sk.cost, portraitCosts[id], id + ' portrait skill cost');
-      else assert.ok(sk.cost >= (id === 'zhongli' ? 8 : 16) && sk.cost <= 35, id + ' cost keeps casts frequent'); // 重力换班是按秒耗能的开关
+      assert.ok(bands.some(([min, max]) => sk.cost >= min && sk.cost <= max), id + ' belongs to a skill cost band');
       assert.ok(sk.short.length <= 3 && sk.desc.length > 15, id + ' has button label and description');
       assert.ok(sk.tip && sk.tip.length >= 4, id + ' tells the opponent how to answer it');
     }
@@ -157,7 +158,7 @@ test('special returns must cross the net: devices, boards, floor bounces, recall
   assert.ok(ev(m, 'skillProc').some(e => e.id === 'zheteng'), 'finishing the trick feeds the passive');
   m = M('ruibao', 'canglan', ['huiguo', 'baozi']); serve(m, 0, 'clear'); cast(m, 0, 'huiguo'); run(m, 2.5);
   same(m.score, [1, 0], 'not recalled: the ball keeps its line');
-  // 丁丁的球拍装置：长拍拍头、旋拍拍头、悠悠拍头都能完成一次过网回球
+  // 丁丁的长拍可远端截球，悠悠只给手动回球挂线
   m = M('dingding', 'canglan', ['shensuo', 'xuanpai']); m.phase = 'rally'; const dd = m.players[0]; dd.x = -3;
   assert.ok(cast(m, 0, 'shensuo')); incoming(m.shuttle, { x: 1.5, y: 3.6, vx: -6.5, vy: 0 }); m.events.length = 0; run(m, 2);
   const longHit = ev(m, 'hit').find(e => e.p === 0 && e.skill === 'shensuo');
@@ -168,16 +169,16 @@ test('special returns must cross the net: devices, boards, floor bounces, recall
   assert.ok(!ev(m, 'hit').some(e => e.skill === 'shensuo'), 'the shaft is not a racket face');
   m = M('dingding', 'canglan', ['youyou', 'xuanpai']); m.phase = 'rally'; m.players[0].x = -4.5;
   incoming(m.shuttle, { x: -0.3, y: 2.6, vx: -5, vy: -1.5, crossedNet: true }); assert.ok(cast(m, 0, 'youyou', 1));
-  assert.ok(m.players[0].buff.youyou > 0 && !m.mods(m.players[0]).noSwing, 'the handle remains available while the head is out');
-  run(m, 2.5); assert.ok(ev(m, 'hit').some(e => e.p === 0 && e.skill === 'youyou')); same(m.score, [0, 1], 'yoyo recall still requires a manual followup');
-  m = M('dingding', 'canglan', ['youyou', 'xuanpai']); m.phase = 'rally'; m.players[0].x = -2;
-  incoming(m.shuttle, { x: 2.5, y: 6, vx: 0, vy: 0, crossedNet: false }); cast(m, 0, 'youyou', -1);
-  let pulled = false; run(m, 2, () => { const e = m.entOf('yoyo', 0); if (!pulled && e && e.ph === 1) { m.players[0].skillCd = 0; pulled = cast(m, 0, 'youyou'); incoming(m.shuttle, { x: (e.x + m.players[0].x) / 2, y: e.y, vx: 0, vy: 0, crossedNet: true }); } });
-  assert.ok(pulled && ev(m, 'hit').some(e => e.p === 0 && e.skill === 'youyou'), 'thrown behind, the head catches it on the way back');
+  assert.ok(m.entOf('reel',0) && !m.mods(m.players[0]).noSwing);
+  run(m, 2.5);
+  assert.ok(!ev(m, 'hit').some(e => e.p === 0), 'arming cannot intercept a missed ball');
+  same(m.score, [0, 1]);assert.ok(!m.entOf('reel',0),'a new rally needs a new arming');
   // 一次协防消耗一拍，保留落点提示。
   m = M('houzi','canglan',['haomao','jindou']);serve(m,0,'clear');cast(m,0,'haomao');
   m.players[0].x=-5;const mini=m.entOf('mini',0);mini.warm=0;
   incoming(m.shuttle,{x:mini.x,y:1.6,vx:-5,vy:0,crossedNet:true});m.events.length=0;
+  assert.equal(m.skShuttle({x:mini.x+.1,y:1.6},null),false);
+  m.players[0].skillCd=0;assert.ok(cast(m,0,'haomao'));
   assert.ok(m.skShuttle({x:mini.x+.1,y:1.6},null));
   assert.equal(mini.n,2);assert.equal(m.shuttle.lastHitter,0);assert.equal(m.pred.hidden,false);
   // 小猴会往对面丢香蕉皮：跑着踩上去会滑倒，慢慢走或跳过去没事
@@ -202,7 +203,9 @@ test('special returns must cross the net: devices, boards, floor bounces, recall
     lc.x = -1; cast(g, 0, 'yueqiu', aim); const ap = g.entOf('appoint', 0);
     Object.assign(g.shuttle, { x: 3.2, y: 2.2, live: true, held: false, ctl: null }); op.x = 3.8;
     const sh = g.resolveShot(op, btn, 0.9, false); g.shuttle.vx = sh.vx; g.shuttle.vy = sh.vy; g.afterHit(op, sh, 0.9, {});
-    const armed = !!ap.armed; g.events.length = 0; run(g, 3);
+    const armed = !!ap.armed; g.events.length = 0;
+    run(g, Math.max(0,g.pred.t-.5));assert.equal(ap.n,2);
+    assert.ok(cast(g,0,'yueqiu'));run(g,3);
     return { armed, hits: ev(g, 'hit').filter(x => x.skill === 'yueqiu').length, score: g.score.slice() };
   };
   const deep = appoint(0, 'clear'); assert.ok(deep.armed && deep.hits === 1, 'the back-court appointment returns the clear');

@@ -33,24 +33,71 @@ function sound(duration, seed) {
   }
   function reflections(amount) {
     const dry = x.slice();
-    for (const [delay, gain] of [[.017, .52], [.033, -.29], [.057, .17]]) {
-      const offset = Math.floor(delay * RATE);
-      for (let i = offset; i < n; i++) x[i] += dry[i - offset] * amount * gain;
+    // 5-tap diffused early reflections with gentle high-frequency air damping
+    let damp = 0;
+    const damped = new Float64Array(n);
+    for (let i = 0; i < n; i++) { damp += .38 * (dry[i] - damp); damped[i] = damp; }
+    for (const [delay, gain, soft] of [[.011, .46, false], [.019, -.34, false], [.031, .24, true], [.047, -.16, true], [.067, .11, true]]) {
+      const offset = Math.floor(delay * RATE), src = soft ? damped : dry;
+      for (let i = offset; i < n; i++) x[i] += src[i - offset] * amount * gain;
     }
+  }
+  // 2-pole resonant State-Variable Filter bandpass sweep for lush silky air,
+  // ocean surf, brush strokes, silk swishes, and velocity whooshes.
+  function whoosh(at, length, amp, from, to, q = 2.2) {
+    const first = Math.floor(at * RATE), count = Math.max(1, Math.floor(length * RATE));
+    let low = 0, band = 0;
+    const damp = 1 / Math.max(.7, q);
+    for (let j = 0; j < count && first + j < n; j++) {
+      const u = j / count, freq = clamp(from * (to / Math.max(20, from)) ** u, 40, RATE * .38);
+      const f = Math.min(.75, 2 * Math.sin(Math.PI * freq / RATE));
+      const inp = noise[first + j];
+      low += f * band;
+      const high = inp - low - damp * band;
+      band += f * high;
+      x[first + j] += band * amp * Math.pow(Math.sin(Math.PI * u), 1.35);
+    }
+  }
+  // Harmonic tone with configurable pitch-glide, warm overtones, and chorus shimmer.
+  function richTone(at, amp, decay, freq, end = freq, opts = {}) {
+    const start = Math.floor(at * RATE), attack = opts.attack ?? .0015, glide = opts.glide ?? .028;
+    const h2 = opts.h2 ?? .24, h3 = opts.h3 ?? .08, shimmer = opts.shimmer ?? 0;
+    let p1 = 0, p2 = 0;
+    for (let i = start; i < n; i++) {
+      const t = (i - start) / RATE;
+      const env = (1 - Math.exp(-t / attack)) * Math.exp(-t / decay);
+      if (env < 1e-4 && t > attack * 4) break;
+      const f = end + (freq - end) * Math.exp(-t / glide);
+      p1 += TAU * f / RATE;
+      let sample = Math.sin(p1);
+      if (h2) sample += h2 * Math.sin(p1 * 2) * Math.exp(-t / (decay * .62));
+      if (h3) sample += h3 * Math.sin(p1 * 3) * Math.exp(-t / (decay * .42));
+      if (shimmer) {
+        p2 += TAU * f * (1 + shimmer) / RATE;
+        sample = sample * .72 + Math.sin(p2) * .32;
+      }
+      x[i] += amp * sample * env;
+    }
+  }
+  // Modal resonator for crystal, ice, metal, bell, coin, star, glass, and wood.
+  function modal(at, amp, decay, freq, ratios = [1, 2.01, 3.03], shimmer = .0035) {
+    ratios.forEach((r, idx) => {
+      const f = freq * r;
+      if (f > RATE * .42) return;
+      const a = amp / (1 + idx * 1.45), d = decay / (1 + idx * .52);
+      richTone(at, a, d, f, f, { attack: .0008, h2: idx === 0 ? .16 : 0, h3: 0, shimmer: idx > 0 ? shimmer : shimmer * .5 });
+    });
+  }
+  // Tight low-mid impact body with phone-speaker-audible harmonic warmth.
+  function punch(at, amp, decay = .075, startF = 210, endF = 68) {
+    richTone(at, amp, decay, startF, endF, { attack: .0007, glide: .018, h2: .34, h3: .10 });
   }
   // Continuously move a band of noise through the gesture. Gusts open up
   // into a whistle, while the returning tide loses its high-frequency foam.
   function sweep(at,length,amp,from,to){
-    const first=Math.floor(at*RATE),count=Math.max(1,Math.floor(length*RATE));
-    let lp=0,base=0;
-    for(let j=0;j<count && first+j<n;j++){
-      const u=j/count,f=from*(to/from)**u;
-      lp+=(1-Math.exp(-TAU*f*2.8/RATE))*(noise[first+j]-lp);
-      base+=(1-Math.exp(-TAU*f*.45/RATE))*(lp-base);
-      x[first+j]+=(lp-base)*amp*Math.sin(Math.PI*u)**1.35;
-    }
+    whoosh(at, length, amp * .82, from, to, 1.8);
   }
-  return { x, burst, tone, air, reflections, sweep };
+  return { x, burst, tone, air, reflections, sweep, whoosh, richTone, modal, punch };
 }
 function finish(x, peak) {
   // Remove subsonic DC; apply a short fade so even incidental tails end cleanly.
@@ -78,6 +125,7 @@ for (const [kind, variants] of [['hit', 3], ['perfect', 3], ['power', 3], ['touc
 }
 for(const kind of ['drive','brush'])add(kind,contact(kind,0),'impact',5,.82);
 add('net-tape',Foley.render('net-tape'),'court',3,.65,.07);
+add('skid',Foley.render('skid'),'motion',2,.39,.19);
 for (const [name, kind, v] of [['swing','swing',0],['swing-2','swing',1],['swing-power','swing-power',0]])
   add(name,Foley.render(kind,v),'motion',2,.38,.045);
 for(const [name,group,gain] of [['floor','court',.5],['net','court',.6],['jump','motion',.35],['land','motion',.42],['step','motion',.30]])
@@ -85,13 +133,37 @@ for(const [name,group,gain] of [['floor','court',.5],['net','court',.6],['jump',
 for(const name of ['office-return','paper-fold','paper-glide'])
   add(name,Foley.render(name),'skill',4,.46,.12);
 for(const name of ['step-wood','step-deck','step-snow'])add(name,Foley.render(name),'motion',1,.30,.14);
-for (const [name, big] of [['cheer', false], ['cheer-big', true]]) {
-  const s = sound(big ? .95 : .6, seedOf(name)), r = random(seedOf(name));
-  for (let i = 0; i < (big ? 30 : 14); i++) {
-    const at = .04 + (r() + 1) * (big ? .35 : .21);
-    s.burst(at, (.12 + (r() + 1) * .16) * (1 - at), .010, 650, 4500);
+// Crowd reactions start behind the racket transient. Offset small groups of
+// clappers and pitched voices so the swell has depth, without runtime synthesis.
+for (const [name, length, people, voices] of [
+  ['cheer', .72, 4, 28], ['applause', 1.04, 17, 0], ['cheer-big', 1.64, 25, 48],
+]) {
+  const s=sound(length,seedOf(name)), r=random(seedOf(name)), unit=()=>.5+.5*r();
+  for(let i=0;i<people;i++){
+    const period=.18+.122*unit(), strength=.20+.23*unit();
+    for(let at=.09+.24*unit();at<length-.12;at+=period+.028*r()){
+      const amp=strength*(.8+.2*r())*Math.min(1,(length-at)*2);
+      s.burst(at,amp,.008,1400,9300);
+      s.burst(at+.002,amp*.9,.023,400,1850);
+      s.tone(at,amp*.07,.009,970+170*r(),620);
+    }
   }
-  s.reflections(.35); add(name, finish(s.x, big ? .41 : .32), 'ambience', 0, .30, .8);
+  if(voices){
+    s.air(.06,length*.88,.38,320,2800);
+    for(let i=0;i<voices;i++){
+      const at=.075+unit()*length*.22, dur=(length-at)*(.53+.44*unit());
+      const base=195+unit()*230, lift=.16+.35*unit(), amp=.011+.013*unit();
+      let phase=unit()*TAU;
+      for(let j=0;j<dur*RATE;j++){
+        const t=j/RATE,u=t/dur;
+        phase+=TAU*base*(1+lift*Math.sin(3.4*u)+.013*Math.sin(34*t))/RATE;
+        const vowel=Math.sin(phase)+.68*Math.sin(2*phase)+.32*Math.sin(3*phase)+.12*Math.sin(5*phase);
+        s.x[Math.floor(at*RATE)+j]+=amp*vowel*Math.sin(Math.PI*u)**1.4;
+      }
+    }
+  }
+  s.reflections(.74);
+  add(name, finish(s.x,name==='cheer-big'?.54:.45), 'ambience', 0, .48, .75);
 }
 function pluck(s, at, f, amp = .24, decay = .05) { s.tone(at, amp, decay, f); s.tone(at, amp * .22, decay * .55, f * 2.01); s.burst(at, amp * .22, .003, 1300, 4200); }
 for (const name of ['click', 'blip', 'ready', 'point', 'point-lost', 'success', 'win', 'lose', 'whistle', 'replay-in']) {
@@ -117,65 +189,73 @@ for (const [name, kind] of [
 ]) {
   const s = sound(kind === 'ice' || kind === 'prism' || kind === 'silk' || kind === 'ink' ? .38 : .43, seedOf(name));
   if (kind === 'power') {
-    // 爆发强攻：低频胸击 + 空气爆鸣 + 强力和弦上升
-    s.tone(0, .36, .065, 195, 92, .001);
-    s.burst(0, .54, .032, 320, 4200);
-    s.air(.01, .20, .18, 900, 5200);
-    [330, 494, 660, 988].forEach((f, i) => pluck(s, .025 + i * .034, f, .18, .085));
+    // 爆发强攻：紧实胸腔低频冲击 + 炽烈破空爆鸣 + 上扬强力五度和声
+    s.punch(0, .44, .085, 225, 76);
+    s.burst(0, .52, .026, 480, 5600);
+    s.whoosh(.008, .22, .38, 420, 4400, 2.2);
+    [330, 494, 659, 988].forEach((f, i) => s.modal(.02 + i * .032, .16, .11, f, [1, 2.0, 3.01], .004));
   }
   if (kind === 'flow') {
-    // 流水/水月：清澈涟漪琶音 + 柔和水流气声
-    [659, 880, 1175, 1319].forEach((f, i) => pluck(s, i * .052, f, .22, .10));
-    s.tone(.02, .14, .18, 440, 660, .01);
-    s.air(.02, .32, .14, 520, 3800);
+    // 流水/水月：丝滑潮涌扫频 + 晶莹水珠模态琶音 + 柔润泛音
+    s.whoosh(0, .34, .34, 340, 2600, 2.4);
+    s.whoosh(.12, .26, .22, 2400, 720, 1.9);
+    [659, 880, 1175, 1319].forEach((f, i) => s.modal(i * .048, .18, .12, f, [1, 1.99, 2.98], .005));
+    s.richTone(.02, .14, .22, 440, 659, { glide: .09, h2: .22, shimmer: .004 });
   }
   if (kind === 'time') {
-    // 时间/慢镜：下行晶钟减速感 + 空间回响
-    [1319, 988, 784, 587].forEach((f, i) => pluck(s, i * .068, f, .20, .095));
-    s.tone(.03, .14, .22, 620, 310, .008);
-    s.air(.04, .28, .09, 1400, 4800);
+    // 时间/慢镜：下行晶钟减速 + 空灵低频下潜 + 空间折光尾韵
+    s.whoosh(0, .30, .28, 3600, 380, 2.8);
+    s.richTone(.01, .22, .26, 580, 245, { glide: .11, h2: .25, shimmer: .006 });
+    [1319, 988, 784, 587].forEach((f, i) => s.modal(i * .064, .18, .13, f, [1, 2.38, 3.82], .005));
   }
   if (kind === 'wind') {
-    // 疾风/轻功：清脆破风呼啸 + 高音风笛和声
-    s.air(0, .25, .40, 1000, 7200);
-    s.tone(0, .14, .12, 420, 1040, .006);
-    [880, 1175, 1320].forEach((f, i) => pluck(s, .03 + i * .045, f, .19, .08));
+    // 疾风/轻功：清脆高速破风呼啸 + 轻盈风铃高音三和弦
+    s.whoosh(0, .26, .52, 680, 6200, 2.6);
+    s.whoosh(.09, .24, .28, 4600, 1100, 2.0);
+    s.richTone(.01, .16, .15, 440, 1175, { glide: .065, h2: .18 });
+    [880, 1175, 1319, 1760].forEach((f, i) => s.modal(.025 + i * .038, .15, .095, f, [1, 2.01], .004));
   }
   if (kind === 'mirage') {
-    // 幻影/折影：空灵双声折射和音 + 飘渺空气尾韵
-    [1046, 1397, 1175, 1568].forEach((f, i) => pluck(s, i * .055, f, .20, .09));
-    s.tone(.02, .11, .20, 1046, 1054, .01);
-    s.air(.05, .30, .13, 1800, 6200);
+    // 幻影/折影：空灵双声失谐折射 + 玻璃星光微颤尾韵
+    s.whoosh(.01, .32, .26, 1200, 5400, 3.0);
+    [1046, 1397, 1175, 1568].forEach((f, i) => s.modal(i * .052, .18, .13, f, [1, 1.012, 2.52], .007));
+    s.richTone(.03, .13, .24, 1046, 1062, { glide: .12, shimmer: .008 });
   }
   if (kind === 'focus') {
-    // 专注/战术：干脆起势微爆 + 明亮五度三和音
-    s.burst(0, .18, .022, 520, 4800);
-    [523, 784, 1046, 1568].forEach((f, i) => pluck(s, i * .042, f, .22, .09));
+    // 专注/战术：清脆起势微冲击 + 明亮质感五度泛音和弦
+    s.punch(0, .20, .055, 240, 115);
+    s.burst(0, .26, .016, 850, 5600);
+    s.whoosh(.01, .22, .24, 650, 3400, 2.0);
+    [523, 784, 1046, 1568].forEach((f, i) => s.modal(i * .04, .18, .11, f, [1, 2.0, 3.02], .0035));
   }
   if (kind === 'ice') {
-    // 霜结/冰区：冰晶碎裂高频 + 寒霜泛音
-    s.burst(0, .38, .016, 2600, 9600);
-    [1568, 2093, 2637, 3136].forEach((f, i) => pluck(s, .015 + i * .04, f, .17, .08));
-    s.air(.03, .22, .12, 3200, 8200);
+    // 霜结/冰区：高频冰晶清脆炸裂 + 寒霜玻璃泛音星芒
+    s.burst(0, .44, .014, 2800, 10500);
+    s.burst(.022, .28, .018, 3600, 9600);
+    s.whoosh(.015, .24, .24, 5200, 1800, 3.2);
+    [1568, 2093, 2637, 3136].forEach((f, i) => s.modal(.01 + i * .036, .16, .11, f, [1, 1.58, 2.94], .005));
   }
   if (kind === 'prism') {
-    // 棱镜/反射板：通透玻璃折光 + 渐升彩音
-    s.burst(0, .24, .012, 1800, 8200);
-    [880, 1109, 1319, 1760].forEach((f, i) => pluck(s, i * .045, f, .21, .09));
+    // 棱镜/反射板：清透水晶折光击响 + 渐升彩光泛音列
+    s.burst(0, .30, .010, 2200, 9200);
+    s.whoosh(.01, .20, .22, 1400, 6200, 3.0);
+    [880, 1109, 1319, 1760].forEach((f, i) => s.modal(i * .042, .19, .12, f, [1, 2.66, 4.10], .0045));
   }
   if (kind === 'silk') {
-    // 丝带/蝶域：轻盈琴弦滑拨 + 丝绸拂风
-    s.air(0, .22, .24, 1600, 6800);
-    s.tone(.01, .16, .14, 660, 1175, .005);
-    [988, 1319, 1568].forEach((f, i) => pluck(s, .03 + i * .048, f, .18, .085));
+    // 丝带/蝶域：柔韧丝绸拂风 + 轻盈古筝/竖琴泛音滑拨
+    s.whoosh(0, .26, .38, 1200, 5800, 2.5);
+    s.whoosh(.11, .22, .22, 4200, 1400, 2.2);
+    s.richTone(.01, .16, .16, 659, 1319, { glide: .075, h2: .26, shimmer: .005 });
+    [988, 1319, 1568, 1976].forEach((f, i) => s.modal(.025 + i * .04, .16, .11, f, [1, 2.01], .004));
   }
   if (kind === 'ink') {
-    // 墨韵/藏羽：笔锋破纸泼墨 + 古韵五声余响
-    s.air(0, .18, .32, 700, 4200);
-    s.burst(.02, .28, .018, 450, 2600);
-    [587, 880, 1046].forEach((f, i) => pluck(s, .025 + i * .05, f, .20, .10));
+    // 墨韵/藏羽：沉稳笔锋破纸扫墨 + 古韵五声余响
+    s.punch(0, .24, .065, 195, 88);
+    s.whoosh(0, .22, .44, 540, 3600, 2.1);
+    s.burst(.018, .28, .016, 520, 3200);
+    [587, 880, 1046, 1319].forEach((f, i) => s.modal(.02 + i * .044, .18, .13, f, [1, 2.02, 3.05], .003));
   }
-  s.reflections(.20); add(name, finish(s.x, .58), 'skill', 4, .57, .12);
+  s.reflections(.26); add(name, finish(s.x, .60), 'skill', 4, .60, .12);
 }
 for (const [name,duration] of [['door',.48],['paper',.34],['steps',.52],['keyboard',.32],['rain',.85],['switch',.08],['bus',.7]]) {
   const s=sound(duration,seedOf('story-'+name));
@@ -208,13 +288,14 @@ for (const [name, duration] of [['emote-pop', .16], ['emote-sparkle', .34], ['em
   add(name, finish(s.x, .34), 'cue', 1, .4, .1);
 }
 
-// Goose Bay: original sixteen-note piano motif, stringing clamp and memory cues.
-const SUMMER_NOTES=[60,67,64,62,60,69,67,64,65,72,71,67,64,62,67,60];
-for(const count of [2,4,6,8,10,12,14,16]){
- const s=sound(count*.32+.65,seedOf('sixteen-'+count));
- SUMMER_NOTES.slice(0,count).forEach((note,i)=>{const f=440*Math.pow(2,(note-69)/12);pluck(s,i*.32,f,.24,.35);s.tone(i*.32,.055,.44,f*.5);s.tone(i*.32,.045,.2,f*3.003);});
- s.reflections(.25);add('summer-'+count,finish(s.x,.28),'music',0,.46,2);
- EFFECTS['summer-'+count].root='summer-score';
+// Goose Bay chapter fragments share the score's acoustic palette.
+const summer=require('./score/summer');
+for(const count of summer.counts){
+  const {mono,pair}=summer.theme(count,RATE), name='summer-'+count;
+  add(name,mono,'music',0,.46,2);
+  EFFECTS[name].root='summer-score';
+  // Keep the mono reference for waveform tests, omit raw audio from the runtime metadata.
+  Object.defineProperty(EFFECTS[name],'stereo',{value:pair});
 }
 for(const name of ['clamp','enter','intent','snap','bun','prediction','river','goose']){
  const s=sound(name==='river'?1.5:name==='enter'?.85:name==='prediction'?.7:.3,seedOf('sixteen-'+name));
@@ -235,8 +316,16 @@ for(const [name,kind]of [['tired','breath'],['recover','chime'],['skill-mechanic
   const s=sound(.35,seedOf(name));
   if(kind==='breath')s.air(0,.30,.3,400,2400);
   if(kind==='chime'){pluck(s,0,660,.15,.06);pluck(s,.08,880,.12,.07);}
-  if(kind==='ratchet'){for(const at of[0,.035,.075]){s.burst(at,.3,.005,700,4200);s.tone(at,.11,.02,470+at*1200);}s.air(.08,.19,.18,900,5100);}
-  add(name,finish(s.x,.28),'cue',1,.36,name==='tired'?4:1);
+  if(kind==='ratchet'){
+    s.punch(0,.22,.055,260,120);
+    for(const [idx,at] of [0,.038,.078,.12].entries()){
+      s.burst(at,.34,.006,900+idx*350,5600);
+      s.modal(at,.18,.045,520+idx*165,[1,2.14,3.72],.003);
+    }
+    s.whoosh(.07,.22,.28,1100,5200,2.4);
+    s.reflections(.22);
+  }
+  add(name,finish(s.x,kind==='ratchet'?.54:.28),kind==='ratchet'?'skill':'cue',kind==='ratchet'?4:1,kind==='ratchet'?.56:.36,name==='tired'?4:kind==='ratchet'?.12:1);
 }
 // Story-only & optional emote cues live with the existing story score so the main package stays comfortably under 4 MiB.
 for(const name of ['story-enter','story-prediction','story-steps','story-door','story-goose','story-bun','story-clamp','story-intent','story-snap','story-switch','emote-slip','emote-sparkle','emote-sip','emote-bonk','emote-pop','paper-fold'])if(EFFECTS[name])EFFECTS[name].root='summer-score';
@@ -282,4 +371,4 @@ for (const [name, duration, paint, peak, priority, gain, cooldown] of CUE) {
   EFFECTS[name].root = 'skill-sounds-0';
 }
 require('./skill-foley')({sound,finish,seedOf,add,effects:EFFECTS});
-module.exports = { RATE, EFFECTS, wav, manifest };
+module.exports = { RATE, EFFECTS, wav, manifest, sound, seedOf, random, finish };

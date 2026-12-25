@@ -114,7 +114,10 @@ test('browser links require a poll secret and authenticated WeChat approval, the
   const login=await a.login('a'),s=await a.authenticate(login.token);await a.confirmLink(s,{code:link.code.slice(0,4)+' '+link.code.slice(4)});
   const browser=await a.pollLink(link);assert.equal(browser.user.id,login.user.id);assert.notEqual(browser.token,login.token);assert.equal((await a.authenticate(browser.token)).openid,s.openid);
   await assert.rejects(a.confirmLink(s,link),e=>e.status===404);
-  a.links.get(link.code).expires=Date.now()-1;await assert.rejects(a.pollLink(link),e=>e.status===404);
+  assert.equal(a.links.has(link.code),false);
+  await assert.rejects(a.pollLink(link),e=>e.status===404);
+  const expired=a.createLink();a.links.get(expired.code).expires=Date.now()-1;
+  await assert.rejects(a.pollLink(expired),e=>e.status===404);
 });
 test('legacy progress migrates once and a new device restores cloud profile, settings and controls',async t=>{
   const a=service(t),storage=new Map([[KEY,JSON.stringify(save(3).profile)],['yuyue.settings',JSON.stringify({sound:false,target:21})],['yuyue.controls.v1',JSON.stringify({v:1,solo:{clear:{x:.2,y:.8}},duo:{}})]]),first=client(t,a,'a',storage);
@@ -177,4 +180,30 @@ test('a failed local backup or invalid selection never overwrites either progres
  const a=service(t),one=client(t,a,'a'),two=client(t,a,'a');await one.c.login();await two.c.login();one.change(2);await one.c.flush();two.change(3);await assert.rejects(two.c.flush());const remote=two.c.conflict;
  await assert.rejects(two.c.resolve('invalid'),/请选择/);const write=two.c.rawSet;two.c.rawSet=(key,value)=>key.startsWith('yuyue.cloud.branch.')?false:write(key,value);
  await assert.rejects(two.c.resolve('cloud'),/备份失败/);assert.equal(two.c.conflict,remote);assert.equal(two.Y.Profile.d.stages['1-1'],3);assert.equal((await a.store.read('private-openid-a')).save.profile.stages['1-1'],2);
+});
+
+test('classic cup interruption, loss and used retry survive the cloud and same-fixture legacy writes',async t=>{
+  const a=service(t), session=await a.authenticate((await a.login('classic-retry')).token);
+  const progress=save(), T=Y.Tournament;
+  const run=T.enroll(progress.profile.tournament,{series:'rookie',format:'eight',hero:'dingding',starter:'shensuo',court:'2d'});
+  T.toss(run,0,'head');run.inFlight=1;
+  let r=await a.write(session,{baseRevision:0,save:progress});
+  async function change(fn){
+    const next=clone(r.save);
+    fn(next.profile.tournament);
+    next.settings.music=!next.settings.music;
+    r=await a.write(session,{baseRevision:r.revision,save:next});
+    return r.save.profile.tournament.run;
+  }
+  const active=await change(data=>delete data.run.inFlight);
+  assert.equal(active.inFlight,1);
+  const lost=await change(data=>assert.ok(T.forfeit(data)));
+  assert.ok(T.canRetryRound(lost));assert.deepEqual(lost.results,[[0,15]]);
+  const again=await change(data=>delete data.run.loss);
+  assert.equal(again.loss.forfeit,true);
+  const reopened=await change(data=>assert.ok(T.retryRound(data,data.run.loss)));
+  assert.equal(reopened.retryRound,1);assert.deepEqual(reopened.results,[]);
+  const older=await change(data=>delete data.run.retryRound);
+  assert.equal(older.retryRound,1);
+  assert.deepEqual(older.toss,run.toss);
 });

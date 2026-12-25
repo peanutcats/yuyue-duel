@@ -45,13 +45,20 @@ module.exports = function install(UI, C, PAD) {
       this.kineticBlade(x,y,w,h,{slantL:4,accent:color,accentWidth:2,top:'#203648',bot:'#101d2b'});
       const cx=x+w/2,cy=y+h*.43;
       this.circle(cx,cy,27,'#192f40',this.alpha(color,.3));this.icon('users',cx,cy,25,color);
-      this.text('等待好友加入',cx,cy+49,17,C.sub,700,'center');return;
+      this.text(room?.kind === 'booking' ? '等待约球对手' : '等待好友加入',cx,cy+49,17,C.sub,700,'center');return;
     }
-    const editable=mine&&online&&this.roomSelectionAvailable(p.char),paired=room.kind==='matchmaking';
+    const editable=mine&&online&&this.roomSelectionAvailable(p.char),paired=['matchmaking','booking'].includes(room.kind);
     const label=(mine?'你':paired?'对手':'好友')+(idx===0&&!paired?' · 房主':'');
     const status=!p.connected?'连接中':p.away?'暂时离开':p.ready?'已准备':'未准备';
     const gear=p.gear||(mine&&a.roomGearOn()?Y.Profile.gear(p.char):null);
-    this.lineupCard(x,y,w,h,{char:p.char,label,color,identity:{...p.identity,nickname:p.identity?.nickname||label},
+    const identity={...p.identity,nickname:p.identity?.nickname||label};
+    if(mine){
+      // 准备大厅时 app.mode 还是 attract，isOnline() 为 false：用 net.player 判定本地座位，
+      // 只把本地皮肤状态套在自己这张卡上，绝不覆盖对手的皮肤身份。
+      for(const [key,state] of [['prism',a.prismOutfit?.()],['tide',a.tideOutfit?.()],['forge',a.forgeOutfit?.()],['luna',a.lunaOutfit?.()],['vibe',a.vibeOutfit?.()],['tempest',a.tempestOutfit?.()]])
+        if(state==='on'||state==='off')identity[key]=state;
+    }
+    this.lineupCard(x,y,w,h,{char:p.char,label,color,identity,
       status,statusColor:!p.connected||p.away?C.orange:p.ready?C.green:C.gold,
       avatarId:'room-character',onAvatar:mine?()=>this.chooseRoomCharacter():null,disabled:mine&&!editable,readOnly:!mine,
       skills:room.rules.skills,mode:room.rules.courtMode,kit:a.roomKit(idx),
@@ -63,8 +70,12 @@ module.exports = function install(UI, C, PAD) {
   P.lobby = function () {
     const a = this.app, Y = this.YY, W = this.W, H = this.H, room = a.roomState, me = a.net.player || 0;
     const online = a.net.status === 'connected' && a.net.reconnectRemaining() == null && !a.net.awaitingWelcome;
-    const host = me === 0, skills = room?.rules.skills ?? a.settings.skills;
-    this.header('好友房间', '', () => { a.net.close(); a.roomState = null; a.startAttract(); a.show('friend'); });
+    const booked = room?.kind === 'booking' || !!a.net.request?.bookingId;
+    const host = me === 0 && !booked, skills = room?.rules.skills ?? a.settings.skills;
+    this.header(booked ? '约球房间' : '好友房间', '', () => {
+      a.net.close(); a.roomState = null; a.startAttract();
+      if (booked) a.bookings.enter('mine'); else a.show('friend');
+    });
     const codeX = PAD + 178;
     this.rect(codeX - 12, 21, 1, 19, C.line);
     this.text(a.net.code || '····', codeX, 30, 23, C.gold, 800);
@@ -80,10 +91,7 @@ module.exports = function install(UI, C, PAD) {
     // One compact rule rail. It never competes with identity or character information.
     const ry = H - 98, modeW = 176, skillW = 144, inner = PAD + 8, railW = W - PAD * 2;
     this.rect(PAD, ry, railW, 34, 'rgba(12,23,39,.94)', 11, 'rgba(135,195,235,.13)');
-    const mode = room?.rules.courtMode || a.settings.courtMode;
-    this.seg('court-mode', inner, ry + 1, modeW, 32, [['2d','2D 横版'],['3d','3D 纵深']], mode, value => a.roomConfigure({courtMode:value}), {
-      size:11.5, disabled:!host || !online || !room || !a.net.features.includes('court3d-v1'),
-    });
+    this.text('横版对战',inner+14,ry+17,13,C.sub,750);
     const sx = inner + modeW + 10, disabled = !host || !online || !room;
     this.g.save(); this.g.globalAlpha = disabled ? .6 : 1;
     if (this.isPressed('room-rules') && !disabled) this.rect(sx, ry + 2, skillW, 30, 'rgba(255,255,255,.04)', 8);
@@ -103,7 +111,8 @@ module.exports = function install(UI, C, PAD) {
     this.buttons.push({id:'match-format', x:fx, y:ry, w:fw, h:34, onClick:() => this.openMatchSettings('lobby'), disabled:!room || !online});
 
     const fy = H - 56, inviteW = 146, readyW = Math.min(228, railW * .34);
-    this.lobbyAction('invite', '分享邀请', PAD, fy, inviteW, 44, () => a.shareRoom(), {icon:'share', size:14, disabled:!a.net.code});
+    if (booked) this.text('双方专属 · 约定赛制', PAD + 6, fy + 22, 13, C.cyan, 700);
+    else this.lobbyAction('invite', '分享邀请', PAD, fy, inviteW, 44, () => a.shareRoom(), {icon:'share', size:14, disabled:!a.net.code});
     const self = room?.players[me], other = room?.players[1 - me], ready = !!self?.ready, countdown = room?.phase === 'countdown';
     const mx = PAD + inviteW + 12, mw = railW - inviteW - readyW - 24;
     const note = !online ? '正在恢复房间连接' : countdown ? `${room.countdown} 秒后开赛` : other && ready && !other.ready ? '等待对方准备' : '';

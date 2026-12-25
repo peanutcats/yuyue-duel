@@ -46,23 +46,47 @@
   const count = n => Number.isSafeInteger(n) && n>0 ? Math.min(n,999999) : 0;
   const targetOf = (run,index=run.results?.length||0) => run.format==='trial' ? (Math.min(index,8)%3===2?15:7)
     : [7,15,21].includes(run.target) ? run.target : cupOf(run).target;
-  const blankRecord = () => ({played:0,wins:0,best:0,bestStars:0,crowns:{eight:0,sixteen:0,groups:0,trial:0},log:[]});
+  const blankRecord = () => ({played:0,wins:0,best:0,bestStars:0,crowns:{eight:0,sixteen:0,groups:0,trial:0},log:[],heroes:[]});
   const empty = () => ({run:null, progress:trial.progress(), records:Object.fromEntries(series.map(s=>[s.id,blankRecord()]))});
   const cleanName = value => typeof value==='string' && value.length>0 && value.length<=12 ? value : '';
   const cleanToss = (raw,max) => Array.isArray(raw) ? raw.slice(0,max).map(e =>
     e && FACES.includes(e.pick) && FACES.includes(e.face) && (e.server===0||e.server===1) ? {pick:e.pick,face:e.face,server:e.server} : null) : [];
+  // 奖杯只存夺冠上场时的技能与卡牌 ID。赛后冠军金卡单独展示，不算进当场构筑。
+  function cleanDeck(entry){
+    if(!Array.isArray(entry.deck))return {};
+    const acts=Y.CHARS.find(c=>c.id===entry.hero)?.acts;
+    if(!acts)return {};
+    const skills=new Set(acts.flatMap(sk=>['learn',...Object.keys(trial.upgrades),...(trial.signatures[sk]?['craft']:[])].map(type=>type+':'+sk)));
+    if(entry.rulesVersion===5){
+      const deck=[...new Set(entry.deck.slice(0,32).filter(id=>typeof id==='string'&&
+        (trial.cards[id]?.id===id||skills.has(id)||trial.evolution.cards[id]&&(!id.includes(':')||acts.includes(id.split(':')[1])))))];
+      const run={rulesVersion:5,format:entry.f,rewardVersion:2,build:{version:2,picks:[],equipped:{}}};
+      for(const id of deck){run.build.picks.push({id});trial.kit.receive(run,id);}
+      trial.kit.restore(run,entry);
+      return {rulesVersion:5,...(entry.relics===1&&entry.f==='trial'?{relics:1}:{}),deck,equipped:run.build.equipped,tactic:run.build.tactic};
+    }
+    const ids=new Set(entry.deck.slice(0,17).filter(id=>typeof id==='string'&&(trial.cards[id]?.id===id||skills.has(id))));
+    if(entry.rulesVersion===4){
+      const run={rulesVersion:4,format:entry.f,rewardVersion:2,build:{version:2,picks:[...ids].map(id=>({id})),equipped:{},tactic:null}};
+      trial.kit.restore(run,entry);
+      return {rulesVersion:4,deck:[...ids].filter(id=>id.startsWith('learn:')||run.build.equipped[id]),equipped:run.build.equipped,tactic:run.build.tactic};
+    }
+    return ids.size?{deck:[...ids]}:{};
+  }
   const cleanLog = raw => Array.isArray(raw) ? raw.slice(-12).map(e => {
     if (!e || !allFormats.some(f=>f.id===e.f) || !Array.isArray(e.path)) return null;
     const max=e.f==='trial'?9:5;
     const path=e.path.slice(0,max).map(row=>Array.isArray(row)&&cleanName(row[0])&&Number.isInteger(row[1])&&row[1]>=0&&Number.isInteger(row[2])&&row[2]>=0
       ? [row[0],row[1],row[2]] : null).filter(Boolean);
-    return path.length ? {f:e.f, at:Number.isSafeInteger(e.at)&&e.at>0?e.at:0, stars:Math.min(max,count(e.stars)), hero:Y.CHARS.some(c=>c.id===e.hero)?e.hero:'', path,...(e.medal===true?{medal:true}:{}),...(trial.cards[e.gold]?.kind==='金色'?{gold:e.gold}:{})} : null;
+    return path.length ? {f:e.f, at:Number.isSafeInteger(e.at)&&e.at>0?e.at:0, stars:Math.min(max,count(e.stars)), hero:Y.CHARS.some(c=>c.id===e.hero)?e.hero:'', path,...cleanDeck(e),...(e.medal===true?{medal:true}:{}),...(trial.cards[e.gold]?.kind==='金色'||e.rulesVersion===5&&typeof e.gold==='string'&&(trial.cards[e.gold]?.id===e.gold||trial.evolution.cards[e.gold]||Y.CHARS.find(c=>c.id===e.hero)?.acts.some(id=>e.gold.endsWith(':'+id)&&['learn','craft',...Object.keys(trial.upgrades)].includes(e.gold.split(':')[0])))?{gold:e.gold}:{})} : null;
   }).filter(Boolean) : [];
   // 投币：猜中正反面的一方先发球（猜中后仍可改选接发）。
   const tossOf = (run, index) => (index>=0 && index<(run.format==='trial'?9:5) ? run.toss?.[index] : null) || null;
   const toss = (run, index, pick, random=Math.random) => {
     if (!run || index!==run.results.length || !trial.canPlay(run) || !FACES.includes(pick) || tossOf(run, index)) return null;
     const face = random() < .5 ? 'head' : 'tail', entry = {pick, face, server: pick===face ? 0 : 1};
+    // Tossing for the next group fixture accepts the previous score.
+    delete run.loss;
     (run.toss ||= [])[index] = entry;
     return entry;
   };
@@ -96,10 +120,20 @@
     }else run.target=TARGET;
     return run;
   }
-  function enroll(data,{series,format,hero,court,starter,medal,gear,intent},random=Math.random) {
+  function enroll(data,{series,format,hero,court,starter,medal,gear,intent,rulesVersion},random=Math.random) {
     if(data.run || !trial.goal(data.progress,hero).open || (medal!==true && !Y.char(hero).acts.includes(starter))) return null;
     const run=draw(series,format,hero,court,random);
-    if(run){run.build=trial.newBuild(starter,medal===true,gear,2,data.progress?.talents,format==='trial'?intent:null);data.run=run;}
+    if(run){
+      run.rulesVersion=rulesVersion===4?4:5;
+      if(format==='trial'&&run.rulesVersion===5)run.relics=1;
+      if(run.relics&&!medal&&data.progress.blessings?.includes(series)){
+        run.blessed=true;
+        data.progress.blessings=data.progress.blessings.filter(id=>id!==series);
+      }
+      run.build=trial.newBuild(starter,medal===true,gear,2,data.progress?.talents,format==='trial'?intent:null);
+      run.starPlans=[];run.build.equipped={};run.build.tactic=null;
+      data.run=run;
+    }
     return run;
   }
 
@@ -202,9 +236,9 @@
   }
   function view(run) {
     const cached=cache.get(run), lanes=run.build?.lanes.join();
-    if(cached && cached.n===run.results.length && cached.lanes===lanes) return cached.value;
+    if(cached && cached.seed===run.seed && cached.n===run.results.length && cached.lanes===lanes) return cached.value;
     const value=build(run);
-    cache.set(run,{n:run.results.length,lanes,value});
+    cache.set(run,{seed:run.seed,n:run.results.length,lanes,value});
     return value;
   }
   function clean(raw) {
@@ -217,7 +251,11 @@
       out.bestStars=Math.min(9,count(r?.bestStars));
       for(const f of allFormats) out.crowns[f.id]=count(r?.crowns?.[f.id]);
       out.log=cleanLog(r?.log);
+      const loggedHeroes=out.log.map(e=>e.hero).filter(Boolean);
+      const savedHeroes=Array.isArray(r?.heroes)?r.heroes.filter(id=>Y.CHARS.some(c=>c.id===id)):[];
+      out.heroes=[...new Set([...savedHeroes,...loggedHeroes])];
     }
+    if(data.progress.blessings)data.progress.blessings=data.progress.blessings.filter(id=>data.records[id].crowns.trial);
     const r=raw?.run;
     const format=r&&formatOf(r);
     if(!r || !cupOf(r) || !format || !['2d','3d'].includes(r.court) || !Number.isInteger(r.seed) || r.seed<0 || r.seed>0xffffffff) return data;
@@ -239,15 +277,21 @@
         if(candidate.results.length>restored.results.length||candidate.results.length===restored.results.length&&candidate.build.picks.length>restored.build.picks.length)restored=candidate;
       }
     }
+    if(restored.relics&&r.blessed===true&&!b.medal&&data.records[r.series].crowns.trial)restored.blessed=true;
     data.run=restored;
     return data;
   }
   function replayRun(r,format,switchRound,initialIntent){
-    const run={seed:r.seed,series:r.series,format:r.format,hero:r.hero,court:format.fixedCourt||r.court,entrants:r.entrants.slice(),results:[],stars:0,plan:null};
+    const run={seed:r.seed,series:r.series,format:r.format,hero:r.hero,court:'2d',entrants:r.entrants.slice(),results:[],stars:0,plan:null};
     if([7,15,21].includes(r.target)) run.target=r.target;
+    if([3,4,5].includes(r.rulesVersion)&&r.build?.version===2)run.rulesVersion=r.rulesVersion;
     const max=r.format==='trial'?9:5,b=r.build;
     if(b)run.build=trial.newBuild(b.starter,b.medal,b.gear,b.version===2?2:1,b.talents,initialIntent);
     if(r.format==='trial'&&b.version===2&&r.rewardVersion===2){run.rewardVersion=2;run.starPlans=[];}
+    if(trial.relics.current(r)&&run.rewardVersion===2)run.relics=1;
+    const modern=trial.kit.current(run);
+    if(modern){run.starPlans=[];run.build.equipped={};run.build.tactic=null;}
+    const rolls=modern&&Array.isArray(b.rolls)?b.rolls.slice(0,run.relics?4096:18):[];
     // Replay the saved choices against the hand that was legal at that round.
     // This also restores an unclaimed hand without granting it twice.
     const savedRedraws=Array.isArray(b?.redraws)?b.redraws:b?.redraw?[b.redraw]:[];
@@ -257,12 +301,32 @@
       if(buys.some(b=>b?.round===i&&b.kind==='vault'))trial.spendStars(run,i,'vault');
       while(trial.pending(run)){
         const gold=trial.rewardType(run)==='gold';
-        if(!gold&&savedRedraws.includes(i)&&!trial.wasRedrawn(run,i)) trial.redraw(run,i);
-        const choice=Array.isArray(b.picks)&&b.picks.slice(0,max*2).find(p=>p?.round===i&&!!p.gold===gold);
+        if(modern){
+          for(const roll of rolls)if(roll?.round===i&&roll.gold===gold){
+            if(roll.marks!==undefined)trial.relics.paidRoll(run,roll.marks);
+            else if(roll.video===true)trial.videoRoll(run);
+            else trial.redraw(run,i);
+          }
+        }else if(!gold&&savedRedraws.includes(i)&&!trial.wasRedrawn(run,i))trial.redraw(run,i);
+        const choice=Array.isArray(b.picks)&&b.picks.slice(0,32).find(p=>p?.round===i&&!!p.gold===gold&&!p.extra&&!p.market);
         if(!choice || !trial.hand(run).includes(choice.id)) break;
-        run.build.picks.push({round:i,id:choice.id,...(gold?{gold:true}:{})});
+        if(modern){
+          const extra=!gold&&b.picks.slice(0,32).find(p=>p?.round===i&&!p.market&&p.extra&&!p.gold);
+          if(extra&&(!trial.canExtra(run)||choice.id===extra.id||!trial.hand(run).includes(extra.id)))break;
+          for(const id of extra?[choice.id,extra.id]:[choice.id]){
+            run.build.picks.push({round:i,id,...(gold?{gold:true}:{}),...(id===extra?.id?{extra:true}:{})});
+            if(i!==9)trial.kit.receive(run,id);
+          }
+        }else run.build.picks.push({round:i,id:choice.id,...(gold?{gold:true}:{})});
       }
       if(view(run).rank||trial.pending(run))break;
+      if(run.relics){
+        const row=Array.isArray(b.trades)&&b.trades.slice(0,8).find(t=>t?.round===i);
+        if(row)trial.relics.replay(run,row,official);
+        if(row?.score&&trial.relics.record(run)?.score)trial.relics.expire(run,i);
+        if(trial.relics.unsettled(run))break;
+        if(r.retryRound===i+1)trial.relics.expire(run,i);
+      }
       if(buys.some(b=>b?.round===i+1&&b.kind==='energy'))trial.spendStars(run,i+1,'energy');
       if(trial.isFork(run,i)){
         const lane=b.lanes?.[trial.laneIndex(run,i)];
@@ -276,33 +340,68 @@
         run.starPlans.push(earned?plan:null);
         if(earned)run.stars++;
       }
+      trial.relics.expire(run,i);
       run.results.push(score.slice());
+    }
+    if(modern)trial.kit.restore(run,b);
+    if(!run.relics&&trial.evolution.current(run)&&Array.isArray(b.spent)){
+      run.build.spent=run.build.picks.filter(p=>p.round!==9).map(p=>p.id).filter(id=>{
+        const item=trial.evolution.cards[id];
+        return item?.active&&!item.cd&&b.spent.includes(id);
+      });
+    }
+    if(trial.evolution.current(run)&&run.format==='trial'&&Array.isArray(b.videoMarks)){
+      run.build.videoMarks=[5,8].filter(i=>b.videoMarks.includes(i)&&run.results[i-1]?.[0]>run.results[i-1]?.[1]);
     }
     const allowedToss=run.results.length+(trial.canPlay(run)?1:0);
     run.toss=cleanToss(r.toss,Math.min(max,allowedToss));
     run.stars=run.starPlans?run.starPlans.filter(Boolean).length:Math.min(run.results.length,count(r.stars));
-    if(run.format==='trial'&&!run.build.medal&&Number.isInteger(r.retryRound)&&r.retryRound>=1&&r.retryRound<=max){
+    if(!run.build?.medal&&Number.isInteger(r.retryRound)&&r.retryRound>=1&&r.retryRound<=max){
       run.retryRound=r.retryRound;
     }
     const state=view(run);
+    const n=run.results.length,last=run.results[n-1];
+    if(r.inFlight===n+1 && tossOf(run,n) && trial.canPlay(run))run.inFlight=n+1;
+    if(r.loss?.round===n && last && last[0]<last[1] && !tossOf(run,n) &&
+        state.rounds[n-1].plans.includes(r.loss.plan)){
+      run.loss={round:n,plan:r.loss.plan,earnedStar:run.starPlans?!!run.starPlans[n-1]:!!run.stars&&r.loss.earnedStar===true,
+        forfeit:r.loss.forfeit===true};
+    }
+    if(trial.current(run)&&trial.intents.includes(r.discipline))run.discipline=r.discipline;
     if(!state.rank && state.current.plans.includes(r.plan)) run.plan=r.plan;
     return run;
   }
-  function canRetryTrial(data,match) {
-    const run=data.run, tag=match?.tournament;
-    return !!(run?.format==='trial'&&!run.build.medal&&!run.retryRound&&tag?.run===run&&tag.trialLoss&&
-      tag.index===run.results.length-1&&view(run).rank===-1);
+  function canRetryRound(run) {
+    return !!(run?.loss && !run.build?.medal && !run.retryRound && !run.inFlight &&
+      run.loss.round===run.results.length && !tossOf(run,run.results.length));
   }
-  function retryTrial(data,match) {
-    if(!canRetryTrial(data,match)) return false;
-    const {run,index,trialLoss}=match.tournament;
-    run.retryRound=index+1;
-    // The attempted match stays in career stats. Only its place on the trial route is reopened.
+  function retryRound(data,loss) {
+    const run=data.run;
+    if(!canRetryRound(run)||run.loss!==loss)return false;
+    run.retryRound=loss.round;
+    // Keep the attempted match in career stats and preserve its draw, deck and toss.
     run.results.pop();
     run.starPlans?.pop();
-    if(trialLoss.earnedStar) run.stars--;
-    run.plan=trialLoss.plan;
+    if(loss.earnedStar) run.stars--;
+    run.plan=loss.plan;
+    delete run.loss;
     return true;
+  }
+  function canRetryTrial(data,match) {
+    const run=data.run, tag=match?.tournament;
+    return canRetryRound(run)&&run.format==='trial'&&tag?.run===run&&tag.trialLoss===run.loss;
+  }
+  function retryTrial(data,match) {
+    return canRetryTrial(data,match)&&retryRound(data,data.run.loss);
+  }
+  function forfeit(data) {
+    const run=data.run;
+    if(run&&trial.relics.current(run)&&trial.relics.record(run)?.status==='fight'){
+      return settle(data,{tournament:{run,index:run.results.length,merchant:true},phase:'over',score:[0,7],winner:1});
+    }
+    if(!run?.inFlight || run.inFlight!==run.results.length+1)return false;
+    const tag={run,index:run.results.length,retry:run.retryRound===run.inFlight,forfeit:true};
+    return settle(data,{tournament:tag,phase:'over',score:[0,targetOf(run)],winner:1});
   }
   // The match keeps the draw and round it actually started. Repeated result
   // events, a stale match or an account switch cannot advance a second round.
@@ -312,35 +411,61 @@
       if(!f) return null;
       return [playerName(run,f.a===run.hero?f.b:f.a), score[0], score[1]];
     }).filter(Boolean);
-    return {f:run.format, at:Date.now(), stars:run.stars, hero:run.hero, path,...(run.build?.medal?{medal:true}:{})};
+    if(trial.kit.current(run)){
+      const {skills,cards}=trial.buildOf(run);
+      return {f:run.format,at:Date.now(),stars:run.stars,hero:run.hero,path,rulesVersion:run.rulesVersion,...(run.relics?{relics:1}:{}),
+        deck:skills.map(id=>'learn:'+id).concat([...cards]),equipped:{...run.build.equipped},tactic:run.build.tactic,...(run.build.medal?{medal:true}:{})};
+    }
+    const deck=trial.current(run)?[...(run.build.starter?['learn:'+run.build.starter]:[]),...run.build.picks.map(p=>p.id)]:[];
+    return {f:run.format, at:Date.now(), stars:run.stars, hero:run.hero, path,...(deck.length?{deck}:{}),...(run.build?.medal?{medal:true}:{})};
   }
   function settle(data,match) {
     const tag=match.tournament, run=data.run;
+    if(tag?.merchant){
+      if(!run||tag.run!==run||tag.index!==run.results.length||!['point','over'].includes(match.phase)||
+         !official(match.score,7)||match.winner!==(match.score[0]>match.score[1]?0:1)||
+         !trial.relics.finish(run,tag.index,match.score))return false;
+      trial.relics.expire(run,tag.index);
+      return true;
+    }
     if(!run || !tag || tag.run!==run || tag.index!==run.results.length ||
        !['point','over'].includes(match.phase) || !official(match.score,targetOf(run))) return false;
     if((tag.retry===true)!==(run.retryRound===tag.index+1)) return false;
     const won=match.score[0]>match.score[1];
     if(match.winner!==(won?0:1) || !trial.canPlay(run)) return false;
     const plan=activePlan(run);
-    const earnedStar=tag.plan===plan.id&&planProgress(plan,match)===plan.target;
+    const earnedStar=!tag.forfeit&&tag.plan===plan.id&&planProgress(plan,match)===plan.target;
     if(earnedStar)run.stars++;
     if(run.starPlans)run.starPlans.push(earnedStar?plan.id:null);
     run.plan=null;
+    trial.relics.expire(run,tag.index);
     run.results.push(match.score.slice());
-    if(run.format==='trial'&&!won) tag.trialLoss={plan:plan.id,earnedStar};
+    delete run.inFlight;
+    delete run.loss;
+    if(!won){
+      run.loss={round:tag.index+1,plan:plan.id,earnedStar,forfeit:!!tag.forfeit};
+      if(run.format==='trial')tag.trialLoss=run.loss;
+    }
     const {rank}=view(run), record=data.records[run.series];
-    if(run.build) trial.record(data.progress,run,match,rank);
+    if(run.build&&!tag.forfeit) trial.record(data.progress,run,match,rank);
+    if(Y.Profile?.d?.tournament===data) Y.Profile.syncCupChars?.();
     record.played++;if(won)record.wins++;
     record.bestStars=Math.max(record.bestStars,run.stars);
     if(rank>0 && (!record.best||rank<record.best)) record.best=rank;
     if(rank===1){
       record.crowns[run.format]++;
+      if(!record.heroes.includes(run.hero))record.heroes.push(run.hero);
       record.log.push(crownEntry(run,view(run)));
       if(record.log.length>12) record.log.shift();
     }
     return true;
   }
+  function hasMastersClear(data, hero) {
+    const r = data?.records?.masters;
+    if (!r) return false;
+    return !!(r.heroes?.includes(hero) || r.log?.some(e => e?.hero === hero));
+  }
   Y.CupTrial=trial;
   Y.Tournament={series,formats,allFormats,plans,activePlan,planProgress,playerName,empty,draw,enroll,view,clean,settle,
-    canRetryTrial,retryTrial,targetOf,tossOf,toss,chooseServe,serverFor,TARGET};
+    canRetryRound,retryRound,forfeit,canRetryTrial,retryTrial,targetOf,tossOf,toss,chooseServe,serverFor,hasMastersClear,TARGET};
 })(typeof GameGlobal!=='undefined'?GameGlobal:typeof window!=='undefined'?window:globalThis);

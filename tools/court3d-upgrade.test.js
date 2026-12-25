@@ -107,7 +107,17 @@ test('3D swing pose is finite, varied, continuous and racket head coincides with
  p.swing={t:.11,dur:.3,style:'clear',contact:{x:-2.4,y:2.4,z:-.8,t:.11}};assert.deepEqual(Y.courtPose3D(p,m,.11).headR,[-2.4,2.4,-.8]);
 });
 test('native skill view switches and persists presentation mode without changing match configuration',()=>{
- const h=loadGame({width:844,height:390});try{const a=h.app;a.settings.courtMode='2d';a.show('team');a.ui.openSkillInfo('youyou');a.ui.draw();assert.equal(a.ui.info.mode,'2d');h.click('skill-info-mode-3d');assert.equal(a.ui.info.mode,'3d');assert.equal(a.settings.courtMode,'2d');h.click('skill-info-mode-2d');assert.equal(a.ui.info.mode,'2d');assert.ok(h.texts.some(t=>String(t).includes('飞轮截球')));}finally{h.app.destroy();}
+ const h=loadGame({width:844,height:390});
+ try{
+  const a=h.app;a.settings.courtMode='2d';a.show('team');a.ui.openSkillInfo('youyou');a.ui.draw();
+  assert.equal(a.ui.info.mode,'2d');
+  for(const [mode,cost,copy,obsolete] of [['3d',28,'飞轮截球','回线变速'],['2d',22,'回线变速','飞轮截球']]){
+   h.click('skill-info-mode-'+mode);assert.equal(a.ui.info.mode,mode);assert.equal(a.settings.courtMode,'2d');
+   h.texts.length=0;a.ui.draw();
+   assert.ok(h.texts.some(t=>String(t).includes(copy)));assert.ok(!h.texts.some(t=>String(t).includes(obsolete)));
+   assert.ok(h.texts.includes('主动技能 · '+cost+' 能量'));
+  }
+ }finally{h.app.destroy();}
 });
 
 test('a committed racket sweeps its prepared lane, and a laterally deflected cork can miss inside arm reach', () => {

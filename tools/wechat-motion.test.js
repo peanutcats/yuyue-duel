@@ -8,7 +8,7 @@ function arena(h,role='lingfeng',id='fengkou',mode='2d',seat=0) {
   const Y=h.YY,a=h.app,c=Y.char(role),kits=[Y.skillSet('lingfeng'),Y.skillSet('canglan')];
   kits[seat]=Y.skillSet(role,[id,c.acts.find(v=>v!==id)]);
   const looks=[Y.lookOf('lingfeng'),Y.lookOf('canglan')];looks[seat]=Y.lookOf(role);
-  const m=new (mode==='3d'?Y.Match3D:Y.Match)({skills:kits,looks}),p=m.players[seat];
+  const m=new Y.Match({skills:kits,looks}),p=m.players[seat];
   a.R.clearFx();a.mode='local';a.match=m;a.ais=[];a.ctrlFor=[null,null];
   m.phase='rally';Object.assign(m.shuttle,{live:false,held:false});
   return {m,p,R:a.R,a,Y};
@@ -31,9 +31,9 @@ test('each native role has three authored, finite, continuous release clips',()=
   } finally {h.app.destroy();}
 });
 
-test('all skills render through anticipation, release and recovery on both native courts and seats without mutating authority',()=>{
+test('all skills render through anticipation, release and recovery for both seats without mutating authority',()=>{
   const h=loadGame();try {
-    for(const mode of ['2d','3d'])for(const seat of [0,1])for(const c of h.YY.CHARS)for(const id of c.acts) {
+    for(const mode of ['2d'])for(const seat of [0,1])for(const c of h.YY.CHARS)for(const id of c.acts) {
       const {a,m,p,R}=arena(h,c.id,id,mode,seat);frame(R,m,0);
       cast(a,m,id,seat);
       const before=plain({players:m.players,shuttle:m.shuttle,score:m.score});
@@ -49,7 +49,7 @@ test('all skills render through anticipation, release and recovery on both nativ
 
 test('native player interpolation survives real hit boundaries while the shuttle uses the new trajectory',()=>{
   const h=loadGame();try {
-    for(const mode of ['2d','3d']) {
+    for(const mode of ['2d']) {
       const {m,p,R}=arena(h,'lingfeng','fengkou',mode);p.x=-3;p.z=.1;p.motion={speed:2,accel:.2};R.capture(m);
       const before=R.previous.players[0].motion;p.x=-2.9;p.z=.2;p.motion.speed=4;m.time+=.01;m.hitCount++;
       m.shuttle.x=-2;m.shuttle.vx=9;const v=R.interpolate(m,.5);
@@ -62,62 +62,17 @@ test('native player interpolation survives real hit boundaries while the shuttle
 
 test('skill-to-stroke blending preserves exact racket contact, including the moving free hand',()=>{
   const h=loadGame();try {
-    for(const mode of ['2d','3d'])for(const seat of [0,1])for(const style of ['clear','drive','net','smash','lift']) {
+    for(const mode of ['2d'])for(const seat of [0,1])for(const style of ['clear','drive','net','smash','lift']) {
       const {a,m,p,R,Y}=arena(h,'lingfeng','fengkou',mode,seat);
       cast(a,m,'fengkou',seat);for(let i=0;i<6;i++)frame(R,m,.016);
       const old=R.nativeMotion.actors[seat].pose;
       p.swing={t:0,dur:.35,style,kind:'over'};frame(R,m,0);
       assert.ok(dist(old.W,R.nativeMotion.actors[seat].pose.W)<1e-8,'continuous stroke entry');
       p.swing.t=.11;p.swing.contact={t:.11,x:p.x+p.dir*.55,y:p.y+1.95,z:(p.z||0)+.1};frame(R,m,.016);
-      const F=R.nativeMotion.actors[seat].pose,head=mode==='3d'?F.headR:Y.racketHead(F);
-      assert.ok(dist(head,mode==='3d'?[p.swing.contact.x,p.swing.contact.y,p.swing.contact.z]:[.55,1.95])<1e-7,mode+seat+style+' exact contact');
+      const F=R.nativeMotion.actors[seat].pose,head=Y.racketHead(F);
+      assert.ok(dist(head,[.55,1.95])<1e-7,mode+seat+style+' exact contact');
     }
   } finally {h.app.destroy();}
-});
-
-test('3D running, braking, reversing and landing give the same rendered joints at 30, 60 and 120 Hz',()=>{
- const samples=[];
- for(const hz of [30,60,120]){
-  const h=loadGame();try{
-   const {m,p,R,Y}=arena(h,'lingfeng','fengkou','3d'),input=m.inputs[0],frames=[];
-   p.x=-4;p.z=-1.6;
-   for(let tick=0;tick<180;tick++){
-    input.strafe=tick<62?.85:tick<122?-.7:0;input.move=tick<70?.38:0;
-    if(tick===87)input.presses.push({btn:'jump'});
-    R.capture(m);m.step(Y.C.DT);
-    if((tick+1)%(120/hz)===0){
-     frame(R,m,1/hz);
-     if((tick+1)%12===0)frames.push(plain(R.nativeMotion.actors[0].pose));
-    }
-   }
-   samples.push(frames);
-  }finally{h.app.destroy();}
- }
- for(let i=0;i<samples[0].length;i++)for(const key of ['F1','F2','K1','K2','hd','W','W2']){
-  for(const frames of samples.slice(1))assert.ok(dist(frames[i][key],samples[0][i][key])<.00001,'frame-dependent '+key);
- }
-});
-
-test('guest interpolates fast velocity changes, restores older gait, and snaps through a lane teleport',()=>{
- const {YY:Y}=require('../server/rooms'),h=loadGame();try{
-  for(const legacy of [false,true]){
-   const m=new Y.Match3D(),v=new h.YY.GuestView(),p=m.players[0];m.phase='rally';
-   const snap=(t,x,z,vx,vz,phase)=>{
-    m.time=t;Object.assign(p,{x,z,vx,vz,runPhase:phase});
-    Object.assign(p.motion,{speed:vx,lateral:vz,bank:0,accel:0});
-    const frame=Y.snapshot(m,[],t);if(legacy)delete frame.d3.gait;v.push(frame,t);
-    assert.equal(frame.p[0][7],phase);
-   };
-   snap(1,-3,0,2,4,2);snap(1.04,-2.92,.08,0,0,2.8);
-   v.clockOff=0;v.update(1.02+v.delay);
-   const q=v.players[0];
-   assert.ok(Math.abs(q.vx-1)<1e-8 && Math.abs(q.vz-2)<1e-8);
-   assert.ok(Math.abs(q.motion.speed-1)<1e-8 && Math.abs(q.motion.lateral-2)<1e-8);
-   const phase=legacy?h.YY.courtStepPhase(.08,.08,.04,1)/2:2.4;
-   assert.ok(Math.abs(q.runPhase-phase)<1e-8);
-   snap(1.08,-2.92,2.6,0,0,3);v.update(1.06+v.delay);assert.equal(q.z,.08);
-  }
- }finally{h.app.destroy();}
 });
 
 test('native casts are stable at 30/60/120 fps, including pause, low quality and recasts',()=>{
@@ -164,9 +119,9 @@ test('hidden opponent casts never produce native tells and footsteps/trails rema
   } finally {h.app.destroy();}
 });
 
-test('all passive procs use the owner’s skill mark and ease back into the live pose on both courts',t=>{
+test('all passive procs use the owner’s skill mark and ease back into the live pose on the side court',t=>{
   const h=loadGame();t.after(()=>h.app.destroy());const {YY:Y}=h;
-  for(const mode of ['2d','3d'])for(const c of Y.CHARS){
+  for(const mode of ['2d'])for(const c of Y.CHARS){
     const {a,m,p,R}=arena(h,c.id,c.acts[0],mode);
     frame(R,m,0);a.handleEvent({type:'skillProc',p:0,id:c.passive},m);frame(R,m,.1);
     assert.equal(R.nativeMotion.action(p,m).id,c.passive);
@@ -177,7 +132,7 @@ test('all passive procs use the owner’s skill mark and ease back into the live
 
 test('native skill contacts use the real court position and retain bounded fragments on low graphics',t=>{
   const h=loadGame();t.after(()=>h.app.destroy());
-  for(const mode of ['2d','3d']){
+  for(const mode of ['2d']){
     const {a,m,p,R}=arena(h,'linyu','jiaoyan',mode);R.quality=0;
     const event={type:'hit',p:0,shot:'clear',skill:'jiaoyan',device:true,x:p.x+.3,y:1.35,z:-1.6,vx:8,vy:3,vz:-2,speed:9,q:.85};
     a.handleEvent(event,m);const marks=R.parts.filter(q=>q.type==='skillMaterial');
@@ -185,4 +140,22 @@ test('native skill contacts use the real court position and retain bounded fragm
     const before=plain(marks);R.drawParts(R.ctx,0);assert.deepEqual(plain(marks),before);
     for(let i=0;i<30;i++)R.drawParts(R.ctx,1/60);assert.ok(!R.parts.some(q=>q.type==='skillMaterial'));
   }
+});
+
+test('2D shuttle ribbons reset on returns, stop during pause and span comparable flight times at 30 and 60 Hz',t=>{
+  const h=loadGame();t.after(()=>h.app.destroy());
+  const lengths=[];
+  for(const fps of [30,60]){
+    const {m,R}=arena(h);
+    const s=m.shuttle;Object.assign(s,{x:-5,y:2,live:true,shot:'smash',lastHitter:0,speed:19});
+    for(let i=0;i<fps/2;i++){
+      s.x+=19/fps;frame(R,m,1/fps);
+    }
+    lengths.push(R.trail.at(-1).x-R.trail[0].x);
+    assert.ok(lengths.at(-1)>1.8&&lengths.at(-1)<3.15);
+    const before=plain(R.trail);frame(R,m,0);assert.deepEqual(plain(R.trail),before);
+    m.hitCount++;s.lastHitter=1;frame(R,m,1/fps);assert.equal(R.trail.length,1);
+    s.hide=true;frame(R,m,1/fps);assert.equal(R.trail.length,0);
+  }
+  assert.ok(Math.abs(lengths[0]-lengths[1])<.65);
 });

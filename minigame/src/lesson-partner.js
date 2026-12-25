@@ -43,6 +43,7 @@ class LessonPartner {
     if (m.courtMode === '3d') {
       Object.assign(s, this.Y.solveShot3D(s, {x:-depth,z:m.players[0].z}, style, 1, env, angle));
     } else {
+      if (style === 'clear') angle = Math.min(angle, this.Y.clearAngle(s.y, depth + s.x, 4.8, env));
       [s.vx, s.vy] = m.launchFrom(s.x, s.y, p.dir, angle, depth, .15, env);
     }
     s.held = false;

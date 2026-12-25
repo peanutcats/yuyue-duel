@@ -30,7 +30,7 @@ function readyToCast(c,id,seat=0,space=false){
 for(const space of [false,true])for(const seat of [0,1]){
  test(`all active skills respect their displayed energy threshold in ${space?'3D':'2D'} seat ${seat}`,()=>{
   for(const c of Y.CHARS)for(const id of c.acts){
-   const {m,p}=readyToCast(c,id,seat,space),cost=Y.SKILLS[id].cost;
+   const {m,p}=readyToCast(c,id,seat,space),cost=Y.skillDescription(id,space?'3d':'2d').cost;
    p.energy=cost-1;
    assert.equal(Y.skillState(m,p,id).canAct,false,id);
    assert.equal(m.useSkill(p,0),false,id);
@@ -137,7 +137,7 @@ test('holding pose follows the real tether and yields immediately to a manual sw
  assert.equal(Y.CharacterArt.matchAction(m,p,cast,2).holding,true);p.swing={t:0};assert.equal(Y.CharacterArt.matchAction(m,p,cast,2),null);p.swing=null;m.shuttle.ctl=null;assert.equal(Y.CharacterArt.matchAction(m,p,cast,2),null);
 });
 test('display timers follow actual buff duration and the flywheel clutch window',()=>{
- const{m,p}=arena('dingding','youyou');const e=m.addEnt('yoyo',0,-2,2,4,{ph:3,clockwork:1,catchAt:0});m.shuttle.ctl={k:'yoyo',o:0,t:1.2};
+ const{m,p}=arena('dingding','youyou',0,true);const e=m.addEnt('yoyo',0,-2,2,4,{ph:3,clockwork:1,catchAt:0});m.shuttle.ctl={k:'yoyo',o:0,t:1.2};
  for(const [time,label]of[[.11,'弹射'],[.12,'精准弹射'],[.42,'精准弹射'],[.43,'弹射']]){m.time=time;const status=Y.skillState(m,p,'youyou');assert.equal(status.label,label);assert.ok(Math.abs(status.remaining-(.46-time))<1e-9);}
  m.dropEnt(e);m.shuttle.ctl=null;p.buff.tideSave=1.75;assert.equal(Y.skillState(m,p,'tongyin').ratio,.5);p.cnt.cloud={t:.85};assert.equal(Y.skillState(m,p,'jindou').ratio,.5);
 });

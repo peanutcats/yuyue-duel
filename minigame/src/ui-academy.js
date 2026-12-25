@@ -11,7 +11,6 @@ const NOTES = {
   timing:'先跟我打一球，再自己找甜点。', stamina:'落地休息一下，体力会回来。',
   energy:'每次亲手回球，都会攒一点能量。', footwork:'体力不够时，用吊球赢一点回位时间。',
   placement:'第二扇星门免费，记得放到网的另一边。', rallyPlan:'先后场，再网前，等对手挑高。',
-  spatial:'试试沿着边线横移，拉开回球角度。',
 };
 const SPECIALTIES = [
   ['receive','target'],['clear','up'],['drop','down'],['net','spark'],['smash','bolt'],
@@ -120,7 +119,7 @@ module.exports = function install(UI, C, PAD) {
     this.text(count+' / '+series.length+' 已完成',rail+rw-12,top+15,12,color,750,'right');
     const progressY = top+28, seg = (rw-24-(series.length-1)*4)/series.length;
     series.forEach((l,i)=>this.rect(rail+12+i*(seg+4),progressY,seg,2.5,done[l.id] ? color : '#304b4b',1.25));
-    const y = top+41, end = advanced ? bottom-50 : bottom;
+    const y = top+41, end = bottom;
     const stride = Math.min(59,(end-y)/series.length), first = y+stride/2;
     this.rect(rail+22,first,1.2,stride*(series.length-1),this.alpha(color,.35),0);
     series.forEach((l,i)=>{
@@ -145,8 +144,6 @@ module.exports = function install(UI, C, PAD) {
         a.suggestedLesson = null;
       }});
     });
-    if (advanced) this.button('academy-spatial-practice','3D 自由训练',rail+8,bottom-46,rw-16,38,
-      ()=>a.openSpatialTraining(),{icon:'target',size:13,radius:7});
   };
 
   P.academyHeroesPage = function (top, bottom, width) {

@@ -42,7 +42,7 @@ for(const space of[false,true])for(const side of[0,1]){
    const velocity=[m.shuttle.vx,m.shuttle.vy,m.shuttle.vz];m.skShuttle(before,null);assert.deepEqual([m.shuttle.vx,m.shuttle.vy,m.shuttle.vz],velocity,'one transformation only');
   }
  });
- test(label+' flywheel offers a timed remote shot or a continuous hand return, with one recall refund',()=>{
+ if(space)test(label+' flywheel offers a timed remote shot or a continuous hand return, with one recall refund',()=>{
   for(const sling of[false,true]){
    const{m,p}=arena(space,side,'dingding',['youyou','shensuo']);incoming(m,p);assert.ok(cast(m,p,'youyou',{x:.6,y:.3}));const e=m.entOf('yoyo',side);
    Object.assign(e,{x:p.x+p.dir*1.2,y:2,z:space?1.1:0,ph:1});incoming(m,p,{x:e.x,y:e.y,z:e.z});m.skStep(Y.C.DT);assert.equal(m.shuttle.ctl?.k,'yoyo');assert.equal(e.ph,3);

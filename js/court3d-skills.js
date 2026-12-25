@@ -3,16 +3,17 @@
   'use strict';const Y=G.YY,P=Y.Match3D.prototype,B=Y.Match.prototype,{clamp,lerp}=Y;
   Y.SKILL3D_NOTES={
     xiaoguan:'写生记下纵深与球道。借笔影点在己方旋转对称的位置。',
-    linyu:'拖键选择纵深和球道。车与偶同道相遇会合乘，武生自动截两拍并优先打空球道。拖动纸车改道，向底线拖武生下车，戏台可两次弹起板边的目标。',
+    tengzong:'飞索自动追踪三维可击点并支持双轴空翻；彩球支持双轴滚行、静止垫救与穿圈燃焰；火圈拥有宽幅三维感应并可免费移位两次追球补燃。',
+    linyu:'拖键选择纵深和球道。车与偶同道相遇会合乘，武生再按开拍0.42秒，最多截两拍。拖动纸车改道，向底线拖武生下车，戏台可两次弹起板边的目标。',
     muqiu:'亲手回球集齐三拍，配方决定植物。前后推杆选种植深度，左右选球道。',
     pupil:'网底球保留接球球道，早按近弹晚按滑远；串门可横移抢拍，调座位支持前后与左右。',
     lingfeng:'鱼跃与踏风可横向扑救；风口只作用于覆盖的球道。',canglan:'潮水覆盖己方半场；回潮完整倒放三维球迹。',
     xiaohong:'分球道布板，看看棱镜旁还剩几次弹射。接发时可用板和镜守住来球线路。',ranran:'穿花双轴抢网与免费折返；蝶域固定当前球道，低球截流后需亲手回击。前推深、后推浅，横推选落点。',
-    ruibao:'反弹后再按出锅；前推打深、后推压浅、横推选球道。肉包真实横向投掷，回锅保留蓄力。',xingxing:'月亮与星门可以横向布置。星门和重力会按三维落点校准，减少把球送过底线或边线。',
-    dingding:'飞轮有限球道锁球，金窗再按弹射，或带回拍前亲手打。',houzi:'筋斗云追向来球，藤蔓支持横向荡动，小猴巡逻协防。',
-    lu:'分身留在真实三维位置；接力连到本体或分身；假球分散落区。',laochen:'两拍批量替换保持所选球道；对方冰区影响双轴抓地，可绕行或跳过。',
-    guoge:'红包具有地面范围，可侧移绕开；装备强化同步作用于双轴移动。',tianchu:'双轴急停积折影，镜像手选真球前后左右，同形假球会滞速再追落；假拍接引后亲手反击，水月前深后浅、左右换线。',
-    zhu:'幻象独立沿双轴追球但不跳不杀；本体隐身跑位。请君入瓮过网时选择长短与侧向空当。',bobo:'高台提供持续高点，猎航四向移动、自动调高；骨翼俯冲保留触球时的摇杆方向。',
+    ruibao:'反弹后再按出锅；前推打深、后推压浅、横推选球道。肉包投中才包球，回锅保馅后4秒内可免费再投。',xingxing:'月亮与星门可以横向布置。星门和重力会按三维落点校准，减少把球送过底线或边线。',
+    dingding:'飞轮有限球道锁球，金窗再按弹射，或带回拍前亲手打。',houzi:'筋斗云追向来球，藤蔓支持横向荡动，小猴巡逻，再按开拍截击。',
+    lu:'分身留在真实三维位置；接力连到本体或分身；假球分散落区。',laochen:'投影追球到位后再按截击；冰区影响双轴抓地，可绕行或跳过。',
+    guoge:'红包具有地面范围，可侧移绕开；装备强化同步作用于双轴移动。',tianchu:'双轴急停积折影，镜像手选真球前后左右，同形假球会滞速再追落；假拍起手后0.24秒内接引，再亲手反击，水月前深后浅、左右换线。',
+    zhu:'幻象沿双轴追球，再按截击，不跳不杀；本体隐身跑位。请君入瓮过网时选择长短与侧向空当。',bobo:'高台提供持续高点，猎航四向移动、自动调高；骨翼俯冲保留触球时的摇杆方向。',
     miaomiao:'滑步与转体支持四向衔接；燕尾过网后纵向弯落、侧向弯线，两拍可切换。',mage:'接球当拍借力；纸镖穿场、过网展翼滑翔，摇杆保留前后与左右落区。',
     zhuzhu:'回眸可横向滑步接球，闪回时会回到残影所在的球道。藏羽隐去球与落点，险线可选择边线。',sun:'双轴欧洲步衔接精准回球；篮板补拍加速，三拍或两种花式蓄热手；压哨提前出手也强化。',dong:'两次过载回球均可换球道，迷雾盖住对面高球。反压可侧向接球并吸收过载。',
     nan:'慢镜看清三维来球；复映近剪或深剪，保留左右球道；快进沿原轨迹提速。'
@@ -59,14 +60,11 @@
     }
     return e;
   };
-  P.poolBounce=function(x){if(Math.abs(this.shuttle.z)>2.59+Y.C.LINE_TOL)return false;const result=B.poolBounce.call(this,x);if(result)this.shuttle.vz*=.3;return result;};
-  P.boardBounce=function(e,p){
+  P.poolBounce=function(x){if(Math.abs(this.shuttle.z)>Y.COURT3D.halfWidth+Y.C.LINE_TOL)return false;return B.poolBounce.call(this,x);};
+  P.boardLaunch=function(p,e,next){
     const s=this.shuttle;s.z=e.z;
-    const result=B.boardBounce.call(this,e,p);
-    const used=s.prism?.used||[],next=this.entsOf('board',p.idx).find(b=>b!==e&&!used.includes(b.id)&&b.n>0&&b.age>=(b.warm??.45));
     if(next){const dx=next.x-s.x,dy=next.y-s.y,dz=next.z-s.z,d=Math.hypot(dx,dy,dz)||1;s.vx=dx/d*11;s.vy=dy/d*11+Y.C.G*d/22;s.vz=dz/d*11;}
     else Object.assign(s,Y.solveShot3D(s,{x:p.dir*(e.target??4.2),z:e.targetZ??0},'lift',1,this.physEnv()));
-    this.rePred();return result;
   };
   const shuttle=P.skShuttle;
   P.skShuttle=function(previous,r){

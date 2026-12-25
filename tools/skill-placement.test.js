@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const YY=require('./shared-game');
+const gateCost=YY.SKILLS.xingmen.cost;
 
 function landing(m,ball,env=m.physEnv()){
   return m.courtMode==='3d'?YY.simulate3D(ball,env,false):YY.simulate(ball.x,ball.y,ball.vx,ball.vy,6,false,false,env);
@@ -14,7 +15,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
   test(mode+' seat '+seat+' placement previews agree with every committed model and leave the match untouched',()=>{
     const entity={fanshe:'geoNode',fengkou:'wind',yueliang:'moon',xingmen:'gate',xingyin:'siphonVine',
       tianan:'paperCart',jiaoyan:'paperPuppet',fanlun:'paperStage',dangteng:'vineNet',shuangji:'pane',haomao:'mini',
-      yueqiu:'appoint',biaozhi:'cone',jibei:'newskill',luchao:'specimen'};
+      yueqiu:'appoint',biaozhi:'cone',jibei:'newskill',luchao:'specimen',caiqiu:'circusGlobe',huoquan:'circusHoop'};
     for(const id of YY.positionedSkills){
       const owner=YY.skillOwner(id),skills=[YY.skillSet('lingfeng'),YY.skillSet('lingfeng')];
       skills[seat]=YY.skillSet(owner.id,[id]);
@@ -125,7 +126,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
   });
   test(mode+' seat '+seat+' previews and enforces the four-metre boundary',()=>{
     const m=YY.createMatch({courtMode:mode,skills:[0,1].map(()=>YY.skillSet('xingxing',['xingmen','yueliang']))});
-    const p=m.players[seat];p.energy=24;
+    const p=m.players[seat];p.energy=gateCost;
     const aim=depth=>mode==='2d'?{x:-depth/(YY.C.HALF-.3),y:0}:{x:0,y:-depth/(YY.C.HALF-.3)};
     assert.ok(m.useSkill(p,0,{aim:aim(1.3)}));p.skillCd=0;
     for(const [depth,allowed] of [[5.29,false],[5.3,true]]){
@@ -139,7 +140,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
   test(mode+' seat '+seat+' rejects overlapping gates and keeps the free charge and original expiry',()=>{
     const kits=[0,1].map(()=>YY.skillSet('xingxing',['xingmen','yueliang']));
     const m=YY.createMatch({courtMode:mode,skills:kits}),p=m.players[seat],other=m.players[1-seat];
-    p.energy=24;other.energy=24;
+    p.energy=gateCost;other.energy=gateCost;
     const aim={x:.01,y:-.8};
     const preview=(owner,raw)=>YY.skillPreview(m,owner,'xingmen',YY.skillVector('xingmen',raw));
     const nearNet=preview(p,mode==='3d'?{x:1,y:0}:{x:0,y:-1}).mark;
@@ -154,7 +155,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
     assert.equal(m.useSkill(p,0,{aim}),false);
     const mirror=mode==='2d'?{x:-aim.x,y:aim.y}:{x:aim.x,y:-aim.y};
     assert.equal(m.useSkill(other,0,{aim:mirror}),false);
-    assert.equal(first.t,7);assert.equal(p.energy,0);assert.equal(other.energy,24);assert.equal(m.entsOf('gate').length,1);
+    assert.equal(first.t,7);assert.equal(p.energy,0);assert.equal(other.energy,gateCost);assert.equal(m.entsOf('gate').length,1);
     assert.ok(YY.skillRecastReady(m,p,'xingmen'));
     const next=preview(p,0);assert.ok(next.good);assert.ok(m.useSkill(p,0));
     const second=m.entsOf('gate')[1];assert.ok(first.x*second.x<0);assert.equal(first.t,12);
@@ -162,7 +163,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
   test(mode+' seat '+seat+' exit lets its half swing once, even after its own shot',()=>{
     for(const single of [true,false])for(const ownShot of [true,false]){
       const m=YY.createMatch({courtMode:mode,skills:[0,1].map(()=>YY.skillSet('xingxing',['xingmen','yueliang']))});
-      const p=m.players[seat],s=m.shuttle;m.phase='rally';p.energy=24;p.x=p.side*3.5;p.z=0;
+      const p=m.players[seat],s=m.shuttle;m.phase='rally';p.energy=gateCost;p.x=p.side*3.5;p.z=0;
       const aim=along=>mode==='3d'?{x:0,y:along}:{x:along,y:0};
       assert.ok(m.useSkill(p,0,{aim:aim(-.47)}));const exit=m.entOf('gate',seat);
       if(!single){p.skillCd=0;assert.ok(m.useSkill(p,0,{aim:aim(.57)}));}
@@ -182,7 +183,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
   });
   test(mode+' seat '+seat+' can leave the emerging shot for the other half to return',()=>{
     const m=YY.createMatch({courtMode:mode,skills:[0,1].map(()=>YY.skillSet('xingxing',['xingmen','zhongli']))});
-    const p=m.players[seat],s=m.shuttle;m.phase='rally';p.energy=24;
+    const p=m.players[seat],s=m.shuttle;m.phase='rally';p.energy=gateCost;
     const aim=mode==='2d'?{x:-.1,y:.4}:{x:0,y:-.2};
     assert.ok(m.useSkill(p,0,{aim}));const e=m.entOf('gate',seat);
     Object.assign(s,{x:e.x,y:e.y,z:e.z,vx:p.dir*11,vy:4,vz:0,lastHitter:seat,live:true,held:false,netHit:false,crossedNet:false});
@@ -211,11 +212,16 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
       }
       const s=enter(first);assert.equal(s.x,first.x);assert.ok(!m.skShuttle({...s}),'no loop at the exit');
       s.x+=p.dir*2;m.skShuttle({...s});m.skStep(5);
-      p.skillCd=0;assert.ok(m.useSkill(p,0,{aim:aim(b)}));assert.equal(p.energy,76);
+      p.skillCd=0;assert.ok(m.useSkill(p,0,{aim:aim(b)}));assert.equal(p.energy,100-gateCost);
       const second=m.entsOf('gate',seat)[1];assert.ok(second.x*p.dir*b>0);
       assert.equal(first.t,12);assert.equal(second.t,12);
+      if(mode!=='3d'){
+        s.x=second.x;s.y=second.y;
+        assert.equal(m.skShuttle({...s}),false,'the same outgoing shot cannot enter a newly placed gate');
+        m.afterHit(m.players[1-seat],{type:'drive',vx:s.vx,vy:s.vy},.9,{});
+      }
       enter(second);assert.equal(s.x,first.x);assert.equal(s.z,first.z);
-      assert.equal(m.hitCount,0);p.skillCd=0;assert.ok(!m.useSkill(p,0));
+      assert.equal(m.hitCount,mode==='3d'?0:1);p.skillCd=0;assert.ok(!m.useSkill(p,0));
       m.skStep(12);assert.equal(m.entsOf('gate').length,0);
     }
   });

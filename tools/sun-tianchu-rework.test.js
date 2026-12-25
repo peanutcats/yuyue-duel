@@ -42,7 +42,7 @@ for(const space of[false,true])for(const seat of[0,1]){
   const e=hit(m,p);assert.ok(e.q>=.9);assert.equal(p.cnt.mirage.focus,0);assert.equal(m.entsOf('fake',seat).length,1);
  });
  test(tag+' Two prepared mirror returns preserve real physics, spread fake lanes and ignore device hits',()=>{
-  const{m,p}=arena('tianchu',['jingxiang'],space,seat);assert.ok(use(m,p,'jingxiang'));assert.equal(p.energy,76);const plan=p.cnt.mirage.ready.jingxiang;assert.equal(plan.n,2);
+  const{m,p}=arena('tianchu',['jingxiang'],space,seat);assert.ok(use(m,p,'jingxiang'));assert.equal(p.energy,100-Y.SKILLS.jingxiang.cost);const plan=p.cnt.mirage.ready.jingxiang;assert.equal(plan.n,2);
   const paid=p.energy,left=plan.t;assert.equal(use(m,p,'jingxiang'),true);assert.equal(p.energy,paid);assert.equal(plan.t,left);assert.equal(plan.n,2);
   feed(m,p);m.skShot(p,{type:'clear',vx:5,vy:8},{device:true});assert.equal(plan.n,2);
   let e=hit(m,p);assert.ok(e.q>=.9);assert.equal(plan.n,1);assert.equal(m.entsOf('fake',seat).length,2);
@@ -51,7 +51,7 @@ for(const space of[false,true])for(const seat of[0,1]){
   e=hit(m,p,'drop');assert.ok(e.q>=.9);assert.equal(p.cnt.mirage.ready.jingxiang,undefined);assert.equal(m.entsOf('fake',seat).length,2);
  });
  test(tag+' Prepared feint catches once, leaves a real toss and pays its follow-up only on contact',()=>{
-  const{m,p}=arena('tianchu',['meida','jingxiang'],space,seat);assert.ok(use(m,p,'meida'));assert.ok(use(m,p,'jingxiang'));m.skStep(.2);feed(m,p);if(space){m.shuttle.z=2.5;assert.equal(m.mirageCatch(),false);m.shuttle.z=0;}
+  const{m,p}=arena('tianchu',['meida','jingxiang'],space,seat);feed(m,p);assert.ok(use(m,p,'meida'));assert.ok(use(m,p,'jingxiang'));m.skStep(.2);feed(m,p);if(space){m.shuttle.z=2.5;assert.equal(m.mirageCatch(),false);m.shuttle.z=0;}
   assert.equal(m.mirageCatch(),true);assert.equal(m.shuttle.selfToss,seat);assert.equal(p.cnt.mirage.ready.meida,undefined);assert.equal(p.cnt.mirage.ready.jingxiang.n,2);
   const stam=p.stamina;assert.equal(m.mirageCatch(),false);assert.equal(p.stamina,stam);const e=hit(m,p,'clear',true);assert.ok(e.q>=.9);assert.equal(m.shuttle.selfToss,-1);assert.equal(m.shuttle.rush,0);assert.equal(p.cnt.mirage.ready.jingxiang.n,1);assert.equal(p.cnt.mirage.follow,0);
  });
@@ -69,11 +69,11 @@ for(const space of[false,true])for(const seat of[0,1]){
   const{m,p,o}=arena('tianchu',['shuizhong'],space,seat);use(m,p,'shuizhong');hit(m,p);Object.assign(m.shuttle,{x:o.x+o.dir*.5,y:1.6,z:o.z||0,crossedNet:true});m.rePred();let before=copy(m.shuttle);assert.equal(m.wobble(seat,1),false);assert.deepEqual(m.shuttle,before);
   Object.assign(m.shuttle,{x:p.dir*.3,y:.6});assert.equal(m.wobble(seat,-1),false);m.shuttle.y=3;m.shuttle.ctl={k:'test'};assert.equal(m.wobble(seat,-1),false);m.shuttle.ctl=null;m.skillsOn=false;assert.equal(m.wobble(seat,-1),false);m.skillsOn=true;m.phase='point';assert.equal(m.wobble(seat,-1),false);
  });
- test(tag+' Every Tianchu pairing retains unused timers/focus across points and detached online snapshots',()=>{
+ test(tag+' Only persistent Tianchu preparations and focus survive across points and detached online snapshots',()=>{
   for(const pair of[['jingxiang','meida'],['jingxiang','shuizhong'],['meida','shuizhong']]){
-   const{m,p}=arena('tianchu',pair,space,seat);for(const id of pair)use(m,p,id);p.cnt.mirage.focus=2;m.skStep(.37);const before=copy(p.cnt.mirage.ready);
-   m.phase='point';m.skStep(1);m.resetPoint(false);assert.deepEqual(p.cnt.mirage.ready,before);assert.equal(p.cnt.mirage.focus,2);m.phase='rally';m.skStep(.1);assert.ok(p.cnt.mirage.ready[pair[0]].t<before[pair[0]].t);
-   const v={players:[{},{}],shuttle:{}};Y.skUnpack(v,null,copy(Y.skPack(m)),1);assert.deepEqual(v.players[seat].cnt.mirage,p.cnt.mirage);v.players[seat].cnt.mirage.ready[pair[0]].n=99;assert.notEqual(p.cnt.mirage.ready[pair[0]].n,99);
+   const{m,p}=arena('tianchu',pair,space,seat);feed(m,p);for(const id of pair)assert.ok(use(m,p,id));p.cnt.mirage.focus=2;m.skStep(.37);const before=copy(p.cnt.mirage.ready);delete before.meida;const persistent=pair.find(id=>id!=='meida');
+   m.phase='point';m.skStep(1);m.resetPoint(false);assert.deepEqual(p.cnt.mirage.ready,before);assert.equal(p.cnt.mirage.focus,2);m.phase='rally';m.skStep(.1);assert.ok(p.cnt.mirage.ready[persistent].t<before[persistent].t);
+   const v={players:[{},{}],shuttle:{}};Y.skUnpack(v,null,copy(Y.skPack(m)),1);assert.deepEqual(v.players[seat].cnt.mirage,p.cnt.mirage);v.players[seat].cnt.mirage.ready[persistent].n=99;assert.notEqual(p.cnt.mirage.ready[persistent].n,99);
    Y.skUnpack(v,null,0,1);assert.equal(v.players[seat].cnt.mirage,undefined);m.resetPoint(true);assert.equal(p.cnt.mirage,undefined);
   }
  });

@@ -1,6 +1,6 @@
 'use strict';
 // Coverage / liveness audit, not a human win-rate estimate. Two seeds and both
-// seats exercise all 63 loadouts against a rotating roster at equal equipment.
+// seats exercise all loadouts against a rotating roster at equal equipment.
 const Y=require('./shared-game');
 const results=[];let seed;
 Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -17,13 +17,16 @@ function run(char,pair,seat,initialSeed,opponent,seconds=150){
  }
  results.push({char:char.id,acts,seat,seed:initialSeed,opponent,seconds:Math.round(ticks*Y.C.DT*100)/100,score:m.score,finite,maxRally,casts,recasts,limited:m.score[0]+m.score[1]<3});
 }
-if(process.argv.includes('--extended')){
- const prior=require('../docs/wechat-2d-skill-137-audit.json');
- for(const r of prior.results.filter(r=>r.limited)){const c=Y.char(r.char);run(c,c.acts.indexOf(r.acts[0]),r.seat,r.seed,r.opponent,600);}
-}else{
+{
  for(const initialSeed of[261116,137021])for(const seat of[0,1])for(const [index,char]of Y.CHARS.entries())for(let pair=0;pair<3;pair++)run(char,pair,seat,initialSeed,Y.CHARS[(index+pair+1)%Y.CHARS.length].id);
  for(const seat of[0,1])run(Y.char('nan'),0,seat,137600,'nan',600);
 }
+if(process.argv.includes('--extended')){
+ for(const [i,r] of results.entries())if(r.limited){
+  const c=Y.char(r.char);run(c,c.acts.indexOf(r.acts[0]),r.seat,r.seed,r.opponent,600);
+  results[i]=results.pop();
+ }
+}
 const warnings=results.filter(r=>r.limited||!Object.keys(r.casts).length||!r.finite).map(r=>({char:r.char,acts:r.acts,seat:r.seat,seed:r.seed,finite:r.finite,limited:r.limited,noCast:!Object.keys(r.casts).length}));
-console.log(JSON.stringify({version:'1.37.0',physics:Y.PHYSICS_VERSION,cases:results.length,finite:results.every(r=>r.finite),seeds:[261116,137021],warnings,results},null,2));
+console.log(JSON.stringify({version:require('../minigame/config').version,physics:Y.PHYSICS_VERSION,cases:results.length,finite:results.every(r=>r.finite),seeds:[261116,137021],warnings,results},null,2));
 if(results.some(r=>!r.finite))process.exitCode=1;

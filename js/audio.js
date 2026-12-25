@@ -17,7 +17,7 @@
       this.foleyBuffers=new Map();this.foleyCounts={};
       // Warm short buffers once while the menu opens, never synthesize a first
       // smash on its contact frame.
-      if(YY.Foley)for(const kind of ['touch','hit','perfect','power','kill','mishit','swing','swing-power','net','floor','jump','land','step','step-wood','step-deck','step-snow','office-return','paper-fold','paper-glide'])
+      if(YY.Foley)for(const kind of ['touch','hit','perfect','power','kill','drive','brush','mishit','swing','swing-power','net','floor','jump','land','step','step-wood','step-deck','step-snow','office-return','paper-fold','paper-glide'])
         for(let i=0;i<3;i++)this.foleyBuffer(kind,i);
       const len = this.ctx.sampleRate * 1;
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -109,10 +109,10 @@
       src.onended=()=>{src.disconnect();gain.disconnect();pan?.disconnect();};src.start();
     },
     hit(q, power, event = {}) {
-      const soft=['drop','slice','net','tumble','block'].includes(event.shot);
-      const kind=event.feed||event.serve?'touch':q<.4?'mishit':event.shot==='kill'?'kill':power?'power':soft?'touch':q>=.85?'perfect':'hit';
-      if(this.ctx)this.musicDuckUntil=this.ctx.currentTime+.16;
-      const strength=event.feed?.48:event.serve?.7:event.shot==='halfsmash'?.82:event.highSmash?1:.92;
+      const shot = event.shot, soft=['drop','net','block'].includes(shot);
+      const kind=event.feed||event.serve?'touch':q<.4&&!event.save&&!event.lowSave?'mishit':shot==='kill'?'kill':['drive','flatclear','push'].includes(shot)?'drive':shot==='slice'||shot==='tumble'?'brush':soft?'touch':power?'power':q>=.85?'perfect':'hit';
+      if(this.ctx)this.musicDuckUntil=this.ctx.currentTime+(shot==='drive'&&!event.serve?.20:.16);
+      const strength=event.feed?.48:event.serve?.7:shot==='halfsmash'?.82:event.highSmash||shot==='drive'?1:.92;
       this.foley(kind,(.75+YY.clamp(q||0,0,1)*.25)*strength,event);
     },
     swing(btn) { this.foley(btn==='smash'?'swing-power':'swing',btn==='drop'?.20:.34); },
@@ -150,15 +150,25 @@
       src.start(t); src.stop(t + d + 0.05);
     },
     click() { if (this.ok()) this.tone(660, 0.06, 0.12, 'triangle', 880); },
-    /** 技能发动：上扬的扫频 + 和弦 */
+    /** 技能发动：分层滤波扫频 + 泛音共鸣和弦 */
     skill(id) {
       if(!this.ok())return;
       const paper={tianan:'paper-glide',jiaoyan:'paper-fold',fanlun:'office-return',tongqin:'office-return',gongwei:'paper-fold',jiaban:'paper-glide'}[id];
-      if(paper){this.foley(paper,.6);return;}
+      if(paper){this.foley(paper,.64);return;}
       const family=YY.CharacterArt?.family(id)||'focus';
-      const notes={reach:[330,660,990],sweep:[392,587,784],summon:[523,784,1175],place:[440,554,659],focus:[587,880,1175],leap:[659,988,1319]}[family];
-      this.burst(['shensuo','youyou','xuanpai'].includes(id)?2400:1500,.8,.13,.07);
-      notes.forEach((f,i)=>{const c=this.ctx,t=c.currentTime+i*.045,o=c.createOscillator(),g=c.createGain();o.type=family==='reach'?'triangle':'sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.07,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.connect(g);g.connect(this.master);o.start(t);o.stop(t+.18);o.onended=()=>{o.disconnect();g.disconnect();};});
+      const notes={reach:[330,494,659,988],sweep:[392,587,784,1175],summon:[523,784,1046,1568],place:[440,554,659,880],focus:[587,880,1175,1568],leap:[659,988,1319,1760]}[family];
+      this.burst(['shensuo','youyou','xuanpai'].includes(id)?2600:1650,1.1,.15,.08);
+      this.tone(family==='reach'||family==='place'?210:320,.11,.06,'triangle',family==='reach'?95:580);
+      notes.forEach((f,i)=>{
+        const c=this.ctx,t=c.currentTime+i*.038,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain();
+        o.type=family==='reach'?'triangle':'sine'; o2.type='sine';
+        o.frequency.value=f; o2.frequency.value=f*2.005;
+        const g2=c.createGain(); g2.gain.value=.22;
+        g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(.068,t+.006); g.gain.exponentialRampToValueAtTime(.0001,t+.19);
+        o.connect(g); o2.connect(g2); g2.connect(g); g.connect(this.master);
+        o.start(t); o2.start(t); o.stop(t+.21); o2.stop(t+.21);
+        o.onended=()=>{o.disconnect();o2.disconnect();g2.disconnect();g.disconnect();};
+      });
     },
     tired(){if(this.ok())this.burst(1000,.6,.2,.035);},
     ready() { if (this.ok()) { this.tone(988, 0.08, 0.1, 'triangle'); setTimeout(() => this.tone(1319, 0.12, 0.1, 'triangle'), 70); } },

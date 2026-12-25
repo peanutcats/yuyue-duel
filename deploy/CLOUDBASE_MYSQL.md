@@ -1,5 +1,7 @@
 # 保留旧 MySQL，使用 CloudBase 提供游戏服务
 
+在线约球需要先更新账号服务，再更新比赛服务。微信模板配置和真机验收步骤见 [在线约球上线与验收](WECHAT_BOOKINGS.md)。
+
 正式版小游戏连接 CloudBase 的 `yuyue-prod`。这个服务处理 HTTP 和实时对战 WebSocket，并通过 HTTPS 向旧环境的 `yuyue-accounts` 处理登录、云存档和进入联机时的会话校验。`yuyue-accounts` 用旧环境的内网地址访问现有 MySQL。两版游戏在过渡期共享原账号、存档和历史记录，玩家可以沿用同一个微信账号。
 
 | 云环境 | 服务 | 用途 |
@@ -9,6 +11,14 @@
 | 微信云托管 `prod-d9g91zv98490ac83f` | `express-gtlm` | 过渡期继续接收已发布的旧客户端 |
 
 CloudBase 个人版的云托管不提供连接自定义 VPC 的能力。方案只为账号服务开启 HTTPS 入口，MySQL 继续通过旧环境的内网访问。 [套餐能力与计费](https://cloud.tencent.com/document/product/876/127357) · [环境网络](https://docs.cloudbase.net/run/related)
+
+## 2026 年 12 月首赛季历史成绩修复
+
+已经部署 1.41 月榜接口时，本次只需把修复包发布到旧环境的 `yuyue-accounts` 服务并切换流量，保留现有 MySQL、桥接和微信配置。比赛服务 `yuyue-prod` 继续透传原接口，不需要为这次修复重启房间。无需导入数据或手工执行 SQL。
+
+- 月份为空的匹配记录与 12 月记录合并后按比赛 ID 计数。锦标赛以云存档累计成绩和已确认的最高计数为准，已有的 12 月增量不再叠加。没有重新登录的账号同样参与排名。
+- 12 月内分别读取比赛服务的 `/api/account/season/match`、`/api/account/season/cup`，检查响应为 200、`season` 为 `2026-12`，核对 `total` 和前列名次。对照接口为 `/api/account/leaderboard/match`、`/api/account/leaderboard/cup`。每页最多返回 50 名玩家，`rows.length` 不代表总人数。若刷新超时，检查账号服务日志中的 `[season]` 和版本流量。
+- 自北京时间 2027 年 1 月 1 日零点起按月记录新增成绩。已结束的 12 月用于领奖，重新发布服务不改变归属月份。客户端的「总榜」切换需要单独更新小游戏。
 
 ## 1. 在旧微信云托管创建账号服务
 
@@ -32,7 +42,7 @@ CloudBase 个人版的云托管不提供连接自定义 VPC 的能力。方案�
 
 ## 2. 在新 CloudBase 部署游戏服务
 
-打开 `useful-albatross-d6ejnj7ac8f66fb`，确认已关联同一个小游戏 AppID。在「云函数 / 托管 → 服务管理」新建 `yuyue-prod`，选择容器和现有代码包部署。使用同一个 ZIP 和 `8080`／`/healthz`。已有同名服务时，为它发布新版本。房间和匹配队列存于内存中，最小和最大实例数先都设为 `1`。 [微信调用云托管](https://docs.cloudbase.net/run/develop/access/mini) · [容器 WebSocket](https://docs.cloudbase.net/run/develop/access/websocket)
+打开 `useful-albatross-d6ejnj7ac8f66fb`，确认已关联同一个小游戏 AppID。在「云函数 / 托管 → 服务管理」新建 `yuyue-prod`，选择容器和现有代码包部署。使用同一个 ZIP 和 `8080`／`/healthz`。已有同名服务时，为它发布新版本。房间和匹配队列存于内存中，最大实例数设为 `1`，可接受冷启动和约球提醒延迟时最小值用 `0`。 [微信调用云托管](https://docs.cloudbase.net/run/develop/access/mini) · [容器 WebSocket](https://docs.cloudbase.net/run/develop/access/websocket)
 
 | 环境变量 | 填法 |
 | --- | --- |
@@ -54,13 +64,13 @@ https://servicewechat.com,https://yuyue-prod-useful-albatross-d6ejnj7ac8f66fb-15
 
 ## 3. 真机验证并发布
 
-用已经部署的 `yuyue-prod` 和 `yuyue-accounts` 验收时，运行 `npm run build:wechat -- --verify-production`。开发者工具重新编译即可在模拟器测试。在手机上测试需重新上传这份代码，并将对应版本设为体验版。此构建的开发版和体验版都连 `yuyue-prod`，设备缓存单独存放，云存档使用正式 MySQL。用两个测试微信账号验证写入和联机。
+`npm run build:wechat` 和 `npm run build:wechat -- --shared-only` 默认让开发版和体验版使用旧环境的 `yuyue-dev` 及独立缓存。部署测试服务并配置独立测试库后才能进行联网验收。正式版仍连接 `yuyue-prod`，通过 `yuyue-accounts` 访问正式 MySQL。
 
-选择正式服验收后，后续普通构建和共享代码同步都会保留这一选择，手机体验版和开发者工具都连接 `yuyue-prod`。要使用独立测试库，先部署旧环境的 `yuyue-dev`，再运行 `npm run build:wechat -- --use-test-server`。重新上传后，在微信公众平台把新版本选为体验版。
+在开发者工具重新编译即可验证开发版。手机体验版需重新上传小游戏客户端并将该版本设为体验版。开发版和体验版的设置页显示当前服务名，常规构建清单的 `buildInfo.preview` 为 `development`。`--verify-production` 让开发版和体验版访问正式服并使用单独的验收缓存，云端会写入正式数据。下一次常规构建会恢复测试服。
 
-在微信开发者工具的小游戏控制台运行 `GameGlobal.YuyueGame.net.config.cloud`，应看到环境 `useful-albatross-d6ejnj7ac8f66fb` 和服务 `yuyue-prod`。如果服务已对公网开放，先用其实际 HTTPS 域名访问 `/healthz` 确认游戏版本在运行。SDK 仍返回 `INVALID_HOST` 时，从购买该环境的腾讯云账号确认是否关联了小游戏 AppID。 [CloudBase 错误说明](https://docs.cloudbase.net/error-code/INVALID_HOST) · [绑定腾讯云账号](https://docs.cloudbase.net/quick-start/create-env#在微信小程序中使用已有腾讯云账号的云开发环境)
+在微信开发者工具的小游戏控制台运行 `GameGlobal.YuyueGame.net.config.cloud`，常规调试应看到 `yuyue-dev`。指定 `--verify-production` 后应看到环境 `useful-albatross-d6ejnj7ac8f66fb` 和服务 `yuyue-prod`。如果服务已对公网开放，先用其实际 HTTPS 域名访问 `/healthz` 确认游戏版本在运行。SDK 仍返回 `INVALID_HOST` 时，从购买该环境的腾讯云账号确认是否关联了小游戏 AppID。 [CloudBase 错误说明](https://docs.cloudbase.net/error-code/INVALID_HOST) · [绑定腾讯云账号](https://docs.cloudbase.net/quick-start/create-env#在微信小程序中使用已有腾讯云账号的云开发环境)
 
-1. 需要隔离的测试库时，在旧环境部署 `yuyue-dev` 并用 `--use-test-server` 打包。也可在旧环境建 `yuyue-accounts-rehearsal` 指向测试库，在新环境建 `yuyue-rehearsal` 与之配对，运行 `npm run build:wechat -- --rehearse-migration` 后上传演练体验版。
+1. 在旧环境部署 `yuyue-dev` 并连接测试库。`--use-test-server` 与常规打包相同。也可在旧环境建 `yuyue-accounts-rehearsal` 指向测试库，在新环境建 `yuyue-rehearsal` 与之配对，运行 `npm run build:wechat -- --rehearse-migration` 后上传演练体验版。
 2. 两台手机验证微信登录、拉取和保存进度、建房或匹配、完整比赛及断线重连。正式发布前，用现有账号确认账号编号、昵称和进度。正式版固定访问 `yuyue-prod`。
 3. 发布新版后同时查看两个环境的服务监控。旧客户端仍指向 `express-gtlm`，两边的实时房间各自独立。等旧版流量降下来、真实用户登录和联机稳定后，再停用旧比赛服务 `express-gtlm`，继续保留 `yuyue-accounts` 和原 MySQL。
 

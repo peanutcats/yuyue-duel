@@ -15,20 +15,22 @@ const useTestServer = process.argv.includes('--use-test-server');
 if ([rehearseMigration, verifyProduction, useTestServer].filter(Boolean).length > 1) {
   throw new Error('请在 --verify-production、--rehearse-migration 和 --use-test-server 中选择一个');
 }
-const previewFile = path.join(out, 'production-preview.js');
-let preview = false;
-if (verifyProduction) preview = 'production';
-else if (rehearseMigration) preview = true;
-else if (!useTestServer && fs.existsSync(previewFile)) {
-  // Keep production verification on the phone as well as in the IDE after rebuilding.
-  const previousPreview = require(previewFile);
-  if (['production', 'production-local'].includes(previousPreview)) preview = 'production';
-}
-require('./build-story-v3');
-execFileSync(process.execPath, [path.join(__dirname, 'export-story-art.js')], { stdio:'inherit' });
+// A one-off production check never persists into an ordinary or shared-only build.
+const preview = verifyProduction ? 'production' : rehearseMigration;
+const split = process.argv.includes('--split-match');
+const direct = require('./wechat-direct')(process.argv.slice(2));
+const buildInfo = { version: require('../minigame/config').version, rosterV: 2,
+  ...(direct && { direct }),
+  ...(split && { matchService: 'yuyue-match' }),
+  preview: preview === 'production' ? 'production' : preview ? 'rehearsal' : 'development' };
 if (!sharedOnly) require('./gen-skill-icons')();
-const shared = ['core', 'soundtrack', 'achievements', 'journey', 'tournament', 'cup-trial', 'cup-expedition', 'roster', 'cloud-save', 'player-identity', 'gear-looks', 'market-art', 'skill-icons', 'match', 'court3d', 'court3d-skills', 'court3d-skill-info', 'skill-guide', 'skill-replay-scenes', 'skill-replay', 'ai', 'court3d-ai', 'practice', 'character-art', 'character-sprite-data', 'portrait-motion', 'character-sprites', 'char', 'venues', 'render', 'court3d-motion', 'court3d-render', 'character-model3d', 'emote', 'skillfx', 'scenes', 'campaign', 'knowledge', 'story', 'story-play', 'story-games', 'story-beats', 'story-art', 'story-rules', 'gameplay'];
+const shared = ['core', 'soundtrack', 'achievements', 'journey', 'tournament', 'cup-trial', 'cup-expedition', 'cup-cards', 'cup-evolution', 'cup-relics', 'cup-loadout', 'roster', 'cloud-save', 'player-identity', 'gear-looks', 'market-art', 'skill-icons', 'forge-art', 'prism-art', 'tide-art', 'luna-art', 'vibe-art', 'tempest-art', 'match', 'skill-guide', 'skill-replay-scenes', 'skill-replay', 'ai', 'practice', 'character-art', 'character-sprite-data', 'portrait-motion', 'character-sprites', 'char', 'venues', 'render', 'emote', 'skillfx', 'gameplay'];
+// Remove only generated modules from retired modes when upgrading a checkout.
+for(const id of ['court3d', 'court3d-skills', 'court3d-skill-info', 'court3d-ai', 'court3d-motion', 'court3d-render', 'character-model3d', 'scenes', 'campaign', 'knowledge', 'story', 'story-play', 'story-games', 'story-beats', 'story-art', 'story-rules'])fs.rmSync(path.join(out,'shared',id+'.js'),{force:true});
 const hashes = {}, packagedShared = {};
+write('assets/cup/dealer.jpg',fs.readFileSync(path.join(root,'assets/cup/dealer.jpg')));
+// Card illustrations are now native Canvas paths. Retire the generated 3x3 sheet.
+fs.rmSync(path.join(out,'assets/cup/relics.jpg'),{force:true});
 const characterPackages = require('./package-character-bitmaps')({root, out, write});
 function writeShared(name, source) {
   const file = name + '.js';
@@ -37,8 +39,7 @@ function writeShared(name, source) {
     compress: { passes: 2, keep_infinity: true },
     mangle: { properties: false },
     keep_classnames: true,
-    keep_fnames: true,
-    format: { max_line_len: 240 },
+    format: { max_line_len: false },
   });
   const data = code + '\n';
   write('shared/' + file, data);
@@ -47,16 +48,27 @@ function writeShared(name, source) {
 for (const name of shared) {
   const data = fs.readFileSync(path.join(root, 'js', name + '.js'));
   hashes[name] = sha256(data);
-  writeShared(name, data.toString('utf8'));
+  const source = data.toString('utf8');
+  writeShared(name, source);
 }
 writeShared('net-view', require('./bundle-client').guestViewSource());
-write('production-preview.js', `'use strict';\nmodule.exports = ${JSON.stringify(preview)};\n`);
+const settings = direct ? { preview, direct } : split ? { preview, matchService: buildInfo.matchService } : preview;
+write('production-preview.js', `'use strict';\nmodule.exports = ${JSON.stringify(settings)};\n`);
+if (split) console.log('正式环境 HTTP 连接 yuyue-prod，WebSocket 连接同环境的 yuyue-match。');
 if (preview === true) console.log('此构建的体验版连接 yuyue-rehearsal，仅用于迁移演练。');
-if (preview === 'production') console.log('此构建的开发版和体验版连接 yuyue-prod，使用正式 MySQL。请用测试微信账号。');
-if (preview === false) console.log('此构建的开发版和体验版连接 yuyue-dev。');
+if (preview === 'production') console.log('开发版、体验版和正式版连接正式环境。测试会写入正式数据，请用测试微信账号。');
+if (preview === false && (!direct || direct.release)) console.log('此构建的开发版和体验版连接 yuyue-dev。');
+if (direct) console.log(direct.release?'正式环境使用直连，请核对微信合法域名。':'仅开发版和体验版使用直连。', direct.apiUrl, direct.serverUrl);
+function clientBuildInfo() {
+  // Full builds generate audio-bank.js, so hash the final sources immediately before writing the manifest.
+  const clientFiles = ['game.js','config.js','production-preview.js',
+    ...fs.readdirSync(path.join(out,'src'),{recursive:true}).filter(f=>f.endsWith('.js')).sort().map(f=>'src/'+f)];
+  const files=clientFiles.map(file=>[file,sha256(fs.readFileSync(path.join(out,file)))]);
+  return {...buildInfo,clientSha256:sha256(JSON.stringify({files,shared:packagedShared}))};
+}
 if (sharedOnly) {
   const previous = JSON.parse(fs.readFileSync(path.join(out, 'build-manifest.json'), 'utf8'));
-  write('build-manifest.json', JSON.stringify({ ...previous, shared: hashes, packagedShared }, null, 2) + '\n');
+  write('build-manifest.json', JSON.stringify({ ...previous, buildInfo:clientBuildInfo(), shared: hashes, packagedShared }, null, 2) + '\n');
   console.log('微信共享逻辑已同步');
 } else {
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
@@ -65,61 +77,56 @@ const palette = 'split[a][b];[a]palettegen=reserve_transparent=0[p];[b][p]palett
 write('assets/images/icon.png', execFileSync(ffmpeg, ['-v','error','-i',path.join(root,'assets/icons/yuyue-wechat-icon.png'),
   '-filter_complex',palette,'-frames:v','1','-pix_fmt','pal8','-compression_level','9','-pred','mixed','-c:v','png','-f','image2pipe','pipe:1']));
 // Original layered Foley, rendered once at build time, not in the frame loop.
-const sound = require('./sound-design');
+const sound = require('./sfx/wechat').render();
 const audioHashes = {};
 const effectsBank = sound.manifest();
+for(const name of ['story-day','story-night','map'])fs.rmSync(path.join(out,'court-score-4','bgm-'+name+'.mp3'),{force:true});
 for (const [name, effect] of Object.entries(sound.EFFECTS)) {
-  const wav = sound.wav(effect.samples);
-  const mainPath = 'assets/audio/' + name;
-  // A 0.18 s cue (whistle) is not latency-critical; folding it into the MP3 set keeps the main package under budget.
-  const compact = !effect.root && effect.duration >= .18 && ['skill','ambience','cue'].includes(effect.group);
+  if(/^(story|summer)-/.test(name)){
+    delete effectsBank[name];
+    for(const ext of ['wav','mp3'])fs.rmSync(path.join(out,effect.root||'assets/audio',name+'.'+ext),{force:true});
+    continue;
+  }
+  const wav = effect.stereo ? require('./compose-score').wav(effect.stereo) : sound.wav(effect.samples);
+  const dir = effect.root || 'assets/audio';
+  const basePath = dir + '/' + name;
+  // Compress non-contact cues, skill audio, ambience and story music (main & subpackages) to seekable MP3.
+  const compact = effect.duration >= .18 && ['skill','ambience','cue','music'].includes(effect.group);
   let packaged = wav;
   if (compact) {
-    const src = mainPath + '.mp3', dest = path.join(out, src), temp = dest + '.' + process.pid + '.tmp';
+    const channels = effect.group === 'music' ? 2 : 1;
+    const bitrate = channels === 2 ? '112k' : '96k';
+    const src = basePath + '.mp3', dest = path.join(out, src), temp = dest + '.' + process.pid + '.tmp';
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     try {
       // A seekable MP3 retains the encoder delay and padding for gapless decoding.
       execFileSync(ffmpeg, ['-v','error','-y','-f','wav','-i','pipe:0','-map_metadata','-1',
-        '-c:a','libmp3lame','-b:a','112k','-write_xing','1','-f','mp3',temp], { input: wav });
+        '-c:a','libmp3lame','-ar',String(sound.RATE),'-ac',String(channels),'-b:a',bitrate,'-write_xing','1','-f','mp3',temp], { input: wav });
       // The voice mixer limits simultaneous clips by their playback peaks.
-      const pcm = execFileSync(ffmpeg, ['-v','error','-i',temp,'-f','f32le','pipe:1']);
-      if (pcm.length !== effect.samples.length * 4) throw Error('Encoded cue duration changed: ' + name);
+      const pcm = execFileSync(ffmpeg, ['-v','error','-i',temp,'-f','f32le','pipe:1'], { maxBuffer: 16 * 1024 * 1024 });
+      if (Math.abs(pcm.length / (4 * channels) - effect.samples.length) > sound.RATE * 0.005) throw Error('Encoded cue duration changed: ' + name);
       let peak = 0;
       for (let i = 0; i < pcm.length; i += 4) peak = Math.max(peak, Math.abs(pcm.readFloatLE(i)));
       effectsBank[name].peak = Math.ceil(peak * 1000) / 1000;
       packaged = fs.readFileSync(temp);
       fs.renameSync(temp, dest);
     } finally { fs.rmSync(temp, { force: true }); }
-    Object.assign(effectsBank[name], { src, format:'mp3', channels:1, sampleRate:sound.RATE });
+    Object.assign(effectsBank[name], { format:'mp3', channels, sampleRate:sound.RATE });
+    fs.rmSync(path.join(out, basePath + '.wav'), { force: true });
   } else {
-    write((effect.root || 'assets/audio') + '/' + name + '.wav', wav);
-    fs.rmSync(path.join(out, mainPath + '.mp3'), { force: true });
+    write(basePath + '.wav', wav);
+    fs.rmSync(path.join(out, basePath + '.mp3'), { force: true });
   }
-  if (compact || effect.root) fs.rmSync(path.join(out, mainPath + '.wav'), { force: true });
-  if(name.startsWith('summer-')||['clamp','enter','intent','snap','bun','prediction','river','goose'].some(cue=>name==='story-'+cue)){const file=path.join(root,'assets/story/sixteen/audio',name+'.wav');fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,wav);}
+  if (effect.root) {
+    fs.rmSync(path.join(out, 'assets/audio/' + name + '.wav'), { force: true });
+    fs.rmSync(path.join(out, 'assets/audio/' + name + '.mp3'), { force: true });
+  }
   audioHashes[name] = sha256(packaged);
 }
 const score = require('./build-score').buildScore(out);
 Object.assign(audioHashes,score.files);
 const audioBank = {...effectsBank,...score.bank};
-// Long IEEE tails (0.7200000286102295) cost ~30 bytes per clip in the generated bank; four decimals is plenty.
-const round4 = v => Math.round(v * 1e4) / 1e4;
-const clipRows=[],skillGroups=new Map();
-for(const [name,clip] of Object.entries(audioBank)){
-  const { duration, peak, group, priority, gain, cooldown, ...extra } = clip;
-  const fields = [round4(duration), round4(peak), group, priority, gain, cooldown];
-  if (Object.keys(extra).length) fields.push(extra);
-  const args=fields.map(v=>JSON.stringify(v)).join(',');
-  if(clip.root?.startsWith('skill-sounds-')){
-    if(!skillGroups.has(args))skillGroups.set(args,[]);
-    skillGroups.get(args).push(name);
-  }else clipRows.push(JSON.stringify(name)+': clip('+args+')');
-}
-const skillRows=[...skillGroups].map(([args,names])=>
-  'for(const name of '+JSON.stringify(names)+') bank[name]=clip('+args+');');
-write('src/audio-bank.js', "// Generated by tools/build-wechat.js.\n'use strict';\n" +
-  "const clip = (duration,peak,group,priority,gain,cooldown,extra) => ({duration,peak,group,priority,gain,cooldown,...extra});\n" +
-  'const bank = module.exports = {\n' + clipRows.join(',\n') + '\n};\n'+skillRows.join('\n')+'\n');
+write('src/audio-bank.js', require('./wechat-audio-bank')(audioBank));
 // Spoken dialogue from the previous world is deliberately absent from this build.
 const scoreRoots=[...new Set(Object.values(audioBank).map(e=>e.root).filter(Boolean))];
 for(const name of scoreRoots) {
@@ -130,7 +137,7 @@ for(const name of scoreRoots) {
 const gameConfig=JSON.parse(fs.readFileSync(path.join(out,'game.json'),'utf8'));
 gameConfig.subpackages=[...scoreRoots,...characterPackages].map(name=>({name,root:name}));
 write('game.json',JSON.stringify(gameConfig,null,2)+'\n');
-write('build-manifest.json',JSON.stringify({appId:require('../minigame/config').appId,shared:hashes,packagedShared,story:{revision:'sixteen-v3',mainStages:59,voices:0},audio:{sampleRate:sound.RATE,scoreRevision:score.revision,files:audioHashes},voices:0},null,2)+'\n');
+write('build-manifest.json',JSON.stringify({buildInfo:clientBuildInfo(),appId:require('../minigame/config').appId,shared:hashes,packagedShared,audio:{sampleRate:sound.RATE,scoreRevision:score.revision,files:audioHashes},voices:0},null,2)+'\n');
 }
 const omitted = new Set(require('../project.config.json').packOptions.ignore
   .filter(rule => rule.type === 'file' || rule.type === 'folder')

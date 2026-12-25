@@ -117,13 +117,13 @@ test('highlight replay qualifies exciting human winners, plays bullet-time close
 
   // Sample interpolated view & close-up camera
   const sample1 = hr.sampleView(m);
-  assert.ok(sample1 && sample1.replayCam.z >= 1.2);
-  assert.equal(sample1.replayCam.snap, true);
+  assert.equal(sample1.angle,"wide");
+  assert.equal(sample1.cut, true);
 
   // Advance into bullet-time around strike
   for (let i = 0; i < 30; i++) hr.update(1 / 60, fakeApp);
   const sample2 = hr.sampleView(m);
-  assert.ok(sample2.replayCam.z > 1.25);
+  assert.equal(sample2.angle,"strike");
 
   // Skip immediately restores idle state and invokes onDone
   let doneCalled = false;
@@ -148,5 +148,61 @@ test('wechat app integrates highlight replay setting and instant tap-to-skip wit
     assert.equal(h.app.settings.highlightReplay, true);
   } finally {
     h.app.destroy();
+  }
+});
+
+test('four side replay views preserve the contact, flight and landing without moving the live renderer', t=>{
+  for (const courtMode of ['2d']) for(const seat of [0,1]){
+    const h=loadGame({width:seat?568:844,height:seat?320:390,safe:true}),a=h.app;
+    t.after(()=>a.destroy());
+    a.settings.courtMode=courtMode;
+    a.startAI('easy');a.mode='local';
+    const m=a.match, hr=a.highlight, dir=seat?-1:1, z=courtMode==='3d'?2.28:0;
+    const live=a.R.court3D;
+    m.phase='rally';m.players[seat].x=-dir*4;m.players[seat].z=z;
+    for(let i=-42;i<=48;i++){
+      const dt=i/60,u=i/48;
+      m.time=1+dt;
+      Object.assign(m.shuttle,{live:true,held:false,isServe:false,shot:'smash',lastHitter:i<0?1-seat:seat,
+        x:dir*(-3.5+(i<0?-10:12)*dt),z:z*(1-2*Math.max(0,u)),
+        y:i<0?2.54-5*dt:(1-u)*2.54,vy:-4,vx:dir*(i<0?-10:12),ver:i<0?1:2});
+      const p=m.players[seat];
+      p.y=Math.max(0,.5-7*dt*dt);p.onGround=p.y===0;
+      p.swing=dt>=-.11&&dt<.32?{style:'smash',btn:'smash',kind:'over',t:dt+.11,dur:.44,q:.94,
+        contact:i>=0?{x:-dir*3.5,y:2.54,z,t:.11}:null}:null;
+      if(!i)hr.onHit({p:seat,shot:'smash',x:m.shuttle.x,y:m.shuttle.y,speed:20,highSmash:true,q:.94},m);
+      hr.record(m,1/60,a);
+    }
+    m.phase='point';m.shuttle.live=false;m.landMark={x:m.shuttle.x,z:-z,t:m.time,inB:true};
+    assert.ok(hr.evaluatePoint({kind:'winner',winner:seat,shot:'smash',x:m.shuttle.x,rally:8},m,a));
+    const end=m.time;
+    m.time+=.32;hr.record(m,1/60,a);hr.update(.55,a);
+    assert.equal(hr.play.endT,end);
+    assert.equal(hr.play.strike.z,z);
+    let done=0,contact=false;
+    const cuts=[],tiles=new Set();
+    hr.onDone=()=>done++;
+    for(let i=0;i<190&&hr.isPlaying();i++){
+      const sample=hr.sampleView(m),v=sample.view,pl=hr.play;
+      if(sample.cut)cuts.push(sample.angle);
+      assert.equal(!!v.landMark,pl.simT===pl.endT);
+      if(pl.simT===pl.strikeT){
+        contact=true;
+        assert.equal(v.shuttle.x,pl.strike.x);assert.equal(v.shuttle.y,pl.strike.y);
+      }
+      hr.drawScene(sample,a.R);
+      if(sample.cut)tiles.add(pl.scene.r.cam.z);
+      assert.notEqual(pl.scene.r.cam,a.R.cam);
+      const q=pl.scene.project(v.shuttle.x,v.shuttle.y,v.shuttle.z);
+      assert.ok(q.x>.06*a.R.W && q.x<.94*a.R.W && q.y>.10*a.R.H && q.y<.91*a.R.H, sample.angle+' '+JSON.stringify(q));
+      assert.equal(a.R.court3D,live);
+      assert.equal(m.courtMode||'2d',courtMode);
+      hr.update(1/30,a);
+    }
+    assert.deepEqual(cuts,['wide','strike','flight','line']);assert.equal(tiles.size,4);
+    assert.equal(contact,true);assert.equal(done,1);assert.equal(hr.skip(a),false);
+    assert.ok(hr.outro?.layer);
+    hr.drawOutro(a.R,.03);assert.ok(hr.outro);
+    hr.drawOutro(a.R,.14);assert.equal(hr.outro,null);
   }
 });

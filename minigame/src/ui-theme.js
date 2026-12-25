@@ -22,6 +22,130 @@ function install(UI, PAD) {
     this.text(title,x+12,y+16,size,C.text,weight,'left',w-18);
     return w;
   };
+
+  /** 羽印专属货币徽章：八角鎏金印章 + 居中羽球三翎浮雕，用作全游统一资源货币图标 */
+  P.marksEmblem = function (cx, cy, size = 18) {
+    const g = this.g, r = size * .5, k = size / 24;
+    const oct = rad => {
+      const a = rad * .42;
+      g.beginPath();
+      g.moveTo(-a, -rad); g.lineTo(a, -rad);
+      g.lineTo(rad, -a); g.lineTo(rad, a);
+      g.lineTo(a, rad); g.lineTo(-a, rad);
+      g.lineTo(-rad, a); g.lineTo(-rad, -a);
+      g.closePath();
+    };
+    g.save();
+    g.translate(cx, cy);
+    // 轻柔金辉
+    const glow = g.createRadialGradient(0, 0, r * .15, 0, 0, r * 1.45);
+    glow.addColorStop(0, 'rgba(255,216,126,.34)');
+    glow.addColorStop(1, 'rgba(255,207,118,0)');
+    g.fillStyle = glow;
+    g.beginPath(); g.arc(0, 0, r * 1.45, 0, Math.PI * 2); g.fill();
+
+    g.scale(k, k);
+    // 外层鎏金八角印
+    oct(10.8);
+    g.fillStyle = this.grad(-9, -10, 9, 10, [[0, '#fff7dc'], [.38, '#ffd478'], [.78, '#d9932c'], [1, '#9d5f16']]);
+    g.fill();
+    g.strokeStyle = 'rgba(255,250,226,.78)';
+    g.lineWidth = .9;
+    g.stroke();
+
+    // 内凹深铜金印面（高对比衬托羽翎）
+    oct(8.1);
+    g.fillStyle = this.grad(0, -8, 0, 8, [[0, '#2a3d52'], [.55, '#152538'], [1, '#0d1928']]);
+    g.fill();
+    g.strokeStyle = 'rgba(255,218,136,.52)';
+    g.lineWidth = .8;
+    g.stroke();
+
+    // 居中三翎羽球纹章
+    g.save();
+    g.translate(0, .4);
+    g.fillStyle = this.grad(0, -6.6, 0, 2.2, [[0, '#fffdf2'], [.6, '#ffe097'], [1, '#f0b24a']]);
+    // 中翎
+    g.beginPath();
+    g.moveTo(0, -6.5); g.quadraticCurveTo(2.0, -3.2, 1.0, 2.2);
+    g.lineTo(-1.0, 2.2); g.quadraticCurveTo(-2.0, -3.2, 0, -6.5); g.closePath();
+    g.fill();
+    // 左右展翎
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(s * 5.4, -4.6);
+      g.quadraticCurveTo(s * 5.0, -1.0, s * 1.6, 2.4);
+      g.lineTo(s * .8, 1.5);
+      g.quadraticCurveTo(s * 2.4, -1.6, s * 5.4, -4.6);
+      g.closePath();
+      g.fill();
+    }
+    // 羽球金托底点
+    g.fillStyle = '#ffcf76';
+    g.beginPath(); g.arc(0, 4.3, 2.35, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff9e4';
+    g.beginPath(); g.arc(-.6, 3.7, .8, 0, Math.PI * 2); g.fill();
+    g.restore();
+
+    // 左上微光高光点
+    g.fillStyle = 'rgba(255,253,240,.85)';
+    g.beginPath(); g.arc(-4.8, -6.2, 1.05, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+
+  /** 顶部通用羽印资源条（统一货币展示，返回占用宽高便于右侧衔接） */
+  P.marksPill = function (x, y, opt = {}) {
+    const marks = opt.marks ?? this.YY.Profile.d?.tournament?.progress?.marks ?? 0;
+    const text = marks >= 100000 ? (marks / 10000).toFixed(1).replace(/\.0$/, '') + '万' : String(marks);
+    const h = opt.h || 28, r = h / 2, fs = opt.size || 13;
+    const prefix = opt.showLabel ? '羽印 ' : '';
+    const iconSize = Math.round(h * .72);
+    const valW = this.measure(text, fs, 850);
+    const prefW = prefix ? this.measure(prefix, 10.5, 700) : 0;
+    const plusW = opt.plus ? 14 : 0;
+    const minW = opt.minW || 68;
+    const w = Math.max(minW, Math.ceil(10 + iconSize + 6 + prefW + valW + plusW + 11));
+    const drawX = opt.align === 'right' ? x - w : x;
+    const id = opt.id || null;
+    const pressed = id && this.isPressed(id);
+    const g = this.g;
+
+    g.save();
+    this.rect(drawX, y, w, h,
+      this.grad(drawX, y, drawX, y + h, pressed
+        ? [[0, '#294662'], [1, '#162b42']]
+        : [[0, 'rgba(22,42,64,.90)'], [1, 'rgba(10,21,36,.92)']]),
+      r,
+      this.grad(drawX, y, drawX + w, y + h, [
+        [0, 'rgba(255,228,160,.72)'], [.55, 'rgba(255,207,118,.40)'], [1, 'rgba(154,205,240,.24)'],
+      ]),
+      pressed ? 1.35 : 1.05);
+    // 顶部细微鎏金高光线
+    g.fillStyle = this.grad(drawX + r * .5, y, drawX + w - r * .5, y, [
+      [0, 'rgba(255,245,210,0)'], [.35, 'rgba(255,245,210,.26)'], [1, 'rgba(255,245,210,0)'],
+    ]);
+    g.fillRect(drawX + r * .5, y + 1, Math.max(0, w - r), 1);
+
+    const cy = y + h / 2;
+    this.marksEmblem(drawX + 7 + iconSize / 2, cy, iconSize);
+    let tx = drawX + 7 + iconSize + 6;
+    if (prefix) {
+      this.text(prefix, tx, cy + .5, 10.5, C.dim, 700, 'left');
+      tx += prefW;
+    }
+    this.text(text, tx, cy + .5, fs, C.goldHi, 850, 'left', w - (tx - drawX) - (plusW ? 18 : 8));
+    if (opt.plus) {
+      const px = drawX + w - 12;
+      this.circle(px, cy, 6.5, 'rgba(255,207,118,.18)', 'rgba(255,220,145,.55)', .9);
+      this.icon('plus', px, cy, 7.5, C.goldHi);
+    }
+    g.restore();
+
+    if (id && opt.onClick) {
+      this.buttons.push({ id, label: '羽印 · ' + marks, x: drawX, y, w, h, onClick: opt.onClick });
+    }
+    return { x: drawX, y, w, h };
+  };
   P.easeOut = function (t) {
     const u = 1 - Math.max(0, Math.min(1, t));
     return 1 - u * u * u;
@@ -232,13 +356,14 @@ function install(UI, PAD) {
     }
     if (opt.accent) { this.rect(x + 10, y + 1, Math.min(44, w - 20), 2, opt.accent, 1); }
     if (pressed) this.rect(x, y, w, h, primary ? 'rgba(255,255,255,.16)' : 'rgba(224,244,255,.11)', r);
+    else if (opt.hovered) this.rect(x, y, w, h, primary ? 'rgba(255,255,255,.09)' : 'rgba(224,244,255,.06)', r, primary ? 'rgba(255,252,235,.55)' : 'rgba(255,235,179,.36)', 1);
   };
 
   P.ensureInkPaper = function (w, h) {
     const key=[this.W,this.H,this.scale,this.app.R.dpr].join(':');
     if(this.inkPaper?.key===key)return this.inkPaper;
     const res=Math.min(1.5,this.res?.()||1);
-    const cv=this.YY.platform.createCanvas();cv.width=Math.ceil(w*res);cv.height=Math.ceil(h*res);
+    const cv=this.inkPaper?.cv||this.YY.platform.createCanvas();cv.width=Math.ceil(w*res);cv.height=Math.ceil(h*res);
     const c=cv.getContext('2d');c.setTransform(res,0,0,res,0,0);
     const fill=c.createLinearGradient(0,0,w*.9,h);
     fill.addColorStop(0,'#142333');fill.addColorStop(.48,'#0e1d2f');fill.addColorStop(1,'#060c14');
@@ -271,7 +396,7 @@ function install(UI, PAD) {
     const { W: w, H: h } = this.v;
     const key = w + ':' + h;
     if (this.homeCurtain?.key === key) return this.homeCurtain.cv;
-    const cv = this.YY.platform.createCanvas();
+    const cv = this.homeCurtain?.cv || this.YY.platform.createCanvas();
     cv.width = Math.ceil(w / 2); cv.height = Math.ceil(h / 2);
     const g = cv.getContext('2d');
     const horizontal = g.createLinearGradient(0, 0, cv.width, 0);

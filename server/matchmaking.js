@@ -15,13 +15,17 @@ class Matchmaking {
     const r = this.rooms, YY = r.YY;
     if (ws.ticket) return this.status(ws.ticket);
     if (d.physicsVersion !== YY.PHYSICS_VERSION || d.courtVersion !== 2) return r.error(ws, '暂时无法进入匹配，请退出小游戏后重新进入');
-    if (!['2d', '3d'].includes(d.courtMode) || ![7, 15, 21].includes(d.target) || typeof d.skills !== 'boolean') return r.error(ws, '请选择有效的匹配规则');
+    if (d.courtMode!=='2d' || ![7, 15, 21].includes(d.target) || typeof d.skills !== 'boolean') return r.error(ws, '请选择有效的匹配规则');
     if (this.waiting().length >= this.maxQueue) return r.error(ws, '匹配队列已满，请稍后重试');
+    if (ws.identity?.id && [...this.tickets.values()].some(t => t.identity?.id === ws.identity.id)) {
+      return r.error(ws, '当前账号已在匹配中，请先退出当前队列');
+    }
     const now = r.now(), rules = { courtMode: d.courtMode, skills: d.skills, ...YY.matchFormat(d.target) };
     const e = { token: randomBytes(24).toString('base64url'), order: ++this.serial, joined: now, expires: now + this.queueTimeout, seen: now, ws, away: d.active === false, disconnected: null, identity: ws.identity ? { ...ws.identity } : null, rules,
       fallbackAt: now + randomInt(30, 56),
-      key: `${rules.courtMode}:${rules.skills}:${rules.target}`, request: { char: d.char, kit: d.kit, gear: d.gear, title: d.title, servePower: d.servePower === true, serveMeter: d.serveMeter === true, courtVersion: 2, ...rules } };
+      key: `${rules.courtMode}:${rules.skills}:${rules.target}`, request: { char: d.char, kit: d.kit, gear: d.gear, title: d.title, servePower: false, serveMeter: true, courtVersion: 2, ...rules } };
     this.tickets.set(e.token, e); ws.ticket = e;
+    r.onActivity?.();
     this.status(e); this.pair();
   }
   resume(ws, d) {
@@ -31,7 +35,14 @@ class Matchmaking {
     // Pairing may have happened just before the welcome frame was lost.
     if (e.slot) return r.resume(ws, { room: e.slot.room.code, token: e.slot.token });
     if (r.now() >= e.expires) { this.remove(e); return r.error(ws, '匹配等待已超时，请重新匹配'); }
-    if (e.ws?.readyState === 1) return r.error(ws, '该匹配已经在线');
+    if (e.ws?.readyState === 1) {
+      if (e.identity && e.identity.id === ws.identity?.id) {
+        const stale = e.ws; e.ws = null; stale.ticket = null;
+        try { stale.close(1000, 'replaced'); } catch (_) {}
+      } else {
+        return r.error(ws, '该匹配已经在线');
+      }
+    }
     e.ws = ws; e.seen = r.now(); e.disconnected = null; e.away = d.active === false; ws.ticket = e;
     this.status(e); this.pair();
   }

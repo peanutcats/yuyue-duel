@@ -6,22 +6,22 @@
 
 | 小游戏版本 | 云环境 | 服务名 | 账号存储 |
 | --- | --- | --- | --- |
-| 正式版 | `useful-albatross-d6ejnj7ac8f66fb` | `yuyue-prod` | 环境自带 PostgreSQL，`yuyue` schema |
-| 开发版及常规体验版 | `prod-d9g91zv98490ac83f` | `yuyue-dev` | 现有 MySQL 实例里的新测试库 |
+| 正式版，以及指定 `--verify-production` 的开发版和体验版 | `useful-albatross-d6ejnj7ac8f66fb` | `yuyue-prod` | 环境自带 PostgreSQL，`yuyue` schema |
+| 常规构建的开发版和体验版 | `prod-d9g91zv98490ac83f` | `yuyue-dev` | 现有 MySQL 实例里的新测试库 |
 | 迁移演练体验版 | `useful-albatross-d6ejnj7ac8f66fb` | `yuyue-rehearsal` | 同一 PostgreSQL 实例的 `yuyue_rehearsal` schema |
 
-旧正式包仍会访问 `express-gtlm`。旧服务专门用于迁移前承接线上流量，新的测试服务使用 `yuyue-dev`。正式版继续读取原有本机进度。开发版与常规体验版共用测试缓存，演练体验版使用单独的缓存。 [微信小游戏版本 API](https://developers.weixin.qq.com/minigame/dev/api/open-api/account-info/wx.getAccountInfoSync.html)
+旧正式包仍会访问 `express-gtlm`。正式版继续读取原有本机进度。常规构建的开发版和体验版使用独立测试服及测试缓存。正式验收和迁移演练各使用独立缓存。 [微信小游戏版本 API](https://developers.weixin.qq.com/minigame/dev/api/open-api/account-info/wx.getAccountInfoSync.html)
 
 ## 1. 创建服务
 
-在腾讯云 CloudBase 控制台选择 `useful-albatross-d6ejnj7ac8f66fb`，确认购买套餐的腾讯云账号关联了小游戏 AppID。在「云托管 → 新建服务」选择容器，使用本地代码部署，先创建 `yuyue-rehearsal`，随后用同一个包创建 `yuyue-prod`。在旧微信云托管控制台新建 `yuyue-dev`。 [绑定微信公众平台账号](https://docs.cloudbase.net/quick-start/create-env) · [容器部署](https://docs.cloudbase.net/run/deploy/deploy/introduce)
+在腾讯云 CloudBase 控制台选择 `useful-albatross-d6ejnj7ac8f66fb`，确认购买套餐的腾讯云账号关联了小游戏 AppID。在「云托管 → 新建服务」选择容器，使用本地代码部署，先创建 `yuyue-rehearsal`，随后用同一个包创建 `yuyue-prod`。需要独立测试库时再在旧微信云托管控制台新建 `yuyue-dev`。 [绑定微信公众平台账号](https://docs.cloudbase.net/quick-start/create-env) · [容器部署](https://docs.cloudbase.net/run/deploy/deploy/introduce)
 
 ```sh
 npm ci
 npm run build:cloudrun
 ```
 
-三个服务都可以上传 `output/yuyue-cloudrun.zip`。Dockerfile 和构建目录分别为 `Dockerfile` 和 `.`。容器端口 `8080`，HTTP 健康检查 `/healthz`，最小和最大实例数先都设为 `1`。房间与匹配队列在单个进程维护，同一服务只让一个版本接收流量。
+三个服务都可以上传 `output/yuyue-cloudrun.zip`。Dockerfile 和构建目录分别为 `Dockerfile` 和 `.`。容器端口 `8080`，HTTP 健康检查 `/healthz`，最大实例数设为 `1`，允许空闲回收时最小值用 `0`。需要准时推送时让约球调度进程保持运行。房间与匹配队列在单个进程维护，同一服务只让一个版本接收流量。
 
 填写 `WX_APP_ID` 和服务端私密环境变量 `WX_APP_SECRET`。WebSocket 若返回 403，从网关日志或开发者工具核对新服务实际的请求 Origin，在 `ALLOWED_ORIGINS` 中填写 `https://servicewechat.com` 和实际 SDK Origin。网页联机若也在使用，另核对站点的 HTTPS/WSS 代理目标以及网页 Origin。仅微信使用时，可以在真机确认 `callContainer` 和 `connectContainer` 都能走通后关闭该服务的公网入口。
 
@@ -80,7 +80,7 @@ PGACCOUNT_SCHEMA=yuyue_rehearsal node tools/migrate-mysql-accounts.js --csv /安
 npm run build:wechat -- --rehearse-migration
 ```
 
-用微信开发者工具上传并设为「体验版」，用两台手机打开。核对旧玩家 ID、进度和战绩，试写一份新进度，退出重进确认能读取，再测试建房、匹配、一场完整比赛和断线重连。然后恢复普通构建，在微信开发者工具用高于当前线上版的版本号上传，提交审核并选择手动发布。普通构建的开发版和体验版连接 `yuyue-dev`，正式发布后自动连接 `yuyue-prod`。
+用微信开发者工具上传并设为「体验版」，用两台手机打开。核对旧玩家 ID、进度和战绩，试写一份新进度，退出重进确认能读取，再测试建房、匹配、一场完整比赛和断线重连。然后恢复普通构建，在微信开发者工具用高于当前线上版的版本号上传，提交审核并选择手动发布。普通构建后，开发版和体验版连接 `yuyue-dev`，正式版连接 `yuyue-prod`。
 
 ```sh
 npm run build:wechat

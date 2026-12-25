@@ -116,12 +116,13 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
      assert.equal(p.cnt.sketch.stroke,'smash');assert.match(Y.skillState(m,p,'gaifeng').label,/补改/);
      const s=m.shuttle;
      Object.assign(s,{x:o.dir*(crossed?2:-2),y:2.35,z:o.z,crossedNet:crossed});
-     const hits=m.hitCount,stats=JSON.stringify(m.stats),otherEnergy=o.energy,pos=[s.x,s.y,s.z],ver=s.ver;
+     const hits=m.hitCount,stats=JSON.parse(JSON.stringify(m.stats)),otherEnergy=o.energy,pos=[s.x,s.y,s.z],ver=s.ver;
      m.time=2.99;assert.ok(cast('gaifeng'));assert.equal(s.shot,'drop');assert.ok(s.vx*o.dir>0);
      assert.ok(s.ver>ver);assert.deepEqual([s.x,s.y,s.z],pos);
      assert.ok(!m.pred.netHit&&m.pred.landX*o.dir>0&&m.pred.landX*o.dir<Y.C.HALF);
      assert.equal(s.lastHitter,o.idx);assert.equal(s.crossedNet,crossed);
-     assert.equal(m.hitCount,hits);assert.equal(JSON.stringify(m.stats),stats);assert.equal(o.energy,otherEnergy);
+     stats[seat].skills++;
+     assert.equal(m.hitCount,hits);assert.deepEqual(m.stats,stats);assert.equal(o.energy,otherEnergy);
      assert.equal(cast('gaifeng'),false);assert.equal(p.energy,88);
    }
  });
@@ -153,7 +154,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){
    p.x=-o.x;p.z=-o.z;p[axis]+=1.8;assert.equal(cast('jiebi'),false);
    p[axis]-=.1;
    assert.ok(cast('jiebi'));assert.deepEqual(p.kit.act,['xingmen','yueliang']);assert.equal(p.cnt.borrow.identity,'xingxing');
-   assert.equal(p.passive,'suxieben');assert.equal(p.energy,89);
+   assert.equal(p.passive,'suxieben');assert.equal(p.energy,100-Y.SKILLS.jiebi.cost);
    assert.ok(cast('xingmen'));assert.ok(m.entOf('gate',seat));assert.equal(o.energy,100);
    m.time=5;m.resetPoint(false);assert.equal(p.cnt.borrow.until,10);
    m.time=9.999;m.step(.002);assert.equal(p.kit,original);assert.equal(p.skill,'jiebi');assert.ok(!p.cnt.borrow);
@@ -222,7 +223,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1])for(const id of ['nuoxiang
     assert.equal(o.x,preview.mark.x);
     if(mode==='3d')assert.equal(o.z,preview.mark.z);
     assert.ok(Math.abs(Math.hypot(o.x-oldX,o.z-oldZ)-(id==='nuoxiang'?1.35:1))<1e-6);
-    assert.equal(p.energy,id==='nuoxiang'?84:89);assert.equal(!!p.cnt.borrow,id==='jiebi');
+    assert.equal(p.energy,100-Y.SKILLS[id].cost);assert.equal(!!p.cnt.borrow,id==='jiebi');
     assert.equal(cast(id,aim),false,'one release per latched opportunity');
   });
 }

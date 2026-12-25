@@ -34,7 +34,7 @@ test('notch on either side, no safe area, and malformed safe areas keep every la
     const h = loadGame({ width, height, windowInfo: { safeArea } }), u = h.app.ui;
     assert.ok(Math.abs(u.originX + u.W * u.scale / 2 - width / 2) < .01);
     assert.ok(u.originX >= 12 && u.W * u.scale > width * .75);
-    for (const screen of ['menu', 'story', 'team', 'settings', 'help', 'friend']) {
+    for (const screen of ['menu', 'team', 'settings', 'help', 'friend']) {
       h.app.show(screen); h.frames();
       const left = u.originX + 20 * u.scale, right = width - (u.originX + (u.W - 20) * u.scale);
       assert.ok(Math.abs(left - right) < .01, `${width} ${screen} gutters`);
@@ -101,10 +101,10 @@ test('modal close buttons stay left of native controls and close only the top pa
           assert.ok(r.x+r.w<=menu.left||r.x>=menu.right||r.y+r.h<=menu.top||r.y>=menu.bottom,`${width}: ${b.id} overlaps native menu`);
         }
       };
-      for(const screen of['menu','settings','battle','ai','friend','practice','story','account']){a.show(screen);h.frames();check();}
+      for(const screen of['menu','settings','battle','ai','friend','practice','account']){a.show(screen);h.frames();check();}
       a.show('ai');u.openKitPicker({char:'zhu',kit:h.YY.Profile.kit('zhu')});h.frames();check();
       assert.ok(u.buttons.find(b=>b.id==='kit-close').x<u.W*.2);
-      h.click('pick-info-jiezou');h.click('skill-info-mode-3d');check();
+      h.click('pick-info-jiezou');assert.equal(u.info.mode,'2d');check();
       assert.ok(u.buttons.find(b=>b.id==='skill-info-close').x<u.W*.2);
       h.click('skill-info-close');assert.equal(u.info,null);assert.ok(u.picker,'returns to skill picker');
       h.click('kit-close');assert.equal(u.picker,null);assert.equal(a.screen,'ai');

@@ -42,6 +42,7 @@ input[type=range]{accent-color:#e4bd79;width:140px}
 <script>YY.platform={createCanvas:()=>document.createElement('canvas')};</script>
 <script src="../js/roster.js"></script>
 <script src="../js/skill-icons.js"></script>
+<script src="../js/forge-art.js"></script>
 <script src="../js/market-art.js"></script>
 <script src="../js/character-art.js"></script>
 <script>
@@ -236,7 +237,7 @@ const SCENES=[
   {id:'gravityBall',who:'xingxing',name:'重力换班 · 标记球',sub:'zhongli',note:'带重力标记的球；翻转时变金色、火花往上飘。',cam:[62,-1.4],dur:2,strip:[.1,1.8],
     ents:t=>[],
     shuttle:t=>({live:true,x:-1.4,y:2.0,vx:.6,vy:.2,grav:1,gravPulse:t>.9?1:0})},
-  {id:'gravOn',who:'xingxing',name:'重力换班 · 开启',sub:'zhongli',note:'脚下的紫色引力环，开启期间持续耗能。',cam:[62,-1.8],dur:3,strip:[.2,2.6],
+  {id:'gravOn',who:'xingxing',name:'重力换班 · 开启',sub:'zhongli',note:'脚下的紫色引力环，开启半秒后持续耗能。',cam:[62,-1.8],dur:3,strip:[.2,2.6],
     ents:t=>[],
     state:t=>({buff:{gravOn:1.5-t*.4},x:-1.8})},
 

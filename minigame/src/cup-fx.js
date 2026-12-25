@@ -110,31 +110,59 @@ function drawBadges(R, ctx, dt, project, Y) {
     ctx.save();
     ctx.globalAlpha = clamp(k < .12 ? k / .12 : k > .68 ? (1 - k) / .32 : 1, 0, 1);
     ctx.font = Y.canvasFont(size, 800);
-    const w = padX * 2 + gr * 2 + 5 * u + ctx.measureText(b.label).width;
-    const bx = clamp(X - w / 2, 4, Math.max(4, W - w - 4)), by = Math.max(H * .13, Yp - h / 2);
+    const padding=padX*2+gr*2+5*u;
+    const w = Math.min(b.edge?W*.29:W-8,padding+ctx.measureText(b.label).width);
+    const board=b.edge?R.scoreboardLayout?.():null;
+    const bx=b.edge?W*(a.idx?.77:.23)-w/2:clamp(X-w/2,4,W-w-4);
+    const by=b.edge?Math.max(.14*H,board&&!board.side?board.y+board.h:0)+9*u-k*6*u:Math.max(H*.13,Yp-h/2);
+    // Keep the ball (including convincing decoys) readable even on a high
+    // arc. The effect lane is painted only and owns no pointer targets.
+    if(b.edge)for(const ball of R.nativeMotion?.shuttles||[]){
+      if(ball.x>bx-18*u&&ball.x<bx+w+18*u&&Math.abs(ball.y-by-h/2)<26*u){ctx.globalAlpha*=.1;break;}
+    }
     ctx.translate(bx + w / 2, by + h / 2);
-    const pop = k < .12 ? .78 + .22 * (k / .12) : 1;
+    const pop = k < .14 ? .74 + .32 * Math.sin((k / .14) * Math.PI * .65) : 1;
     ctx.scale(pop, pop);
     ctx.translate(-w / 2, -h / 2);
-    ctx.fillStyle = 'rgba(2,6,14,.42)'; Y.rr(ctx, 0, 2 * u, w, h, h / 2); ctx.fill();
-    ctx.fillStyle = 'rgba(7,15,26,.92)'; Y.rr(ctx, 0, 0, w, h, h / 2); ctx.fill();
-    ctx.strokeStyle = `rgba(${f.rgb},${quiet ? .55 : .88})`; ctx.lineWidth = (quiet ? 1 : 1.25) * u; ctx.stroke();
+    // High-tier proc outer aura
+    if (b.q >= 3) {
+      ctx.fillStyle = `rgba(${f.rgb},.16)`;
+      Y.rr(ctx, -3 * u, -2 * u, w + 6 * u, h + 4 * u, (h + 4 * u) / 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(2,6,14,.48)'; Y.rr(ctx, 0, 2.2 * u, w, h, h / 2); ctx.fill();
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, 'rgba(18,34,54,.95)');
+    bg.addColorStop(1, 'rgba(7,15,26,.96)');
+    ctx.fillStyle = bg; Y.rr(ctx, 0, 0, w, h, h / 2); ctx.fill();
+    // Subtle top specular highlight inside badge
+    ctx.save();
+    Y.rr(ctx, 0, 0, w, h, h / 2); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,.09)';
+    ctx.fillRect(0, 0, w, h * .44);
+    ctx.restore();
+    ctx.strokeStyle = `rgba(${f.rgb},${quiet ? .58 : .92})`; ctx.lineWidth = (quiet ? 1 : 1.35) * u;
+    Y.rr(ctx, 0, 0, w, h, h / 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(padX + gr, h / 2, gr, 0, TAU);
-    ctx.fillStyle = `rgba(${f.rgb},.22)`; ctx.fill();
-    ctx.strokeStyle = `rgba(${f.rgb},.7)`; ctx.lineWidth = u; ctx.stroke();
+    ctx.fillStyle = `rgba(${f.rgb},.26)`; ctx.fill();
+    ctx.strokeStyle = `rgba(${f.rgb},.80)`; ctx.lineWidth = u; ctx.stroke();
     ctx.save(); ctx.translate(padX + gr, h / 2); const s = gr * 1.12 / 12; ctx.scale(s, s);
     ctx.fillStyle = f.hex; ctx.strokeStyle = f.hex; glyph(ctx, f.id); ctx.restore();
-    ctx.fillStyle = f.hex; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(b.label, padX + gr * 2 + 5 * u, h / 2 + .5 * u);
+    ctx.fillStyle = b.q >= 3 ? '#fff9e6' : f.hex; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.label, padX + gr * 2 + 5 * u, h / 2 + .5 * u,w-padding);
     ctx.restore();
   }
 }
 module.exports = function install(app, Y) {
+  Y.drawDealerMask=require('./cup-night-art').mask;
+  Y.drawDealerAvatar=(...args)=>require('./cup-night-art').avatar(app.ui,...args);
+  const overlay=require('./cup-overlay');
+  app.drawCupBoard=(ctx,project)=>overlay(Y,app.R,ctx,app.match,project,app.settings.hint);
   const RP = Y.Renderer && Y.Renderer.prototype;
   if (RP && !RP.__cupFxPatched) {
     RP.__cupFxPatched = true;
     const base = RP.drawTexts;
-    RP.drawTexts = function (ctx, dt, project) { base.call(this, ctx, dt, project); drawBadges(this, ctx, dt, project, Y); };
+    RP.drawTexts = function (ctx, dt, project) { base.call(this, ctx, dt, project); this.drawCupBoard?.(ctx,project); drawBadges(this, ctx, dt, project, Y); };
   }
   app.cupFx = {
     families: FAMILIES,
@@ -154,6 +182,27 @@ module.exports = function install(app, Y) {
         const f = FAMILY_OF(c.f), hit = merged.find(v => v.f === f && v.q === c.q);
         if (hit) { hit.count++; if (c.n && !hit.names.includes(c.n)) hit.names.push(c.n); }
         else merged.push({ f, q: c.q || 2, count: 1, names: c.n ? [c.n] : [] });
+      }
+      if(m.cupRules?.powers?.relics){
+        const recent=badges.find(b=>b.who===me&&b.edge);
+        const effect=merged.reduce((a,b)=>a.q>b.q?a:b);
+        const text=effect.names.join(' · ')||e.label;
+        if(!text)return;
+        if(recent&&recent.t<.18){
+          if(recent.label===text)return;
+          recent.count++;
+          if(effect.q>recent.q){recent.name=text;recent.q=effect.q;recent.f=effect.f;}
+          recent.label=recent.name+' +'+recent.count;
+          return;
+        }
+        if(recent)badges.splice(badges.indexOf(recent),1);
+        badges.push({who:me,f:effect.f,q:effect.q,label:text,name:text,count:0,slot:0,base:0,t:0,life:1.18,edge:true});
+        if(!R.reducedEffects){
+          R.add(still('fring',me.x,.03,me.z||0,effect.f.rgb,.48,.38));
+          sparks(R,me.x,me.y+.28,me.z||0,effect.q>=3?5:3,effect.f.rgb,1.2,.028);
+        }
+        if(app.settings?.sound!==false)Y.Audio.play(effect.f.sound,effect.f.vol*.65,{key:'cup-'+effect.f.id,cooldown:.15});
+        return;
       }
       const used = new Set();
       for (const v of merged) {

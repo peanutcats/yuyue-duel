@@ -1,4 +1,5 @@
 'use strict';
+const legacy=require('./cup-legacy-fixture');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { YY: server } = require('../server/rooms');
@@ -9,7 +10,7 @@ const config = { series:'rookie', format:'trial', hero:'dingding', starter:'shen
 
 function enroll(Y, seed, options = {}, data = Y.Tournament.empty()) {
   const run = Y.Tournament.enroll(data, { ...config, ...options }, () => .5);
-  run.seed = seed;
+  legacy(run);  run.seed = seed;
   return data;
 }
 
@@ -342,9 +343,9 @@ test('rookie and open ease into the first guardian, then build pressure across a
 
 test('the registration touch targets use the selected hero, explicit intent, freedom and brave seal', t => {
   for (const [hero, choice, medal, format, expected] of [
-    ['pupil',null,false,'trial','endure'], ['xiaohong',null,false,'trial','trick'], ['dingding',null,false,'trial','power'],
-    ['dingding','free',false,'trial',null], ['pupil','arcane',false,'trial','arcane'],
-    ['xiaohong','arcane',true,'trial',null], ['dingding',null,false,'eight',null],
+    ['canglan',null,false,'trial','endure'], ['lingfeng',null,false,'trial','trick'], ['dingding',null,false,'trial','power'],
+    ['dingding','free',false,'trial',null], ['canglan','arcane',false,'trial','arcane'],
+    ['lingfeng','arcane',true,'trial',null], ['dingding',null,false,'eight',null],
   ]) {
     const h = loadGame(), {app, YY:Y} = h;
     t.after(() => app.destroy());
@@ -361,14 +362,14 @@ test('the registration touch targets use the selected hero, explicit intent, fre
     assert.equal(run.build.medal, medal);
     h.click('cup-skip');
   }
-  assert.equal(server.CupTrial.recommendIntent('lingfeng'), null);
+  assert.equal(server.CupTrial.recommendIntent('xiaohong'), null);
 });
 
 test('changing the registered player replaces an earlier manual intent and uses the trial AI in the match', t => {
   const h = loadGame(), {YY:Y, app} = h, R = Y.CupTrial;
   t.after(() => app.destroy());
   h.click('tournament'); h.click('cup-starter'); h.click('cup-intent-gambit'); h.click('cup-starter-done');
-  h.click('cup-hero'); h.click('roster-xiaohong'); h.click('roster-confirm');
+  h.click('cup-hero'); h.click('roster-lingfeng'); h.click('roster-confirm');
   h.click('cup-draw'); h.click('cup-skip');
   const run = Y.Profile.d.tournament.run, tuning = R.tuning(run, 0);
   assert.equal(R.intentOf(run), 'trick');

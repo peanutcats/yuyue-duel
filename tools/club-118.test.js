@@ -21,14 +21,15 @@ function hit(m,p,type='clear',{q=.9,y=2.3,shot=null,ctx={}}={}){
 function step(m,t){for(let i=0;i<Math.round(t/Y.C.DT);i++){m.shuttle.live=false;m.step(Y.C.DT);}}
 function safe(m,p){assert.ok(!m.pred.netHit);assert.ok(m.pred.landX*p.dir>.25);assert.ok(m.pred.landX*p.dir<m.halfOf(1-p.idx)-.12);if(m.courtMode==='3d')assert.ok(Math.abs(m.pred.landZ)<2.42);}
 
-test('three adult club members have complete kits, recommendations, and are available in fresh and existing saves',()=>{
- const h=loadGame();try{const U=h.YY;assert.equal(U.CHARS.length,24);for(const id of ids){
-  const c=U.char(id);assert.equal(c.acts.length,3);assert.ok(U.Profile.has('char',id));assert.match(c.bio,/\d+ 岁/);
+test('three adult club members have complete kits, recommendations, and persist once unlocked',()=>{
+ const h=loadGame();try{const U=h.YY;assert.equal(U.CHARS.length,25);for(const id of ids){
+  const c=U.char(id);assert.equal(c.acts.length,3);assert.equal(U.Profile.has('char',id),false);assert.match(c.bio,/\d+ 岁/);
   assert.equal(U.lookOf(id).name,{zhuzhu:'朱朱',sun:'孙大帅',dong:'云衡'}[id]);assert.ok(U.GEAR_RECOMMEND[id]);
   for(const sk of[c.passive,...c.acts]){assert.ok(U.SkillIcons.paths[sk]);assert.equal(U.skillOwner(sk).id,id);assert.ok(U.plainText(U.SKILLS[sk].desc).length<=70);}
-  U.Profile.choose('char',id);U.Profile.setKit(id,c.acts.slice(1));
+  assert.ok(U.Profile.unlock('char',id));
+  assert.ok(U.Profile.choose('char',id));U.Profile.setKit(id,c.acts.slice(1));
  }
- U.Profile.d.chars=['dingding'];U.Profile.d.stages={'0-1':3};U.Profile.save();
+ U.Profile.d.stages={'0-1':3};U.Profile.save();
  const r=loadGame({storage:h.storage});try{for(const id of ids)assert.ok(r.YY.Profile.has('char',id));assert.equal(r.YY.Profile.stars('0-1'),3);assert.equal(r.YY.Profile.sel.char,'dong');assert.deepEqual([...r.YY.Profile.kit('dong')],['kuorong','rongzai']);}finally{r.app.destroy();}
  }finally{h.app.destroy();}
 });

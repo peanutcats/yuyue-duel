@@ -98,33 +98,119 @@ function mark(g,material,color,i,u){
 
 // World-projected hand/foot origin, with the court mirror applied exactly once.
 // The gesture defines travel as well as the number, size and orientation of marks.
+function gesturePos(gesture, f, lane, t, i) {
+  switch (gesture) {
+    case 'dash': return [4.2 * t - 1.5 * f, lane * .92 - .42 * Math.sin(t * Math.PI), -.18];
+    case 'rise': return [lane * (.66 + 1.85 * t), -3.85 * t + f * .58, -1.15 + lane * .72];
+    case 'return': return [(1 - t) * 3.8 - .5, lane * 1.48 - Math.sin(t * Math.PI), Math.PI + .36 * Math.cos(t * Math.PI)];
+    case 'split': return [2.9 * t, (i % 2 ? 1 : -1) * t * (.78 + 1.8 * f), (i % 2 ? 1 : -1) * .52];
+    case 'orbit': case 'turn': {
+      const a = (gesture === 'orbit' ? TAU : 4.1) * (f + .52 * t) - 2.5;
+      return [Math.cos(a) * (.64 + 2.38 * t), Math.sin(a) * (.56 + 1.54 * t), a + Math.PI / 2];
+    }
+    case 'stamp': return [lane * 4.3 * t, -Math.sin(Math.PI * t) * (.92 + f) + .52 * t, lane * 1.72];
+    case 'spread': case 'pulse':
+    default: {
+      const a = gesture === 'spread' ? -Math.PI * .78 + f * 1.72 : -Math.PI * .94 + f * 2.34;
+      return [Math.cos(a) * (.64 + 2.8 * t), Math.sin(a) * (.64 + 2.25 * t), a];
+    }
+  }
+}
+
+function drawOriginBurst(g, gesture, color, u, passive, low) {
+  if (u >= .52) return;
+  const p = Math.min(1, u / .52);
+  const ease = 1 - (1 - p) ** 3;
+  const alpha = (1 - p) * (passive ? .55 : .85);
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  // 1) Crisp luminous core flash at ignition
+  if (p < .45) {
+    const coreA = (1 - p / .45) * (passive ? .45 : .78);
+    const r = .65 + ease * (passive ? 1.15 : 1.75);
+    g.globalAlpha = coreA;
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+    gr.addColorStop(0, '#fffdf2');
+    gr.addColorStop(.38, color);
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+  }
+  // 2) Directional gesture ring / shock crescent
+  g.globalAlpha = alpha;
+  g.strokeStyle = color;
+  g.lineWidth = Math.max(.08, (.22 - .13 * p) * (passive ? .8 : 1));
+  if (gesture === 'dash' || gesture === 'split') {
+    const r = .75 + ease * 2.2;
+    g.beginPath(); g.arc(ease * .9, 0, r, -.95, .95); g.stroke();
+    if (!low) {
+      g.strokeStyle = '#fff9e6'; g.lineWidth *= .42;
+      g.beginPath(); g.arc(ease * 1.05, 0, r * .82, -.68, .68); g.stroke();
+    }
+  } else if (gesture === 'rise') {
+    const r = .72 + ease * 1.9;
+    g.beginPath(); g.arc(0, -ease * .85, r, -Math.PI * .82, -Math.PI * .18); g.stroke();
+  } else if (gesture === 'stamp') {
+    const rx = .9 + ease * 2.55, ry = rx * .36;
+    g.beginPath(); g.ellipse(0, .25, rx, ry, 0, 0, TAU); g.stroke();
+  } else if (gesture === 'orbit' || gesture === 'turn') {
+    const r = .75 + ease * 2.0, spin = p * 2.8;
+    for (let k = 0; k < 2; k++) {
+      g.beginPath(); g.arc(0, 0, r, spin + k * Math.PI, spin + k * Math.PI + 1.55); g.stroke();
+    }
+  } else {
+    const r = .68 + ease * 2.15;
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+    if (!low) {
+      g.strokeStyle = '#fff9e6'; g.lineWidth *= .42;
+      g.beginPath(); g.arc(0, 0, r * .68, 0, TAU); g.stroke();
+    }
+  }
+  g.restore();
+}
+
 function draw(g,spec,x,y,size,dir,u,color,low,passive=false){
   if(!spec||u<=0||u>=1)return;
-  const n=low?2:passive?3:5;
-  const fade=Math.min(1,u*7,(1-u)*3.5);
+  const n=low?3:passive?4:6;
+  const fade=Math.min(1,u*7.5,(1-u)*3.4);
   g.save();g.translate(x,y);g.scale(dir*size,size);g.lineJoin='round';g.lineCap='round';
-  g.globalAlpha*=fade*(passive?.65:.88);
+  g.globalAlpha*=fade*(passive?.72:.94);
+  drawOriginBurst(g, spec.gesture, color, u, passive, low);
   for(let i=0;i<n;i++){
-    const f=n===1?0:i/(n-1),lane=f-.5,t=Math.max(0,(u-.10*f)/(1-.10*f));
-    let dx,dy,angle;
-    switch(spec.gesture){
-      case 'dash':dx=4*t-1.6*f;dy=lane*.86-.39*Math.sin(t*Math.PI);angle=-.18;break;
-      case 'rise':dx=lane*(.62+1.7*t);dy=-3.6*t+f*.6;angle=-1.15+lane*.7;break;
-      case 'return':dx=(1-t)*3.6-.5;dy=lane*1.4-Math.sin(t*Math.PI);angle=Math.PI+.36*Math.cos(t*Math.PI);break;
-      case 'split':dx=2.7*t;dy=(i%2?1:-1)*t*(.72+1.7*f);angle=(i%2?1:-1)*.52;break;
-      case 'orbit':case 'turn':{
-        const a=(spec.gesture==='orbit'?TAU:3.9)*(f+.48*t)-2.5;
-        dx=Math.cos(a)*(.58+2.25*t);dy=Math.sin(a)*(.52+1.46*t);angle=a+Math.PI/2;break;
-      }
-      case 'stamp':dx=lane*4.1*t;dy=-Math.sin(Math.PI*t)*(.84+f)+.5*t;angle=lane*1.7;break;
-      case 'spread':case 'pulse':{
-        const a=spec.gesture==='spread'?-Math.PI*.78+f*1.7:-Math.PI*.93+f*2.3;
-        dx=Math.cos(a)*(.60+2.65*t);dy=Math.sin(a)*(.60+2.15*t);angle=a;break;
-      }
+    const f=n===1?0:i/(n-1),lane=f-.5,t=Math.max(0,(u-.09*f)/(1-.09*f));
+    const [dx,dy,angle]=gesturePos(spec.gesture,f,lane,t,i);
+    // Tapered glowing motion wake behind each animated skill fragment
+    if(!low&&t>.05){
+      const t0=Math.max(0,t-.20);
+      const [px,py]=gesturePos(spec.gesture,f,lane,t0,i);
+      const mx=(px+dx)*.5,my=(py+dy)*.5-(spec.gesture==='rise'?0:.14);
+      g.save();
+      g.globalCompositeOperation='lighter';
+      g.globalAlpha*=(1-u)*.62;
+      g.strokeStyle=color;g.lineWidth=.22*(1-.3*f);
+      g.beginPath();g.moveTo(px,py);g.quadraticCurveTo(mx,my,dx,dy);g.stroke();
+      g.strokeStyle='#fffbe8';g.lineWidth=.085*(1-.3*f);
+      g.beginPath();g.moveTo((px+dx)*.35,(py+dy)*.35);g.lineTo(dx,dy);g.stroke();
+      g.restore();
     }
     g.save();g.translate(dx,dy);g.rotate(angle);
-    const scale=(.86-.28*f)*(1-.27*u);g.scale(scale,scale);
-    mark(g,i%3===2?spec.accent:spec.material,color,i,u);g.restore();
+    const scale=(.94-.26*f)*(1-.22*u);g.scale(scale,scale);
+    if(!low&&i%2===0){
+      g.save();g.globalCompositeOperation='lighter';g.globalAlpha*=.34;
+      g.fillStyle=color;g.beginPath();g.arc(0,0,.95,0,TAU);g.fill();g.restore();
+    }
+    mark(g,i%3===2?spec.accent:spec.material,color,i,u);
+    g.restore();
+    // Delicate trailing sparkle motes peeling off the gesture arc
+    if(!low&&!passive&&i%2===0&&t>.12&&t<.88){
+      const t1=Math.max(0,t-.12);
+      const [sx,sy]=gesturePos(spec.gesture,f,lane,t1,i);
+      const jitter=((i*7+3)%5-2)*.14;
+      g.save();g.globalCompositeOperation='lighter';g.globalAlpha*=(1-t)*.78;
+      g.fillStyle='#fff9df';
+      g.beginPath();g.arc(sx+jitter,sy-jitter*.7,.12*(1-t*.5),0,TAU);g.fill();
+      g.restore();
+    }
   }
   g.restore();
 }

@@ -67,7 +67,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
   m.skStep(boards[1].t+.01);assert.equal(m.geometryBoards(p).length,1);
   assert.ok(use(m,p,'fanshe'));assert.equal(p.energy,0);assert.equal(Y.skillEnergyCost(p,'fanshe'),22);
  });
- for(const btn of ['clear','drop','smash'])test(tag+' line preserves '+btn+' target, shows a real corner, and consumes exactly one point',()=>{
+ for(const btn of ['clear','drop','smash'])test(tag+' line on '+btn+' shows a real corner and consumes exactly one point',()=>{
   const {m,p}=arena(mode,seat,['zipao','pingyi']);const node=m.geometryNode(p,p.side*5,2.6,mode==='3d'?-1:0);assert.ok(use(m,p,'zipao'));assert.equal(use(m,p,'zipao'),false);feed(m,p,{y:2.3});const from={x:m.shuttle.x,y:m.shuttle.y,z:m.shuttle.z};
   const hit=manual(m,p,btn);assert.ok(hit);const c=m.shuttle.ctl;assert.equal(c?.k,'geoLine');assert.equal(m.entOf('geoLineReady',seat),undefined);assert.equal(m.ents.includes(node),false);assert.equal(m.shuttle.x,from.x);assert.equal(c.x,node.x);assert.equal(c.z,node.z);
   const plan={...c},route=m.entOf('geoRoute',seat);assert.ok(route);assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>.3);if(mode==='3d')assert.ok(Math.abs(m.pred.landZ)<2.5);
@@ -78,7 +78,14 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
  test(tag+' line works with no stored points and never spends on serves, device hits or empty swings',()=>{
   const {m,p}=arena(mode,seat,['zipao','pingyi']);assert.ok(use(m,p,'zipao'));const ready=m.entOf('geoLineReady',seat);
   for(const ctx of [{serve:true},{device:true},{ownSide:true}]){feed(m,p);m.skShot(p,{type:'clear',vx:p.dir*9,vy:8,vz:0},ctx);assert.equal(ctx.geoLine,undefined);assert.ok(m.ents.includes(ready));}
-  feed(m,p);manual(m,p);assert.equal(m.shuttle.ctl?.k,'geoLine');assert.equal(m.geometryNodes(p).length,1,'only the actual manual contact makes a lasting node');
+  feed(m,p);const hit=manual(m,p);assert.equal(hit.skill,'zipao');
+  if(mode==='3d')assert.equal(m.shuttle.ctl?.k,'geoLine');
+  else{
+    assert.equal(m.shuttle.ctl,null);assert.equal(m.shuttle.shot,'drive');
+    assert.ok(m.shuttle.speed>14&&!m.pred.netHit&&m.pred.landX*p.dir>4);
+    assert.ok(!m.entOf('geoLineReady',seat)&&!m.entOf('geoRoute',seat));
+  }
+  assert.equal(m.geometryNodes(p).length,1,'only the actual manual contact makes a lasting node');
  });
  test(tag+' a two-point prism refracts two different incoming shots after warmup',()=>{
   const {m,p}=arena(mode,seat,['pingyi','zipao']);m.geometryNode(p,p.side*2,1.6,-1);m.geometryNode(p,p.side*4.8,2.7,1.8);use(m,p,'pingyi');const e=m.entOf('geoPlane',seat);
@@ -128,7 +135,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
   feed(m,p,{...center,isServe:true});assert.ok(m.skShuttle({...m.shuttle}));
   assert.equal(e.n,0);assert.equal(m.shuttle.lastHitter,seat);assert.equal(m.shuttle.isServe,false);
  });
- test(tag+' a real own return through a spent prism keeps the original trajectory and deals 40 red stamina loss',()=>{
+ test(tag+' a real own return through a spent prism keeps the original trajectory and applies red stamina loss',()=>{
    const {m,p}=arena(mode,seat,['pingyi','zipao']);assert.ok(use(m,p,'pingyi'));const e=m.entOf('geoPlane',seat);
    e.age=.4;e.n=0;
    const z=e.z,y=mode==='3d'?1.5:(e.ay+e.by+e.cy)/3;
@@ -141,7 +148,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
    assert.equal(e.n,0);assert.equal(e.t,7);assert.equal(m.hitCount,incomingHit);
    assert.equal(m.shuttle.rainbow.o,seat);assert.deepEqual({vx:m.shuttle.vx,vy:m.shuttle.vy,vz:m.shuttle.vz},velocity);
    const start=m.shuttle.rainbow.start;m.time+=.03;m.skShuttle(before);assert.equal(m.shuttle.rainbow.start,start);
-   const r=m.players[1-seat];r.stamina=60;
+   const r=m.players[1-seat];r.stamina=60;r.energy=0;
    Object.assign(m.shuttle,{x:r.x,crossedNet:true});m.afterHit(r,{type:'drop'},.7,{});
    assert.equal(r.stamina,60-Y.PRISM_SPECTRUM[0].loss);assert.equal(m.shuttle.rainbow,null);assert.equal(e.n,0);
  });
@@ -198,7 +205,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
    assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>0);assert.ok(m.shuttle.geoPace>pace&&m.shuttle.geoPace<=1.31+.32);
    assert.equal(m.hitCount,1);assert.equal(e.n,1);
  });
- test(tag+' a short or long fold retains its aim through an extra charged prism corner',()=>{
+ test(tag+' an offensive fold uses the prism without spending a defensive charge',()=>{
    for(const btn of ['drop','clear']){
      const {m,p}=arena(mode,seat,['zipao','pingyi']);p.z=0;assert.ok(use(m,p,'pingyi'));
      const e=m.entOf('geoPlane',seat);m.skStep(.5);assert.ok(use(m,p,'zipao'));
@@ -209,7 +216,11 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
      for(let i=0;i<150&&m.shuttle.ctl;i++){m.skControl(dt);m.skStep(dt);}
      assert.equal(m.shuttle.ctl,null);assert.equal(m.shuttle.rainbow.o,seat);assert.ok(Math.abs(m.shuttle.geoPace-exitPace(ctl,1.15))<1e-9);
      assert.equal(e.n,1);assert.ok(Math.abs(m.pred.landX-planned)<1e-8);assert.ok(!m.pred.netHit);
-     assert.ok(btn==='drop'?planned*p.dir<3.4:planned*p.dir>3.4);
+     if(mode==='3d')assert.ok(btn==='drop'?planned*p.dir<3.4:planned*p.dir>3.4);
+     else{
+       assert.equal(ctl.route.at(-1).y,Math.max(e.ay,e.by,e.cy));assert.ok(m.shuttle.vy<0);
+       assert.equal(m.hitCount,1);assert.ok(m.events.some(e=>e.id==='zipao'&&e.label?.includes('借镜下压')));
+     }
    }
  });
  test(tag+' frame crossing uses the entry, and an unreturned rainbow scores without a status',()=>{
@@ -230,9 +241,9 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
    if(i===0){assert.equal(r.stamina,60-Y.PRISM_SPECTRUM[0].loss);assert.equal(m.mods(r).move,.70);assert.equal(r.buff.prismBurn,1.4);}
    if(i===1){m.inputs[r.idx].move=1;m.inputs[r.idx].strafe=1;m.updatePlayer(r,dt);if(mode==='2d')assert.ok(r.vx*r.dir<0);else{assert.ok(r.vz<0);assert.ok(r.vx*r.dir>0);}}
    if(i===2){
-     assert.equal(r.buff.prismGlare,1.6);assert.ok(Y.clubVisibility(m,r.idx).hidden);
+     assert.equal(r.buff.prismGlare,1);assert.ok(!Y.clubVisibility(m,r.idx).hidden);
      assert.ok(!Y.clubVisibility(m,p.idx).hidden);assert.ok(Y.clubHintHidden(m,r.idx));
-     m.shuttle.x=r.side*2;assert.ok(Y.clubVisibility(m,null).hidden);
+     m.shuttle.x=r.side*2;assert.ok(!Y.clubVisibility(m,null).hidden);assert.ok(Y.clubHintHidden(m,null));
      m.shuttle.x=p.side*2;assert.ok(!Y.clubVisibility(m,null).hidden);assert.equal(Y.clubVisibility(m,null).glareSide,r.side);
    }
    if(i===3){
@@ -250,7 +261,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
      for(const btn of ['jump','skill','skill2'])assert.equal(Y.prismShotButton(r.buff,btn),btn);
    }
    if(i===5){assert.equal(m.mods(r).move,.30);assert.equal(r.buff.prismFrost,1.8);}
-   if(i===6){assert.equal(r.energy,33);assert.equal(p.energy,50);}
+   if(i===6){assert.equal(r.energy,32);assert.equal(p.energy,50);}
    if(i!==6){const frames=Math.ceil(Y.PRISM_SPECTRUM[i].duration/dt)+2;for(let n=0;n<frames;n++)m.updatePlayer(r,dt);
      assert.ok(!Object.keys(r.buff).some(k=>k.startsWith('prism')&&r.buff[k]>0));assert.equal(m.mods(r).noJump,0);
      assert.equal(Y.prismShotButton(r.buff,'clear'),'clear');assert.ok(!Y.clubVisibility(m,r.idx).hidden);}
@@ -267,7 +278,7 @@ for(const mode of ['2d','3d'])for(const seat of [0,1]){const tag=mode+' seat '+s
 }
 test('all geometric skills expose current names, instructions and three teaching stages',()=>{
  for(const mode of ['2d','3d'])for(const id of ['biaochi','fanshe','zipao','pingyi'])assert.equal(Y.skillGuide(id,mode).steps.length,3);
- assert.equal(Y.SKILLS.fanshe.cost,22);assert.equal(Y.SKILLS.zipao.cost,16);assert.equal(Y.SKILLS.pingyi.cost,28);assert.equal(Y.SKILLS.biaochi.name,'落点成图');assert.match(Y.SKILLS.zipao.prose,/顶点/);assert.match(Y.SKILLS.pingyi.prose,/每0\.16秒换色/);
+ assert.equal(Y.SKILLS.fanshe.cost,22);assert.equal(Y.skillDescription('zipao','3d').cost,16);assert.equal(Y.skillDescription('zipao','2d').cost,18);assert.equal(Y.SKILLS.pingyi.cost,28);assert.equal(Y.SKILLS.biaochi.name,'落点成图');assert.match(Y.SKILLS.zipao.prose,/顶点/);assert.match(Y.SKILLS.pingyi.prose,/每0\.16秒换色/);
 });
 for(const mode of ['2d','3d'])test(mode+' geometric settling requires proximity and low movement speed, not the mere presence of nodes',()=>{
  const {m,p}=arena(mode,0);feed(m,p);m.geometryNode(p,p.x+p.dir*.6,Y.C.SHOULDER,p.z||0);assert.ok(m.geometrySteady(p));assert.equal(m.skHitQ(p,.2,{}),.84);assert.ok(m.mods(p).timing>1);
@@ -302,3 +313,99 @@ test('all seven prism spectrum triggers emit rich notices, toasts, bursts, statu
   }
  }finally{a.destroy();}
 });
+
+for(const seat of [0,1]){
+ const tag='2D 折点抢攻 '+seat;
+ function land(m,p){
+  const target=m.pred.landX;
+  for(let i=0;i<450&&m.phase==='rally';i++)m.step(dt);
+  assert.equal(m.score[p.idx],1);assert.ok(Math.abs(m.shuttle.x-target)<.02);
+  assert.equal(m.hitCount,1);assert.equal(m.events.filter(e=>e.type==='hit').length,1);
+ }
+ test(tag+' 先经顺路顶点再取最高点，低点抬角过网，高点向下且落点更近',()=>{
+  const depths=[];
+  for(const height of [1.6,2.5,3.35]){
+   const {m,p}=arena('2d',seat);p.energy=18;p.x=p.side*4.8;
+   const top=m.geometryNode(p,p.side*1.65,height);
+   const via=m.geometryNode(p,p.side*3.3,1.55);
+   const far=m.geometryNode(p,p.side*6.1,.85);
+   feed(m,p);assert.ok(use(m,p,'zipao'));assert.equal(p.energy,0);
+   m.skStep(dt);assert.equal(m.entOf('geoLineReady',seat).peakY,height);
+   assert.equal(manual(m,p).skill,'zipao');
+   const s=m.shuttle,c=s.ctl;
+   assert.ok(c.attack);assert.equal(c.route.at(-1).id,top.id);
+   if(height<3)assert.equal(c.route[0].id,via.id);
+   assert.ok(m.ents.includes(far));assert.ok(!m.ents.includes(top));
+   assert.ok(!m.pred.netHit&&m.pred.landX*p.dir>0);depths.push(m.pred.landX*p.dir);
+   if(height>=2.5)assert.ok(c.vy<0);
+   const snap=JSON.parse(JSON.stringify(Y.skPack(m))),view=arena('2d',seat).m;
+   Y.skUnpack(view,snap,snap,1);assert.deepEqual(view.shuttle.ctl,c);
+   assert.equal(view.entOf('geoRoute',seat).arc.length,4);
+   land(m,p);
+  }
+  assert.ok(depths[0]>depths[1]&&depths[1]>depths[2],depths.join(','));
+ });
+ test(tag+' 反射板截击接高板，逐块触发且只算一拍',()=>{
+  const {m,p}=arena('2d',seat);p.energy=40;
+  assert.ok(use(m,p,'fanshe',{x:.35,y:.05}));assert.ok(use(m,p,'fanshe',{x:.8,y:.85}));
+  m.skStep(.4);const [a,b]=m.geometryBoards(p);
+  assert.ok(use(m,p,'zipao'));assert.equal(p.energy,0);
+  feed(m,p,{x:a.x,y:a.y});assert.ok(m.skShuttle({...m.shuttle}));
+  const s=m.shuttle,c=s.ctl;
+  assert.equal(c.bounces,1);assert.equal(a.guard,0);assert.equal(b.guard,1);
+  assert.equal(c.route.at(-1).id,b.id);assert.equal(m.entOf('geoLineReady',seat),undefined);
+  for(let i=0;i<90&&s.ctl;i++)m.step(dt);
+  assert.equal(b.guard,0);assert.equal(c.bounces,2);assert.ok(s.vy<0);
+  assert.ok(Math.abs(s.geoPace-exitPace(c,1.32))<1e-9);
+  assert.ok(m.events.some(e=>e.id==='zipao'&&e.label?.includes('借板下压')));
+  land(m,p);
+ });
+ test(tag+' 首板已在最高处时直接下压，保留较低的第二块板',()=>{
+  const {m,p}=arena('2d',seat);
+  assert.ok(use(m,p,'fanshe',{x:.65,y:.7}));assert.ok(use(m,p,'fanshe',{x:-.1,y:.1}));
+  m.skStep(.45);const [high,low]=m.geometryBoards(p);
+  assert.ok(use(m,p,'zipao'));feed(m,p,{x:high.x,y:high.y});
+  assert.ok(m.skShuttle({...m.shuttle}));
+  assert.equal(m.shuttle.ctl,null);assert.ok(m.shuttle.vy<0);
+  assert.equal(high.guard,0);assert.equal(low.guard,1);assert.equal(m.shuttle.geoPace,1.16);
+  assert.ok(!m.entOf('geoLineReady',seat));land(m,p);
+ });
+ test(tag+' 亲手借高板出球，未展开的板保留',()=>{
+  const {m,p}=arena('2d',seat);assert.ok(use(m,p,'fanshe',{x:.48,y:.48}));m.skStep(.4);
+  assert.ok(use(m,p,'fanshe',{x:-.6,y:.9}));const [ready,warm]=m.geometryBoards(p);
+  feed(m,p);assert.ok(use(m,p,'zipao'));manual(m,p,'drop');
+  const s=m.shuttle;assert.equal(s.ctl.route.at(-1).id,ready.id);
+  assert.equal(ready.guard,1);
+  for(let i=0;i<70&&s.ctl;i++)m.step(dt);
+  assert.equal(ready.guard,0);assert.equal(warm.guard,1);
+  assert.ok(s.geoPace>1.16&&s.vy<0);land(m,p);
+ });
+ test(tag+' 棱镜拦截扣一次，彩虹只染一次，保留抢攻落点和七色状态',()=>{
+  const {m,p}=arena('2d',seat,['pingyi','zipao']);
+  m.geometryNode(p,p.side*2.3,3.3);m.geometryNode(p,p.side*4.9,2.1);
+  assert.ok(use(m,p,'pingyi'));m.skStep(.45);const e=m.entOf('geoPlane',seat);
+  assert.equal(e.n,2);assert.ok(use(m,p,'zipao'));
+  feed(m,p,{x:e.x,y:(e.ay+e.by+e.cy)/3});assert.ok(m.skShuttle({...m.shuttle}));
+  const s=m.shuttle,first=s.rainbow,target=m.pred.landX;
+  assert.equal(e.n,1);assert.equal(s.ctl.route.at(-1).prism,e.id);
+  assert.ok(!m.entOf('geoLineReady',seat));assert.equal(s.ctl.vy<0,true);
+  for(let i=0;i<110&&s.ctl;i++)m.step(dt);
+  assert.equal(s.rainbow,first);assert.equal(s.ctl,null);assert.equal(e.n,1);
+  assert.ok(s.geoPace>1.15&&Math.abs(m.pred.landX-target)<.02);
+  assert.equal(m.hitCount,1);
+  const rival=m.players[1-seat];s.crossedNet=true;s.x=rival.x;
+  m.afterHit(rival,{type:'clear'},.8,{});
+  assert.equal(s.rainbow,null);assert.equal(s.geoPace,1);
+  assert.equal(m.events.filter(e=>e.spectrum!=null).length,1);
+ });
+ test(tag+' 准备超时不截球，3D 保留原有能耗与技能说明',()=>{
+  for(const mode of ['2d','3d']){
+   const {m,p}=arena(mode,seat);const cost=mode==='2d'?18:16;
+   p.energy=cost-1;assert.equal(use(m,p,'zipao'),false);
+   p.energy=cost;assert.ok(use(m,p,'zipao'));assert.equal(p.energy,0);
+   assert.equal(Y.skillDescription('zipao',mode).desc.includes('折点抢攻'),mode==='2d');
+   m.skStep(6.01);assert.ok(!m.entOf('geoLineReady',seat));
+   feed(m,p);assert.notEqual(manual(m,p).skill,'zipao');
+  }
+ });
+}

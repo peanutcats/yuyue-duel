@@ -63,7 +63,7 @@ function peer(url, origin) {
 }
 
 async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://servicewechat.com', courtMode = '2d' } = {}) {
-  if (!['2d', '3d'].includes(courtMode)) throw new Error('courtMode 必须为 2d 或 3d');
+  if (courtMode !== '2d') throw new Error('当前比赛服务只支持 2D 横版，请移除 --3d 参数');
   const base = endpoint(value);
   const response = await fetch(new URL('/healthz', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) throw new Error(`/healthz 返回 HTTP ${response.status}，比赛服务尚未正确部署（Express 模板通常返回 404）`);
@@ -76,6 +76,9 @@ async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://s
     throw new Error('线上物理版本尚未更新，请部署新的比赛服务包后重试');
   }
   if (health.roomProtocol !== 2) throw new Error('线上房间版本尚未更新，请部署支持双方准备的比赛服务包');
+  if (!Array.isArray(health.roster) || !health.roster.includes('tengzong')) {
+    throw new Error('无法确认比赛服务支持滕总，请检查角色名单并更新云托管包');
+  }
   const url = new URL('/ws', base); url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
   const peers = [];
   try {
@@ -83,14 +86,15 @@ async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://s
     host.send({ t: 'create', venue: 'arena', roomProtocol: 2, courtMode, courtVersion: 2 });
     const a = await host.next('welcome');
     if (!/^[A-Z2-9]{4}$/.test(a.room) || a.player !== 0) throw new Error('建房返回值不符合协议');
-    if (courtMode === '3d' && !a.features?.includes('court3d-stick-v2')) throw new Error('服务器尚未支持新版 3D 摇杆操作');
     const guest = peer(url, origin); peers.push(guest); await guest.opened;
-    guest.send({ t: 'join', room: a.room, roomProtocol: 2, courtVersion: 2 });
+    const kit = ['feisuo', 'caiqiu'];
+    guest.send({ t: 'join', room: a.room, roomProtocol: 2, courtVersion: 2, char: 'tengzong', kit });
     const b = await guest.next('welcome');
     if (a.room !== b.room || b.player !== 1) throw new Error('两端未加入同一房间；检查是否只有一个实例/版本接收流量');
     // The join snapshot is authoritative; confirm exactly that rule revision.
     const lobby = await guest.next('room');
     if (lobby.phase !== 'lobby' || lobby.players.length !== 2) throw new Error('加入后应停留在准备房间');
+    if (lobby.players[1].char !== 'tengzong' || lobby.players[1].kit?.join() !== kit.join()) throw new Error('好友房间未保留滕总及其技能');
     const keepAlive = setInterval(() => { host.send({ t: 'ping', ts: Date.now(), active: true }); guest.send({ t: 'ping', ts: Date.now(), active: true }); }, 800);
     try {
       host.send({ t: 'ready', revision: lobby.revision, ready: true });
@@ -106,17 +110,8 @@ async function checkCloudrun(value = deployment.publicUrl, { origin = 'https://s
       await host.next('pong', d => d.ts === ts);
       if (startA.rules.skills !== lobby.rules.skills || startA.chars.join() !== lobby.players.map(p => p.char).join()) throw new Error('开局角色或规则与准备房间不一致');
       if (startA.rules.courtMode !== courtMode || startB.rules.courtMode !== courtMode) throw new Error('开局场地模式与请求不一致');
-      const checks = ['healthz', 'WSS upgrade', 'create', 'join', 'ready', 'countdown', 'shared match', 'snapshots', 'heartbeat'];
-      if (courtMode === '3d') {
-        if (!stateA.d3 || !stateB.d3) throw new Error('3D 对局缺少空间快照');
-        // The server is randomly selected and cannot move until serving.
-        const receiver = 1 - stateA.sv, controller = receiver ? guest : host, z = stateA.d3.p[receiver][0];
-        controller.send({ t: 'in', matchId: startA.matchId, seq: 1, move: 0, strafe: .6, presses: [] });
-        await host.next('st', d => d.d3?.p?.[receiver]?.[4]?.strafe > .5 && Math.abs(d.d3.p[receiver][0] - z) > .01);
-        controller.send({ t: 'in', matchId: startA.matchId, seq: 2, move: 0, strafe: 0, presses: [] });
-        await host.next('st', d => d.d3?.p?.[receiver]?.[4]?.strafe === 0 && Math.abs(d.d3.p[receiver][0] - z) > .01);
-        checks.push('3D direction snapshots');
-      }
+      if ([startA, startB].some(d => d.chars[1] !== 'tengzong' || d.kits?.[1]?.join() !== kit.join())) throw new Error('滕总的开局阵容与房间选择不一致');
+      const checks = ['healthz', 'WSS upgrade', 'create', 'join', 'tengzong', 'ready', 'countdown', 'shared match', 'snapshots', 'heartbeat'];
       return { ok: true, checks };
     } finally { clearInterval(keepAlive); }
   } finally {

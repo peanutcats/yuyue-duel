@@ -190,9 +190,9 @@ test('phone cold start can recover upright window metrics, and a desktop keeps g
  assert.equal(d.app.ui.isPortrait,true);d.resize(844,390);d.frames();assert.equal(d.app.ui.isPortrait,false);
 });
 
-for(const court of ['2d','3d'])test(court+' match, pause and raw touch hit targets use one landscape even after hidden memory pressure',t=>{
+for(const court of ['2d'])test(court+' match, pause and raw touch hit targets use one landscape even after hidden memory pressure',t=>{
  const {h,set}=phone(t),a=h.app;a.setCourtMode(court);a.startQuick();h.frames(3);
- const m=a.match,pre=a.ui.v,button=a.ui.controls.find(c=>c.id===(court==='3d'?'move':'right')),touchScale=a.ui.scale;
+ const m=a.match,pre=a.ui.v,button=a.ui.controls.find(c=>c.id==='right'),touchScale=a.ui.scale;
  const rawTouch={identifier:63,clientX:a.ui.originX+button.x*touchScale,clientY:a.ui.originY+button.y*touchScale};
  h.events.Hide();h.events.MemoryWarning();set(390,844);h.events.Show({});h.frames(320);
  assert.equal(a.screen,'pause');assert.equal(a.match,m);assert.equal(a.ui.scale,touchScale);
@@ -200,7 +200,6 @@ for(const court of ['2d','3d'])test(court+' match, pause and raw touch hit targe
  assert.equal(a.R.cv.width,Math.round(pre.W*a.R.dpr));assert.equal(a.R.cv.height,Math.round(pre.H*a.R.dpr));
  set(844,390);h.frames(60);h.click('resume');
  h.events.TouchStart({changedTouches:[rawTouch]});
- if(court==='3d')h.events.TouchMove({changedTouches:[{...rawTouch,clientX:rawTouch.clientX+button.r*touchScale}]});
  assert.ok(a.ctrlFor[0].touchDir>.9);h.events.TouchEnd({changedTouches:[rawTouch]});
  assert.equal(a.ctrlFor[0].touchDir,0);assert.equal(a.match,m);
 });

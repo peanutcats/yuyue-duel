@@ -4,11 +4,11 @@ const Matchmaking = require('./matchmaking');
 const duelAI = require('../minigame/src/ai-2d');
 const YY = require('../js/core.js');
 YY.platform = { getStorage: () => null, setStorage() {}, createCanvas() { throw Error('no canvas on server'); }, viewport: () => ({ W: 1, H: 1, dpr: 1 }), hidden: () => false };
-require('../js/achievements.js'); require('../js/journey.js'); require('../js/tournament.js'); require('../js/roster.js'); require('../js/match.js'); require('../js/court3d.js'); require('../js/court3d-skills.js'); require('../js/ai.js'); require('../js/court3d-ai.js'); require('../js/state.js'); require('../js/emote.js');
+require('../js/achievements.js'); require('../js/journey.js'); require('../js/tournament.js'); require('../js/roster.js'); require('../js/match.js'); require('../js/ai.js'); require('../js/state.js'); require('../js/emote.js');
 const BUTTONS = new Set(['jump', 'clear', 'drop', 'smash', 'skill', 'skill2', 'sketch', 'serve']);
 const STROKES = new Set(YY.SERVE_STROKES);
 const direction = a => a && Number.isFinite(a.x) && Number.isFinite(a.y) && Math.hypot(a.x, a.y) <= 1.001;
-const ROOM_PROTOCOL = 2, FEATURES = ['skills', 'ready-room-v1', 'skill-kit-v2', 'skill-aim-v1', 'market-v1', 'gear-v1', 'emote-v1', 'title-v1', 'court3d-v1', 'court3d-stick-v2', 'court3d-swipe-v1', 'match-format-v1'];
+const ROOM_PROTOCOL = 2, FEATURES = ['skills', 'ready-room-v1', 'skill-kit-v2', 'skill-aim-v1', 'market-v1', 'gear-v1', 'emote-v1', 'title-v1', 'match-format-v1'];
 const charId = id => typeof id === 'string' && YY.CHARS.some(c => c.id === id) ? id : null;
 // 携带的两个主动技能：只接受该角色自己的技能，不合法时用默认组合
 const kitOf = (char, kit) => YY.skillSet(char, Array.isArray(kit) ? kit.slice(0, 3) : null).act;
@@ -30,7 +30,13 @@ class Rooms {
   error(ws, message) { this.send(ws, { t: 'error', message }); }
   notice(ws, message) { this.send(ws, { t: 'notice', message }); }
   slot(ws, room, i) {
-    return { emotes: [], ws, room, i, identity: ws?.identity ? { ...ws.identity } : null, configRevision:0, char: i ? 'canglan' : 'lingfeng', kit: kitOf(i ? 'canglan' : 'lingfeng'), gear: null, title:null, ready: false, token: token(), seq: 0, ack: 0, action: 0, move: 0, queue: [], seen: this.now(), away: false, disconnected: null, events: [], lastSent: this.now() };
+    return { emotes: [], ws, room, i, identity: ws?.identity ? { ...ws.identity } : null, unlockedTitles: ws?.unlockedTitles || null, configRevision:0, char: i ? 'canglan' : 'lingfeng', kit: kitOf(i ? 'canglan' : 'lingfeng'), gear: null, title:null, ready: false, token: token(), seq: 0, ack: 0, action: 0, move: 0, queue: [], seen: this.now(), away: false, disconnected: null, pauseUsed: 0, events: [], lastSent: this.now() };
+  }
+  verifiedTitle(ws, raw) {
+    const id = YY.titleId(raw);
+    if (!id) return null;
+    if (ws?.unlockedTitles && !ws.unlockedTitles.has(id)) return null;
+    return id;
   }
   attach(ws, p) {
     p.ws = ws; ws.slot = p; p.disconnected = null; p.seen = this.now(); p.away = false;
@@ -39,24 +45,45 @@ class Rooms {
     if (p.ticket) { p.ticket.ws = ws; p.ticket.disconnected = null; ws.ticket = p.ticket; }
     this.send(ws, { t: 'welcome', room: p.room.code, kind: p.room.kind || 'friend', player: p.i, token: p.token, matchId: p.room.id, seq: p.seq, action: p.action, features: this.features, roomProtocol: ROOM_PROTOCOL });
   }
-  makeRoom(d) {
+  roomCode(booking = false) {
     const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code;
-    do { code = Array.from({ length: 4 }, () => alphabet[crypto.randomInt(alphabet.length)]).join(''); } while (this.rooms.has(code));
+    // Split services use separate code ranges, still on the native keypad.
+    do {
+      code = (booking ? 'B' : '') + Array.from({ length: booking ? 3 : 4 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
+    } while ((this.splitMatch && !booking && code.startsWith('B')) || this.rooms.has(code) || this.reservedCodes?.has(code));
+    return code;
+  }
+  makeRoom(d, code = this.roomCode()) {
     const room = { code, id: token(), phase: 'lobby', revision: 1, rules: { courtMode: YY.cleanCourtMode(d.courtMode), skills: d.skills !== false, ...YY.matchFormat(d.target) }, wins: [0, 0], round: 0, players: [], match: null, tick: 0, eventId: 0, created: this.now(), activity: this.now(), venue: VENUES.includes(d.venue) ? d.venue : VENUES[crypto.randomInt(VENUES.length)] };
     // Keep the selected rule separate from the resolved venue sent in a match.
     room.venueChoice = d.venue === 'random' ? 'random' : room.venue;
     this.rooms.set(code, room);
+    this.onActivity?.();
     return room;
+  }
+  openBooking(b, seconds) {
+    const existing = this.rooms.get(b.code);
+    if (existing) return existing.bookingId === b.id;
+    if (this.rooms.size >= this.maxRooms || seconds <= 0) return false;
+    const room = this.makeRoom({ ...b, venue: 'random' }, b.code);
+    room.kind = 'booking';
+    room.bookingId = b.id;
+    room.members = b.players.map(p => p.id);
+    room.entryUntil = this.now() + seconds;
+    return true;
   }
   makePlayer(ws, room, i, d) {
     const p = this.slot(ws, room, i);p.rankAccount=ws?.rankAccount; p.courtVersion = d.courtVersion === 2 ? 2 : 0;
-    p.serveMeter = d.serveMeter === true;
-    p.servePower = !p.serveMeter && d.servePower === true;
-    p.char = charId(d.char) || p.char; p.kit = kitOf(p.char, d.kit); p.gear = gearOf(d.gear); p.title = YY.titleId(d.title); return p;
+    p.serveMeter = room.kind === 'matchmaking' ? true : d.serveMeter === true;
+    p.servePower = room.kind === 'matchmaking' ? false : (!p.serveMeter && d.servePower === true);
+    p.char = charId(d.char) || p.char; p.kit = kitOf(p.char, d.kit); p.gear = gearOf(d.gear); p.title = this.verifiedTitle(ws, d.title); return p;
   }
   create(ws, d) {
     if (this.rooms.size >= this.maxRooms) return this.error(ws, '房间已满，请稍后再试');
-    if(d.courtMode==='3d' && d.courtVersion!==2) return this.error(ws,'暂时无法进入 3D 对战，请退出小游戏后重新进入');
+    if (ws.identity?.id && [...this.rooms.values()].some(r => r.kind !== 'booking' && r.players.some(p => p.identity?.id === ws.identity.id))) {
+      return this.error(ws, '你已有进行中的房间，请先退出后再创建');
+    }
+    if(d.courtMode==='3d')return this.error(ws,'请更新游戏后创建横版房间');
     const room = this.makeRoom({...d, venue: VENUES.includes(d.venue) ? d.venue : 'random'}), p = this.makePlayer(ws, room, 0, d);
     room.players.push(p); this.attach(ws, p); this.broadcastRoom(room);
   }
@@ -64,10 +91,14 @@ class Rooms {
     const room = this.rooms.get(String(d.room || '').toUpperCase());
     if (!room) return this.error(ws, '房间不存在或已经结束');
     if (room.kind === 'matchmaking') return this.error(ws, '匹配比赛不支持邀请码加入，请使用在线匹配');
-    if(room.rules.courtMode==='3d' && d.courtVersion!==2) return this.error(ws,'当前环境暂不支持该房间的 3D 对战，请重新进入后加入');
+    if (room.kind === 'booking') {
+      if (!room.members.includes(ws.identity?.id)) return this.error(ws, '仅限本次约球的双方进入');
+      if (this.now() >= room.entryUntil) return this.error(ws, '约球入场时间已过');
+      if (d.bookingId && d.bookingId !== room.bookingId) return this.error(ws, '本次约球已结束');
+    } else if (d.bookingId) return this.error(ws, '本次约球已结束');
     if (ws.identity && room.players.some(p => p.identity?.id === ws.identity.id)) return this.error(ws, '同一微信账号不能同时加入比赛双方');
-    if (room.players.length !== 1 || room.phase !== 'lobby') return this.error(ws, '房间已满');
-    const p = this.makePlayer(ws, room, 1, d); room.players.push(p); this.attach(ws, p);
+    if (room.players.length >= 2 || (!room.players.length && room.kind !== 'booking') || room.phase !== 'lobby') return this.error(ws, '房间已满');
+    const p = this.makePlayer(ws, room, room.players.length, d); room.players.push(p); this.attach(ws, p);
     this.invalidate(room); this.broadcastRoom(room);
   }
   resume(ws, d) {
@@ -75,7 +106,14 @@ class Rooms {
     const p = room?.players.find(p => !p.botLevel && typeof d.token === 'string' && p.token === d.token);
     if (p?.identity && p.identity.id !== ws.identity?.id) return this.error(ws, '重连账号与房间不一致');
     if (!p || (p.disconnected != null && this.now() - p.disconnected >= 20)) return this.error(ws, '重连凭证已失效，请重新创建房间');
-    if (p.ws?.readyState === 1) return this.error(ws, '该玩家已经在线');
+    if (p.ws?.readyState === 1) {
+      if (p.identity && p.identity.id === ws.identity?.id) {
+        const stale = p.ws; p.ws = null; stale.slot = null;
+        try { stale.close(1000, 'replaced'); } catch (_) {}
+      } else {
+        return this.error(ws, '该玩家已经在线');
+      }
+    }
     this.attach(ws, p); this.broadcastRoom(room);
     if (room.match) this.send(ws, this.startMessage(room));
     this.broadcast(room);
@@ -92,13 +130,19 @@ class Rooms {
     if (matching ? d.configRevision !== p.configRevision : d.revision !== room.revision) { ack();return this.notice(p.ws, '阵容已变化，请重新确认设置'); }
     let changed = false;
     const id = charId(d.char);
+    if (d.char != null && !id) {
+      ack();
+      return this.notice(p.ws, '当前比赛服务尚未支持该角色，请稍后再试');
+    }
     if (id && id !== p.char) { p.char = id; p.kit = kitOf(id, d.kit); changed = true; }
     else if (Array.isArray(d.kit)) { const kit = kitOf(p.char, d.kit); if (kit.join() !== p.kit.join()) { p.kit = kit; changed = true; } }
     if (d.gear && typeof d.gear === 'object') { const g = gearOf(d.gear); if (!sameGear(g, p.gear)) { p.gear = g; changed = true; } }
-    if(Object.hasOwn(d,'title')){const id=YY.titleId(d.title);if(id!==p.title){p.title=id;changed=true;}}
+    if(Object.hasOwn(d,'title')){const id=this.verifiedTitle(p.ws || p,d.title);if(id!==p.title){p.title=id;changed=true;}}
+    if (room.kind === 'booking') {
+      if (changed) { this.invalidate(room); this.broadcastRoom(room); }
+      return;
+    }
     if (!matching && p.i === 0 && typeof d.skills === 'boolean' && d.skills !== room.rules.skills) { room.rules.skills = d.skills; changed = true; }
-    if (!matching && p.i===0 && d.courtMode==='3d' && room.players.some(q=>q.courtVersion!==2)) return this.notice(p.ws,'有玩家暂不支持 3D 对战，请重新加入或选择 2D 横版');
-    if (!matching && p.i === 0 && ['2d','3d'].includes(d.courtMode) && room.rules.courtMode !== d.courtMode) { room.rules.courtMode=d.courtMode; changed=true; }
     if (!matching && p.i === 0 && [7,15,21].includes(d.target) && room.rules.target !== d.target) { Object.assign(room.rules, YY.matchFormat(d.target)); changed = true; }
     if (!matching && p.i === 0 && (d.venue === 'random' || VENUES.includes(d.venue)) && (room.venueChoice || room.venue) !== d.venue) {
       room.venueChoice = d.venue;
@@ -143,7 +187,7 @@ class Rooms {
     if(bot.botLevel) room.ai=duelAI.configure(YY.createAI(room.match,1,bot.botLevel,bot.char),bot.botLevel);
     this.broadcastRoom(room);
     for (const p of room.players) {
-      p.lastSent = p.seen = this.now(); p.move = 0; p.strafe = 0; p.target = null; p.queue = []; p.events = []; p.ack = p.seq;
+      p.lastSent = p.seen = this.now(); p.move = 0; p.strafe = 0; p.target = null; p.queue = []; p.events = []; p.ack = p.seq; p.pauseUsed = 0;
       this.send(p.ws, this.startMessage(room));
     }
     this.collect(room); this.broadcast(room);
@@ -170,7 +214,7 @@ class Rooms {
     if (p.room.phase !== 'playing' || d.matchId !== p.room.id) return;
     if (!Number.isSafeInteger(d.seq) || d.seq <= p.seq || d.seq > p.seq + 10000 || !Number.isFinite(d.move) || Math.abs(d.move) > 1 || !Array.isArray(d.presses) || d.presses.length > 8) return;
     if (d.strafe != null && (!Number.isFinite(d.strafe) || Math.abs(d.strafe)>1)) return;
-    if (d.target != null && (!YY.cleanCourtAim(d.target) || d.target.x < .55 || d.target.x > 6.58 || Math.abs(d.target.z)>2.59)) return;
+    if (d.target != null) return;
     let last = p.action; const accepted = [];
     for (const a of d.presses) {
       if (!a || !Number.isSafeInteger(a.id) || a.id < 1 || !BUTTONS.has(a.btn)) return;
@@ -180,18 +224,18 @@ class Rooms {
       if (a.serveAt != null && (!p.serveMeter || !STROKES.has(a.btn) || !Number.isFinite(a.serveAt) || a.serveAt < 0)) return;
       if (a.aim != null && !(typeof a.aim === 'number' ? Number.isFinite(a.aim) && Math.abs(a.aim) <= 1 : direction(a.aim))) return;
       if (a.strokeAim != null && (p.room.rules.courtMode !== '3d' || !STROKES.has(a.btn) || !direction(a.strokeAim))) return;
-      if(a.target != null && !YY.cleanCourtAim(a.target)) return;
+      if(a.target != null) return;
       if(a.sketch!=null)return;
       last = a.id;
       if (a.serveAt != null && (!YY.isMeterServer(p.room.match, p.i) || p.room.match.serving)) continue;
       if (!['skill','skill2','sketch'].includes(a.btn) || p.room.rules.skills) accepted.push({
         btn: a.btn, ...(a.btn === 'serve' ? { power: a.power } : {}), ...(a.serveAt != null ? { serveAt: a.serveAt } : {}),
         ...(a.aim == null ? {} : { aim: YY.cleanSkillAim(a.aim) }),
-        ...(a.strokeAim ? { strokeAim: YY.cleanSkillAim(a.strokeAim) } : {}), ...(a.target ? { target: YY.cleanCourtAim(a.target) } : {}),
+        ...(a.strokeAim ? { strokeAim: YY.cleanSkillAim(a.strokeAim) } : {}), 
       });
     }
     if (p.queue.length + accepted.length > 32) return;
-    p.strafe = d.strafe || 0; p.target = YY.cleanCourtAim(d.target);
+    p.strafe = d.strafe || 0; p.target = null;
     p.seq = d.seq; p.action = last; p.move = d.move; p.seen = this.now(); p.away = false; p.queue.push(...accepted);
   }
   message(ws, d) {
@@ -258,8 +302,13 @@ class Rooms {
     if (room.players.length < 2) return '等待好友加入…';
     const who = room.kind === 'matchmaking' ? '对手' : '好友';
     const gone = room.players.find(p => p.disconnected != null);
-    if (gone) return `${who}连接中断，等待重连（剩余 ${this.remaining(gone, t)} 秒）`;
-    if (room.players.some(p => unavailable(p,t,1.2))) return `${who}暂时离开或网络不稳定，比赛已暂停…`;
+    if (gone) {
+      if (room.kind === 'matchmaking' && gone.pauseUsed >= 20) return null;
+      return `${who}连接中断，等待重连（剩余 ${this.remaining(gone, t)} 秒）`;
+    }
+    // Ranked matchmaking never freezes physics on client-sent 'away' to prevent pause-stall griefing.
+    if (room.kind === 'matchmaking') return null;
+    if (room.players.some(p => unavailable(p, t, 1.2) && p.pauseUsed < 60)) return `${who}暂时离开或网络不稳定，比赛已暂停…`;
     return null;
   }
   roomState(room) {
@@ -281,7 +330,7 @@ class Rooms {
   }
   step() {
     const t = this.now();
-    this.matchmaking.step();
+    if(!this.draining && this.matchmaking.tickets.size)this.matchmaking.step();
     for (const room of this.rooms.values()) {
       if (room.kind === 'matchmaking' && ['lobby', 'countdown'].includes(room.phase) && t >= room.confirmAt && room.phase !== 'countdown') {
         this.matchmaking.abandon(room, null, '对手未及时确认，已保留排队时间继续匹配', true); continue;
@@ -293,7 +342,11 @@ class Rooms {
         if (gone) this.forfeit(gone, '一方断线超时');
         else if (idle.length === 1) this.forfeit(idle[0], '一方长时间无响应');
       }
-      if ((gone && room.kind !== 'matchmaking') || (!room.match && t - room.activity > 600) || t - room.created > 7200 || (room.ended != null && t - room.ended > 120)) {
+      const expired = room.kind === 'booking' && !room.round
+        ? t >= room.entryUntil && (room.players.length < 2 || t - room.activity > 600)
+        : !room.match && t - room.activity > 600;
+      const endedTTL = room.kind === 'matchmaking' ? 25 : 120;
+      if ((gone && room.kind !== 'matchmaking') || expired || t - room.created > 7200 || (room.ended != null && t - room.ended > endedTTL)) {
         this.destroy(room, '房间已结束，请重新创建'); continue;
       }
       if (room.phase === 'countdown') {
@@ -306,10 +359,14 @@ class Rooms {
       }
       if (!room.match || room.phase !== 'playing') continue;
       const wait = this.waiting(room, t);
+      if (wait) {
+        for (const p of room.players) {
+          if (!p.botLevel && (p.disconnected != null || unavailable(p, t, 1.2))) p.pauseUsed = (p.pauseUsed || 0) + YY.C.DT;
+        }
+      }
       for (const p of room.players) {
         if (p.botLevel) { if (!wait) room.ai.update(YY.C.DT); continue; }
         room.match.inputs[p.i].move = wait ? 0 : p.move;
-        if(room.match.courtMode==='3d'){room.match.inputs[p.i].strafe=wait?0:p.strafe||0;room.match.inputs[p.i].target=p.target;}
         if (!wait) room.match.inputs[p.i].presses.push(...p.queue); else room.match.inputs[p.i].presses.length = 0;
         p.queue = []; if (wait) p.ack = p.seq;
       }
@@ -339,6 +396,9 @@ class Rooms {
   }
   leave(p) {
     const room = p.room, ws = p.ws;
+    if (room.kind === 'booking' && room.players.length === 1) {
+      room.players.pop(); ws.slot = null; p.ws = null; this.invalidate(room); return;
+    }
     if (room.kind !== 'matchmaking') return this.destroy(room, '好友已离开房间');
     if (['lobby', 'countdown'].includes(room.phase)) this.matchmaking.abandon(room, p, '对手已离开，已保留排队时间继续匹配');
     else {
@@ -350,6 +410,7 @@ class Rooms {
   }
   destroy(room, reason) {
     if (!this.rooms.delete(room.code)) return;
+    if (room.kind === 'booking') this.onBookingVacancy?.();
     this.matchmaking.release(room);
     for (const p of room.players) { this.send(p.ws, { t: 'ended', message: reason }); if (p.ws) p.ws.slot = null; p.ws?.close(1000); }
   }

@@ -7,6 +7,19 @@ module.exports = function createPlatform(wx, config) {
   const storagePrefix = config.storagePrefix || '';
   let hidden = false;
   let storageError = null;
+  // Keep only the latest failed write per key. A later successful save wins.
+  const pendingWrites = new Map();
+  function setStorage(key, value) {
+    try {
+      wx.setStorageSync(storagePrefix + key, value);
+      pendingWrites.delete(key);
+      return true;
+    } catch (error) {
+      pendingWrites.set(key,value);
+      reportStorageError(error);
+      return false;
+    }
+  }
   const clock = createClock(wx);
   const now = clock.now;
   let host;
@@ -68,12 +81,20 @@ module.exports = function createPlatform(wx, config) {
     console.warn('Local save failed', e?.errMsg || e?.message || e);
   }
   return {
-    wx, now, measureWindow, windowLayout, clockInfo: clock.info,
+    wx, now, measureWindow, windowLayout, storagePrefix, clockInfo: clock.info,
     hidden: () => hidden,
     setHidden: value => { hidden = value; },
     createCanvas: () => wx.createCanvas(),
     getStorage(key) { try { const v = wx.getStorageSync(storagePrefix + key); return v === '' || v == null ? null : String(v); } catch (e) { reportStorageError(e); return null; } },
-    setStorage(key, value) { try { wx.setStorageSync(storagePrefix + key, value); return true; } catch (e) { reportStorageError(e); return false; } },
+    setStorage,
+    retryWrites() {
+      for(const [key,value] of pendingWrites) if(!setStorage(key,value)) return false;
+      return true;
+    },
+    removeStorage(key) {
+      pendingWrites.delete(key);
+      wx.removeStorageSync?.(storagePrefix+key);
+    },
     takeStorageError() { const error = storageError; storageError = null; return error; },
     read(key, fallback) { try { const raw = this.getStorage(key); return raw == null ? fallback : JSON.parse(raw); } catch (_) { return fallback; } },
     write(key, value) { return this.setStorage(key, JSON.stringify(value)); },
@@ -81,6 +102,17 @@ module.exports = function createPlatform(wx, config) {
       if(!wx.shareAppMessage)return this.toast('请使用微信右上角菜单分享');
       try { wx.shareAppMessage({ title: room ? `羽跃对决｜房间 ${room}，等你来挑战` : config.shareTitle, query: room ? `room=${encodeURIComponent(room)}` : '', imageUrl: 'assets/images/icon.png' }); }
       catch (_) { this.toast('暂时无法分享，请稍后重试'); }
+    },
+    shareReward(opt = {}) {
+      const title = opt.title || config.shareTitle;
+      const query = opt.query || '';
+      const imageUrl = opt.imageUrl || 'assets/images/icon.png';
+      if (!wx.shareAppMessage) return this.toast('已生成分享文案，请使用微信右上角菜单分享');
+      try {
+        wx.shareAppMessage({ title, query, imageUrl });
+      } catch (_) {
+        this.toast('暂时无法分享，请稍后重试');
+      }
     },
     vibrate(type = 'light') { wx.vibrateShort?.({ type, fail() {} }); },
   };

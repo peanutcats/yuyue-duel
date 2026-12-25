@@ -47,9 +47,14 @@ module.exports = function install(UI) {
 
   P.drawGuideFocus = function () {
     const a = this.app, name = a.guideCue, note = a.guideInstruction();
-    if (!note) return;
-    const targets = this.buttons.filter(b => note.ids.includes(b.id) && !b.disabled && b.h > 0);
-    if (!targets.length) return;
+    const targets = this.buttons.filter(b => note?.ids.includes(b.id) && !b.disabled && b.h > 0);
+    if (!targets.length) {
+      if (!a.guideState.required) return;
+      this.buttons = []; this.regions = [];
+      this.button('guide-retry','继续教程',this.W/2-155,this.H-64,176,44,()=>a.openOnboarding(),{primary:true});
+      this.button('guide-skip','跳过教程',this.W/2+31,this.H-64,124,44,()=>a.requestSkipOnboarding());
+      return;
+    }
     const box = bounds(targets), g = this.g, pulse = .5 + .5 * Math.sin(this.now * 4);
     const homeFigure = name === 'welcome' && this.buttons.find(b => b.id === 'profile-card');
     const details = this.picker && !this.info && this.buttons.find(b => b.id === 'pick-info-' + this.picker.focus);
@@ -66,7 +71,7 @@ module.exports = function install(UI) {
       const act = b.onClick;
       b.onClick = () => {
         if (a.guideCue !== name) return;
-        act();
+        if (!note.previewOnly) act();
         note.after?.();
         a.requestDraw();
       };
@@ -91,7 +96,10 @@ module.exports = function install(UI) {
       this.text(note.title,x+40,21,13.5,T.goldHi,750,'left',w-48);
       return;
     }
-    const w = compact ? Math.min(220,columnW) : homeFigure ? Math.min(318,homeFigure.w-8) : Math.min(334, this.W * .435), textW = w - 30;
+    // The large tournament tile leaves a narrow column on some phones.
+    const tourWidth = note.previewOnly && box.h>90
+      ? Math.max(196,Math.max(box.x,this.W-box.x-box.w)-38) : 334;
+    const w = compact ? Math.min(220,columnW) : homeFigure ? Math.min(318,homeFigure.w-8) : Math.min(334, tourWidth, this.W * .435), textW = w - 30;
     const font = compact ? 13 : 14, lead = compact ? 18 : 19, bodyY = compact ? 64 : 51;
     const lines = this.lines(note.text, textW, font, 600).length;
     const h = bodyY + 27 + Math.max(2, lines) * lead;
@@ -130,6 +138,23 @@ module.exports = function install(UI) {
     this.rect(x+15,y+h-31,textW,1,'rgba(25,61,58,.16)',0);
     // A tap on the paper should never activate a menu entry underneath.
     if (note.loose) this.buttons.push({id:'guide-note',x,y,w,h,disabled:true});
+    if (note.footer) {
+      const required = a.guideState.required, label = required ? '跳过教程' : '返回手册';
+      const id = required ? 'guide-skip' : 'guide-focus-alt';
+      if(name==='welcome' && required && !a.guideState.started){
+        const label='先打 3 分', width=Math.min(114,w-108);
+        this.rect(x+10,y+h-28,width,25,this.isPressed('guide-warmup')?'#154e48':'#20675b',6);
+        this.text(label,x+10+width/2,y+h-15,13,'#fff9dd',800,'center',width-6);
+        this.buttons.push({id:'guide-warmup',label,x:x+8,y:y+h-32,w:width+4,h:32,onClick:()=>{
+          if(a.guideCue==='welcome')a.startWarmup();
+        }});
+      }else this.text(note.footer,x+15,y+h-15,12,T.paperSub,700,'left',textW-76);
+      this.rect(x+w-81,y+h-27,70,23,this.isPressed(id)?'#c5d4bd':'#dce2cd',6);
+      this.text(label,x+w-46,y+h-15,12,'#2c5145',750,'center');
+      this.buttons.push({id,label,x:x+w-88,y:y+h-32,w:84,h:32,
+        onClick:required?()=>a.requestSkipOnboarding():()=>a.returnToOnboarding('match')});
+      return;
+    }
     const alternate = note.alternate || { label:'返回手册', act:()=>a.returnToOnboarding() };
     const actionW = Math.max(84,this.measure(alternate.label,12,750)+24);
     if(!compact)this.text('毛毛教练',x+15,y+h-15,11,T.paperSub,700);

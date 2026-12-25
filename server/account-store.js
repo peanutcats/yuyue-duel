@@ -10,11 +10,15 @@ class SQLiteStore {
     if (file !== ':memory:') require('node:fs').mkdirSync(require('node:path').dirname(require('node:path').resolve(file)),{recursive:true});
     this.db = new DatabaseSync(file);
     this.db.exec('CREATE TABLE IF NOT EXISTS yy_ranked_matches (game_id TEXT PRIMARY KEY, winner TEXT NOT NULL, loser TEXT NOT NULL)');
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS yy_accounts (openid TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS yy_sessions (hash TEXT PRIMARY KEY, openid TEXT NOT NULL, expires INTEGER NOT NULL, session_key TEXT NOT NULL); CREATE INDEX IF NOT EXISTS yy_sessions_expiry ON yy_sessions(expires);');
+    if(!this.db.prepare('PRAGMA table_info(yy_ranked_matches)').all().some(c=>c.name==='season'))
+      this.db.exec("ALTER TABLE yy_ranked_matches ADD COLUMN season TEXT NOT NULL DEFAULT ''");
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS yy_accounts (openid TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS yy_sessions (hash TEXT PRIMARY KEY, openid TEXT NOT NULL, expires INTEGER NOT NULL, session_key TEXT NOT NULL); CREATE INDEX IF NOT EXISTS yy_sessions_expiry ON yy_sessions(expires); CREATE INDEX IF NOT EXISTS yy_ranked_season_winner ON yy_ranked_matches(season, winner); CREATE INDEX IF NOT EXISTS yy_ranked_season_loser ON yy_ranked_matches(season, loser); CREATE TABLE IF NOT EXISTS yy_leaderboard_snapshot (name TEXT PRIMARY KEY, data TEXT NOT NULL);');
   }
   async ready() {}
   async rankingRows(){return this.db.prepare(projection('sqlite','yy_accounts','yy_ranked_matches')).all();}
-  async recordRankedMatch(id,winner,loser){this.db.prepare('INSERT INTO yy_ranked_matches VALUES (?,?,?) ON CONFLICT(game_id) DO NOTHING').run(id,winner,loser);}
+  async recordRankedMatch(id,winner,loser,season=require('./seasons').month()){this.db.prepare('INSERT INTO yy_ranked_matches(game_id,winner,loser,season) VALUES (?,?,?,?) ON CONFLICT(game_id) DO NOTHING').run(id,winner,loser,season);}
+  async readLeaderboardSnapshot(name){const r=this.db.prepare('SELECT data FROM yy_leaderboard_snapshot WHERE name=?').get(name);return r?JSON.parse(r.data):null;}
+  async writeLeaderboardSnapshot(name,value){this.db.prepare('INSERT INTO yy_leaderboard_snapshot(name,data) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data').run(name,JSON.stringify(value));}
   async read(openid) { const r=this.db.prepare('SELECT data FROM yy_accounts WHERE openid=?').get(openid);return r?JSON.parse(r.data):null; }
   async update(openid, fn) {
     this.db.exec('BEGIN IMMEDIATE');
@@ -40,12 +44,22 @@ class MySQLStore {
     return this.init ||= (async()=>{
       await this.pool.query('CREATE TABLE IF NOT EXISTS yy_accounts (openid VARCHAR(128) COLLATE utf8mb4_bin PRIMARY KEY, data LONGTEXT NOT NULL) ENGINE=InnoDB');
       await this.pool.query('CREATE TABLE IF NOT EXISTS yy_ranked_matches (game_id CHAR(32) COLLATE utf8mb4_bin PRIMARY KEY,winner VARCHAR(128) COLLATE utf8mb4_bin NOT NULL,loser VARCHAR(128) COLLATE utf8mb4_bin NOT NULL) ENGINE=InnoDB');
+      const [fields]=await this.pool.query("SHOW COLUMNS FROM yy_ranked_matches LIKE 'season'");
+      if(!fields.length)try{await this.pool.query("ALTER TABLE yy_ranked_matches ADD COLUMN season CHAR(7) NOT NULL DEFAULT ''");}
+      catch(e){if(e.code!=='ER_DUP_FIELDNAME')throw e;}
       await this.pool.query('CREATE TABLE IF NOT EXISTS yy_sessions (hash CHAR(64) COLLATE utf8mb4_bin PRIMARY KEY, openid VARCHAR(128) COLLATE utf8mb4_bin NOT NULL, expires BIGINT NOT NULL, session_key VARCHAR(128) NOT NULL, INDEX(expires)) ENGINE=InnoDB');
+      await this.pool.query('CREATE TABLE IF NOT EXISTS yy_leaderboard_snapshot (name VARCHAR(32) COLLATE utf8mb4_bin PRIMARY KEY, data LONGTEXT NOT NULL) ENGINE=InnoDB');
+      for (const ddl of [
+        'CREATE INDEX yy_ranked_season_winner ON yy_ranked_matches(season, winner)',
+        'CREATE INDEX yy_ranked_season_loser ON yy_ranked_matches(season, loser)',
+      ]) { try { await this.pool.query(ddl); } catch (e) { if (e.code !== 'ER_DUP_KEYNAME') throw e; } }
     })().catch(e=>{this.init=null;throw e;});
   }
   async read(openid) {await this.ready();const [r]=await this.pool.execute('SELECT data FROM yy_accounts WHERE openid=?',[openid]);return r[0]?JSON.parse(r[0].data):null;}
   async rankingRows(){await this.ready();const [rows]=await this.pool.query(projection('mysql','yy_accounts','yy_ranked_matches'));return rows;}
-  async recordRankedMatch(id,winner,loser){await this.ready();await this.pool.execute('INSERT INTO yy_ranked_matches(game_id,winner,loser) VALUES (?,?,?) ON DUPLICATE KEY UPDATE game_id=yy_ranked_matches.game_id',[id,winner,loser]);}
+  async recordRankedMatch(id,winner,loser,season=require('./seasons').month()){await this.ready();await this.pool.execute('INSERT INTO yy_ranked_matches(game_id,winner,loser,season) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE game_id=yy_ranked_matches.game_id',[id,winner,loser,season]);}
+  async readLeaderboardSnapshot(name){await this.ready();const [r]=await this.pool.execute('SELECT data FROM yy_leaderboard_snapshot WHERE name=?',[name]);return r[0]?JSON.parse(r[0].data):null;}
+  async writeLeaderboardSnapshot(name,value){await this.ready();await this.pool.execute('INSERT INTO yy_leaderboard_snapshot(name,data) VALUES (?,?) ON DUPLICATE KEY UPDATE data=VALUES(data)',[name,JSON.stringify(value)]);}
   async update(openid,fn) {
     await this.ready();const c=await this.pool.getConnection();
     try {
@@ -59,7 +73,7 @@ class MySQLStore {
     if(value){await this.pool.execute('DELETE FROM yy_sessions WHERE expires<?',[Date.now()]);await this.pool.execute('INSERT INTO yy_sessions(hash,openid,expires,session_key) VALUES (?,?,?,?)',[hash,value.openid,value.expires,value.key]);return;}
     const [r]=await this.pool.execute('SELECT openid,expires,session_key AS `key` FROM yy_sessions WHERE hash=?',[hash]);return r[0]||null;
   }
-  async removeSession(hash){await this.pool.execute('DELETE FROM yy_sessions WHERE hash=?',[hash]);}
+  async removeSession(hash){await this.ready();await this.pool.execute('DELETE FROM yy_sessions WHERE hash=?',[hash]);}
   async close(){await this.pool.end();}
 }
 
@@ -83,9 +97,12 @@ class PostgreSQLStore {
     }
     this.accounts = `"${schema}".yy_accounts`;
     this.sessions = `"${schema}".yy_sessions`;
+    this.bookings = `"${schema}".yy_bookings`;
     this.matches = `"${schema}".yy_ranked_matches`;
+    this.snapshots = `"${schema}".yy_leaderboard_snapshot`;
     const { Pool } = require('pg');
-    this.pool = new Pool({ ...config, max: 5, connectionTimeoutMillis: 8000, statement_timeout: 10000 });
+    this.pool = new Pool({ application_name: 'yuyue-game', ...config, min: 0, max: 5,
+      idleTimeoutMillis: 5000, connectionTimeoutMillis: 8000, statement_timeout: 10000 });
     this.pool.on('error', error => console.error('[account-postgres] idle connection error', error.code || error.name));
   }
   ready() {
@@ -93,8 +110,12 @@ class PostgreSQLStore {
       // TEXT preserves the JSON used for save equality and revision checks.
       await this.pool.query(`CREATE TABLE IF NOT EXISTS ${this.accounts} (openid VARCHAR(128) COLLATE "C" PRIMARY KEY, data TEXT NOT NULL)`);
       await this.pool.query(`CREATE TABLE IF NOT EXISTS ${this.matches} (game_id VARCHAR(32) PRIMARY KEY,winner VARCHAR(128) COLLATE "C" NOT NULL,loser VARCHAR(128) COLLATE "C" NOT NULL)`);
+      await this.pool.query(`ALTER TABLE ${this.matches} ADD COLUMN IF NOT EXISTS season VARCHAR(7) NOT NULL DEFAULT ''`);
       await this.pool.query(`CREATE TABLE IF NOT EXISTS ${this.sessions} (hash VARCHAR(64) COLLATE "C" PRIMARY KEY, openid VARCHAR(128) COLLATE "C" NOT NULL, expires BIGINT NOT NULL, session_key VARCHAR(128) NOT NULL)`);
       await this.pool.query(`CREATE INDEX IF NOT EXISTS yy_sessions_expiry ON ${this.sessions}(expires)`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS yy_ranked_season_winner ON ${this.matches}(season, winner)`);
+      await this.pool.query(`CREATE INDEX IF NOT EXISTS yy_ranked_season_loser ON ${this.matches}(season, loser)`);
+      await this.pool.query(`CREATE TABLE IF NOT EXISTS ${this.snapshots} (name VARCHAR(32) COLLATE "C" PRIMARY KEY, data TEXT NOT NULL)`);
     })().catch(error => { this.init = null; throw error; });
   }
   async read(openid) {
@@ -103,7 +124,9 @@ class PostgreSQLStore {
     return rows.length ? JSON.parse(rows[0].data) : null;
   }
   async rankingRows(){await this.ready();return (await this.pool.query(projection('pg',this.accounts,this.matches))).rows;}
-  async recordRankedMatch(id,winner,loser){await this.ready();await this.pool.query(`INSERT INTO ${this.matches}(game_id,winner,loser) VALUES ($1,$2,$3) ON CONFLICT(game_id) DO NOTHING`,[id,winner,loser]);}
+  async recordRankedMatch(id,winner,loser,season=require('./seasons').month()){await this.ready();await this.pool.query(`INSERT INTO ${this.matches}(game_id,winner,loser,season) VALUES ($1,$2,$3,$4) ON CONFLICT(game_id) DO NOTHING`,[id,winner,loser,season]);}
+  async readLeaderboardSnapshot(name){await this.ready();const {rows}=await this.pool.query(`SELECT data FROM ${this.snapshots} WHERE name=$1`,[name]);return rows.length?JSON.parse(rows[0].data):null;}
+  async writeLeaderboardSnapshot(name,value){await this.ready();await this.pool.query(`INSERT INTO ${this.snapshots}(name,data) VALUES ($1,$2) ON CONFLICT(name) DO UPDATE SET data=EXCLUDED.data`,[name,JSON.stringify(value)]);}
   async update(openid, fn) {
     await this.ready();
     const client = await this.pool.connect();

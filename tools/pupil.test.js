@@ -97,7 +97,7 @@ test('all three pairs produce stable real AI matches with the same controls and 
 
 test('native catalogue, demonstrations and chalk effects render finite coordinates without changing match state',()=>{
  const h=require('./wechat-test-harness').loadGame();try{
-  const {app:a,YY:Y}=h;assert.ok(Y.Profile.has('char','pupil'));Y.Profile.choose('char','pupil');
+  const {app:a,YY:Y}=h;assert.equal(Y.Profile.has('char','pupil'),false);Y.Profile.d.tournament.progress.marks=150;assert.ok(Y.Profile.buyChar('pupil').ok);assert.ok(Y.Profile.choose('char','pupil'));
   for(const id of ['kejian','dixia','chuanmen','huanzuo'])for(const mode of['2d','3d']){
    a.show('team');a.ui.openSkillInfo(id);a.ui.info.mode=mode;for(const t of[.2,2.5,4.7]){a.ui.info.time=t;a.ui.draw();}assert.equal(Y.skillGuide(id,mode).steps.length,3);
   }
@@ -107,9 +107,10 @@ test('native catalogue, demonstrations and chalk effects render finite coordinat
  }finally{h.app.destroy();}
 });
 
-test('pupil is available in old saves, retains per-character loadouts, and has weaker power in authoritative friend rooms',()=>{
+test('purchased pupil persists across saves, retains per-character loadouts, and has weaker power in authoritative friend rooms',()=>{
  const {loadGame}=require('./wechat-test-harness'),h=loadGame();try{
-  const Y=h.YY;Y.Profile.choose('char','canglan');Y.Profile.setKit('canglan',['tongyin','huichao']);Y.Profile.d.chars=['dingding'];Y.Profile.save();
+  const Y=h.YY;Y.Profile.d.tournament.progress.marks=150;assert.ok(Y.Profile.buyChar('pupil').ok);
+  Y.Profile.choose('char','canglan');Y.Profile.setKit('canglan',['tongyin','huichao']);Y.Profile.save();
   const restored=loadGame({storage:h.storage});try{assert.ok(restored.YY.Profile.has('char','pupil'));assert.equal(restored.YY.Profile.sel.char,'canglan');assert.deepEqual(clone(restored.YY.Profile.kit('canglan')),['tongyin','huichao']);}finally{restored.app.destroy();}
  }finally{h.app.destroy();}
  const {Rooms,YY}=require('../server/rooms'),rooms=new Rooms({clock:()=>0}),socket=()=>({readyState:1,bufferedAmount:0,send(){}}),a=socket(),b=socket();

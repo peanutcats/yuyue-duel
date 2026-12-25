@@ -9,15 +9,15 @@ function hit(m,p,type='clear',opt={}){const {q=.9,y=2.3,ctx={},flight=null}=opt;
 for(const space of[false,true])for(const side of[0,1]){
  const label=`${space?'3D':'2D'} seat ${side}`;
  test(label+' concealed flight has visible launch, receiver-only blackout and safe reappearance',()=>{
-  const m=game('zhuzhu',['feibai','liubai'],space,side),p=m.players[side];use(m,p,'feibai');hit(m,p);assert.equal(m.clubReady(p,'feibai').n,1);const f=m.shuttle.clubShot;assert.equal(f.hide,.50);assert.equal(Y.clubVisibility(m,1-side).hidden,false);
+  const m=game('zhuzhu',['feibai','liubai'],space,side),p=m.players[side];use(m,p,'feibai');hit(m,p);assert.equal(m.clubReady(p,'feibai').n,1);const f=m.shuttle.clubShot;assert.equal(f.hide,.26);assert.equal(Y.clubVisibility(m,1-side).hidden,false);
   m.time+=.2;assert.equal(Y.clubVisibility(m,1-side).hidden,true);assert.equal(Y.clubVisibility(m,side).hidden,false);assert.equal(Y.clubVisibility(m,side).ghost,true);assert.equal(Y.clubVisibility(m,null).hidden,true);
-  m.shuttle.y=.5;assert.equal(Y.clubVisibility(m,1-side).hidden,false);m.shuttle.y=2.3;m.time+=.4;assert.equal(Y.clubVisibility(m,1-side).hidden,true);
-  m.time+=.07;assert.equal(Y.clubVisibility(m,1-side).hidden,false);
+  m.shuttle.y=.5;assert.equal(Y.clubVisibility(m,1-side).hidden,false);m.shuttle.y=2.3;m.time+=.15;assert.equal(Y.clubVisibility(m,1-side).hidden,true);
+  m.time=f.at+f.delay+f.hide+.001;assert.equal(Y.clubVisibility(m,1-side).hidden,false);
   hit(m,p);assert.equal(m.clubReady(p,'feibai'),null);m.time+=.2;const o=m.players[1-side];Object.assign(m.shuttle,{x:o.x,y:o.y+Y.C.SHOULDER,z:o.z||0});assert.equal(Y.clubVisibility(m,1-side).hidden,false);
  });
  test(label+' ink charges on perfect returns while the feint keeps independent harmless physics',()=>{
   const m=game('zhuzhu',['feibai','liubai'],space,side),p=m.players[side];hit(m,p,'clear');assert.equal(p.cnt.club.inkCount,1);hit(m,p,'drop');assert.equal(p.cnt.club.inkReady,true);
-  use(m,p,'liubai');use(m,p,'feibai');hit(m,p,'drop');assert.equal(m.shuttle.clubShot.hide,.50);assert.equal(m.shuttle.clubShot.ink,true);assert.equal(Y.clubInkCharges(p),2);assert.ok(p.cnt.club.decoy);const before=clone(m.shuttle);m.skStep(.05);assert.notEqual(p.cnt.club.decoy.x,before.x);for(const key of['x','y','z','vx','vy','vz','lastHitter'])assert.equal(m.shuttle[key],before[key]);m.skStep(.7);assert.ok(!p.cnt.club.decoy);
+  use(m,p,'liubai');use(m,p,'feibai');hit(m,p,'drop');assert.equal(m.shuttle.clubShot.hide,.26);assert.equal(m.shuttle.clubShot.ink,true);assert.equal(Y.clubInkCharges(p),2);assert.ok(p.cnt.club.decoy);const before=clone(m.shuttle);m.skStep(.05);assert.notEqual(p.cnt.club.decoy.x,before.x);for(const key of['x','y','z','vx','vy','vz','lastHitter'])assert.equal(m.shuttle[key],before[key]);m.skStep(.7);assert.ok(!p.cnt.club.decoy);
  });
  test(label+' risky line shots land within centimetres and net shots clear a real net',()=>{
   for(const mode of['line','net'])for(const type of['clear','drop','smash']){
@@ -43,7 +43,7 @@ for(const space of[false,true])for(const side of[0,1]){
  });
  test(label+' overload taxes reception then exactly two subsequent strokes including slower recovery',()=>{
   const m=game('dong',['lingxin'],space,side),p=m.players[side],o=m.players[1-side];p.energy=40;
-  assert.equal(use(m,p,'lingxin'),true);assert.equal(p.energy,24);assert.deepEqual(m.clubReady(p,'lingxin'),{n:2,t:10});
+  assert.equal(use(m,p,'lingxin'),true);assert.equal(p.energy,20);assert.deepEqual(m.clubReady(p,'lingxin'),{n:2,t:10});
   incoming(m,p);m.judgeWhiff(p);assert.equal(m.clubReady(p,'lingxin').n,2);
   hit(m,p);assert.equal(Y.skillState(m,p,'lingxin').charges,1);const flight=clone(m.shuttle.clubShot),energy=p.energy;
   const initial=hit(m,o,'clear',{flight});assert.equal(initial.q,.9);assert.equal(o.stamina,86);assert.equal(o.cnt.club.overload.n,2);assert.equal(p.cnt.club.cache,2);assert.equal(p.energy,energy+3);
@@ -87,13 +87,13 @@ test('cache pays only for distinct successful hand returns, including fast, high
   const m=game('dong',['lingxin'],space),p=m.players[0];p.energy=20;
   const stroke=(incomingSpeed,y,extra={})=>hit(m,p,'clear',{y,ctx:{incomingSpeed,...extra}});
   stroke(14,2.3);stroke(20,2.7,{device:true});assert.equal(p.cnt.club.cache,undefined);
-  const energy=p.energy;
+  const energy=p.energy,remaining=Y.C.ENERGY_RETURN_CAP-m.returnEnergy[0];
   stroke(15,2.3);stroke(10,2.45);stroke(10,.6);assert.equal(p.cnt.club.cache,3);
-  assert.equal(p.energy,energy+3*(Y.C.ENERGY_RETURN+Y.C.ENERGY_PERFECT+3));
+  assert.equal(p.energy,energy+remaining+3*3);
   assert.deepEqual(Y.skillPassiveState(m,p),{label:'缓存',value:3,max:3});
-  const capped=p.energy;stroke(20,2.7);assert.equal(p.energy,capped+Y.C.ENERGY_RETURN+Y.C.ENERGY_PERFECT);
+  const capped=p.energy;stroke(20,2.7);assert.equal(p.energy,capped);
   p.cnt.club.cache=0;const before=p.energy;stroke(20,2.7);
-  assert.equal(p.cnt.club.cache,1);assert.equal(p.energy,before+Y.C.ENERGY_RETURN+Y.C.ENERGY_PERFECT+3);
+  assert.equal(p.cnt.club.cache,1);assert.equal(p.energy,before+3);
  }
 });
 test('descent with an empty cache shortens the fog by one second and cannot extend it near expiry',()=>{
@@ -130,7 +130,7 @@ test('overload also slows a real smash through doHit, not only its opening swing
 });
 test('every Zhuzhu pair can carry ink, and every Dong pair can generate usable cache',()=>{
  for(const pair of[['liubai','luokuan'],['feibai','liubai'],['feibai','luokuan']]){
-  const m=game('zhuzhu',pair),p=m.players[0];hit(m,p,'clear');hit(m,p,'drop');assert.equal(p.cnt.club.inkReady,true);for(const id of pair)use(m,p,id);const stamina=p.stamina;hit(m,p,'drop',{q:.7});assert.equal(Y.clubInkCharges(p),2);assert.equal(m.shuttle.clubShot.ink,true);if(pair.includes('liubai'))assert.equal(p.cnt.club.decoy.life,.6);if(pair.includes('feibai'))assert.equal(m.shuttle.clubShot.hide,.50);if(pair.includes('luokuan'))assert.equal(stamina-p.stamina,8);
+  const m=game('zhuzhu',pair),p=m.players[0];hit(m,p,'clear');hit(m,p,'drop');assert.equal(p.cnt.club.inkReady,true);for(const id of pair)use(m,p,id);const stamina=p.stamina;hit(m,p,'drop',{q:.7});assert.equal(Y.clubInkCharges(p),2);assert.equal(m.shuttle.clubShot.ink,true);if(pair.includes('liubai'))assert.equal(p.cnt.club.decoy.life,.6);if(pair.includes('feibai'))assert.equal(m.shuttle.clubShot.hide,.26);if(pair.includes('luokuan'))assert.equal(stamina-p.stamina,8);
  }
  for(const pair of[['lingxin','kuorong'],['lingxin','rongzai'],['kuorong','rongzai']]){const m=game('dong',pair),p=m.players[0];hit(m,p);assert.equal(p.cnt.club.cache,1);const sk=pair.includes('kuorong')?'kuorong':'rongzai';use(m,p,sk);if(sk==='kuorong')use(m,p,sk);else hit(m,p,'clear',{ctx:{incomingSpeed:10}});assert.equal(p.cnt.club.cache,0);}
 });

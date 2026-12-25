@@ -1,4 +1,5 @@
 'use strict';
+const legacy=require('./cup-legacy-fixture');
 const test = require('node:test'), assert = require('node:assert/strict');
 const { loadGame } = require('./wechat-test-harness');
 const attach = require('../minigame/src/cup-effects');
@@ -15,6 +16,7 @@ test('trial meta-progression: marks on win/loss, 6 talents, multi-redraw, amulet
   assert.equal(Object.values(R.cards).filter(c => c.kind === '金色').length, 18);
 
   // Even a defeat awards consolation marks
+  Y.Profile.unlock('char','pupil');
   const r0 = T.enroll(data, { series: 'rookie', format: 'trial', hero: 'pupil', court: '2d', starter: 'dixia', medal: false });
   assert.ok(T.settle(data, { tournament: { run: r0, index: 0 }, score: [4, 7], winner: 1, phase: 'over' }));
   assert.ok(meta.marks >= 7);
@@ -43,16 +45,17 @@ test('trial meta-progression: marks on win/loss, 6 talents, multi-redraw, amulet
   assert.ok(kit.stats.power > baseSt.power);
   const m = Y.createMatch({ skills: [kit.skill, Y.skillSet('xiaohong')], stats: [kit.stats], random: () => .99 });
   attach(Y, m, run);
-  assert.equal(m.players[0].energy, 6); // spark lv1
+  assert.match(R.talentDefs.find(t => t.id === 'spark').desc(1), /开局 \+5 能量/);
+  assert.equal(m.players[0].energy, Y.C.ENERGY_START + 5); // spark lv1
   m.players[0].stamina = 20;
   m.cupEffects.hit('clear', .7, {});
   assert.equal(m.players[0].stamina, 34); // amulet lv1 (+14)
-  assert.equal(m.players[0].energy, 12);  // amulet lv1 (+6)
+  assert.equal(m.players[0].energy, Y.C.ENERGY_START + 5 + 6); // spark and first amulet rescue
 
   // Multi-redraw across 2 different rounds + persistence round-trip
   assert.ok(T.settle(data, { tournament: { run, index: 0 }, score: [7, 2], winner: 0, phase: 'over' }));
   assert.equal(R.redraw(run, 1), true);
-  assert.equal(R.redraw(run, 1), false); // max once per round
+  assert.equal(R.wasRedrawn(run, 1), true); // a second roll would spend the remaining free charge
   assert.equal(R.redrawsLeft(run), 1);
   assert.ok(R.pick(data, run, 1, R.hand(run)[1]));
   if (R.rewardType(run) === 'gold') assert.ok(R.pick(data, run, 1, R.hand(run)[0]));
@@ -76,7 +79,9 @@ test('new cards, side-effect contracts, skill upgrades, 5 synergies and boss mec
   t.after(() => h.app.destroy());
 
   function setup(picks, stage = null) {
-    const data = T.empty(), run = T.enroll(data, { series: 'open', format: 'trial', hero: 'xiaohong', court: '2d', starter: 'fanshe', medal: false });
+    const data = T.empty();
+    data.progress.inherited.push('xiaohong');
+    const run = legacy(T.enroll(data, { series: 'open', format: 'trial', hero: 'xiaohong', court: '2d', starter: 'fanshe', medal: false }));
     run.build.picks = picks.map((id, i) => ({ round: i + 1, id }));
     const mine = R.loadout(run, {});
     const m = Y.createMatch({ skills: [mine.skill, Y.skillSet('lingfeng')], stats: [mine.stats], random: () => 0 });
@@ -103,16 +108,16 @@ test('new cards, side-effect contracts, skill upgrades, 5 synergies and boss mec
     const mirrorBoss = R.guardians.find(g => g.mirrorCast);
     const { run, m, p, r } = setup(['echo:fanshe', 'shock:fanshe', 'gDynamo', 'overdriveHit', 'skillVortex'], { boss: mirrorBoss });
     assert.equal(R.synergies(run).find(s => s.id === 'arcane').level, 2);
-    assert.equal(p.energy, 24); // gDynamo start
+    assert.equal(p.energy, Y.C.ENERGY_START + 24); // gDynamo start
     p.stamina = 50; r.stamina = 100; r.energy = 0;
     m.emit({ type: 'skill', p: 0, id: 'fanshe' });
     assert.equal(p.stamina, 80); // echo(14) + gDynamo(16)
-    assert.equal(p.energy, 38);  // 24 + echo(6) + gDynamo(8)
+    assert.equal(p.energy, Y.C.ENERGY_START + 38); // 24 + echo(6) + gDynamo(8)
     assert.ok(r.slow >= .55);    // shock
     assert.equal(r.energy, 6);   // mirrorCast boss stole 6 energy
     // 2nd cast triggers skillVortex + arcane tier 2 refund
     m.emit({ type: 'skill', p: 0, id: 'fanshe' });
-    assert.ok(p.energy >= 70);
+    assert.ok(p.energy >= Y.C.ENERGY_START + 70);
     // Next hit gets overdriveHit + arcaneFollow
     m.cupEffects.hit('clear', .8, {});
     assert.ok(m.shuttle.oppQ <= .70);
@@ -182,8 +187,9 @@ test('upgraded tournament, codex, trial, vault and matchmaking screens fit all p
     h.click('cup-codex'); check('codex-talents');
     h.click('codex-tab-cards'); check('codex-cards-all');
     h.click('codex-card-cut'); check('codex-cards-unlocked');
-    h.click('codex-f-金色'); check('codex-cards-gold');
-    h.click('codex-card-gFerry'); check('codex-cards-locked');
+    h.click('codex-f-被动'); check('codex-cards-passive');
+    const locked=u.buttons.find(b=>b.id.startsWith('codex-card-')&&!['codex-card-cut','codex-card-gTitan'].includes(b.id));
+    assert.ok(locked);h.click(locked.id);check('codex-cards-locked');
     h.click('back');
 
     // Starter skill & enrolled trial stage, scout modal, map, build
@@ -191,6 +197,13 @@ test('upgraded tournament, codex, trial, vault and matchmaking screens fit all p
     h.click('cup-starter-done');
     h.click('cup-draw'); h.click('cup-skip');
     check('trial-stage');
+    if (u.buttons.some(b => b.id === 'cup-scout-detail')) {
+      h.click('cup-scout-detail'); check('trial-scout-modal');
+      h.click('cup-scout-close');
+    }
+    h.click('cup-kit'); check('trial-build'); h.click('back');
+    h.click('cup-board'); check('trial-map'); h.click('back');
+
     if (width === 667) {
       // Single-skill opening match still displays the player's energy readout on touch controls
       h.click('cup-play'); h.click('cup-toss-head'); h.frames(140);
@@ -199,18 +212,13 @@ test('upgraded tournament, codex, trial, vault and matchmaking screens fit all p
       a.match.players[0].energy = 42;
       h.texts.length = 0; u.draw();
       assert.ok(h.texts.includes('能量 42'), '1-skill trial match shows energy readout');
-      a.quit();
+      const m=a.match;
+      m.winner=0;m.score=[7,0];m.phase='over';
+      a.recordAIResult(m);a.quit();
     }
-    if (u.buttons.some(b => b.id === 'cup-scout-detail')) {
-      h.click('cup-scout-detail'); check('trial-scout-modal');
-      h.click('cup-scout-close');
-    }
-    h.click('cup-kit'); check('trial-build'); h.click('back');
-    h.click('cup-board'); check('trial-map'); h.click('back');
-
     // Normal rewards & gold vault rewards
     const run = Y.Profile.d.tournament.run;
-    assert.ok(Y.Tournament.settle(Y.Profile.d.tournament, { tournament: { run, index: 0 }, score: [7, 0], winner: 0, phase: 'over' }));
+    if(width!==667)assert.ok(Y.Tournament.settle(Y.Profile.d.tournament, { tournament: { run, index: 0 }, score: [7, 0], winner: 0, phase: 'over' }));
     check('trial-rewards-normal');
     h.click('cup-reward-0'); h.click('cup-take');
     assert.equal(Y.CupTrial.rewardType(run), 'gold'); // 7:0 guarantees gold vault!
@@ -258,6 +266,7 @@ test('trial UI renders zero ellipsis truncations with realistic CJK glyph widths
     Y.Profile.d.tournament.progress.discovered = Object.keys(Y.CupTrial.cards);
     u.cupCodexTab = 'cards'; a.show('cupCodex');
     for (const cid of ['cut', 'berserk', 'fragileEdge', 'gTitan', 'gSovereign', 'gChrono']) { u.cupCodexPick = cid; draw(); }
+    Y.Profile.unlock('char','pupil');
     const run = Y.Tournament.enroll(Y.Profile.d.tournament, { series: 'open', format: 'trial', hero: 'pupil', court: '2d', starter: 'dixia', medal: false });
     run.seed = 202;
     for (let i = 0; i < 9; i++) {

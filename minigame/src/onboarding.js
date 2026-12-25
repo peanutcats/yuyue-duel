@@ -2,6 +2,7 @@
 
 const { lessons, openingRally, longRacket, staminaPlan } = require('./court-lessons');
 const {gearLesson}=require('./court-gear');
+const tour = require('./guide-tour');
 const KEY = 'yuyue.courtGuide.v3';
 const PREVIOUS_KEY = 'yuyue.courtGuide.v2';
 const VENUE = 'arena';
@@ -37,13 +38,26 @@ function install(app, platform) {
   // rally, the third checkpoint is where the additional strokes now begin.
   const stage = Number.isInteger(index) && index >= 0 && index <= (previous ? 3 : ROUTE.length) ? index : 0;
   const step = ROUTE[stage] && validStep(ROUTE[stage], saved?.route?.step) ? saved.route.step : 0;
+  // Capture first-install status before settings, a new profile or login can
+  // be written. Explicit unfinished checkpoints take precedence on relaunch.
+  const tourStep = stage === ROUTE.length && Number.isInteger(saved?.tour) &&
+    saved.tour >= 0 && saved.tour <= tour.steps.length ? saved.tour : 0;
+  // Saves waiting at the retired quiz have already finished the entire tour.
+  const finishedTour = current?.required === true && tourStep === tour.steps.length;
+  const required = !platform.web && !finishedTour && (current?.required === true ||
+    (!saved && !platform.read('yuyue.onboarding.v1', null) && !app.account.legacy &&
+      !app.account.user && !platform.read('yuyue.settings', null)));
   app.guideState = {
+    required, tour:tourStep, graduated:finishedTour || (!required && current?.graduated===true),
+    skipped:!required && current?.skipped===true && tourStep<tour.steps.length,
     seen: !!saved, courtPracticeVersion:1, steps, electiveDone, last: saved?.last, route: { stage, step },
     started: !!saved?.started || stage > 0 || step > 0,
     matchComplete: stage === ROUTE.length && current?.matchComplete === true,
     movementChosen: !!current?.movementChosen || !!previous && (stage > 0 || step > 0),
   };
   const write = () => platform.write(KEY, app.guideState);
+  if (finishedTour || (required && !saved)) write();
+  tour.install(app, write, cue, () => finishIntro(false));
   const markSeen = () => {
     if (!app.guideState.seen) { app.guideState.seen = true; write(); }
   };
@@ -54,6 +68,51 @@ function install(app, platform) {
   function fromHome(name) {
     app.show('menu');
     cue(name);
+  }
+  function finishIntro(skipped) {
+    app.telemetry?.event('tutorial_end',{skipped,stage:app.guideState.route.stage,tour:app.guideState.tour});
+    Object.assign(app.guideState, { required:false, seen:true, skipped, graduated:!skipped });
+    write();
+    if (app.inGame()) app.startAttract(app.onboardingVenue);
+    app.leaveOnboarding();
+    if (!skipped) platform.toast('新手教程已完成！');
+    const invite = app.guideInvite;
+    app.guideInvite = null;
+    if (invite?.room) app.invite(invite.room);
+    else if (invite?.booking) app.bookings.enter('mine');
+  }
+  app.bypassOnboardingForInvite = function () {
+    if (!this.guideState.required) return;
+    Object.assign(this.guideState, { required: false, seen: true, skipped: true, graduated: false });
+    write();
+    if (this.guideCue) this.guideCue = null;
+    this.onboardingPending = false;
+  };
+  app.syncGuideWithSave = function (save) {
+    if (!this.guideState.required) return;
+    const p = save?.profile;
+    const hasProgress = (p?.battles?.total > 0) ||
+      Object.keys(p?.stages || {}).length > 0 ||
+      Object.values(p?.tournament?.records || {}).some(r => r?.played > 0) ||
+      Object.values(p?.aiChallenges?.wins || {}).some(v => Object.values(v || {}).some(n => n > 0));
+    if (!hasProgress) return;
+    Object.assign(this.guideState, { required: false, seen: true, graduated: true, skipped: false });
+    write();
+    if (this.guideCue) this.guideCue = null;
+    this.onboardingPending = false;
+  };
+  app.requestSkipOnboarding = function () {
+    if (!this.guideState.required || this.ui.activeDialog) return;
+    this.ui.openDialog({
+      title:'确定跳过新手教程？', icon:'book', bodyHeight:52,
+      body:'建议先完成教程，练好移动、击球和技能搭配再开赛。跳过后，随时可以从大厅继续学习。',
+      cancel:'继续教程', action:'确认跳过', preferCancel:true,
+      submit:() => { if (this.guideState.required) finishIntro(true); },
+    });
+  };
+  function nextGuideTab() {
+    if (app.guideState.route.stage < ROUTE.length) return 'route';
+    return app.guideState.required || app.guideState.skipped ? 'tour' : 'match';
   }
 
   app.saveGuideStep = function (id, index) {
@@ -72,13 +131,14 @@ function install(app, platform) {
 
   app.openOnboarding = function (back = 'menu') {
     markSeen();
+    this.telemetry?.event('tutorial_open',{stage:this.guideState.route.stage,required:this.guideState.required});
     this.onboardingBack = back;
     this.guideEntryTrail = (this.pageTrail || ['menu']).slice();
     this.onboardingVenue = this.R.venueId;
     this.guideDestination = 'tournament';
     this.guideAward = '';
     this.guideOpponent=null;
-    this.returnToOnboarding(this.guideState.route.stage === ROUTE.length ? 'match' : 'route');
+    this.returnToOnboarding(nextGuideTab());
   };
   app.returnToOnboarding = function (tab = this.guideTab || 'route') {
     this.guideCue = null;
@@ -86,6 +146,8 @@ function install(app, platform) {
     this.guideTalkAt = -Infinity;
     if (this.inGame()) this.startAttract(VENUE);
     else this.R.setVenue(VENUE);
+    if (this.guideState.required) tab = nextGuideTab();
+    if (tab === 'tour') return this.resumeTour();
     this.guideTab = tab;
     if (tab==='match') for(const id of this.guideRivals())this.ui.YY.CharacterSprites?.load(id,['portrait']);
     if (tab==='route' && ROUTE[this.guideState.route.stage]?.id==='longRacket')this.ui.YY.CharacterSprites?.load('dingding',['portrait']);
@@ -93,6 +155,7 @@ function install(app, platform) {
     this.show('courtGuide');
   };
   app.leaveOnboarding = function () {
+    if (this.guideState.required) return this.returnToOnboarding();
     this.guideCue = null;
     if (this.onboardingVenue) this.R.setVenue(this.onboardingVenue);
     this.pageTrail = (this.guideEntryTrail || ['menu']).slice();
@@ -117,7 +180,7 @@ function install(app, platform) {
     this.guideAward = awards[0]?.name || '';
     write();
     if(stage===ROUTE.length)this.guideOpponent=null;
-    this.returnToOnboarding(stage === ROUTE.length ? 'match' : 'route');
+    this.returnToOnboarding(nextGuideTab());
     if (ROUTE[stage]?.id === 'loadout') this.resumeOnboarding();
   };
   app.finishGuideMatch = function () {
@@ -127,6 +190,7 @@ function install(app, platform) {
   };
   app.replayOnboarding = function () {
     this.guideState.route = { stage: 0, step: 0 };
+    this.guideState.tour = 0;
     this.guideState.matchComplete = false;
     this.guideState.movementChosen = false;
     this.guideAward = '';
@@ -169,7 +233,7 @@ function install(app, platform) {
   app.offerOnboarding = function () {
     if (!this.onboardingPending || this.screen !== 'menu' || this.ui.isPortrait) return;
     this.onboardingPending = false;
-    if (this.guideState.seen || platform.read('yuyue.onboarding.v1', null) || this.account.legacy || this.account.user || platform.read('yuyue.settings', null)) return;
+    if (!this.guideState.required && (this.guideState.seen || platform.read('yuyue.onboarding.v1', null) || this.account.legacy || this.account.user || platform.read('yuyue.settings', null))) return;
     cue('welcome');
   };
   app.endGuideCue = function () {
@@ -183,12 +247,17 @@ function install(app, platform) {
     const a = this, u = a.ui, Y = u.YY;
     const next = name => () => cue(name);
     const keepKit = () => { u.closeKitPicker(); a.finishOnboardingLesson(); };
-    const retain = { label: '保留原搭配', act: keepKit };
+    const retain = a.guideState.required && a.guideCue !== 'saveKit' ? null : { label: '保留原搭配', act: keepKit };
     if (u.info && u.picker && ['fit', 'saveKit'].includes(a.guideCue)) {
       return { ids: ['skill-info-close'], quiet: true, title: '看完招式图鉴，点关闭回到搭配。' };
     }
     switch (a.guideCue) {
+      case 'tour': return a.tourNote();
       case 'welcome':
+        if (a.guideState.required) return { ids:['onboarding-open'],
+          title:a.guideState.started?'接着上次练':'我是毛毛教练！',
+          text:a.guideState.started?'点「继续教程」，从上次的步骤接着练。熟悉操作后再开赛，会更容易接住来球。':'先打 3 分试试手感，或点「新手教程」跟我练移动和击球。',
+          footer:a.guideInvite?'邀请已保留':'进度自动保存' };
         return { ids: ['onboarding-open'], title: '初次见面，我是毛毛！', text: '右侧可参加锦标赛，左侧点球友配招。跟我点开「新手教程」练移动和击球吧！',
           loose: true, alternate: { label: '稍后再学', act: () => a.endGuideCue() } };
       case 'settingsDoor':

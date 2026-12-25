@@ -15,15 +15,16 @@
       p: m.players.map((p) => [
         r3(p.x), r3(p.y), r3(p.vx), r3(p.vy), p.onGround ? 1 : 0, Math.round(p.stamina),
         p.swing ? [r3(p.swing.t), KIND.indexOf(p.swing.kind), p.swing.dur, p.swing.serve ? 1 : 0,
-          p.swing.contact ? [r3(p.swing.contact.x), r3(p.swing.contact.y), r3(p.swing.contact.t)] : null, p.swing.style || 0, p.swing.fromStyle || 0, p.swing.fromDur || 0, p.swing.q ?? null,p.swing.btn||null,...(p.swing.rewritten?[1]:[])] : 0,
+          p.swing.contact ? [r3(p.swing.contact.x), r3(p.swing.contact.y), r3(p.swing.contact.t),...(p.swing.contact.force!=null?[r3(p.swing.contact.force)]:[])] : null, p.swing.style || 0, p.swing.fromStyle || 0, p.swing.fromDur || 0, p.swing.q ?? null,p.swing.btn||null,...(p.swing.rewritten?[1]:[])] : 0,
         r3(p.runPhase), r3(p.flash), r3(p.land),
         p.motion ? [p.motion.speed, p.motion.accel, p.motion.air, p.motion.land, p.motion.split, p.motion.lateral || 0, p.motion.bank || 0,...(p.motion.scissor!=null?[p.motion.scissor]:[])].map(r3) : null,
       ]),
       stamina: m.players.map(p=>[r3(Math.max(0,p.stamDelay)),p.shotQueue3D ? [p.shotQueue3D.btn,r3(p.shotQueue3D.until)] : null]),
+      ...(m.courtMode!=='3d'&&m.phase==='rally'?{sideReady:m.players.map(p=>YY.sideContactPrompt(m,p)?1:0)}:{}),
       s: [r3(m.shuttle.x), r3(m.shuttle.y), r3(m.shuttle.vx), r3(m.shuttle.vy), m.shuttle.live ? 1 : 0, m.shuttle.held ? 1 : 0, r3(m.shuttle.speed || 0), m.shuttle.lastHitter, m.shuttle.netHit ? 1 : 0, m.shuttle.crossedNet ? 1 : 0, m.shuttle.shot || 0, m.shuttle.isServe ? 1 : 0],
       lm: m.landMark ? [r3(m.landMark.x), m.landMark.inB ? 1 : 0, r3(m.landMark.t)] : 0,
       pl: m.pred && m.shuttle.live && !m.pred.hidden ? r3(m.pred.landX) : null, // 技能藏起的落点，好友端也看不到
-      fx: [m.players.map(p => [Math.round(p.energy || 0), ...buffOf(p)]), r3(m.slowT || 0), m.slowFor ?? -1, m.shuttle.fire ? 1 : 0, r3(m.shuttle.feint || 0), m.shuttle.meteor ? 1 : 0, m.skillsOn ? 1 : 0],
+      fx: [m.players.map(p => [r3(p.energy || 0), ...buffOf(p)]), r3(m.slowT || 0), m.slowFor ?? -1, m.shuttle.fire ? 1 : 0, r3(m.shuttle.feint || 0), m.shuttle.meteor ? 1 : 0, m.skillsOn ? 1 : 0],
       k: YY.skPack ? YY.skPack(m) : 0,
       ev: events,
       // Full precision local-player state for visual prediction; never accepted from clients.

@@ -2,6 +2,22 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadGame}=require('./wechat-test-harness');
 const {KEY,ROUTE}=require('../minigame/src/onboarding');
+const {steps}=require('../minigame/src/guide-tour');
+function tour(h) {
+  const a=h.app;
+  for (const [screen,id] of steps.slice(a.guideState.tour)) {
+    checkButtons(h);
+    assert.equal(a.screen,screen);
+    assert.deepEqual(Array.from(a.ui.buttons,b=>b.id),[id,a.guideState.required?'guide-skip':'guide-focus-alt']);
+    h.click(id);
+    if (a.guideState.tour<steps.length) assert.equal(a.net.status,'closed');
+  }
+  assert.equal(a.guideState.required,false);
+  assert.equal(a.guideState.graduated,true);
+  assert.equal(a.guideState.tour,steps.length);
+  assert.ok(!a.guideCue);
+  assert.ok(!h.texts.some(t=>t.includes('入门小测')));
+}
 
 function press(h,key,dx=0,dy=0){
   const b=h.app.ui.controls.find(c=>c.action===key);
@@ -68,22 +84,25 @@ test('first launch points at the real home button, then settings; background, ex
   play(h,p=>p.step==='left');assert.deepEqual(JSON.parse(storage.get(KEY)).route,{stage:0,step:1});
   h.events.Hide();h.events.Show({});assert.equal(h.app.screen,'pause');h.click('resume');
   assert.equal(h.app.practice.step,'left');h.app.togglePause();h.click('quit');
-  assert.equal(h.app.screen,'courtGuide');h.click('guide-skip');assert.equal(h.app.screen,'menu');
+  assert.equal(h.app.screen,'courtGuide');assert.ok(!h.app.ui.buttons.some(b=>['back','guide-tab-advanced'].includes(b.id)));
+  h.click('guide-skip');h.click('dialog-cancel');assert.equal(h.app.guideState.route.step,1);
+  h.app.leaveOnboarding();assert.equal(h.app.screen,'courtGuide');
   const again=loadGame({storage,firstVisit:true});t.after(()=>again.app.destroy());assert.equal(again.app.screen,'menu');
-  assert.ok(again.texts.includes('继续教程'));assert.ok(!again.app.guideCue);
-  again.click('settings');again.click('help');again.click('onboarding-help');again.click('guide-start');assert.equal(again.app.practice.step,'left');
+  assert.ok(again.texts.includes('继续教程'));assert.equal(again.app.guideCue,'welcome');
+  again.click('onboarding-open');again.click('guide-start');assert.equal(again.app.practice.step,'left');
   play(again);assert.ok(again.YY.Journey.data.lessons.move);assert.equal(again.app.screen,'courtGuide');
   assert.deepEqual(JSON.parse(storage.get(KEY)).route,{stage:1,step:0});
-  assert.equal(again.app.guideAward,'第一步');again.click('back');assert.equal(again.app.screen,'help');
-  again.click('back');assert.equal(again.app.screen,'settings');
+  assert.equal(again.app.guideAward,'第一步');assert.equal(again.app.guideState.required,true);
 });
-test('portrait, dismissing the first hint, previous saves and room invitations keep predictable startup paths',t=>{
+test('new players keep their tutorial choice on rotation, returning or receiving invites; old saves are exempt',t=>{
   const h=loadGame({firstVisit:true,width:390,height:844});t.after(()=>h.app.destroy());
-  assert.equal(h.app.screen,'menu');assert.ok(!h.app.guideCue);assert.ok(!h.storage.has(KEY));
-  h.resize(844,390);assert.equal(h.app.guideCue,'welcome');
-  h.click('guide-focus-alt');
+  assert.equal(h.app.screen,'menu');assert.ok(!h.app.guideCue);assert.equal(JSON.parse(h.storage.get(KEY)).required,true);
+  h.resize(844,390);assert.equal(h.app.guideCue,'welcome');h.app.ui.draw();
+  assert.deepEqual(Array.from(h.app.ui.buttons,b=>b.id),['onboarding-open','guide-warmup','guide-skip']);
+  h.app.startQuick();h.app.startLocal();assert.equal(h.app.startStage,undefined);h.app.startTraining();
+  assert.equal(h.app.mode,'attract');
   const skipped=loadGame({firstVisit:true,storage:h.storage});t.after(()=>skipped.app.destroy());
-  assert.equal(skipped.app.screen,'menu');assert.ok(!skipped.app.guideCue);skipped.click('onboarding-open');assert.equal(skipped.app.screen,'courtGuide');
+  assert.equal(skipped.app.screen,'menu');assert.equal(skipped.app.guideCue,"welcome");skipped.click('onboarding-open');assert.equal(skipped.app.screen,'courtGuide');
   for(const [key,value] of [['yuyue.sixteen.profile','{}'],['yuyue.onboarding.v1','"entries"'],['yuyue.settings','{}'],['yuyue.courtGuide.v2','{"seen":true,"last":"move","steps":{"move":1},"route":{"stage":3,"step":0}}']]){
     const old=loadGame({firstVisit:true,storage:new Map([[key,value]])});t.after(()=>old.app.destroy());
     assert.equal(old.app.screen,'menu');assert.ok(!old.app.guideCue);old.click('onboarding-open');
@@ -94,24 +113,77 @@ test('portrait, dismissing the first hint, previous saves and room invitations k
     }
   }
   const invited=loadGame({firstVisit:true,wxOverrides:{getLaunchOptionsSync:()=>({query:{room:'QXRX'}})}});t.after(()=>invited.app.destroy());
-  assert.equal(invited.app.screen,'lobby');assert.ok(!invited.app.guideCue);assert.ok(!invited.storage.has(KEY));
+  assert.equal(invited.app.screen,'lobby');assert.equal(invited.app.guideState.required,false);assert.equal(invited.app.guideState.skipped,true);
   const wake=loadGame({firstVisit:true});t.after(()=>wake.app.destroy());
   wake.click('onboarding-open');wake.click('guide-start');wake.events.Hide();wake.events.Show({query:{room:'QXRX'}});
-  assert.equal(wake.app.screen,'lobby');assert.ok(!wake.app.guideCue);
+  assert.equal(wake.app.screen,'lobby');assert.equal(wake.app.guideState.required,false);
 });
 function checkButtons(h){
   const u=h.app.ui;u.draw();
   for(const button of u.buttons){
     assert.ok(button.w>0&&button.h>0&&button.x>=0&&button.x+button.w<=u.W+.01&&button.y>=0&&button.y+button.h<=u.H+.01,button.id);
+    if(button.id==='dialog-scrim'&&button.disabled)continue; // The backdrop covers the entire viewport.
     assert.ok(button.x+button.w<=u.capL+.01||button.y>=u.capB,button.id+' overlaps the WeChat capsule');
   }
 }
+test('skipping from the welcome note or lesson sheet requires explicit confirmation and survives relaunch',t=>{
+  for (const [width,height,open] of [[568,320,false],[844,390,true],[1024,768,false]]) {
+    const h=loadGame({firstVisit:true,width,height,safe:true}),a=h.app;t.after(()=>a.destroy());
+    if(open)h.click('onboarding-open');
+    checkButtons(h);
+    const before=h.storage.get(KEY);
+    h.click('guide-skip');checkButtons(h);
+    assert.match(a.ui.activeDialog.body,/建议先完成教程/);
+    assert.equal(a.ui.activeDialog.cancel,'继续教程');assert.equal(a.ui.activeDialog.action,'确认跳过');
+    assert.deepEqual(Array.from(a.ui.buttons,b=>b.id),['dialog-scrim','dialog-cancel','dialog-submit']);
+    h.click('dialog-cancel');assert.equal(h.storage.get(KEY),before);
+    assert.equal(a.screen,open?'courtGuide':'menu');assert.ok(a.guideState.required);
+    if(!open)assert.equal(a.guideCue,'welcome');
+    h.click('guide-skip');h.click('dialog-submit');
+    assert.equal(a.screen,'menu');assert.ok(!a.guideCue);assert.ok(!a.ui.activeDialog);
+    const saved=JSON.parse(h.storage.get(KEY));
+    assert.ok(saved.seen&&saved.skipped&&!saved.required&&!saved.graduated);
+    assert.deepEqual(saved.route,{stage:0,step:0});
+    assert.equal(Object.keys(h.YY.Journey.data.lessons).length,0);
+    h.click('battle');h.click('ai');assert.equal(a.screen,'ai');
+    const again=loadGame({storage:h.storage,firstVisit:true});t.after(()=>again.app.destroy());
+    assert.ok(!again.app.guideCue);assert.equal(again.app.guideState.required,false);
+    again.click('onboarding-open');again.click('guide-start');assert.equal(again.app.guideCue,'settingsDoor');
+  }
+});
+test('skip from practice pause keeps the last real checkpoint and clears the training session',t=>{
+  const h=loadGame({firstVisit:true}),a=h.app;t.after(()=>a.destroy());
+  openMove(h);play(h,p=>p.step==='left');
+  a.togglePause();h.click('guide-skip');h.click('dialog-cancel');
+  assert.equal(a.screen,'pause');assert.equal(a.practice.step,'left');assert.ok(a.paused);
+  h.click('guide-skip');h.click('dialog-submit');
+  assert.equal(a.screen,'menu');assert.equal(a.mode,'attract');assert.ok(!a.paused&&!a.practice&&!a.academy);
+  assert.deepEqual(JSON.parse(h.storage.get(KEY)).route,{stage:0,step:1});
+  assert.ok(!h.YY.Journey.data.lessons.move);
+  h.click('onboarding-open');h.click('guide-start');assert.equal(a.practice.step,'left');
+});
+test('invitations enter lobby or bookings directly and a bypassed tour can be resumed voluntarily',t=>{
+  for(const query of [{room:'QXRX'},{booking:'1'}]){
+    const storage=new Map([[KEY,JSON.stringify({required:true,started:true,route:{stage:ROUTE.length,step:0}})]]);
+    const h=loadGame({storage,wxOverrides:{getLaunchOptionsSync:()=>({query})}}),a=h.app;t.after(()=>a.destroy());
+    assert.equal(a.screen,query.room?'lobby':'bookings');
+    assert.equal(a.guideState.required,false);
+    assert.equal(a.guideState.skipped,true);
+    if(query.booking)assert.equal(a.bookings.tab,'mine');
+    const again=loadGame({storage,firstVisit:true});t.after(()=>again.app.destroy());
+    assert.equal(again.app.screen,'menu');assert.ok(!again.app.guideCue);
+    again.click('onboarding-open');assert.equal(again.app.guideState.tour,0);
+    again.click('guide-focus-alt');assert.equal(again.app.guideTab,'match');
+    again.click('back');again.click('onboarding-open');tour(again);
+    assert.equal(again.app.screen,'menu');assert.equal(JSON.parse(storage.get(KEY)).skipped,false);
+  }
+});
 test('each directory entry opens its real screen and returns on small landscape, phone and tablet',t=>{
   for(const [width,height] of [[568,320],[844,390],[1024,768]]){
-    const h=loadGame({firstVisit:true,width,height,safe:true}),a=h.app;t.after(()=>a.destroy());
+    const h=loadGame({width,height,safe:true,storage:new Map([[KEY,'{"seen":true,"route":{"stage":0,"step":0}}']])}),a=h.app;t.after(()=>a.destroy());
     checkButtons(h);h.click('onboarding-open');
     for(const tab of ['route','advanced','directory']){h.click('guide-tab-'+tab);checkButtons(h);}
-    for(const id of ['tournament','battle','story','friend','academy','practice','team','gear','account']){
+    for(const id of ['tournament','battle','friend','academy','practice','team','gear','account']){
       h.click('guide-module-'+id);assert.equal(a.guideDestination,id);
       h.click('guide-visit');assert.equal(a.screen,id);
       h.click('back');assert.equal(a.screen,'courtGuide');assert.equal(a.guideTab,'directory');
@@ -158,8 +230,8 @@ test('both real movement and shot schemes teach a legal serve, five distinct str
     assert.deepEqual(Array.from(h.YY.Profile.kit(me)),stick?before:[other,before[1]]);
     assert.equal(a.screen,'courtGuide');assert.equal(a.guideState.route.stage,4);
     h.click('guide-start');assert.equal(a.academy.id,'longRacket');play(h);
-    assert.equal(a.guideTab,'match');assert.equal(a.guideState.route.stage,ROUTE.length);
-    h.click('back');assert.equal(a.screen,'menu');h.click('onboarding-open');assert.equal(a.guideTab,'match');
+    assert.equal(a.guideCue,'tour');assert.equal(a.guideState.route.stage,ROUTE.length);
+    tour(h);assert.equal(a.screen,'menu');h.click('onboarding-open');assert.equal(a.guideTab,'match');
     assert.ok(a.ui.buttons.find(b=>b.id==='guide-play-match').disabled);
     h.click('guide-rival-canglan');h.click('guide-play-match');assert.equal(a.mode,'ai');assert.equal(a.level,'easy');assert.equal(h.YY.cleanCourtMode(a.match.courtMode),'2d');
     assert.deepEqual(Array.from(a.match.battleMeta.chars),[me,'canglan']);
@@ -208,7 +280,7 @@ test('guided notes leave real choices uncovered across safe areas, empty loadout
   }
 });
 test('optional lessons and equipment can be revisited and quick duel uses both real lobby entrances',t=>{
-  const h=loadGame({firstVisit:true}),a=h.app;t.after(()=>a.destroy());
+  const h=loadGame({storage:new Map([[KEY,'{"seen":true,"route":{"stage":0,"step":0}}']])}),a=h.app;t.after(()=>a.destroy());
   h.click('onboarding-open');h.click('guide-tab-advanced');
   for(const id of ['stamina','timing','placement']){
     enterElective(h,id);play(h,p=>p.ok===1);
@@ -448,4 +520,30 @@ test('leaving between equipment swaps restores the pair with a fresh baseline on
   again.click('onboarding-open');again.click('guide-tab-advanced');enterElective(again,'gear');
   assert.equal(again.app.practice.ok,2);assert.equal(again.app.practice.gearDrill.pair.cat,'string');
   assert.equal(again.app.guideState.electiveDone.gear,false);
+});
+
+test('tour resumes on phones and tablets, while invitations enter lobby directly without losing tour progress',t=>{
+  for (const [width,height] of [[568,320],[844,390],[932,430],[1024,768]]) {
+    const storage=new Map([[KEY,JSON.stringify({required:true,route:{stage:ROUTE.length,step:0}})]]);
+    const h=loadGame({storage,width,height,safe:true});t.after(()=>h.app.destroy());
+    h.click('onboarding-open');h.click('battle');h.click('ai');
+    const invited=loadGame({storage,width,height,safe:true,wxOverrides:{getLaunchOptionsSync:()=>({query:{room:'QXRX'}})}});t.after(()=>invited.app.destroy());
+    assert.equal(invited.app.screen,'lobby');assert.equal(invited.app.guideState.tour,2);
+    invited.app.net.close(); invited.app.show('menu');
+    invited.click('onboarding-open');assert.equal(invited.app.guideState.tour,2);
+    tour(invited);assert.equal(invited.app.screen,'menu');
+    const veteran=loadGame({storage,firstVisit:true});t.after(()=>veteran.app.destroy());
+    assert.ok(!veteran.app.guideCue);veteran.click('battle');assert.equal(veteran.app.screen,'battle');
+  }
+});
+
+test('old quiz saves graduate on launch, including a booking notification',t=>{
+  for(const check of [0,1,2]){
+    const storage=new Map([[KEY,JSON.stringify({required:true,started:true,route:{stage:ROUTE.length,step:0},tour:steps.length,check})]]);
+    const h=loadGame({storage,wxOverrides:{getLaunchOptionsSync:()=>({query:check?{booking:'1'}:{}})}});t.after(()=>h.app.destroy());
+    assert.equal(h.app.screen,check?'bookings':'menu');assert.ok(!h.app.guideCue);
+    if(check)assert.equal(h.app.bookings.tab,'mine');
+    const state=JSON.parse(storage.get(KEY));
+    assert.equal(state.required,false);assert.equal(state.graduated,true);assert.ok(!('check' in state));
+  }
 });

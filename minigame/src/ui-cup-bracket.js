@@ -43,15 +43,18 @@ function tree(ui,run,view,area,C){
   function wire(x1,y1,x2,y2,highlight,d){
     const elbow=x1+(x2-x1)*.5;
     g.beginPath();g.moveTo(x1,y1);g.lineTo(elbow,y1);g.lineTo(elbow,y2);g.lineTo(x2,y2);
-    g.strokeStyle=highlight?ui.alpha(C.gold,.6+.36*progress):'rgba(120,152,178,.5)';g.lineWidth=highlight?2:1.1;g.stroke();
+    g.strokeStyle=highlight?ui.alpha(C.gold,.68+.32*progress):'rgba(120,152,178,.46)';g.lineWidth=highlight?2.1:1.1;g.stroke();
+    const still=!!ui.P.web?.reducedMotion?.();
     const p=(sweep-d*.17)/.45;
-    if(p<=0||p>=1)return;
-    const horizontal=Math.abs(elbow-x1),vertical=Math.abs(y2-y1),distance=p*(2*horizontal+vertical);
+    const pulse=p>0&&p<1?p:(highlight&&!still?((ui.now*.55+d*.22)%1):null);
+    if(pulse==null)return;
+    const horizontal=Math.abs(elbow-x1),vertical=Math.abs(y2-y1),distance=pulse*(2*horizontal+vertical);
     let px=elbow,py=y1;
     if(distance<horizontal)px=x1+Math.sign(x2-x1)*distance;
     else if(distance<horizontal+vertical)py=y1+Math.sign(y2-y1)*(distance-horizontal);
     else{py=y2;px=elbow+Math.sign(x2-x1)*(distance-horizontal-vertical);}
-    ui.circle(px,py,highlight?2.8:1.9,highlight?C.goldHi:C.cyan);
+    if(highlight)ui.circle(px,py,5,ui.alpha(C.goldHi,.22));
+    ui.circle(px,py,highlight?2.6:1.9,highlight?C.goldHi:C.cyan);
   }
   function select(d,i){
     const b=ui.bracketPick;
@@ -123,14 +126,17 @@ function tree(ui,run,view,area,C){
   const cy=mid,ch=104,by=cy-ch/2;
   const finalSelected=ui.bracketPick?.depth===depth;
   // 决赛框：冠军已定时点亮奖杯与金边，未定时保持暗色，状态一眼可辨
-  ui.rect(center-finalW/2+1,by+4,finalW,ch,'rgba(2,6,14,.34)',6);
-  ui.rect(center-finalW/2,by,finalW,ch,champ?'#243a4c':'#1b2e40',6,finalSelected?C.cyan:ui.alpha(champ?C.gold:col,champ?.9:.6),finalSelected?1.8:1.2);
+  ui.rect(center-finalW/2+2,by+5,finalW,ch,'rgba(2,6,14,.42)',8);
+  const fBg=ui.grad(center-finalW/2,by,center+finalW/2,by+ch,champ?[[0,'#374854'],[.5,'#213649'],[1,'#112132']]:[[0,'#21384d'],[1,'#112132']]);
+  ui.rect(center-finalW/2,by,finalW,ch,fBg,8,finalSelected?C.cyan:ui.alpha(champ?C.goldHi:col,champ?.95:.68),finalSelected?1.9:1.35);
+  ui.rect(center-finalW/2+10,by+1,finalW-20,2,ui.grad(center-finalW/2+10,0,center+finalW/2-10,0,[[0,'rgba(255,255,255,0)'],[.5,ui.alpha(champ?C.goldHi:col,.82)],[1,'rgba(255,255,255,0)']]),1);
+  ui.inkTicks(center-finalW/2+4,by+4,finalW-8,ch-8,ui.alpha(champ?C.goldHi:col,champ?.52:.28),5,2);
   if(champ){
-    const halo=g.createRadialGradient(center,by+25,0,center,by+25,34);
-    halo.addColorStop(0,ui.alpha(C.gold,.3));halo.addColorStop(1,ui.alpha(C.gold,0));
-    g.fillStyle=halo;g.fillRect(center-finalW/2,by,finalW,54);
+    const halo=g.createRadialGradient(center,by+26,0,center,by+26,38);
+    halo.addColorStop(0,ui.alpha(C.gold,.36));halo.addColorStop(1,ui.alpha(C.gold,0));
+    g.fillStyle=halo;g.fillRect(center-finalW/2,by,finalW,58);
   }
-  trophy(ui,run.series,center,by+25,34,!!champ);
+  trophy(ui,run.series,center,by+26,36,!!champ);
   const names=[final.a,final.b];
   names.forEach((id,i)=>{
     const name=id?Y.Tournament.playerName(run,id):(i?'右区胜者':'左区胜者');

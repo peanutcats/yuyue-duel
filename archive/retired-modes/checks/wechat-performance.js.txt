@@ -1,0 +1,19 @@
+test('story art is built only when displayed and unlocked CGs outside the scroll view stay lazy', t => {
+  const h = loadGame(), a = h.app, y = h.YY;
+  t.after(() => a.destroy());
+  const built = art => Object.values(Object.getOwnPropertyDescriptors(art)).filter(entry => entry.value).length;
+  assert.ok(built(y.STORY_ART) <= 1);
+  assert.equal(built(y.STORY_CGS), 0);
+  y.Profile.d.campaign.gallery = Object.keys(y.STORY_CGS);
+  a.journalTab = 'gallery'; a.show('journal'); h.frames();
+  const loaded = built(y.STORY_CGS);
+  assert.ok(loaded > 0 && loaded < Object.keys(y.STORY_CGS).length);
+  const canvases = h.canvases.length;
+  h.frames(20);
+  assert.equal(h.canvases.length, canvases);
+  const region = a.ui.regions.find(r => r.id === 'cg-gallery');
+  a.ui.scroll['cg-gallery'] = region.max; h.frames(2);
+  assert.ok(built(y.STORY_CGS) > loaded);
+  assert.ok(a.ui.storyImages.size <= 12);
+});
+

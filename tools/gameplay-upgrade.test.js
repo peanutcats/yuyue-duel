@@ -165,6 +165,7 @@ function bridge(h, rooms) {
 
 test('two native clients can select, confirm, cancel, start without skills and change characters for the next round', () => {
   const a = loadGame(), b = loadGame(); let time = 100;
+  for (const id of ['xiaohong', 'ranran', 'ruibao']) { a.YY.Profile.unlock('char', id); b.YY.Profile.unlock('char', id); }
   const r = new Rooms({ clock: () => time }), wa = bridge(a, r), wb = bridge(b, r);
   r.create(wa, { char: 'xiaohong' }); r.join(wb, { room: a.app.net.code, char: 'ranran' });
   const room = wa.slot.room;

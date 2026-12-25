@@ -79,7 +79,7 @@ function webClient(rooms) {
   };
 }
 
-for (const mode of ['2d', '3d']) test(`web ${mode}: ready UI, mirrored input, result and retry`, async t => {
+for (const mode of ['2d']) test(`web ${mode}: ready UI, mirrored input, result and retry`, async t => {
   let now = .1;
   const rooms = new Rooms({ clock: () => now }), a = webClient(rooms), b = webClient(rooms);
   t.after(() => { a.close(); b.close(); });
@@ -131,7 +131,7 @@ test('browser and WeChat share a public queue, rules, snapshots and mirrored con
     return { onOpen: fn => ws.addEventListener('open', fn), onMessage: fn => ws.addEventListener('message', fn), onClose: fn => ws.addEventListener('close', fn), onError: fn => ws.addEventListener('error', fn),
       send({ data, success }) { ws.send(data); success?.(); }, close() { ws.close(); } };
   };
-  for (const a of [web.app, wx.app]) { a.settings.courtMode = '3d'; a.settings.target = 15; a.settings.skills = true; }
+  for (const a of [web.app, wx.app]) { a.settings.courtMode = '2d'; a.settings.target = 15; a.settings.skills = true; }
   await web.app.startMatchmaking(); await wx.app.startMatchmaking(); await drain();
   assert.equal(web.app.net.code, wx.app.net.code);
   web.click('match-accept'); wx.app.roomReady(); await drain();
@@ -139,7 +139,7 @@ test('browser and WeChat share a public queue, rules, snapshots and mirrored con
   assert.equal(web.app.mode, 'online'); assert.equal(wx.app.mode, 'online'); assert.equal(web.app.matchId, wx.app.matchId);
   assert.equal(web.app.view.opt.target, 15); assert.equal(wx.app.view.opt.target, 15);
   const room = rooms.rooms.get(wx.app.net.code), ctrl = wx.app.ctrlFor[1];
-  ctrl.touchDir = 1; wx.app.sendInput(); assert.equal(room.players[1].strafe, -1);
+  ctrl.touchDir = 1; wx.app.sendInput(); assert.equal(room.players[1].move, 1);
   wx.app.net.disconnected(); wx.advance(800); now += .8; wx.frames(); await drain();
   assert.equal(wx.app.net.status, 'connected'); assert.equal(wx.app.net.matchId, web.app.net.matchId); assert.equal(wx.app.R.mirror, true);
 });

@@ -2,10 +2,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{loadGame}=require('./wechat-test-harness');
 const plain=x=>JSON.parse(JSON.stringify(x));
 function settled(h,won=true){const a=h.app,m=a.match;m.score=won?[7,3]:[3,7];m.winner=won?0:1;m.phase='over';a.handleEvent({type:'over',winner:m.winner},m);return a.recordAIResult(m);}
-test('native 2D tiers are isolated from shared constants, 3D and story and never change player physics',()=>{
+test('native 2D tiers work with legacy settings and never change player physics or shared constants',()=>{
  const h=loadGame(),a=h.app,Y=h.YY,original=plain(Y.AI_LEVELS),skills=plain(Y.AI_SKILL_LEVELS);assert.equal(a.quick.level,'easy');
  for(const level of['easy','normal','hard','nightmare']){a.startAI(level,{opp:'xiaohong'});const ai=a.ais[0];assert.equal(ai.nativeTier.name,a.ai2dTiers[level].name);assert.equal(a.match.players[1].st.move,Y.buildStats({char:'xiaohong',...Y.recommendedGear('xiaohong')}).move);}
- a.settings.courtMode='3d';a.startAI('easy',{opp:'xiaohong'});assert.equal(a.ais[0].nativeTier,undefined);assert.equal(a.ais[0].L.react,original.easy.react);assert.deepEqual(plain(Y.AI_LEVELS),original);assert.deepEqual(plain(Y.AI_SKILL_LEVELS),skills);a.destroy();
+ a.settings.courtMode='3d';a.startAI('easy',{opp:'xiaohong'});assert.equal(a.ais[0].nativeTier.name,a.ai2dTiers.easy.name);assert.deepEqual(plain(Y.AI_LEVELS),original);assert.deepEqual(plain(Y.AI_SKILL_LEVELS),skills);a.destroy();
 });
 test('easy uses no attack/jump inputs and the skill gate also constrains special-character shortcuts',()=>{
  const h=loadGame(),a=h.app,Y=h.YY;a.startAI('easy',{opp:'pupil',kit:['dixia','huanzuo']});const ai=a.ais[0],m=a.match,p=ai.p;m.phase='rally';m.shuttle.live=true;m.rally=1;p.energy=100;m.time=20;ai.update(0);

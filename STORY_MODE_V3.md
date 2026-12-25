@@ -49,6 +49,6 @@
 
 `npm test` 覆盖 59 关流程、分支、强制重试、耐久、接力、封存、定格、断点续玩及小游戏输入；核心专项为 `tools/story-expansion.test.js`、`tools/ui-story-skills.test.js`、`tools/story-feeder.test.js` 与 `tools/story-voice.test.js`。
 
-当前自由对战有 20 名角色；故事的角色锁定、特殊对局和技能限制由 `js/story-rules.js` 独立执行。已实现内容应以编排器和运行规则为准，剧本中未开放的番外不等同于可选关卡。
+当前共有 24 名角色。故事中的指定球员仅供该关使用，通关保留羽毛、知识卡、器械和磅数奖励，不授予角色或返还羽印。故事的出场安排、特殊对局和技能限制由 `js/story-rules.js` 独立执行。已实现内容应以编排器和运行规则为准，剧本中未开放的番外不等同于可选关卡。
 
 `STORY_SCRIPT_V3.md` 是构建输入，不能作为普通旧文档删除。修改剧本后运行 `npm run build:story`；修改场景或音效后运行相应导出或微信完整构建，再运行测试。旧故事稿与逐版本验收记录已经清理，当前资源说明见 `assets/story/README.md`。

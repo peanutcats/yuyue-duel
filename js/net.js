@@ -294,7 +294,7 @@
       s: [r3(m.shuttle.x), r3(m.shuttle.y), r3(m.shuttle.vx), r3(m.shuttle.vy), m.shuttle.live ? 1 : 0, m.shuttle.held ? 1 : 0, r3(m.shuttle.speed || 0), m.shuttle.lastHitter, m.shuttle.netHit ? 1 : 0, m.shuttle.crossedNet ? 1 : 0, m.shuttle.shot || 0, m.shuttle.isServe ? 1 : 0],
       lm: m.landMark ? [r3(m.landMark.x), m.landMark.inB ? 1 : 0, r3(m.landMark.t)] : 0,
       pl: m.pred && m.shuttle.live && !m.pred.hidden ? r3(m.pred.landX) : null, // 技能藏起的落点，好友端也看不到
-      fx: [m.players.map(p => [Math.round(p.energy || 0), ...buffOf(p)]), r3(m.slowT || 0), m.slowFor ?? -1, m.shuttle.fire ? 1 : 0, r3(m.shuttle.feint || 0), m.shuttle.meteor ? 1 : 0, m.skillsOn ? 1 : 0],
+      fx: [m.players.map(p => [r3(p.energy || 0), ...buffOf(p)]), r3(m.slowT || 0), m.slowFor ?? -1, m.shuttle.fire ? 1 : 0, r3(m.shuttle.feint || 0), m.shuttle.meteor ? 1 : 0, m.skillsOn ? 1 : 0],
       k: YY.skPack ? YY.skPack(m) : 0,
       ev: events,
       rtt: r3(Net.rtt),
@@ -397,6 +397,7 @@
           contact: sw[4] ? { x: sw[4][0], y: sw[4][1], t: sw[4][2] } : null, style: sw[5] || null, fromStyle: sw[6] || null, fromDur: sw[7] || null, q: sw[8] ?? undefined,btn:sw[9]||null,rewritten:!!sw[10], // 技术动作（旧服务器没有该字段）
         } : null;
         if(p.swing?.contact && sw[4][3]!=null)p.swing.contact.force=sw[4][3];
+        p.sideReady=!!cur.sideReady?.[i];
         p.runPhase = continuous ? L(pa[7], pb[7]) : pc[7]; p.flash = pc[8]; p.land = pc[9];
         p.stamDelay=cur.stamina?.[i]?.[0]||0; const queued=cur.stamina?.[i]?.[1];p.shotQueue3D=Array.isArray(queued)?{btn:queued[0],until:queued[1]}:null;
         p.motion = null;

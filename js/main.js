@@ -791,7 +791,7 @@
       $('btnClearNext').addEventListener('click', () => { A.click(); this.clearNext(); });
       $('btnClearMap').addEventListener('click', () => { A.click(); this.show('story'); });
       $('btnStoryReset').addEventListener('click', () => {
-        if (!confirm('确定要重置故事进度吗？已解锁的角色、装备和图鉴都会清空。')) return;
+        if (!confirm('确定要重置故事进度吗？故事装备和图鉴将重置，已解锁角色会保留。')) return;
         YY.Profile.resetStory(); this.storyChap = null; this.storyStagePick=null; this.renderStory();
       });
     },
@@ -941,7 +941,6 @@
       if(S.difficulty!=='challenge')P.setStars(S.st.id, Math.max(1, stars));
       const rw = S.st.rewards || {};
       const items = [];
-      for (const id of rw.chars || []) items.push({ kind: 'char', id, isNew: P.unlock('char', id) });
       for (const id of rw.gear || []) items.push({ kind: 'gear', id, isNew: P.unlock('gear', id) });
       for (const id of rw.feats || []) items.push({ kind: 'feat', id, isNew: P.unlock('feat', id) });
       for (const id of rw.cards || []) items.push({ kind: 'card', id, isNew: P.unlock('card', id) });
@@ -952,12 +951,11 @@
       $('clearStars').innerHTML = [0, 1, 2].map((k) => `<svg class="${k < Math.max(1, stars) ? 'on' : ''}" style="animation-delay:${0.2 + k * 0.2}s"><use href="#i-star"/></svg>`).join('');
       const html = items.map((it) => {
         let img = '', name = '', sub = '';
-        if (it.kind === 'char') { img = `<img src="${this.charURL(it.id)}" alt="">`; name = YY.charName(it.id); sub = '新角色 · ' + YY.SKILLS[YY.char(it.id).skill].name; }
-        else if (it.kind === 'gear') { const g = YY.gear(it.id); img = `<span class="rw-ic g-${g.cat}"><svg><use href="#${g.cat === 'shoe' ? 'i-bolt' : g.cat === 'string' ? 'i-target' : 'i-racket'}"/></svg></span>`; name = g.name; sub = YY.GEAR_CATS[g.cat] + ' · ' + g.spec; }
+        if (it.kind === 'gear') { const g = YY.gear(it.id); img = `<span class="rw-ic g-${g.cat}"><svg><use href="#${g.cat === 'shoe' ? 'i-bolt' : g.cat === 'string' ? 'i-target' : 'i-racket'}"/></svg></span>`; name = g.name; sub = YY.GEAR_CATS[g.cat] + ' · ' + g.spec; }
         else if (it.kind === 'feat') { img = '<span class="rw-ic"><svg><use href="#i-target"/></svg></span>'; name = '自定义磅数'; sub = '可在装备里调整 20–30 磅'; }
         else { const c = YY.card(it.id); img = `<span class="rw-ic card" style="--cc:${YY.CARD_CATS[c.cat][1]}"><svg><use href="#i-cards"/></svg></span>`; name = '图鉴 · ' + c.title; sub = YY.CARD_CATS[c.cat][0] + '知识'; }
         return `<div class="reward ${it.isNew ? 'new' : ''}">${img}<span><b>${name}</b><small>${sub}</small></span>${it.isNew ? '<em>NEW</em>' : ''}</div>`;
-      }).join('') || '<p class="note">已领取过本关奖励</p>';
+      }).join('') || '<p class="note">故事进度已保存</p>';
       $('clearRewards').innerHTML = html;
       const idx = YY.STAGES.indexOf(S.st);
       this.clearNextId = YY.STAGES[idx + 1] ? YY.STAGES[idx + 1].id : null;
@@ -1124,7 +1122,7 @@
         const b = document.createElement('button');
         b.className = 'char-btn' + (c.id === sel.char ? ' on' : '') + (own ? '' : ' locked');
         b.innerHTML = `<img src="${this.charURL(c.id)}" alt=""><span>${own ? YY.charName(c.id) : '？？？'}</span>` + (own ? '' : '<svg class="lk"><use href="#i-lock"/></svg>');
-        b.title = own ? YY.charName(c.id) : YY.lockText(c.lock);
+        b.title = own ? YY.charName(c.id) : P.charStatus(c.id).text;
         b.addEventListener('click', () => { A.click(); this.teamPeek = c.id; if (own) P.choose('char', c.id); this.renderTeam(); });
         cl.appendChild(b);
       }
@@ -1252,7 +1250,7 @@
         const kit = p?.kit?.act?.length?p.kit.act:(this.mode === 'local' ? this._kit?.[player] : this._kit) || [];
         const id = kit[slot], cost = YY.skillEnergyCost(p,id), energy = p?.energy || 0;
         const board = id === 'fanshe' && YY.skillState(m,p,id);
-        const detail = (p?.cnt?.garden||['tianan','jiaoyan','fanlun','nuoxiang','gaifeng','jiebi','yueliang'].includes(id)) && YY.skillState(m,p,id);
+        const detail = (p?.cnt?.garden||['tianan','jiaoyan','fanlun','nuoxiang','gaifeng','jiebi','yueliang','zhongli','yati'].includes(id)) && YY.skillState(m,p,id);
         if(id==='luchao'){
           const recipe=YY.botanyButtonRecipe(m,p),icon=recipe?.species||id;
           if(el.dataset.plantIcon!==icon){
@@ -1276,7 +1274,8 @@
         el.classList.toggle('recast-ready',!!followUp);el.classList.toggle('ready', ready); el.classList.toggle('energy-low', short);
         el.classList.toggle('portrait-ready',!!YY.SKILLS[id]?.portraitSkill&&ready);
         const state=YY.skillRecastText?.(m,p,id);
-        el.dataset.energy = detail ? detail.label+(detail.maxCharges?' '+detail.charges+'/'+detail.maxCharges:'') : board ? board.label : (prepared||again)&&state ? state : Math.floor(energy) + '/' + cost;
+        const showDetail = detail && (detail.active || !['zhongli','yati'].includes(id) || id==='zhongli' && detail.canAct);
+        el.dataset.energy = showDetail ? detail.label+(detail.maxCharges?' '+detail.charges+'/'+detail.maxCharges:'') : board ? board.label : (prepared||again)&&state ? state : Math.floor(energy) + '/' + cost;
         el.removeAttribute('aria-disabled'); // The button remains enabled to explain why the cast is unavailable.
         el.setAttribute('aria-description', board ? '充能 '+board.charges+'/'+board.maxCharges : prepared?'已准备，使用普通击球键回球':short ? '能量不足，点击查看所需能量' : again ? '可再次释放，无需能量' : '能量充足');
         el.title = board ? YY.SKILLS[id].name : prepared ? '已准备 · '+state : again ? (id==='yueliang'?'再按沿切线出球':id==='yipai'?'再按切换近剪或深剪':'再次释放') : short ? '能量不足 · ' + Math.floor(energy) + '/' + cost : '点按释放';

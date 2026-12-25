@@ -80,7 +80,7 @@ for(const space of[false,true])for(const side of[0,1]){
    const {m,p,o}=arena(space,side),base=arena(space,side),flight={owner:p.idx,at:0,ink:true};
    stroke(m,o,.7,{y,flight});stroke(base.m,base.o,.7,{y});
    assert.equal(flight.ink,false);assert.ok(p.cnt.club.inkBurst);assert.equal(p.cnt.club.inkBurst.y,y);assert.equal(p.cnt.club.inkBurst.x,o.x+o.dir*.5);assert.equal(p.cnt.club.inkBurst.z,o.z||0);
-   assert.equal(o.cnt.club.inkBlind.t,1.6);assert.equal(m.events.filter(e=>e.inkBurst).length,1);assert.equal(m.shuttle.clubShot,null);assert.equal(m.shuttle.lastHitter,o.idx);
+   assert.equal(o.cnt.club.inkBlind.t,.85);assert.equal(m.events.filter(e=>e.inkBurst).length,1);assert.equal(m.shuttle.clubShot,null);assert.equal(m.shuttle.lastHitter,o.idx);
    for(const key of ['x','y','z','vx','vy','vz','shot','lastHitter'])assert.equal(m.shuttle[key],base.m.shuttle[key],key);assert.deepEqual(m.score,base.m.score);
    m.touchShuttle(o,'clear','再次碰球','youyou');assert.equal(m.events.filter(e=>e.inkBurst).length,1);
   }
@@ -105,7 +105,7 @@ for(const space of[false,true])for(const side of[0,1]){
  });
  test(label+' blindness is per observer, hides AI prediction and expires without restricting movement',()=>{
   const {m,p,o}=arena(space,side);stroke(m,o,.7,{y:1.6,flight:{owner:p.idx,at:0,ink:true}});
-  assert.equal(Y.clubVisibility(m,o.idx).hidden,true);assert.equal(Y.clubVisibility(m,p.idx).hidden,false);assert.equal(Y.clubVisibility(m,null).hidden,true);
+  assert.equal(Y.clubVisibility(m,o.idx).hidden,false);assert.equal(Y.clubVisibility(m,p.idx).hidden,false);assert.equal(Y.clubVisibility(m,null).hidden,false);assert.equal(Y.clubHintHidden(m,p.idx),false);
   const ai=Y.createAI(m,o.idx,'hard','lingfeng'),prediction=m.pred;ai.plan={leave:true};m.pred=new Proxy({},{get(){throw Error('blinded AI read prediction');}});ai.update(Y.C.DT);assert.equal(ai.blindClub,true);assert.ok(Number.isFinite(ai.blindStand.x+ai.blindStand.z));assert.ok(Number.isFinite(m.inputs[o.idx].move+(m.inputs[o.idx].strafe||0)));assert.equal(m.mods(o).move,1);assert.equal(m.mods(o).noSwing,0);assert.equal(Y.clubHintHidden(m,o.idx),true);m.pred=prediction;m.skStep(1.7);assert.equal(Y.clubHintHidden(m,o.idx),false);
  });
 }
@@ -122,11 +122,11 @@ test('switching the prepared cinnabar line leaves ink and energy intact',()=>{
 test('3D blast radius includes the true lateral lane and packed snapshots preserve impact and per-seat blindness',()=>{
  const {m,p,o}=arena(true);attach(m,p,o,{z:2.1,y:1.6});m.touchShuttle(o,'lift','远处装置','youyou');assert.ok(p.cnt.club.inkBurst);assert.ok(!o.cnt.club.inkBlind);assert.equal(p.cnt.club.inkBurst.z,2.1);
  o.z=.4;stroke(m,o,.7,{y:1.6,flight:{owner:p.idx,at:0,ink:true}});p.cnt.club.inkCount=1;p.cnt.club.inkReady=true;
- const view={skillsOn:true,phase:'rally',shuttle:{...m.shuttle},players:m.players.map(p=>({idx:p.idx,side:p.side,dir:p.dir,x:p.x,y:p.y,z:p.z}))};Y.skUnpack(view,null,clone(Y.skPack(m)),1);assert.deepEqual(view.players[0].cnt.club,p.cnt.club);assert.equal(view.shuttle.clubShot,null);assert.equal(Y.clubVisibility(view,1).hidden,true);assert.equal(Y.clubVisibility(view,0).hidden,false);
+ const view={skillsOn:true,phase:'rally',shuttle:{...m.shuttle},players:m.players.map(p=>({idx:p.idx,side:p.side,dir:p.dir,x:p.x,y:p.y,z:p.z}))};Y.skUnpack(view,null,clone(Y.skPack(m)),1);assert.deepEqual(view.players[0].cnt.club,p.cnt.club);assert.equal(view.shuttle.clubShot,null);assert.equal(Y.clubVisibility(view,1).hidden,false);assert.ok(Y.clubHintHidden(view,1));assert.equal(Y.clubVisibility(view,0).hidden,false);
  m.skillsOn=false;assert.equal(Y.clubVisibility(m,1).hidden,false);Y.skUnpack(view,Y.skPack(m),0,1);assert.deepEqual(view.players[1].cnt,{});
 });
 test('every active pairing carries ink until contact, and both Zhuzhu players can exchange distinct inked strokes',()=>{
- for(const pair of [['feibai','liubai'],['feibai','luokuan'],['liubai','luokuan']]){const {m,p,o}=arena();p.kit=Y.skillSet('zhuzhu',pair);for(let i=0;i<2;i++)stroke(m,p);for(const id of pair)m.cast(p,id);stroke(m,p);assert.equal(m.shuttle.clubShot.ink,true);assert.equal(Y.clubInkCharges(p),2);if(pair.includes('feibai'))assert.equal(m.shuttle.clubShot.hide,.50);if(pair.includes('liubai'))assert.equal(p.cnt.club.decoy.t,.6);stroke(m,o,.7,{y:1.6,flight:m.shuttle.clubShot});assert.ok(p.cnt.club.inkBurst);assert.ok(o.cnt.club.inkBlind);}
+ for(const pair of [['feibai','liubai'],['feibai','luokuan'],['liubai','luokuan']]){const {m,p,o}=arena();p.kit=Y.skillSet('zhuzhu',pair);for(let i=0;i<2;i++)stroke(m,p);for(const id of pair)m.cast(p,id);stroke(m,p);assert.equal(m.shuttle.clubShot.ink,true);assert.equal(Y.clubInkCharges(p),2);if(pair.includes('feibai'))assert.equal(m.shuttle.clubShot.hide,.26);if(pair.includes('liubai'))assert.equal(p.cnt.club.decoy.t,.6);stroke(m,o,.7,{y:1.6,flight:m.shuttle.clubShot});assert.ok(p.cnt.club.inkBurst);assert.ok(o.cnt.club.inkBlind);}
  const {m,p,o}=arena(true);o.kit=Y.skillSet('zhuzhu');o.passive='moyun';o.cnt.club.inkReady=true;stroke(m,o,.7,{y:1.6,flight:{owner:p.idx,at:0,ink:true}});assert.equal(m.shuttle.clubShot.owner,o.idx);assert.equal(m.shuttle.clubShot.ink,true);assert.ok(o.cnt.club.inkBlind);stroke(m,p,.7,{y:1.6,flight:m.shuttle.clubShot});assert.equal(m.events.filter(e=>e.inkBurst).length,2);assert.ok(p.cnt.club.inkBlind);
 });
 test('native 2D and 3D racket drips follow only an eligible charged racket and drawing stays simulation-pure',()=>{

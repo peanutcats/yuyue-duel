@@ -6,9 +6,17 @@ const TIERS={
  hard:{name:'困难',react:.28,err:.34,timing:.038,recover:.86,recDelay:.18,smash:.36,tactical:.5,read:.5,brain:.28,serveQ:.8,longServe:.55,move:.96,replan:.25,skillGap:4.5,skillLimit:3,opening:1,interval:.2,chance:.76,combo:2,attack:.65},
  nightmare:{name:'噩梦',react:.1,err:.13,timing:.011,recover:1,recDelay:.02,smash:.9,tactical:.98,read:1,brain:1,serveQ:.94,longServe:.4,move:1,replan:.16,skillGap:0,skillLimit:99,opening:0,interval:.065,chance:1,combo:3,attack:1},
 };
-function configure(ai,level){
+// Keep the established online fallback unchanged. Tune the offline ladder independently.
+const QUICK={
+ ...TIERS,
+ normal:{...TIERS.normal, react:.42, timing:.058, attack:.26, smash:.16, move:.82},
+ hard:{...TIERS.hard, react:.38, err:.45, timing:.052, move:.85, recover:.76, recDelay:.27,
+   tactical:.31, read:.36, smash:.24, attack:.4, skillGap:7, opening:2, combo:1, interval:.4, chance:.55},
+};
+function configureQuick(ai,level){return configure(ai,level,QUICK);}
+function configure(ai,level,tiers=TIERS){
  if(ai.m.courtMode==='3d'||!TIERS[level])return ai;
- const t=TIERS[level];ai.nativeTier=t;ai.L={...ai.L,...t};ai.SL={...ai.SL,interval:t.interval,chance:t.chance,combo:t.combo};
+ const t=tiers[level];ai.nativeTier=t;ai.L={...ai.L,...t};ai.SL={...ai.SL,interval:t.interval,chance:t.chance,combo:t.combo};
  const old={};for(const k of['update','moveTo','makePlan','decideShot','castId','press','thinkPre'])old[k]=ai[k];
  let point='',casts=0,nextSkill=0,pending=null;
  ai.update=function(dt){
@@ -48,4 +56,4 @@ function configure(ai,level){
  return ai;
 }
 function requireReady(m,p,id){const Y=typeof GameGlobal!=='undefined'?GameGlobal.YY:globalThis.YY;return !!Y?.skillRecastReady?.(m,p,id);}
-module.exports={TIERS,configure};
+module.exports={TIERS,configure,configureQuick};

@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{loadGame}=require('./wechat-test-harness');
-test('home leads with the tournament and places story and training in free battle',()=>{
+test('home leads with the tournament and keeps training in free battle without retired modes',()=>{
   for(const [width,height]of[[667,375],[844,390],[932,430],[1024,768]]){
     const h=loadGame({width,height,safe:true}),a=h.app,u=a.ui;try{
       for(const mode of ['2d','3d'])for(const done of [false,true]){
@@ -16,10 +16,9 @@ test('home leads with the tournament and places story and training in free battl
         assert.equal(JSON.stringify(h.YY.Profile.d),before,'drawing never changes selection or save');
         h.click('tournament');h.click('back');assert.equal(a.screen,'menu');
         h.click('battle');assert.ok(!u.buttons.some(b=>b.id==='tournament'));
-        h.click('story');assert.equal(a.screen,'story');
-        h.click('story-journal');assert.equal(a.screen,'journal');h.click('back');assert.equal(a.screen,'story');
-        h.click('story-codex');assert.equal(a.screen,'codex');h.click('back');assert.equal(a.screen,'story');
-        h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
+        assert.equal(a.screen,'battle');
+        assert.ok(!u.buttons.some(b=>/story|court-mode|3d/.test(b.id)));
+        h.click('back');assert.equal(a.screen,'menu');
         h.click('settings');h.click('help');assert.equal(a.screen,'help');h.click('back');assert.equal(a.screen,'settings');h.click('back');assert.equal(a.screen,'menu');
         h.click('battle');h.click('drills');assert.equal(a.screen,'academy');assert.equal(a.academyBack,'battle');
         h.click('back');assert.equal(a.screen,'battle');h.click('practice');assert.equal(a.screen,'practice');
@@ -32,7 +31,7 @@ test('every hero has an authored fallback when its portrait is unavailable, incl
   const h=loadGame(),a=h.app,Y=h.YY;try{
     const draw=Y.CharacterArt.drawFigure,seen=[];
     Y.CharacterArt.drawFigure=function(g,look,...args){seen.push(look.name);return draw(g,look,...args);};
-    for(const c of Y.CHARS){Y.Profile.choose('char',c.id);a.ui.draw();assert.equal(a.ui.homeFigureState,'vector');assert.equal(seen.at(-1),Y.lookOf(c.id).name);}
+    for(const c of Y.CHARS){Y.Profile.unlock('char',c.id);Y.Profile.choose('char',c.id);a.ui.draw();assert.equal(a.ui.homeFigureState,'vector');assert.equal(seen.at(-1),Y.lookOf(c.id).name);}
     h.events.MemoryWarning();h.frames();assert.equal(a.ui.homeFigureState,'vector');assert.ok(a.ui.buttons.find(b=>b.id==='battle'));
   }finally{a.destroy();}
 });
@@ -43,10 +42,9 @@ test('opening the game shows the announcement, remembers a reversible choice unt
     const h=loadGame({storage,showAnnouncement:true,timeOrigin:midnight-60000,...extra});
     t.after(()=>h.app.destroy());return h;
   };
-  const first=start({firstVisit:true});
-  assert.equal(first.app.screen,'announcement');assert.ok(!first.app.guideCue);
+  const first=start({firstVisit:true,storage:new Map()});
+  assert.equal(first.app.screen,'menu');assert.equal(first.app.guideCue,'welcome');
   assert.ok(!first.app.ui.buttons.some(b=>b.id==='battle'));
-  first.click('back');assert.equal(first.app.guideCue,'welcome');
   const h=start();assert.equal(h.app.screen,'announcement');
   h.click('back');h.events.Show({});assert.equal(h.app.screen,'menu');
   h.events.Hide();h.events.Show({});assert.equal(h.app.screen,'announcement');
@@ -76,7 +74,7 @@ test('the group action opens the native long-press menu and falls back to saving
   h.click('save-group-qr');assert.equal(saves[0].filePath,previews[0].current);
   saves[0].success();assert.match(h.app.ui.feedback.text,/群码已保存/);
   h.click('back');assert.equal(h.app.screen,'announcement');
-  h.context.Date.now=()=>Date.parse('2026-12-12T00:00:00+08:00');h.app.ui.draw();
+  h.context.Date.now=()=>Date.parse('2026-12-30T00:00:00+08:00');h.app.ui.draw();
   assert.ok(!h.app.ui.buttons.some(b=>b.id==='join-group'));
 });
 
@@ -89,7 +87,7 @@ test('the test group invite loads on demand, retries, enlarges and retires at it
   } } });
   t.after(() => h.app.destroy());
   const groupImages = () => images.filter(image => image.src === 'assets/images/test-group-qr.png');
-  const deadline = Date.parse('2026-12-12T00:00:00+08:00');
+  const deadline = Date.parse('2026-12-30T00:00:00+08:00');
   h.context.Date.now = () => deadline - 1;
   assert.equal(groupImages().length, 0);
   h.click('announcement');
@@ -112,7 +110,7 @@ test('the test group invite loads on demand, retries, enlarges and retires at it
   assert.equal(h.app.screen, 'menu');
 });
 
-test('iPhone landscape title uses fixed artwork and the story route previews locked pages and resumes a checkpoint',t=>{
+test('iPhone landscape title uses fixed artwork and a legacy checkpoint leaves free battle accessible',t=>{
   const h=loadGame({width:844,height:390,windowInfo:{safeArea:{left:0,top:59,right:390,bottom:810}}});
   t.after(()=>h.app.destroy());
   const a=h.app, u=a.ui, Y=h.YY, drawn=[], draw=a.R.ctx.drawImage;
@@ -125,12 +123,12 @@ test('iPhone landscape title uses fixed artwork and the story route previews loc
   assert.equal(u.v.safeAreaSource,'rotated');
   assert.ok(logo.height*u.scale>=30);
   assert.ok(logo.x+logo.w<utility.x);
-  h.click('battle');h.click('story');h.click('stage-0-2');
-  assert.equal(a.storyStagePick,'0-2');
-  assert.ok(u.buttons.find(b=>b.id==='story-stage-start').disabled);
   Y.Profile.setStars('0-1',1);
   Y.Profile.d.campaign.checkpoint={stage:'0-2',index:1,difficulty:'story',stars:[],ctx:{choices:{}}};
-  h.click('story-stage-start');
-  assert.equal(a.story.st.id,'0-2');
-  assert.equal(a.story.i,1);
+  const previous = JSON.stringify(Y.Profile.d.campaign);
+  h.click('battle');
+  assert.ok(!u.buttons.some(b=>b.id==='story'));
+  h.click('practice');
+  assert.equal(a.screen,'practice');
+  assert.equal(JSON.stringify(Y.Profile.d.campaign),previous);
 });

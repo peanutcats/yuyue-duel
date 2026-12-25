@@ -12,10 +12,19 @@ function mediaVoice(host) {
     set loop(value) { audio.loop = value; },
     set playbackRate(value) { audio.playbackRate = value; },
     get playbackRate() { return audio.playbackRate; },
-    seek(time) { audio.currentTime = time; },
+    seek(time) {
+      if (audio.readyState === 0) { startAt = time; return; }
+      try { audio.currentTime = time; } catch (_) { startAt = time; }
+    },
     play() {
       if (audio.src !== source) audio.src = source;
-      if (startAt) { audio.currentTime = startAt; startAt = 0; }
+      if (startAt) {
+        const target = startAt;
+        startAt = 0;
+        const applySeek = () => { if (!destroyed) try { audio.currentTime = target; } catch (_) {} };
+        if (audio.readyState === 0) audio.addEventListener('loadedmetadata', applySeek, { once: true });
+        else applySeek();
+      }
       audio.play().catch(error => { if (!destroyed && error.name !== 'AbortError') onError?.(error); });
     },
     stop() { audio.pause(); audio.currentTime = 0; },
@@ -137,7 +146,7 @@ function createWebAudio(host = window) {
         if (createWebAudio.contactSample) load(contact).catch(() => {});
       }
       if (context && context.state !== 'running' && !resumed) {
-        resumed = context.resume().catch(() => {}).finally(() => { resumed = null; });
+        resumed = Promise.resolve(context.resume()).catch(() => {}).finally(() => { resumed = null; });
       }
     },
     preloadSound(url) {

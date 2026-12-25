@@ -2,12 +2,12 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadGame}=require('./wechat-test-harness');
 
-test('nested pages return to their actual entry, including profile, journal, equipment and challenge routes',()=>{
+test('nested pages return to their actual entry, including profile, training, equipment and challenge routes',()=>{
   const h=loadGame(),a=h.app;
   try{
     h.click('settings');h.click('data');h.click('back');assert.equal(a.screen,'settings');h.click('back');assert.equal(a.screen,'menu');
     h.click('cloud-account');h.click('back');assert.equal(a.screen,'menu');
-    h.click('battle');h.click('story');h.click('story-journal');assert.equal(a.screen,'journal');h.click('back');assert.equal(a.screen,'story');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
+    h.click('battle');h.click('drills');assert.equal(a.screen,'academy');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
     h.click('settings');h.click('data');h.click('profile-tabs-achievements');h.click('account-challenges');h.click('back');assert.equal(a.screen,'account');assert.equal(a.ui.accountTab,'achievements');h.click('back');assert.equal(a.screen,'settings');h.click('back');
     h.click('profile-card');h.click('tab-gear');h.click('slot-shoe');assert.equal(a.screen,'gear');h.click('back');assert.equal(a.screen,'team');h.click('back');assert.equal(a.screen,'menu');
     h.click('battle');h.click('ai');assert.ok(!a.ui.buttons.some(b=>b.id==='ai-controls'));h.click('match-format');h.click('back');assert.equal(a.screen,'ai');h.click('back');assert.equal(a.screen,'battle');
@@ -37,14 +37,12 @@ test('phone profile shows at least five complete history rows and each opens the
   }
 });
 
-test('journal memories open a readable detail without starting a story match',()=>{
-  const h=loadGame(),a=h.app,Y=h.YY;
-  try{
-    const [id]=Y.FEATHER_PEOPLE.find(([id])=>id!=='dingding');Y.Profile.d.campaign.feathers.push(id);
-    h.click('battle');h.click('story');h.click('story-journal');h.click('feather-'+id);
-    assert.equal(a.screen,'message');assert.equal(a.story,null);
-    h.click('back');assert.equal(a.screen,'journal');h.click('back');assert.equal(a.screen,'story');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
-  }finally{a.destroy();}
+test('legacy routes all lead to free battle without starting a match', t=>{
+  const h=loadGame(),a=h.app;t.after(()=>a.destroy());
+  for(const screen of ['story','journal','clear','codex']){
+    a.show(screen);assert.equal(a.screen,'battle');assert.equal(a.mode,'attract');
+    h.click('back');assert.equal(a.screen,'menu');
+  }
 });
 
 test('online entry has no pre-match character controls; training uses direct roster selection',()=>{

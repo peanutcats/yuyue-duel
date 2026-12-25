@@ -32,8 +32,8 @@ test('new story skill pacing spaces fresh casts without locking the release of a
  m.time=9;m.shuttle.ctl={k:'orbit',o:1,t:.1,a:1.53,w:4,spun:5,cx:1.72,cy:2.32,r:.57};Object.assign(m.shuttle,Y.moonOrbitPoint(m.shuttle.ctl));ai.storySkillAt=30;ai.thinkSkill(true);assert.ok(m.inputs[1].presses.some(p=>p.btn==='skill'),'already active orbit can release');h.app.destroy();
 });
 
-test('each of the 96 skills owns a distinct SVG; native rendering uses the same finite vector paths',()=>{
- const h=loadGame(),Y=h.YY,icons=Y.SkillIcons,ids=[...new Set(Y.CHARS.flatMap(c=>[c.passive,...c.acts]))];assert.equal(ids.length,96);assert.equal(Object.keys(icons.paths).length,ids.length);
+test('each of the 100 skills owns a distinct SVG; native rendering uses the same finite vector paths',()=>{
+ const h=loadGame(),Y=h.YY,icons=Y.SkillIcons,ids=[...new Set(Y.CHARS.flatMap(c=>[c.passive,...c.acts]))];assert.equal(ids.length,100);assert.equal(Object.keys(icons.paths).length,ids.length);
  assert.equal(new Set(ids.map(id=>JSON.stringify(icons.paths[id]))).size,ids.length);
  const calls=[],g=new Proxy({},{get:(_,k)=>(...args)=>{calls.push(k);for(const n of args)if(typeof n==='number')assert.ok(Number.isFinite(n));},set:()=>true});
  for(const id of ids){const svg=icons.svg(id);assert.match(svg,/<svg.*viewBox="0 0 32 32"/);assert.ok(!/script|image|http(?!:\/\/www.w3.org)|foreignObject/.test(svg));
@@ -121,6 +121,10 @@ test('all passives remain usable with every legal pair of current active skills'
        const shot={type:passive==='moyun'&&n%2?'drop':passive==='qiuyou'&&n>0?'smash':'clear',vx:p.dir*10,vy:8},ctx={incomingSpeed:20};m.skShot(p,shot,ctx);Object.assign(m.shuttle,shot);m.afterHit(p,shot,.9,ctx);
      }
      assert.ok(m.events.some(e=>e.type==='skillProc'&&e.id===passive));break;
+   }
+   case 'hecai': {
+     m.cast(p,act[0]);m.cast(p,act[1]);
+     assert.ok((p.cnt.circus?.encore||0)>=1);assert.ok(m.events.some(e=>e.type==='skillProc'&&e.id==='hecai'));break;
    }
    default:assert.fail('Unverified passive '+passive);
   }

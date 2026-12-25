@@ -33,7 +33,7 @@
 | `tianchu-motion.browser.js` | 微信预览 8776；48 帧真实飞行，检查滞速追落和无身份标记 |
 | `tianchu-readability.browser.js` | 微信预览 8776；真实触控选线、免费重选、对手视角滞速前后与技能讲解 |
 | `sun-tianchu-rework.browser.js` | 微信预览 8776；两人 2D/3D 实战状态、48 个演示阶段与 9 张截图 |
-| `music-upgrade.browser.js` | 打开本机微信预览，检查真实手势解锁及微信适配 / Web 两端各 15 首配乐的加载、播放、切换和静音 |
+| `music-upgrade.browser.js` | 打开本机微信预览，检查真实手势解锁及微信适配 / Web 两端各 21 首配乐的加载、播放、切换和静音 |
 | `wechat-window-controls.browser.js` | 打开本机微信 Canvas 预览；模拟胶囊旁原生按钮，验证多尺寸弹窗关闭与退出 API 调用（替身） |
 | `miaomiao-flow.browser.js` | 端口8771本机预览；2D/3D 流转、空滑、转体和技能演示截图 |
 | `pupil.browser.js` | 端口 8770 的微信 Canvas 预览；检查小学生角色页、八组技能演示，以及 2D/3D 技能状态截图 |
@@ -54,7 +54,7 @@
 
 - `build-wechat.js`：同步共享模块、故事、图稿、音效和微信包体清单。
 - `compose-score.js`、`build-score.js`：原创乐谱、离线乐器合成与 MP3 编码；由 `build:wechat` 调用，重新制作配乐需要 FFmpeg（libmp3lame）。
-- `score-audit.js`：解码实际交付的 15 首 MP3，检查音量、声道和时长，生成 `output/music-upgrade/` 下的试听串烧与报告；入口 `npm run audit:music`。
+- `score-audit.js`：解码实际交付的 21 首循环曲和 8 段钢琴主题，检查音量、声道和时长，生成 `output/music-upgrade/` 下的原声集、试听串烧与报告；入口 `npm run audit:music`。
 - `build-story-v3.js`：从根目录 `STORY_SCRIPT_V3.md` 编排当前故事。
 - `export-story-art.js`、`export-character-art.js`：导出当前角色与场景 SVG；`story-svg-context.js` 是资源导出的依赖，需保留。
 - `gen-skill-doc.js`、`gen-skill-icons.js`：生成当前技能说明和图标。

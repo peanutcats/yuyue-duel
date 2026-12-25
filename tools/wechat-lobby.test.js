@@ -93,12 +93,16 @@ test('room skills show the complete mode-specific prose on inspection and preser
   assert.deepEqual(copy(draft.sel),saved);
   assert.equal(h.sent.length,0);
   h.click(details.id);
-  assert.equal(u.info.mode, '3d');
+  assert.equal(u.info.mode, '2d');
   const region = u.regions.find(r => r.id === 'skill-info'), tryButton = u.buttons.find(b => b.id === 'skill-try');
   assert.ok(region.max > 0 && region.y + region.h < tryButton.y);
   u.scroll['skill-info'] = region.max;
   h.texts.length = 0;
   u.draw();
+  assert.match(h.texts.join(''), /次数用尽仍可染色/);
+  const notes = u.skillProseLayouts.get('skill-info').cards.find(c => c.tag === '说明事项');
+  u.scroll['skill-info'] = Math.max(0, notes.top - region.h + 10);
+  h.texts.length = 0; u.draw();
   assert.ok(h.texts.join('').includes('紫色扣20能量'));
   h.click('skill-info-close');
   assert.equal(u.picker, draft);
@@ -182,4 +186,42 @@ test('equipped skill cards carry tilted order badges and two empty slots refill 
   h.click('kit-slot-1');checkBadges();assert.deepEqual(copy(u.picker.sel),[null,null]);
   h.click('pick-'+b);checkBadges();h.click('pick-'+a);checkBadges();
   assert.deepEqual(copy(u.picker.sel),[b,a]);h.click('kit-ok');assert.deepEqual(h.sent.at(-1).kit,[b,a]);
+});
+
+test('准备大厅按各自座位身份选皮肤立绘，不再把本地皮肤泄露给同角色对手', () => {
+  for (const seat of [0, 1]) for (const [mine, theirs] of [[true, false], [false, true], [true, true], [false, false]]) {
+    const h = loadGame(), a = h.app, Y = h.YY;
+    try {
+      a.net.player = seat; a.net.code = 'ABCD'; a.net.status = 'connected';
+      a.net.features = ['gear-v1', 'skill-kit-v2', 'court3d-v1']; a.net.reconnectRemaining = () => null;
+      const skinAt = s => seat === s ? (mine ? 'on' : 'off') : (theirs ? 'on' : 'off');
+      a.roomState = { phase: 'lobby', revision: 3, rules: { skills: true, courtMode: '2d', target: 7 }, venue: 'arena', players: [
+        { char: 'xiaohong', connected: true, ready: false, identity: { id: 'YY0000000000000001', nickname: '甲', prism: skinAt(0) } },
+        { char: 'xiaohong', connected: true, ready: false, identity: { id: 'YY0000000000000002', nickname: '乙', prism: skinAt(1) } },
+      ] };
+      Y.Profile.d.skins = { prism: mine ? 'on' : 'off' };
+      a.show('lobby');
+      const figures = [], tiles = [];
+      const home = a.ui.homeFigure; a.ui.homeFigure = function (id, ...args) { figures.push(args[4]); return home.call(this, id, ...args); };
+      const round = a.ui.roundPortrait; a.ui.roundPortrait = function (id, ...args) { tiles.push(args[5]); return round.call(this, id, ...args); };
+      a.ui.draw();
+      const localArt = mine ? 'prism' : 'xiaohong', oppArt = theirs ? 'prism' : 'xiaohong';
+      assert.deepEqual(figures, [localArt, oppArt], `seat ${seat}: 大立绘按座位皮肤`);
+      assert.deepEqual(tiles, [localArt, localArt, oppArt, oppArt], `seat ${seat}: 头像也按座位皮肤`);
+    } finally { h.app.dispose?.(); a.destroy(); }
+  }
+});
+
+test('本机准备界面（无对手身份）仍按本地皮肤状态预览', () => {
+  const h = loadGame(), a = h.app, Y = h.YY;
+  try {
+    Y.Profile.d.skins = { prism: 'on' };
+    if (!Y.Profile.d.chars.includes('xiaohong')) Y.Profile.d.chars.push('xiaohong');
+    Y.Profile.d.sel.char = 'xiaohong';
+    a.show('ai');
+    const figures = [];
+    const home = a.ui.homeFigure; a.ui.homeFigure = function (id, ...args) { figures.push(args[4]); return home.call(this, id, ...args); };
+    a.ui.draw();
+    assert.ok(figures.includes('prism'), '本机准备卡仍使用本地皮肤立绘');
+  } finally { a.destroy(); }
 });

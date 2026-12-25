@@ -52,6 +52,15 @@
       if(kind==='brush'){burst(.003,.60,.016,2650,8400,.002);burst(.015,.22,.010,3100,9300);}
       if(kind==='drive'){dropTone(430,240,.30,.012,0);burst(.0008,.82,.007,1300,6200);}
       if(kind==='mishit'){mode(730,.24,.010,.004);burst(.011,.24,.0045,250,1300);}
+      // Cork compression, frame flex and the two string directions decay at
+      // different rates. A slice rolls along the strings instead of ringing.
+      const rim=kind==='mishit', hard=kind==='power'||kind==='kill';
+      dropTone(hard?1050:880,soft?430:515,soft?.11:rim?.13:.31,.0058,.00065);
+      if(!rim){
+        mode(p[2]*.987,p[5]*.27,p[3]*1.14,.0014);
+        mode(p[2]*.52,p[5]*.38,p[3]*.70,.0022);
+        burst(.003,soft?.15:hard?.37:.23,hard?.032:.014,1900,7400,.003);
+      }
     }else if(paper){
       if(kind==='office-return'){
         burst(0,.8,.007,330,2800);mode(410,.18,.016);burst(.026,.22,.013,1400,5400);
@@ -70,6 +79,16 @@
       burst(.012,.21,.014,420,2600,.002);
     }else if(kind==='floor'){
       burst(0,.8,.005,680,6000);mode(720,.16,.012);burst(.051,.12,.004,850,3900);
+    }else if(kind==='skid'){
+      burst(0,.78,.022,1000,6800,.0015);
+      dropTone(2040,1180,.19,.025,.004);
+      dropTone(1580,950,.13,.019,.033);
+    }else if(kind==='jump'||kind==='land'){
+      const down=kind==='land';
+      dropTone(down?210:350,down?94:165,down?.43:.26,down?.025:.014);
+      burst(0,.66,.01,180,2250);
+      burst(down?.023:.010,down?.48:.34,.012,750,5100);
+      mode(down?312:435,.13,.016,.002);
     }else if(step&&kind!=='step'){
       if(kind==='step-snow'){burst(0,.7,.025,1400,6000,.003);burst(.035,.3,.016,700,3500,.002);}
       else{burst(0,.6,.009,180,2400);mode(kind==='step-deck'?175:320,.25,.025);mode(kind==='step-deck'?420:850,.09,.012,.006);burst(.016,.13,.015,1900,4900);}

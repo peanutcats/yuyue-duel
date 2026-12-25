@@ -38,8 +38,17 @@ def turn_servers():
 
 
 class NoCache(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        '.webp': 'image/webp',
+        '.webmanifest': 'application/manifest+json; charset=utf-8',
+    }
+
     def end_headers(self):
-        self.send_header('Cache-Control', 'no-store')
+        if '?v=' in self.path and re.search(r'\.(?:webp|png|jpg|mp3|wav)\?', self.path, re.I):
+            self.send_header('Cache-Control', 'public, max-age=86400')
+        else:
+            self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 
     def do_GET(self):

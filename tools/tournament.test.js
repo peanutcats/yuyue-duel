@@ -45,7 +45,7 @@ for(const [format,size,length] of [['eight',8,3],['sixteen',16,4],['groups',8,5]
       assert.equal(a.match.opt.target,15);assert.equal(a.match.skillsOn,true);
       assert.equal(a.match.opt.firstServer,toss.server);
       assert.equal(a.R.venueId,f.venue);assert.equal(a.ais[0].character,opp);
-      if(i===0){a.quit();assert.equal(run.results.length,0);h.click('cup-play');}
+      if(i===0){const live=a.match;h.events.Hide();h.events.Show({});h.click('resume');assert.equal(a.match,live);assert.equal(run.results.length,0);}
       finish(h,true);assert.equal(data.records.open.played,i+1);
       h.click('result-menu');assert.equal(a.screen,'tournament');
       const reloaded=loadGame({storage:store});
@@ -122,7 +122,7 @@ test('draw reel locks onto the official opponent once, pauses in background and 
   h.frames(45);assert.ok(draw.position>8);
   h.frames(70);assert.equal(draw.locked,true);assert.equal(draw.reel[draw.position%draw.reel.length],draw.rival);
   h.frames(55);assert.equal(a.cupReveal,null);
-  assert.ok(cues.filter(c=>c.opts?.key==='cup-reel').length>=8);assert.equal(cues.filter(c=>c.name==='ready').length,1);
+  assert.ok(cues.filter(c=>c.opts?.key==='cup-reel').length>=8);assert.equal(cues.filter(c=>c.name==='menu-confirm').length,1);
   assert.deepEqual(plain(run),saved);const restarted=loadGame({storage:h.storage});t.after(()=>restarted.app.destroy());
   restarted.app.openTournament();restarted.app.ui.draw();
   assert.deepEqual(plain(restarted.YY.Profile.d.tournament.run),saved);assert.ok(restarted.app.ui.buttons.some(b=>b.id==='cup-play'));
@@ -131,7 +131,7 @@ test('draw reel locks onto the official opponent once, pauses in background and 
 test('a skipped silent draw keeps the same opponent and withdraw requires its own confirmation',t=>{
   const h=loadGame({wxOverrides:{showModal(){assert.fail('native alert');}}}),a=h.app,Y=h.YY;
   t.after(()=>a.destroy());a.settings.sound=false;const sounds=[];
-  Y.Audio.play=(name,volume,opts)=>{if(name==='swing'||name==='ready'||opts?.key==='cup-reel')sounds.push(name);};
+  Y.Audio.play=(name,volume,opts)=>{sounds.push(name);};
   a.openTournament();h.click('cup-draw');const run=Y.Profile.d.tournament.run;
   h.frames(20);h.click('cup-skip');h.click('cup-withdraw');assert.ok(a.ui.activeDialog.danger);
   a.ui.draw();assert.deepEqual(plain(a.ui.buttons.map(b=>b.id)),['dialog-scrim','dialog-cancel','dialog-submit']);
@@ -205,7 +205,7 @@ test('eliminated players can view a complete reproducible AI bracket without ext
   }
 });
 
-for(const court of ['2d','3d'])test('seeded players, scouting and tactical stars follow the actual cup match in '+court,t=>{
+for(const court of ['2d'])test('seeded players, scouting and tactical stars follow the actual cup match in '+court,t=>{
   const h=loadGame(),a=h.app,Y=h.YY,T=Y.Tournament;t.after(()=>a.destroy());
   a.setCourtMode(court);h.click('tournament');h.click('cup-open');h.click('cup-format-eight');h.click('cup-draw');h.click('cup-skip');
   const data=Y.Profile.d.tournament,run=data.run,v=T.view(run),f=v.current.mine,id=f.a===run.hero?f.b:f.a;
@@ -230,6 +230,9 @@ for(const court of ['2d','3d'])test('seeded players, scouting and tactical stars
   assert.notDeepEqual(plain(T.view(run).current.plans),plain(v.current.plans));
   restored=T.clean(plain(data)).run;assert.equal(restored.stars,1);
   const old=plain(data);delete old.run.plan;delete old.run.stars;delete old.records.open.bestStars;
+  // V4 can recover the balance from per-round evidence. Earlier classic cups only kept the total.
+  assert.equal(T.clean(old).run.stars,1);
+  require('./cup-legacy-fixture')(old.run);
   assert.deepEqual(plain(T.clean(old).run.results),plain(run.results));assert.equal(T.clean(old).run.stars,0);
 });
 
@@ -252,8 +255,8 @@ test('every classic cup round is a 15-point game decided by a persisted coin tos
   else assert.equal(toss.server,1);
   h.click('cup-toss-go');
   assert.equal(a.match.opt.target,15);assert.equal(a.match.opt.firstServer,T.tossOf(run,0).server);
-  // 同一轮重开不重新掷币
-  a.quit();h.click('cup-play');assert.equal(a.match.opt.firstServer,T.tossOf(run,0).server);
+  // 暂停再继续不重新掷币，不能通过重新开始清空比分。
+  a.togglePause();a.restart();h.click('resume');assert.equal(a.match.opt.firstServer,T.tossOf(run,0).server);
   const restored=T.clean(plain(data)).run;
   assert.deepEqual(plain(restored.toss),plain(run.toss));assert.equal(restored.target,15);
   const m=a.match;m.score=[15,6];m.winner=0;m.phase='over';a.recordAIResult(m);a.showResult(m);h.click('result-menu');

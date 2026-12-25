@@ -4,7 +4,7 @@ const {loadGame}=require('./wechat-test-harness'),{Accounts}=require('../server/
 const settle=()=>new Promise(r=>setImmediate(r));
 test('native login starts on tap, edits nicknames and restores returning players without exposing session keys',async t=>{
   const a=new Accounts({store:new SQLiteStore(':memory:'),exchange:async()=>({openid:'PRIVATE_WECHAT',key:'PRIVATE_KEY'})});t.after(()=>a.close());let button,loginCount=0,keyboard,input,done;
-  const h=loadGame({wxOverrides:{
+  const h=loadGame({storage:new Map([['yuyue.cloud.signedOut','true']]),wxOverrides:{
     login(o){loginCount++;o.success({code:'native-code'});},
     getSetting(o){o.success({authSetting:{}});},
     showKeyboard(o){keyboard=o;},onKeyboardInput(fn){input=fn;},offKeyboardInput(){input=null;},
@@ -33,7 +33,13 @@ test('native login starts on tap, edits nicknames and restores returning players
   assert.ok(!JSON.stringify(h.storage.get('yuyue.cloud.cache.'+c.user.id)).includes('PRIVATE_KEY'));h.app.show('settings');assert.ok(button.destroyed);
   h.app.show('account');h.app.ui.draw();const rotatedButton=button;h.resize(390,844);assert.ok(rotatedButton.destroyed);h.resize(844,390);
   h.YY.Profile.setStars('1-1',3);h.app.settings.sound=false;h.app.saveSettings();await c.flush();assert.equal((await a.store.read('PRIVATE_WECHAT')).save.profile.stages['1-1'],3);assert.equal((await a.store.read('PRIVATE_WECHAT')).save.settings.sound,false);
-  const returning=loadGame({storage:h.storage,wxOverrides:h.wx});t.after(()=>returning.app.destroy());for(let n=0;n<10;n++)await settle();assert.equal(loginCount,2);assert.equal(returning.app.account.user.nickname,'新的昵称');assert.equal(returning.app.account.status,'synced');
+  const {login,cloud,getSetting,createUserInfoButton}=h.wx;
+  const returning=loadGame({storage:h.storage,wxOverrides:{login,cloud,getSetting,createUserInfoButton}});t.after(()=>returning.app.destroy());
+  for(let n=0;n<10;n++)await settle();
+  assert.equal(loginCount,1);assert.equal(returning.app.account.cachedUser.nickname,'新的昵称');
+  assert.equal(returning.app.account.status,'offline');assert.ok(!returning.app.account.token);
+  returning.click('cloud-account');returning.click('account-login');
+  await settle();assert.equal(loginCount,2);assert.equal(returning.app.account.status,'synced');
 });
 test('native login UI stays concise and keeps conflict recovery separate from normal profile browsing',()=>{
   const h=loadGame();try{
@@ -120,7 +126,7 @@ test('one-tap WeChat login binds WeChat nickname and avatar by default without o
   let button,authorized=false;
   const wxProfile={nickName:'微信球友小飞',avatarUrl:'https://thirdwx.qlogo.cn/mmopen/auto/132'};
   const rawData=JSON.stringify(wxProfile),signature=crypto.createHash('sha1').update(rawData+'SESSION_AUTO_KEY').digest('hex');
-  const h=loadGame({wxOverrides:{
+  const h=loadGame({storage:new Map([['yuyue.cloud.signedOut','true']]),wxOverrides:{
     login(o){o.success({code:'auto-code'});},
     getSetting(o){o.success({authSetting:authorized?{'scope.userInfo':true}:{}});},
     getUserInfo(o){o.success({userInfo:wxProfile,rawData,signature});},

@@ -10,8 +10,8 @@ function hit(m,p,type='clear',height=2){incoming(m,p,height);const v=m.launchFro
 function idle(m,seconds){for(let t=0;t<seconds;t+=Y.C.DT){m.shuttle.live=false;m.step(Y.C.DT);}}
 function copy(x){return JSON.parse(JSON.stringify(x));}
 
-test('all new kits have direct mobile instructions, independent icons and unlock rewards',()=>{
- const h=loadGame();try{assert.equal(h.YY.CHARS.length,24);assert.equal(Object.keys(h.YY.SkillIcons.paths).length,96);for(const id of ids){const c=h.YY.char(id);assert.ok(h.YY.stage(c.lock).rewards.chars.includes(id));for(const sid of[c.passive,...c.acts]){const s=h.YY.SKILLS[sid];assert.ok(h.YY.SkillIcons.paths[sid]);assert.ok(h.YY.plainText(s.desc).length<=70);assert.ok(!/触球前.*再拖|0.3 秒内蹬|静默球局|调休/.test(s.desc));}}}finally{h.app.destroy();}
+test('all new kits have direct mobile instructions, independent icons and marks prices',()=>{
+ const h=loadGame();try{assert.equal(h.YY.CHARS.length,25);assert.equal(Object.keys(h.YY.SkillIcons.paths).length,100);for(const id of ids){const c=h.YY.char(id);assert.equal(h.YY.Profile.charStatus(id).source,'marks');assert.ok(h.YY.CHAR_PRICES[id]>0);for(const sid of[c.passive,...c.acts]){const s=h.YY.SKILLS[sid];assert.ok(h.YY.SkillIcons.paths[sid]);assert.ok(h.YY.plainText(s.desc).length<=70);assert.ok(!/触球前.*再拖|0.3 秒内蹬|静默球局|调休/.test(s.desc));}}}finally{h.app.destroy();}
 });
 test('high platform supports repeated elevated hits and grants the longer hunting flight',()=>{
  for(const i of[0,1]){
@@ -50,8 +50,8 @@ test('rotating shuttle prediction agrees with actual physics, is mirrored and st
 test('consumed flight modifiers reset while the remaining slide charge survives points and snapshots',()=>{
  const m=game('miaomiao',['dianbu','bianpai']),p=m.players[0];use(m,p,'dianbu');use(m,p,'bianpai');hit(m,p);const snap=copy(Y.skPack(m)),view={shuttle:{},players:[{},{}]};Y.skUnpack(view,null,snap,1);assert.deepEqual(view.shuttle.nf,copy(m.shuttle.nf));assert.deepEqual(view.players[0].cnt.nv,copy(p.cnt.nv));m.resetPoint(false);assert.equal(m.shuttle.nf,null);assert.equal(m.newcomerEnt(p,'dianbu').n,1);assert.equal(m.newcomerEnt(p,'bianpai').n,1);assert.equal(p.cnt.nv?.spin||0,0);m.skillsOn=false;assert.equal(m.mods(p).move,1);assert.equal(m.shuttleScale(),1);
 });
-test('all pairings render in compact skill panels and retain already-earned story unlocks',()=>{
- const h=loadGame({width:667,height:375});try{const{app,YY}=h;for(const id of ids){YY.Profile.unlock('char',id);YY.Profile.choose('char',id);YY.Profile.setStars(YY.char(id).lock,1);for(const sk of YY.char(id).acts){app.show('team');app.ui.openSkillInfo(sk);app.ui.draw();assert.equal(app.ui.info.id,sk);app.ui.info=null;}}YY.Profile.save();}finally{h.app.destroy();}const next=loadGame({storage:h.storage});try{for(const id of ids)assert.ok(next.YY.Profile.has('char',id));}finally{next.app.destroy();}
+test('all pairings render in compact skill panels and retain already-owned characters without story progress',()=>{
+ const h=loadGame({width:667,height:375});try{const{app,YY}=h;for(const id of ids){YY.Profile.unlock('char',id);YY.Profile.choose('char',id);for(const sk of YY.char(id).acts){app.show('team');app.ui.openSkillInfo(sk);app.ui.draw();assert.equal(app.ui.info.id,sk);app.ui.info=null;}}YY.Profile.save();}finally{h.app.destroy();}const next=loadGame({storage:h.storage});try{for(const id of ids)assert.ok(next.YY.Profile.has('char',id));}finally{next.app.destroy();}
 });
 
 test('every two-skill pairing can finish live AI rallies with finite bounded state',()=>{

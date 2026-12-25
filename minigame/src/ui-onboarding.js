@@ -17,7 +17,7 @@ const chapters = [
       ['drop','吊球','后场轻吊，贴网搓球。发球时点它发短球。'],
       ['smash','扣杀','地面半高球打平抽，起跳打高球是跳杀。发球时显示「抽球」。'],
     ] },
-  { short:'能量', title:'让回球攒出技能', action:'跟小红练折线', tip:'技能键外圈会显示能量是否够用。',
+  { short:'能量', title:'让回球攒出技能', action:'跟小红练折线', tip:'看技能键还差几点，金环亮起就能按。',
     intro:'每位球友有 1 个被动和 3 个主动。主动最多带 2 个，共用一条能量。' },
   { short:'配招', title:'给你的球友配招', action:'去看我的球友', tip:'先看技能怎么触发，再决定带哪两招。',
     intro:'回到大厅，点出战角色查看被动，再亲手试一次更换主动技能。', rows:[
@@ -55,9 +55,8 @@ const coachTips = [
 
 const destinations = [
   { id:'tournament', label:'锦标赛', sub:'淘汰赛 · 小组赛', icon:'trophy', action:'进入赛事', line:'点大厅的锦标赛奖杯，选择赛事和赛制。已抽签的比赛可从这里继续。' },
-  { id:'battle', label:'自由对战', sub:'2D / 3D 人机', icon:'racket', action:'去选对手', line:'大厅右侧进自由对战，再点「快速对决」选电脑对手。' },
-  { id:'friend', label:'联机对决', sub:'在线匹配 · 同屏', icon:'users', action:'去约球', line:'点大厅的「联机对决」，可以约好友、在线匹配或同屏打球。' },
-  { id:'story', label:'故事模式', sub:'十六根羽毛 · 剧情', icon:'book', action:'查看章节', line:'进「自由对战」，点右上方的故事插画，即可打开章节地图，接着上次的进度游玩。' },
+  { id:'battle', label:'自由对战', sub:'人机对战', icon:'racket', action:'去选对手', line:'大厅右侧进自由对战，再点「快速对决」选电脑对手。' },
+  { id:'friend', label:'联机对决', sub:'在线匹配 · 同屏', icon:'users', action:'去约球', line:'进「联机对决」，点「在线约球」定时间或应战。也能直接开房、在线匹配或同屏打球。' },
   { id:'academy', label:'羽球课堂', sub:'分项进阶 · 角色试招', icon:'spark', action:'去课堂', line:'从自由对战进「羽球课堂」，练击球甜点、体力分配或角色招式。' },
   { id:'practice', label:'训练场', sub:'自定义发球机', icon:'target', action:'去训练', line:'从自由对战进「训练场」，能调发球机速度和落点。' },
   { id:'team', label:'角色装备', sub:'球友 · 专属招式', icon:'shirt', action:'去看球友', line:'点大厅左侧的出战角色，在立绘下方查看技能和调换搭配。' },
@@ -94,6 +93,12 @@ module.exports=function install(UI,C,PAD){
       vignette.addColorStop(0, 'rgba(0,0,0,0)'); vignette.addColorStop(1, 'rgba(2,6,14,.5)');
       c.fillStyle = vignette; c.fillRect(0, 0, fw, fh);
     }, 1), fx, fy, fw, fh);
+    if (a.guideState.required) {
+      this.titleTicket('新手教程',PAD,12,160);
+      this.button('guide-warmup','先打 3 分',this.capL-140,9,138,37,()=>a.startWarmup(),{primary:true,icon:'play',size:14});
+      this.guideBoard(x,y,left,h,stage,'route');
+      return this.guideSheet(x+left+12,y,w-left-12,h,stage,false);
+    }
     this.header('新手教程','',()=>a.leaveOnboarding());
     const tabs=[['route','基础跟练'],['advanced','进阶选修'],['directory','球馆导览']];
     if(stage===ROUTE.length)tabs.push(['match','入门实战']);
@@ -193,7 +198,7 @@ module.exports=function install(UI,C,PAD){
     if(advanced)this.guideElectiveGrid(tx,y+116,inner,footer-y-124);
     else if(stage===2)rows=[
       ['racket','接到来球','每次回球 +'+K.ENERGY_RETURN+'，完美额外 +'+K.ENERGY_PERFECT+'，救险额外 +'+K.ENERGY_SAVE+'。'],
-      ['target','一分结束','得分 +'+K.ENERGY_WIN+'，失分 +'+K.ENERGY_LOSS+'，最多存 '+K.ENERGY_MAX+' 能量。'],
+      ['target','比赛攒能','开局 '+K.ENERGY_START+' 能量。首拍回球后，球每自由飞行满 '+(1/K.ENERGY_RALLY_RATE)+' 秒 +1，每分最多 +'+K.ENERGY_RALLY_CAP+'。'],
       ['spark','点亮技能','攒够能量点「折线」，再回球，打出小红的折线回击。'],
     ];
     if(!advanced)this.guideLessonRows(rows,tx,y+118,inner,footer-y-126);
@@ -202,6 +207,8 @@ module.exports=function install(UI,C,PAD){
     const main=advanced?(graduated?'选择实战对手':'去快速对决'):stage===0&&a.guideState.movementChosen?'继续练步法':a.guideState.route.step?'继续'+chapter.short:chapter.action;
     this.button(advanced?'guide-duel':'guide-start',main,tx,footer,primaryW,39,advanced&&!graduated?()=>a.findQuickDuel():()=>a.resumeOnboarding(),
       {primary:true,icon:advanced?'racket':'play',size:15,radius:7});
+    if(a.guideState.required)return this.button('guide-skip','跳过教程',tx+primaryW+gap,footer,inner-primaryW-gap,39,
+      ()=>a.requestSkipOnboarding(),{size:13,radius:7});
     const replay=!advanced&&stage===ROUTE.length;
     this.button(replay?'guide-replay':'guide-skip',replay?'从头再练':advanced?'稍后再学':'先回去',tx+primaryW+gap,footer,inner-primaryW-gap,39,
       replay?()=>a.replayOnboarding():()=>a.leaveOnboarding(),{icon:replay?'retry':'back',size:13,radius:7});
@@ -308,6 +315,11 @@ module.exports=function install(UI,C,PAD){
       const sk=Y.SKILLS[run.skill],guide=Y.skillGuide(run.skill),state=Y.skillState(m,p,run.skill);
       if(sk.portraitSkill&&!Y.sketchPhoto(m,p))prompt={text:'等陪练移动或挥拍，点「写生」记录动作。',key:'sketch'};
       else if(sk.portraitSkill)prompt={text:state.label+' · '+guide.steps[1],key:state.canAct?'skill':null};
+      else if(run.skill==='youyou'&&m.courtMode!=='3d'&&state.active){
+        if(state.recast)prompt={text:'已过网，再按「回线」放短。也可以让球飞向后场。',key:'skill'};
+        else if(state.phase==='prepared')prompt={text:'飞轮已上弦，亲手打一拍高远球。',key:'clear'};
+        else prompt={text:state.phase==='spent'?'收线成功，观察落点。':'等球过网，留意技能键的金环。'};
+      }
       else if(run.cast)prompt={text:'技能已生效，亲手把球打进对方界内。'};
       else if(!state.canAct)prompt={text:guide.steps[0]+' · '+(state.label||'等待施放时机')};
       else prompt={text:guide.steps[0]+'，使用「'+sk.name+'」。',key:'skill'};
@@ -339,7 +351,7 @@ module.exports=function install(UI,C,PAD){
     if(!run.skill){
       // 步骤计数：金色实体芯片，一眼看到「第几步 / 共几步」
       this.rect(left,y+5,countW-5,17,this.grad(left,y+5,left,y+22,[[0,T.goldHi],[1,T.goldLo]]),4);
-      this.text((pr.ok+1)+'/'+run.lesson.steps.length,left+(countW-5)/2,y+13.5,11,'#2a1c08',850,'center');
+      this.text(Math.min(run.lesson.steps.length,pr.ok+1)+'/'+run.lesson.steps.length,left+(countW-5)/2,y+13.5,11,'#2a1c08',850,'center');
     }
     this.text(status,left+countW,y+13,12,tone,800,'left',inner-countW-outcomeW-(metric?58:0)-3);
     if(outcome){

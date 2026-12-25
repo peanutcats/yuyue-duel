@@ -44,7 +44,7 @@ test('a later ticket can reach its fallback first and reconnect preserves its de
   h.advance(1);assert.ok(first.slot);
 });
 
-for (const courtMode of ['2d','3d']) test('matched AI plays an authoritative '+courtMode+' game with a stable simulated identity through reconnect', () => {
+for (const courtMode of ['2d']) test('matched AI plays an authoritative '+courtMode+' game with a stable simulated identity through reconnect', () => {
   const h=fixture(), user=h.add({courtMode,skills:true,serveMeter:true}), ticket=user.ticket.token;
   const deadline=user.ticket.fallbackAt;
   assert.ok(Number.isInteger(deadline)&&deadline>=30&&deadline<=55);
@@ -78,7 +78,8 @@ test('FIFO pairing separates rules, allows post-pair lineups, and never exposes 
   const h = fixture(), a = h.add(), spatial = h.add({ courtMode: '3d' }), long = h.add({ target: 21 }), plain = h.add({ skills: false });
   const b = h.add();
   assert.equal(a.slot.room, b.slot.room); assert.equal(h.r.rooms.size, 1);
-  assert.ok([spatial, long, plain].every(ws => ws.ticket && !ws.slot));
+  assert.ok(!spatial.ticket&&!spatial.slot);
+  assert.ok([long, plain].every(ws => ws.ticket && !ws.slot));
   assert.equal(a.slot.room.kind, 'matchmaking'); assert.deepEqual(a.slot.room.rules, { courtMode: '2d', skills: true, target: 7, cap: 11 });
   const before = JSON.stringify(h.r.roomState(a.slot.room));
   h.r.message(a, { t: 'configure', char: 'dong', target: 21, revision: 1, configRevision:a.slot.configRevision,matchId:a.slot.room.id });
@@ -252,7 +253,7 @@ test('older matchmaking records use neutral labels in history and details withou
   assert.equal(record.opponent,'晚场常客 · AI');
 });
 
-for (const courtMode of ['2d', '3d']) test(`actual mobile apps: ${courtMode} queue, confirm, authoritative controls, result and continue matching`, async t => {
+for (const courtMode of ['2d']) test(`actual mobile apps: ${courtMode} queue, confirm, authoritative controls, result and continue matching`, async t => {
   const a = loadGame(), b = loadGame(), r = new Rooms({ clock: () => a.app.net.P.now() / 1000 });
   t.after(() => { a.app.destroy(); b.app.destroy(); });
   for (const h of [a, b]) { connectInMemory(h, r); h.app.settings.courtMode = courtMode; h.app.settings.target = 15; h.app.settings.skills = true; }

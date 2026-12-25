@@ -11,7 +11,7 @@ test('quick roster filters, previews, opens skill lessons and commits only on co
     h.click('skill-info-close');assert.equal(a.ui.characterPicker.value,'canglan');h.click('roster-cancel');assert.equal(a.myChar(),before);
     h.click('me-choose');h.click('roster-filter-控场');h.click('roster-canglan');h.click('roster-confirm');assert.equal(a.myChar(),'canglan');
     h.click('opp-choose');assert.ok(!a.ui.buttons.some(b=>b.id==='roster-canglan'));h.click('roster-confirm');assert.equal(a.quick.opp,'random');
-    assert.equal(Y.CHARS.length,24);
+    assert.equal(Y.CHARS.length,25);
   }finally{h.app.destroy();}
 });
 
@@ -36,7 +36,7 @@ test('format and venue selection is a cancellable draft; public matchmaking keep
 
 test('room selection sends one complete loadout only on confirmation and guests cannot edit host rules',()=>{
   const h=loadGame();try{
-    const {app:a,YY:Y}=h,sent=[];a.net.player=1;a.net.status='connected';a.net.features=['gear-v1'];a.net.awaitingWelcome=false;a.net.send=x=>sent.push(x);
+    const {app:a,YY:Y}=h,sent=[];Y.Profile.unlock('char','miaomiao');a.net.player=1;a.net.status='connected';a.net.features=['gear-v1'];a.net.awaitingWelcome=false;a.net.send=x=>sent.push(x);
     a.roomState={phase:'lobby',revision:4,venue:'arena',rules:{...Y.matchFormat(7),skills:true},players:[{char:'lingfeng',connected:true},{char:'canglan',connected:true}]};
     a.show('lobby');h.click('room-character');h.click('roster-filter-灵动');h.click('roster-miaomiao');assert.equal(sent.length,0);h.click('roster-confirm');
     assert.equal(sent.length,1);assert.equal(sent[0].revision,4);assert.equal(sent[0].char,'miaomiao');assert.deepEqual(copy(sent[0].kit),copy(Y.Profile.kit('miaomiao')));assert.ok(sent[0].gear);

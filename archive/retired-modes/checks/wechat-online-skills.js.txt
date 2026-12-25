@@ -1,0 +1,15 @@
+test('online 3D moon aims at the incoming lane during a normal skill tap with the stick held', t => {
+  const g=onlineGame(t,['lingfeng','xingxing'],{courtMode:'3d',kits:[null,['yueliang','zhongli']]});
+  const m=g.room.match,p=m.players[1],h=g.clients[1];
+  g.rally(0);p.x=3.2;p.z=0;p.energy=100;
+  Object.assign(m.shuttle,{x:1.3,y:2,z:1.75,vx:7,vy:-.3,vz:.4,crossedNet:true,isServe:false,selfToss:-1});m.rePred();
+  g.frames(4);
+  const move=h.app.ui.controls.find(b=>b.stick);
+  h.touch('Start',[[5,move.x,move.y]]);h.touch('Move',[[5,move.x-42,move.y]]);
+  assert.ok(Math.abs(g.sockets[1].slot.strafe)>.3);
+  g.tap(1,'skill');g.frames(9);
+  assert.equal(m.shuttle.ctl?.k,'orbit');assert.ok(m.shuttle.ctl.cz>1.5);
+  for(const client of g.clients){assert.equal(client.app.view.shuttle.ctl?.k,'orbit');assert.ok(client.app.view.shuttle.ctl.cz>1.5);}
+  h.touch('End',[[5,move.x,move.y]]);
+});
+

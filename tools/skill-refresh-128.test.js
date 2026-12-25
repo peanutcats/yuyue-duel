@@ -106,7 +106,7 @@ test('new coaching and ice pages render with native skill buttons and match thei
    for(const t of [.1,2.4,4.6]){a.ui.info.time=t;a.ui.draw();}
    const g=Y.skillGuide(id);assert.equal(g.steps.length,3);assert.match(Y.skillDescription(id,mode).prose,/点按/);
   }
-  a.ui.info=null;Y.Profile.choose('char','zhu');Y.Profile.setKit('zhu',['tingyixia','jiezou']);a.startAI('easy');a.ais=[];const m=a.match,p=m.players[0];m.phase='rally';m.shuttle.live=false;p.energy=100;m.useSkill(p,0);h.frames(24);assert.equal(m.entOf('teacherPlan',0).n,2);
+  a.ui.info=null;Y.Profile.unlock('char','zhu');assert.ok(Y.Profile.choose('char','zhu'));Y.Profile.setKit('zhu',['tingyixia','jiezou']);a.startAI('easy');a.ais=[];const m=a.match,p=m.players[0];m.phase='rally';m.shuttle.live=false;p.energy=100;m.useSkill(p,0);h.frames(24);assert.equal(m.entOf('teacherPlan',0).n,2);
   assert.equal(Y.skillGuide('shuangji').type,'ice');assert.equal(Y.skillGuide('tingyixia').type,'tactics');
  }finally{h.app.destroy();}
 });

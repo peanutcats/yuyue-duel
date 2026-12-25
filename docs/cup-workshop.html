@@ -1,0 +1,1693 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>羽冠试炼 · 战术配牌室</title>
+<style>*{box-sizing:border-box}body{--bg:#f6f4ed;--ink:#102f32;--sub:#54696a;--rule:#d7dbd1;--dark:#073f3e;--mint:#c8f395;--orange:#b94424;--攻:#b3442c;--变:#745381;--稳:#197554;--能:#196a99;--逆:#945909;background:var(--bg);color:var(--ink);margin:0;font:15px/1.55 "PingFang SC","Microsoft YaHei",sans-serif}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer}button{background:none;padding:0;border:0;text-align:inherit}button:disabled{cursor:default;opacity:.44}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e29634;outline-offset:3px}button:hover:not(:disabled){filter:brightness(.94)}.shell{width:min(1376px,94%);margin:auto}.head,.row,.controls,.tabs,.stack,.pill,.cost,.tag,.cap,.rowbtn,.actions{display:flex;align-items:center;gap:10px}.row,.head{justify-content:space-between}.head{min-height:68px}.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:900}.brand small{font-size:13px;font-weight:500;border-left:1px solid #bcc6bc;padding-left:13px;margin-left:4px;color:var(--sub)}.btn{border:1px solid #bac6bc;border-radius:7px;padding:8px 14px;font-weight:630;background:#fffdf8;text-align:center;font-size:14px}.btn.main,.tabs .on{background:var(--dark);color:white;border-color:var(--dark)}.btn:hover:not(:disabled){border-color:var(--dark)}.link{color:#106555;font-weight:650;font-size:14px}.link:hover{text-decoration:underline}.hero{border-radius:15px;position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(110deg,#0b353b,#06564b 90%);padding:26px 34px;color:white}.art{height:100%;position:absolute;right:0;top:0;z-index:-1}.eyebrow,.num,.mono,.cost,.cap{font-family:"SFMono-Regular",Consolas,monospace;font-variant-numeric:tabular-nums}.eyebrow{font-size:12px;letter-spacing:1px;color:#d1f6b4;font-weight:bold}.hero h1{font:900 clamp(28px,3vw,39px)/1.1 "Songti SC","STSong",serif;letter-spacing:2px;margin:10px 0 12px}.hero p{color:#d8ebe3;font-size:14px;margin:0 0 17px}.hero .btn{background:var(--mint);border-color:transparent;color:#133934}.hero .second{color:white;background:#114942;border-color:#6aa598}.shell main{display:grid;grid-template-columns:minmax(0,1fr) clamp(338px,30%,414px);gap:26px;margin-top:24px;align-items:start}aside{position:sticky;top:12px;border:1px solid #cbd5c6;border-radius:13px;background:#fffef9;overflow:auto;max-height:calc(100vh - 24px);scrollbar-width:thin}.side{padding:18px}.tabs{gap:4px}.tabs button,.filters button{padding:8px 13px;border-radius:7px;font-weight:650;font-size:14px}.tabs button{border:1px solid var(--rule)}.tabs button.on{border-color:var(--dark)}.filters{display:flex;gap:4px;flex-wrap:wrap;padding:13px 0}.filters button{padding:6px 11px;color:var(--sub)}.filters .sel{color:white;background:var(--a,var(--dark))}.filters button:hover{background:#dce5dd;color:var(--ink)}.controls{flex-wrap:wrap;gap:7px}.controls input,.controls select{width:150px;padding:8px 10px;background:#fffef9;border:1px solid #ccd2c7;border-radius:6px;font-size:14px}.controls select{width:112px}.count,.desc,small{color:var(--sub);font-size:13px}.cost{justify-content:center;gap:5px;color:#234946;font-size:16px;font-weight:800}.cost:before{content:"";width:8px;height:8px;border:2px solid currentColor;transform:rotate(45deg);border-radius:2px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}.card{position:relative;display:flex;flex-direction:column;border-radius:11px;border:1px solid #d6dcd2;background:#fffefa;transition:transform .15s,box-shadow .15s;overflow:hidden}.card:hover{transform:translateY(-2px);box-shadow:0 6px 13px #17352f0e}.card.gold{background:#fff9e8;border-color:#d8bf7a}.card.equipped{border-color:var(--dark);box-shadow:0 0 0 1px inset var(--dark)}.card .face{flex:1;padding:14px;width:100%;display:flex;flex-direction:column;align-items:stretch}.artbox{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--a),white 90%);color:var(--a)}.artbox svg{width:28px;height:28px}.card h3,h2,h3,p{margin:0}.card h3{font-size:19px;margin:10px 0 5px;letter-spacing:.5px}.tag,.type,.badge{font-size:12px;color:var(--a,var(--sub));font-weight:650}.tag{display:inline-flex;gap:4px}.tag:before{content:"";width:6px;height:6px;background:currentColor;transform:rotate(45deg)}.type{color:#586360}.gold .type{color:#875712}.card .copy{margin:9px 0 7px;color:#254143;font-size:14px;line-height:1.65}.trade{font-size:13px;color:#76533a;line-height:1.6}.card .trade{border-top:1px dashed #dfddd4;padding-top:9px;margin-top:auto}.foot{border-top:1px solid var(--rule);padding:9px 13px}.foot button{font-size:13px;font-weight:700;color:var(--dark)}.foot .choose{background:#e6f2e5;padding:6px 10px;border-radius:6px}.foot .red,.red{color:var(--orange)}.num{font-size:12px;letter-spacing:1px;color:var(--sub)}.cap{gap:2px;font-size:14px}.cap b{font-size:25px;line-height:1;color:var(--dark)}.meter{display:flex;gap:4px;margin:12px 0 10px}.meter i{height:7px;border-radius:2px;flex:1;background:#e1e6dd}.meter i.fill{background:#2b795a}.meter i.over{background:#c35727}h2{font-size:19px}h3{font-size:16px}.lines{padding:11px 0;margin:0;border-top:1px solid var(--rule)}.line{padding:6px 0}.line .label{font-weight:640;font-size:14px}.line .cost{font-size:13px;min-width:22px}.line .cost:before{width:6px;height:6px;border-width:1px}.line .pill{padding:3px 8px;border:1px solid transparent;border-radius:6px;font-weight:600;font-size:12px;background:color-mix(in srgb,var(--a),white 91%);color:var(--a)}.line button.pill{border-color:color-mix(in srgb,var(--a),white 55%)}.remove{font-size:20px;width:24px;height:26px;display:grid;place-content:center;color:#556963}.remove:hover{color:#a93614}.rowbtn{gap:5px;flex-wrap:wrap;margin:12px 0}.mini{border:1px solid var(--rule);border-radius:6px;padding:5px 8px;font-size:13px}.mini.on{background:var(--a,var(--dark));color:white;border-color:transparent}.synergy{padding:16px 18px;background:#e8f0e4}.synergy p{font-size:14px;line-height:1.65;margin:6px 0}.synergy .title{font-size:21px;letter-spacing:1px;font-weight:850}.base{display:flex;justify-content:space-between;margin:12px 0;gap:5px}.base div{flex:1;text-align:center;color:var(--a);border-bottom:2px solid #e5e8e2;padding:4px 0;font-size:13px}.base div.active{background:color-mix(in srgb,var(--a),white 92%);border-color:var(--a)}.base b{display:block;font-size:16px}.strip{margin:10px 0;border:1px solid #d1dbcf;background:#e8f0e4;border-radius:8px;padding:13px;font-size:14px}.note{border-left:3px solid #c59754;background:#fff6df;padding:9px 11px;font-size:13px;color:#734c20;margin:12px 0}.stack{align-items:stretch;flex-direction:column}.tactic{width:100%;background:#fffdf6;border:1px solid var(--rule);border-radius:10px;padding:16px}.tactic p{font-size:14px;margin:6px 0}.tactic:hover{border-color:#568575}.guide p{margin:7px 0 15px;line-height:1.75;font-size:14px}.actions{flex-wrap:wrap;margin-top:12px}.actions .btn{flex:auto}.close{font-size:24px;height:30px;min-width:30px;text-align:center}.subhead{margin:19px 0 8px}.blank{text-align:center;padding:30px 12px;border:1px dashed #b7c6b9;color:var(--sub);font-size:14px;border-radius:8px;grid-column:1/-1}dialog{border:0;width:min(560px,94vw);max-height:90dvh;border-radius:14px;padding:22px;color:var(--ink);background:#fcfbf5;box-shadow:0 20px 100px #06151847}dialog::backdrop{background:#081e259c;backdrop-filter:blur(3px)}dialog .top{position:sticky;top:-22px;padding:10px 0;z-index:3;background:#fcfbf5;margin-top:-10px}dialog .effect{font-size:17px;line-height:1.7;margin:10px 0}dialog .item{width:100%;display:flex;align-items:center;padding:7px;gap:10px;cursor:pointer;border-bottom:1px solid var(--rule)}input{accent-color:#096653}.notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#123931;padding:10px 17px;color:white;border-radius:9px;box-shadow:0 6px 24px #02120f25;z-index:4;max-width:92vw;width:max-content;font-size:14px}footer{padding:32px 0 36px;font-size:13px;color:var(--sub)}.wrap{flex-wrap:wrap}.gap{margin:12px 0}.narrow{display:none}
+@media(max-width:1150px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.art{right:-100px}.shell main{gap:16px}.controls input{width:122px}}
+@media(max-width:860px){.shell main{grid-template-columns:1fr;display:flex;flex-direction:column}main>section,aside{width:100%}aside{position:static;max-height:none;order:2}.narrow{display:block}.art{opacity:.52;right:-210px}.hero{padding:22px}.hero p{max-width:57%}.btn{padding:7px 10px}.head .controls{gap:6px}.brand small{display:none}.filters{gap:2px}.filters button{padding:6px 8px}.jump{position:fixed;bottom:12px;right:4%;z-index:2;box-shadow:0 5px 15px #002a2830}footer{padding-bottom:72px}.shell{width:92%}}
+@media(max-width:560px){.hero{padding:19px 17px}.art{opacity:.34;right:-215px}.hero p{max-width:83%;font-size:13px}.head{min-height:58px}.brand{font-size:16px;gap:6px}.brand svg{width:26px}.head .btn,.head .link{font-size:13px}.grid{grid-template-columns:1fr;gap:10px}.tabs button{padding:8px 10px}.controls input{flex:1}.filters{padding:9px 0}.card .face{padding:13px 15px}.card .copy{margin-top:5px}.card h3{margin-top:3px}.artbox{width:34px;height:34px}.artbox svg{width:23px;height:23px}.shell main{margin-top:16px}.grid .card .trade{padding-top:7px}.card .foot{padding:7px 14px}.btn{font-size:13px}dialog{padding:17px}.head .controls{gap:10px}.filters .count{width:100%}.hero h1{font-size:30px}}
+.hero .actions .btn{flex:none;padding-inline:18px}.hero .actions{gap:9px}@media(max-width:450px){.hero .actions .btn{padding-inline:10px}.hero .actions{gap:6px}}
+.routeTip{background:#e6f1e1;padding:6px 8px;border-radius:6px;color:#165c45;font-size:13px;margin-bottom:9px}.card .foot button{min-height:32px}.card .foot{gap:6px}.card .face{cursor:pointer}.hero .second:hover{background:#145d4f}
+</style>
+<body><div class="shell">
+<div class="head"><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#08443d"/><path d="M6 22 15 6H26L9 24Z" fill="#d0f198"/><path d="m13 25 11-12-3 12Z" fill="#ef9f54"/></svg>羽跃对决<small>羽冠试炼 / 设计原型</small></div><div class="controls"><button class="link" data-act="help">玩法说明</button><button data-act="share" class="btn">分享配方</button></div></div>
+<div class="hero">
+<svg aria-hidden="true" class="art" viewBox="0 0 660 215" fill="none">
+<defs><linearGradient id="fade"><stop stop-color="#99e4bd" stop-opacity="0"/><stop offset="1" stop-color="#99e4bd" stop-opacity=".7"/></linearGradient><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fac780"/><stop offset="1" stop-color="#ef794d"/></linearGradient></defs>
+<g transform="matrix(1 -.25 .91 .54 18 200)" stroke="url(#fade)" stroke-width="2"><path d="M0 0H500V256H0Z M55 0V256M450 0V256M180 0V256M320 0V256M0 25H500M0 231H500M0 128H180M320 128H500"/><path stroke="#acdfb7" opacity=".55" d="M250 0V256"/></g>
+<circle cx="488" cy="73" r="85" fill="url(#sky)"/><path d="M68 177Q169 45 434 76" stroke="#e5ffc8" stroke-width="1.5" stroke-dasharray="6 7"/><circle cx="74" cy="169" r="5" fill="#d1f498"/>
+<g transform="translate(482 95) rotate(54)"><path d="M-51-91 Q-47-103-36-96Q-28-108-17-102Q-7-113 3-103Q15-111 21-101Q34-107 38-95Q49-99 51-86L19 0H-19Z" fill="#fff7dd" stroke="#183c39" stroke-width="2.5"/><path d="M-36-96L-11-2M-17-102-6-2M3-103 0-1M21-101 6-2M38-95 13-1M-39-59Q-2-71 40-57M-32-41Q-1-51 34-39" stroke="#608475" stroke-width="2"/><path d="M-20-4H20V6A20 20 0 0 1-20 6Z" fill="#fff9e7" stroke="#183c39" stroke-width="2.6"/><path d="M-21-6H21V4H-21Z" fill="#163d3a"/><path d="M-37-78L-81-135M-3-117 -18-164M43-104 55-140" stroke="#d0ef98" stroke-width="3"/></g>
+<g transform="translate(0 -15)"><path d="M195 138L435 256V208L195 91Z" fill="#073f3e" opacity=".86"/><path stroke="#8ebd9b" opacity=".55" d="M195 98L435 215M195 108L435 225M195 118L435 235M195 128L435 245M214 100v47m19-38v47m19-38v47m19-37v47m19-38v47m19-38v47m19-38v47m19-37v47m19-38v47m19-38v47m19-38v47"/><path d="M195 90 435 207M195 91V140" stroke="#f5f2d7" stroke-width="4"/></g>
+<path d="M463 167 512 144 553 165 538 155 611 121" stroke="#c9eb9f" opacity=".8"/><path d="M354 34h24m-12-12v24M576 128h20m-10-10v20" stroke="#feffd6" stroke-width="2.5"/></svg>
+<div class="eyebrow">羽冠试炼　/　战术实验 01</div><h1>战术配牌室</h1>
+<p>10 点容量，五种流派。选好这一局的制胜拍，再决定带什么上场。</p>
+<div class="actions"><button class="btn" data-act="start">试选八轮　↗</button><button class="btn second" data-act="presets">查看 15 套打法</button></div></div>
+<main><section id="browse">
+<div class="row wrap"><div class="tabs" id="tabs"></div><div id="tools" class="controls"><input id="find" aria-label="搜索卡牌" type="search" placeholder="搜卡名或效果"><select aria-label="选择类别" id="kind"></select></div></div>
+<div id="filter"></div><div id="hand"></div><div class="grid" id="cards"></div><div id="more"></div>
+</section>
+<aside id="deck"></aside></main>
+<footer>羽冠试炼　/　独立配牌原型 · 仅验证选牌、容量与战术搭配。牌面效果为提案，不运行比赛，也不会写入游戏存档。</footer></div>
+<button class="narrow jump btn main" data-act="jump" id="jump"></button>
+<dialog id="modal"></dialog><div role="status" id="toast" class="notice" hidden></div>
+<script id="catalog" type="application/json">{
+ "cards": {
+  "cut": {
+   "id": "cut",
+   "no": 1,
+   "name": "切羽",
+   "kind": "球路",
+   "old": "回球 28% 概率干扰对手，使其接球质量 -22%。",
+   "tags": "变",
+   "verb": "横切",
+   "effect": "横移中放短，落点向移动侧偏 0.7 米。2D 改为按前后方向增减 0.6 米。",
+   "trade": "必须带方向出手，松杆保留原落点。",
+   "link": "poise",
+   "price": 1
+  },
+  "leaf": {
+   "id": "leaf",
+   "no": 2,
+   "name": "落叶切吊",
+   "kind": "球路",
+   "old": "打短球时，有 32% 的机会让球刚过网就急速下坠。",
+   "tags": "变",
+   "verb": "过网急坠",
+   "effect": "在前场接到下降球时轻吊，过网后下坠加快 25%。",
+   "trade": "每分一次。对手可提前抢网。",
+   "link": "rush",
+   "price": 1
+  },
+  "frost": {
+   "id": "frost",
+   "no": 3,
+   "name": "薄冰网带",
+   "kind": "球路",
+   "old": "短球 35% 概率减速对手 0.8 秒。",
+   "tags": "变逆",
+   "verb": "封锁急停",
+   "effect": "连续两拍短球被对手亲手接起，在第二个触球点留冰 1.8 秒。",
+   "trade": "仅影响半径 0.8 米内第一次地面急停，起跳可避。",
+   "link": "netTrap",
+   "price": 1
+  },
+  "thunder": {
+   "id": "thunder",
+   "no": 4,
+   "name": "雷鸣重扣",
+   "kind": "球路",
+   "old": "扣杀 38% 概率额外消耗对手 14 体力。",
+   "tags": "攻",
+   "verb": "逼出救球",
+   "effect": "手动扣杀迫使对手救险时，对方这次救球额外消耗 7 体力。",
+   "trade": "每分一次。正常接起、装置接起和直接得分都不扣。",
+   "link": "jumpSpring",
+   "price": 1
+  },
+  "spring": {
+   "id": "spring",
+   "no": 5,
+   "name": "后场泉眼",
+   "kind": "球路",
+   "old": "长球 40% 概率回复 14 体力。",
+   "tags": "稳",
+   "verb": "后场驻点",
+   "effect": "在后场打出长球，脚下出现泉眼 1.2 秒。在圈内停稳 0.4 秒回复 9 体力。",
+   "trade": "每分一次。等回复会推迟回中。",
+   "link": "pressLine",
+   "price": 1
+  },
+  "coil": {
+   "id": "coil",
+   "no": 6,
+   "name": "拍柄线圈",
+   "kind": "球路",
+   "old": "回球 25% 概率额外 +8 能量。",
+   "tags": "能",
+   "verb": "移动发电",
+   "effect": "一分内亲自从前场跑到后场或反向跑完，下一次接球获得 5 能量。",
+   "trade": "位移技不累计，每分最多两次。",
+   "link": "swiftSole",
+   "price": 1
+  },
+  "third": {
+   "id": "third",
+   "no": 7,
+   "name": "三拍一息",
+   "kind": "步法",
+   "old": "同一分内每接回 3 球，恢复 12 体力。",
+   "tags": "稳",
+   "verb": "三拍换气",
+   "effect": "连续亲手回球三次，可让下一次起跳免除基础起跳体耗。",
+   "trade": "每分一次，不免扣杀体耗，留到分末作废。",
+   "link": "jumpSpring",
+   "price": 1
+  },
+  "switch": {
+   "id": "switch",
+   "no": 8,
+   "name": "长短交织",
+   "kind": "球路",
+   "old": "长短球交替回击，每次 +6 能量。",
+   "tags": "变能",
+   "verb": "长短换拍",
+   "effect": "长短交替后，下一记普通挥拍可在触球前再改一次拍法。",
+   "trade": "限改拍一次，不延长挥拍时间。每分最多两次。",
+   "link": "switchGrip",
+   "price": 1
+  },
+  "rescue": {
+   "id": "rescue",
+   "no": 9,
+   "name": "绝境托球",
+   "kind": "步法",
+   "old": "接杀或救低球时，回 8 体力、+4 能量。",
+   "tags": "稳逆",
+   "verb": "低位托高",
+   "effect": "首次在 0.6 米以下救球时，选高远可多腾出 0.3 秒回位时间。",
+   "trade": "只延长这次合法挑高，对方也有时间站稳。",
+   "link": "rescueMid",
+   "price": 1
+  },
+  "poise": {
+   "id": "poise",
+   "no": 10,
+   "name": "稳握拍柄",
+   "kind": "步法",
+   "old": "控球 +10%，够球范围 +6%。",
+   "tags": "变",
+   "verb": "静止瞄准",
+   "effect": "站稳 0.35 秒，显示下一记普通球的预估落区，随拍法变化。",
+   "trade": "起跳或跑动即关闭，不增加实际命中率。",
+   "link": "pressLine",
+   "price": 1
+  },
+  "footwork": {
+   "id": "footwork",
+   "no": 11,
+   "name": "交叉步",
+   "kind": "步法",
+   "old": "移速 +8%，启动 +10%。",
+   "tags": "稳",
+   "verb": "急停转身",
+   "effect": "亲手回球后首次反向启动，免除一次急停转向体耗。",
+   "trade": "需在 0.45 秒内转向，不能连续左右刷取。",
+   "link": "rush",
+   "price": 1
+  },
+  "breath": {
+   "id": "breath",
+   "no": 12,
+   "name": "场边呼吸",
+   "kind": "步法",
+   "old": "每次失分，额外回复 14 体力。",
+   "tags": "稳逆",
+   "verb": "休整一分",
+   "effect": "失分后，下一分首次亲手接球前不冲刺，接到时回 12 体力。",
+   "trade": "若被调开必须冲刺，就放弃这次回复。",
+   "link": "chase",
+   "price": 1
+  },
+  "battery": {
+   "id": "battery",
+   "no": 13,
+   "name": "热身电池",
+   "kind": "蓄能",
+   "old": "每场开局额外 +20 能量。",
+   "tags": "能",
+   "verb": "备用电池",
+   "effect": "每场存一块 12 能量电池。第一次放招差 1–12 能时自动补足差额。",
+   "trade": "仅用一次，剩余电量作废，不改变技能实际费用。",
+   "link": "tempoBank",
+   "price": 1
+  },
+  "glass": {
+   "id": "glass",
+   "no": 14,
+   "name": "薄刃重拍",
+   "kind": "契约",
+   "old": "力量 +23%，够球范围 -12%。",
+   "tags": "攻逆",
+   "verb": "压低出射角",
+   "effect": "站在后场扣杀时，出射角再下压 4°，按过网空间收窄。",
+   "trade": "所有前场接球范围缩小 8%。",
+   "link": "cleanArc",
+   "price": 1
+  },
+  "rush": {
+   "id": "rush",
+   "no": 15,
+   "name": "抢网赌约",
+   "kind": "契约",
+   "old": "移速 +18%，体耗 +22%。",
+   "tags": "稳攻",
+   "verb": "抢网冲刺",
+   "effect": "每次打完后场长球，向前跑的前 0.55 秒速度提高 20%。",
+   "trade": "启动额外付 4 体力，提前停步也不返还。",
+   "link": "leaf",
+   "price": 1
+  },
+  "anchor": {
+   "id": "anchor",
+   "no": 16,
+   "name": "定海钉",
+   "kind": "契约",
+   "old": "够球范围 +17%，移速 -10%。",
+   "tags": "变稳",
+   "verb": "定点拦截",
+   "effect": "在同一位置站稳 0.45 秒后，向前拦球范围增加 0.32 米。",
+   "trade": "移动超过 0.4 米失效，重新起步慢 15%。",
+   "link": "poise",
+   "price": 1
+  },
+  "sparkDebt": {
+   "id": "sparkDebt",
+   "no": 17,
+   "name": "透支发条",
+   "kind": "契约",
+   "old": "每拍额外 +5 能量，每拍多耗 5 体力。",
+   "tags": "能逆",
+   "verb": "借用下拍",
+   "effect": "每分首次技能差 1–6 能时允许预支，差额从后续回能中先扣。",
+   "trade": "额外支付 2 能利息。未清偿前不能再借，跨分保留。",
+   "link": "coil",
+   "price": 1
+  },
+  "silk": {
+   "id": "silk",
+   "no": 18,
+   "name": "丝线拍床",
+   "kind": "契约",
+   "old": "控球 +22%，力量 -12%。",
+   "tags": "变",
+   "verb": "卸速搓球",
+   "effect": "接平抽时放短，出球前半段速度降低 22%，更容易贴网。",
+   "trade": "主动打出的平抽速度降低 10%。",
+   "link": "netTrap",
+   "price": 1
+  },
+  "first": {
+   "id": "first",
+   "no": 19,
+   "name": "听风截拍",
+   "kind": "珍藏",
+   "old": "单分首个完美回球，对手接球质量 -36%。",
+   "tags": "变攻",
+   "verb": "提前截击",
+   "effect": "发球过网后，若在 0.55 秒内亲手接发，收拍缩短 25%。",
+   "trade": "只在接发方生效。对手可改发高远。",
+   "link": "rush",
+   "price": 2
+  },
+  "surge": {
+   "id": "surge",
+   "no": 20,
+   "name": "逆风发电",
+   "kind": "球路",
+   "old": "落后或接杀时，每分首次回球恢复 3 体力、获得 3 能量。",
+   "tags": "逆能",
+   "verb": "止住连失",
+   "effect": "连丢两分，下一分第一次成功接回强攻时获得 9 能量。",
+   "trade": "每次连失只发一次，赢分后重新计算。",
+   "link": "counter",
+   "price": 1
+  },
+  "reserve": {
+   "id": "reserve",
+   "no": 21,
+   "name": "第二口气",
+   "kind": "珍藏",
+   "old": "每分首次在体力低于 35 时回球，立即恢复 28 体力。",
+   "tags": "稳逆",
+   "verb": "延迟喘息",
+   "effect": "首次低于 25 体力后，撑到下一次正常亲手回球即可回复 16 体力。",
+   "trade": "每分一次。触发前失分则没有补偿。",
+   "link": "heavyGuard",
+   "price": 2
+  },
+  "counter": {
+   "id": "counter",
+   "no": 22,
+   "name": "卸力弹簧",
+   "kind": "珍藏",
+   "old": "单分首次接杀，立即 +18 能量。",
+   "tags": "攻稳",
+   "verb": "借杀反抽",
+   "effect": "手动接杀选择平抽时，借用来球速度，最多提升反抽速度 18%。",
+   "trade": "只在接杀这拍生效，不可与起跳扣杀共用。",
+   "link": "rescue",
+   "price": 2
+  },
+  "relay": {
+   "id": "relay",
+   "no": 23,
+   "name": "双拍接力",
+   "kind": "珍藏",
+   "old": "同一分内交替使用两个技能，每次切换获得 12 能量。",
+   "tags": "能",
+   "verb": "双招接力",
+   "effect": "付费放第一招、亲手回球，再放另一招时第二招少付 5 能量。",
+   "trade": "每分一次，需装备两个不同主动，不能靠免费二段启动。",
+   "link": "overdriveHit",
+   "price": 2
+  },
+  "rations": {
+   "id": "rations",
+   "no": 24,
+   "name": "局间补给",
+   "kind": "珍藏",
+   "old": "每次得分，回 16 体力、+6 能量。",
+   "tags": "稳",
+   "verb": "留存口粮",
+   "effect": "一分结束时体力超过 75，存一份口粮。下一次开分低于 45 时补 12 体力。",
+   "trade": "最多存一份，无法当分透支。",
+   "link": "ironLung",
+   "price": 2
+  },
+  "weave": {
+   "id": "weave",
+   "no": 25,
+   "name": "交错拍面",
+   "kind": "联动",
+   "old": "连续使用不同球路回击，每次切换回 4 体力。",
+   "tags": "变稳",
+   "verb": "三路穿插",
+   "effect": "三次连续回球分别打出长、短、攻，第三拍后 0.6 秒内可边跑边按慢走速率回体。",
+   "trade": "每分一次。重复一类要重新排顺序。",
+   "link": "switchGrip",
+   "price": 1
+  },
+  "tempoBank": {
+   "id": "tempoBank",
+   "no": 26,
+   "name": "三拍蓄势",
+   "kind": "联动",
+   "old": "单分第 3 次回球，额外 +10 能量。",
+   "tags": "能",
+   "verb": "存到下分",
+   "effect": "本分前三次手动回球均未放招，存 7 能量至下一分发球准备。",
+   "trade": "存好后本分若付费放招即取消，至多存一笔。",
+   "link": "battery",
+   "price": 1
+  },
+  "chase": {
+   "id": "chase",
+   "no": 27,
+   "name": "回身起势",
+   "kind": "步法",
+   "old": "失分后的下一分，首次回球 +12 能量。",
+   "tags": "逆攻",
+   "verb": "回身追击",
+   "effect": "失分后的首记回球若在后退中完成，允许反手打出平高球。",
+   "trade": "仅在手动选择高远时触发，对手发短可化解。",
+   "link": "glass",
+   "price": 1
+  },
+  "netCharge": {
+   "id": "netCharge",
+   "no": 28,
+   "name": "贴网拾电",
+   "kind": "蓄能",
+   "old": "短球 +3 能量，完美短球额外再 +3 能量。",
+   "tags": "变能",
+   "verb": "擦网取电",
+   "effect": "主动短球从网带上方 0.25 米内过网，获得 6 能量。",
+   "trade": "每分首次。擦网未过无收益。",
+   "link": "leaf",
+   "price": 1
+  },
+  "pressLine": {
+   "id": "pressLine",
+   "no": 29,
+   "name": "压线借力",
+   "kind": "球路",
+   "old": "完美长球使对手接球质量 -18%。",
+   "tags": "变攻",
+   "verb": "压后线",
+   "effect": "完美高远落点在底线内 1 米范围时，进一步压向线内 0.3 米处。",
+   "trade": "只调整落点，不救原本出界或下网的球。",
+   "link": "rush",
+   "price": 1
+  },
+  "rebound": {
+   "id": "rebound",
+   "no": 30,
+   "name": "还以颜色",
+   "kind": "联动",
+   "old": "回球后再放招，单分首次回 10 体力。",
+   "tags": "能稳",
+   "verb": "收拍接招",
+   "effect": "完成亲手回球后 0.25 秒内付费放招，剩余收拍缩短一半。",
+   "trade": "每分一次。不能取消挥空或倒地。",
+   "link": "echo",
+   "price": 1
+  },
+  "switchGrip": {
+   "id": "switchGrip",
+   "no": 31,
+   "name": "双面拍柄",
+   "kind": "球路",
+   "old": "先放短球再扣杀，对手接球质量降低 24%。",
+   "tags": "攻变",
+   "verb": "短吊转扑",
+   "effect": "放短后，下一拍若在网前高于网带接球，可在地面直接下扑。",
+   "trade": "限 2 秒内，对手挑深即可破坏机会。",
+   "link": "leaf",
+   "price": 1
+  },
+  "deepRest": {
+   "id": "deepRest",
+   "no": 32,
+   "name": "深场呼吸",
+   "kind": "步法",
+   "old": "完美回球回复 5 体力。",
+   "tags": "稳",
+   "verb": "落地调息",
+   "effect": "打完空中高远后原地落稳，体力恢复延迟缩短 0.4 秒。",
+   "trade": "落地后立即跑动会中断，扣杀不触发。",
+   "link": "spring",
+   "price": 1
+  },
+  "tuning": {
+   "id": "tuning",
+   "no": 33,
+   "name": "紧弦调校",
+   "kind": "契约",
+   "old": "控球 +16%，启动 -8%。",
+   "tags": "变攻",
+   "verb": "窄窗强拍",
+   "effect": "击球时机误差在 0.035 秒内时，本拍出球速度提高 14%。",
+   "trade": "其余手动回球的时机容错收窄 12%。",
+   "link": "sweetSpot",
+   "price": 1
+  },
+  "lastCall": {
+   "id": "lastCall",
+   "no": 34,
+   "name": "局点回声",
+   "kind": "珍藏",
+   "old": "任一方达局点时，每次回球 +8 能量。",
+   "tags": "逆能",
+   "verb": "救局留招",
+   "effect": "对方率先到局点时，冻结当前最多 12 能量。救回一个局点后原数归还并追加 6 能。",
+   "trade": "全场一次，冻结期间无法使用该笔能量。",
+   "link": "reserve",
+   "price": 2
+  },
+  "cleanArc": {
+   "id": "cleanArc",
+   "no": 35,
+   "name": "守线拍",
+   "kind": "珍藏",
+   "old": "够球范围 +11%，控球 +7%。",
+   "tags": "变稳",
+   "verb": "边线判断",
+   "effect": "球预计落在边界内外 0.4 米时，最后 0.35 秒显示界内或界外提示。",
+   "trade": "球路再变时提示取消，仍要自己决定接或放。",
+   "link": "anchor",
+   "price": 2
+  },
+  "highGear": {
+   "id": "highGear",
+   "no": 36,
+   "name": "轻羽鞋钉",
+   "kind": "珍藏",
+   "old": "启动 +16%，体耗 -8%。",
+   "tags": "稳攻",
+   "verb": "二次起跳",
+   "effect": "第一次跳起未挥拍，落地后 0.25 秒内再跳可提前 0.08 秒离地。",
+   "trade": "每分一次，两次跳跃均正常耗体。",
+   "link": "jumpSpring",
+   "price": 2
+  },
+  "powerCore": {
+   "id": "powerCore",
+   "no": 37,
+   "name": "重羽配重",
+   "kind": "基础",
+   "old": "力量 +14%，重扣更具穿透力。",
+   "tags": "攻",
+   "verb": "平抽贯穿",
+   "effect": "在中场双脚落地打平抽，前 2 米速度增加 12%。",
+   "trade": "离开中场或起跳不生效。",
+   "link": "counter",
+   "price": 1
+  },
+  "swiftSole": {
+   "id": "swiftSole",
+   "no": 38,
+   "name": "风驰胶底",
+   "kind": "步法",
+   "old": "跑速提高 10%，起步快 12%，体力消耗降低 6%。",
+   "tags": "稳",
+   "verb": "长距离追球",
+   "effect": "同向跑满 2.4 米后，加速到原速度的 112%，直到停下。",
+   "trade": "反向或腾空即清零，短距离无增益。",
+   "link": "coil",
+   "price": 1
+  },
+  "ironLung": {
+   "id": "ironLung",
+   "no": 39,
+   "name": "丹田长息",
+   "kind": "步法",
+   "old": "体力恢复 +22%，体耗 -12%。",
+   "tags": "稳",
+   "verb": "慢跑呼吸",
+   "effect": "体力低于 55 时，慢跑仍按站立恢复速度的 45% 回气。",
+   "trade": "须先结束回体延迟，冲刺立即失效。",
+   "link": "deepRest",
+   "price": 1
+  },
+  "sweetSpot": {
+   "id": "sweetSpot",
+   "no": 40,
+   "name": "黄金甜区",
+   "kind": "球路",
+   "old": "控球 +16%，更容易打出完美球。",
+   "tags": "变",
+   "verb": "对准甜区",
+   "effect": "触球点贴近拍面中心时，挥拍时机窗口放宽 15%。",
+   "trade": "只能补偿时机，站位本身必须准确。",
+   "link": "tuning",
+   "price": 1
+  },
+  "longArm": {
+   "id": "longArm",
+   "no": 41,
+   "name": "展翼臂展",
+   "kind": "基础",
+   "old": "够球范围 +13%，拦网救球更从容。",
+   "tags": "变稳",
+   "verb": "远端够球",
+   "effect": "每分首次地面差 0.18 米以内的来球，可伸臂救到。",
+   "trade": "额外耗 4 体力，只能挑高，不能直接反杀。",
+   "link": "reserve",
+   "price": 1
+  },
+  "jumpSpring": {
+   "id": "jumpSpring",
+   "no": 42,
+   "name": "腾空弹垫",
+   "kind": "基础",
+   "old": "起跳 +14%，力量 +8%，跳杀更犀利。",
+   "tags": "攻",
+   "verb": "助跑起跳",
+   "effect": "向前助跑满 1.2 米后起跳，初速度增加 12%。",
+   "trade": "原地跳无效，起跳时保留前冲惯性。",
+   "link": "thunder",
+   "price": 1
+  },
+  "critFeather": {
+   "id": "critFeather",
+   "no": 43,
+   "name": "暴击疾羽",
+   "kind": "球路",
+   "old": "回球有 22% 概率让对手接球质量降低 34%，多消耗 12 体力。",
+   "tags": "攻逆",
+   "verb": "留住暴击",
+   "effect": "连续两次完美手动回球后，下一次进攻的击球质量至少 92%。",
+   "trade": "每分一次，前两拍之间挥空则中断。",
+   "link": "sweetSpot",
+   "price": 1
+  },
+  "phantomDrop": {
+   "id": "phantomDrop",
+   "no": 44,
+   "name": "幻影急坠",
+   "kind": "球路",
+   "old": "短球 30% 概率落叶急坠，且对手接球 -20%。",
+   "tags": "变",
+   "verb": "假杀真吊",
+   "effect": "起跳引拍时先选扣杀，再改为吊球，保留扣杀起手姿势至触球。",
+   "trade": "每分一次，仍按扣杀引拍付体力。",
+   "link": "switch",
+   "price": 1
+  },
+  "shockWave": {
+   "id": "shockWave",
+   "no": 45,
+   "name": "震荡拍浪",
+   "kind": "球路",
+   "old": "扣杀 34% 概率减速对手 0.65 秒，自回 8 能量。",
+   "tags": "攻能",
+   "verb": "破阵拍浪",
+   "effect": "付费技能后的首记手动扣杀过网时，令落点附近 1 米内一件敌方拦球装置暂停 0.45 秒。",
+   "trade": "每分一次。对方没有装置时改为提示其当前站位空当。",
+   "link": "rebound",
+   "price": 1
+  },
+  "siphonHit": {
+   "id": "siphonHit",
+   "no": 46,
+   "name": "汲能击球",
+   "kind": "蓄能",
+   "old": "完美回球 45% 概率吸取对手 10 能量。",
+   "tags": "能逆",
+   "verb": "截获余能",
+   "effect": "对方付费放招后，完美接回其下一球，可转移最多 5 能量。",
+   "trade": "每分一次，按双方实际可转移量结算。",
+   "link": "sweetSpot",
+   "price": 1
+  },
+  "mirageStep": {
+   "id": "mirageStep",
+   "no": 47,
+   "name": "幻步借力",
+   "kind": "步法",
+   "old": "救球立即回 14 体力，40% 概率使对手接球 -26%。",
+   "tags": "稳逆",
+   "verb": "脱险侧移",
+   "effect": "极限救球后首次变向，0.3 秒内启动加速度提高 35%。",
+   "trade": "须自行选方向，不能穿过障碍。",
+   "link": "footwork",
+   "price": 1
+  },
+  "comboSpark": {
+   "id": "comboSpark",
+   "no": 48,
+   "name": "连击火花",
+   "kind": "联动",
+   "old": "每分第 2、4、6 拍，分别获得 5、8、12 能量。",
+   "tags": "能稳",
+   "verb": "连击火花",
+   "effect": "每次不同拍法的亲手回球存 2 能，最多 6，下一次付费时抵扣。",
+   "trade": "重复上次拍法或挥空会清掉储量。",
+   "link": "weave",
+   "price": 1
+  },
+  "netTrap": {
+   "id": "netTrap",
+   "no": 49,
+   "name": "织网禁区",
+   "kind": "联动",
+   "old": "单分连续两次短球，第 2 拍减速对手 0.7 秒并回 6 体。",
+   "tags": "变",
+   "verb": "封一条线",
+   "effect": "两次在前场同一位置放短后，下一拍在此处拦网时提前 0.06 秒开放触球。",
+   "trade": "只守半径 0.8 米，限一次，挑深可绕。",
+   "link": "anchor",
+   "price": 1
+  },
+  "overdriveHit": {
+   "id": "overdriveHit",
+   "no": 50,
+   "name": "超频余韵",
+   "kind": "联动",
+   "old": "放技能后的两次回球，每次回 6 体力、得 6 能量。",
+   "tags": "能攻",
+   "verb": "趁热出手",
+   "effect": "付费后下一次亲手平抽若在 2 秒内打出，过网后少受 20% 空气阻力。",
+   "trade": "每分两次，连续放招只刷新期限。",
+   "link": "powerCore",
+   "price": 1
+  },
+  "rescueMid": {
+   "id": "rescueMid",
+   "no": 51,
+   "name": "救球回中",
+   "kind": "步法",
+   "old": "单分首次救球后接住下一拍，回 6 体、+4 能。",
+   "tags": "逆稳",
+   "verb": "救球回中",
+   "effect": "救险后在下一次触球前跑回中场，解除一次移动减速。",
+   "trade": "只清减速，不解固定、禁跳或失衡。",
+   "link": "mirageStep",
+   "price": 1
+  },
+  "stepChase": {
+   "id": "stepChase",
+   "no": 52,
+   "name": "错步追身",
+   "kind": "球路",
+   "old": "每分首次交替长短球，对手掉 6 体力，你得 5 能量。",
+   "tags": "变攻",
+   "verb": "打回身后",
+   "effect": "对手向前跑时打长球，若触球瞬间对方仍向前，出球仰角降低 5°。",
+   "trade": "需保留过网余量，对方停步后无效。",
+   "link": "pressLine",
+   "price": 1
+  },
+  "supportTap": {
+   "id": "supportTap",
+   "no": 53,
+   "name": "接应拍",
+   "kind": "联动",
+   "old": "单分打满 2 拍时，回复 5 体力。",
+   "tags": "稳能",
+   "verb": "接应补拍",
+   "effect": "机关垫球后由本人补回，时机容错增加 18%。无机关时，首次接低发球生效。",
+   "trade": "每分一次，机关自动过网不算。",
+   "link": "rebound",
+   "price": 1
+  },
+  "berserk": {
+   "id": "berserk",
+   "no": 54,
+   "name": "狂暴重锤",
+   "kind": "契约",
+   "old": "力量 +28%，扣杀让对手掉 10 体力，控球 -16%，扣杀多耗 6 体力。",
+   "tags": "攻逆",
+   "verb": "重锤追杀",
+   "effect": "连续第二次手动进攻若为扣杀，速度增加 20%。",
+   "trade": "每次追杀额外消耗 8 体力，未命中也付费。",
+   "link": "third",
+   "price": 1
+  },
+  "bloodEngine": {
+   "id": "bloodEngine",
+   "no": 55,
+   "name": "燃体引擎",
+   "kind": "契约",
+   "old": "开局得 35 能量，每拍再得 7 点，体耗 +24%。",
+   "tags": "能攻",
+   "verb": "燃体换招",
+   "effect": "每分首次在体力 ≥60 时付费放招，以 12 体力替代最多 7 能量。",
+   "trade": "开招即扣体，技能落空不退。",
+   "link": "spring",
+   "price": 1
+  },
+  "fragileEdge": {
+   "id": "fragileEdge",
+   "no": 56,
+   "name": "玻璃利刃",
+   "kind": "契约",
+   "old": "控球 +26%，完美球让对手接球质量降 24%，够球 -14%，失分扣 10 体。",
+   "tags": "逆变",
+   "verb": "一拍压线",
+   "effect": "手动完美短球允许压到网前 0.55 米内。",
+   "trade": "未达正常质量的短球改成高挑，容易送机会球。",
+   "link": "sweetSpot",
+   "price": 1
+  },
+  "heavyGuard": {
+   "id": "heavyGuard",
+   "no": 57,
+   "name": "重甲铁壁",
+   "kind": "契约",
+   "old": "够球 +20%，体耗 -22%，移速 -12%，力量 -10%。",
+   "tags": "稳",
+   "verb": "防守架势",
+   "effect": "后场站稳接扣杀时，拍面向两侧扩大 0.22 米，降低来球冲击。",
+   "trade": "每次从后场启动向前的前 0.5 秒慢 15%。",
+   "link": "counter",
+   "price": 1
+  },
+  "gambler": {
+   "id": "gambler",
+   "no": 58,
+   "name": "孤注一掷",
+   "kind": "契约",
+   "old": "回球有 35% 概率让对手接球质量降 36%，你得 12 能量，失分自损 12 能量。",
+   "tags": "逆攻",
+   "verb": "押一拍",
+   "effect": "本分首记起跳扣杀押 8 能，若这拍直接得分，下分开场返本金并奖 6 能。",
+   "trade": "押注时速度增加 15%。被接回就输掉本金，能量不足则不押。",
+   "link": "jumpSpring",
+   "price": 1
+  },
+  "apexHunter": {
+   "id": "apexHunter",
+   "no": 59,
+   "name": "绝杀猎手",
+   "kind": "珍藏",
+   "old": "对手体力低于 45 时，你回球得 6 能量，对手接球质量降 28%。",
+   "tags": "攻",
+   "verb": "捕捉失位",
+   "effect": "对方冲过中场并急停时，下一次手动进攻可看到其急停前的移动方向，并提速 10%。",
+   "trade": "每分一次，标记 1.5 秒后消失。",
+   "link": "stepChase",
+   "price": 2
+  },
+  "flowMaster": {
+   "id": "flowMaster",
+   "no": 60,
+   "name": "行云流水",
+   "kind": "珍藏",
+   "old": "每分从第 4 次回球起，每次回 8 体力、得 6 能量。",
+   "tags": "稳",
+   "verb": "提前回位",
+   "effect": "连续四次普通回球不跳、不放招，之后移动时收拍不再减速，直到本分结束。",
+   "trade": "发动主动或跳起就结束，无法在本分重开。",
+   "link": "ironLung",
+   "price": 2
+  },
+  "skillVortex": {
+   "id": "skillVortex",
+   "no": 61,
+   "name": "灵涡共振",
+   "kind": "珍藏",
+   "old": "每分从第 2 次放技能起，返还 10 能量，下一拍对手接球质量降 28%。",
+   "tags": "能变",
+   "verb": "蓄招改向",
+   "effect": "定向招式进入瞄准后有一次 0.35 秒反悔窗口，可改落点。无定向招式时改为延迟一次普通发力选择。",
+   "trade": "每分一次，瞄准期间对局照常进行。",
+   "link": "switch",
+   "price": 2
+  },
+  "gFerry": {
+   "id": "gFerry",
+   "no": 62,
+   "name": "金羽摆渡",
+   "kind": "金色",
+   "old": "长短交替回球，回 9 体力、+5 能量。",
+   "tags": "变稳",
+   "verb": "借球折返",
+   "effect": "在前场放短后向后移动，可滑回中场，途中按挥拍键急停。",
+   "trade": "每分一次。花 6 体力，滑行中不能起跳。",
+   "link": "leaf",
+   "price": 3
+  },
+  "gStorm": {
+   "id": "gStorm",
+   "no": 63,
+   "name": "雷池",
+   "kind": "金色",
+   "old": "单分首记扣杀耗对手 18 体，并减速 0.5 秒。",
+   "tags": "攻",
+   "verb": "落点雷区",
+   "effect": "第一次手动杀球被接起，在接球点留下半径 1 米雷区 2 秒。对手再次在区内触球多耗 9 体。",
+   "trade": "同区只能触发一次。可把对手逼走，也可继续追身。",
+   "link": "thunder",
+   "price": 3
+  },
+  "gSilk": {
+   "id": "gSilk",
+   "no": 64,
+   "name": "金丝拍床",
+   "kind": "金色",
+   "old": "控球 +15%，够球范围 +8%。",
+   "tags": "变",
+   "verb": "停拍卸力",
+   "effect": "站定接高速平抽可多持球 0.18 秒，期间按高远挑深，按吊球放短。",
+   "trade": "每分一次，持球时不能走动，超时自动放短。",
+   "link": "silk",
+   "price": 3
+  },
+  "gWings": {
+   "id": "gWings",
+   "no": 65,
+   "name": "双翼步",
+   "kind": "金色",
+   "old": "移速 +12%，启动 +12%。",
+   "tags": "稳攻",
+   "verb": "空中换向",
+   "effect": "助跑起跳后反向输入，允许一次空中制动并向反方向移动最多 0.8 米。",
+   "trade": "每分一次，消耗 6 体力，不能二次起跳。",
+   "link": "jumpSpring",
+   "price": 3
+  },
+  "gClock": {
+   "id": "gClock",
+   "no": 66,
+   "name": "金表发条",
+   "kind": "金色",
+   "old": "单分首次放招，立即返还 9 能量。",
+   "tags": "能",
+   "verb": "锁住时机",
+   "effect": "每分第一次放招时冻结另一招的二段或准备倒计时 1.2 秒。若无计时，下一次技能可提前 0.12 秒输入。",
+   "trade": "二选一，不增加使用次数或跳过释放条件。",
+   "link": "relay",
+   "price": 3
+  },
+  "gMirror": {
+   "id": "gMirror",
+   "no": 67,
+   "name": "流金镜面",
+   "kind": "金色",
+   "old": "单分首个完美短球，对手接球质量 -40%。",
+   "tags": "变逆",
+   "verb": "镜面回敬",
+   "effect": "完美接回对方短球，下一拍可用轻吊把球送回其上次击球点。",
+   "trade": "每分一次，不跟踪对手。原击球点不合法时保留机会。",
+   "link": "sweetSpot",
+   "price": 3
+  },
+  "gNerve": {
+   "id": "gNerve",
+   "no": 68,
+   "name": "破局之心",
+   "kind": "金色",
+   "old": "每次失分，回 9 体力、+12 能量。",
+   "tags": "逆",
+   "verb": "一分翻盘",
+   "effect": "连续失分后，下一分首次打出与上分失误不同的拍法时，可取消一次失位惩罚。",
+   "trade": "每次连失限一次。上一分没有触球则以第一次接发为准。",
+   "link": "chase",
+   "price": 3
+  },
+  "gDrum": {
+   "id": "gDrum",
+   "no": 69,
+   "name": "胜鼓",
+   "kind": "金色",
+   "old": "每次得分，额外 +8 能量。",
+   "tags": "攻能",
+   "verb": "赢分选先手",
+   "effect": "以亲手进攻击球直接得分，下分首次付费可减 5 能，或首次扣杀免基础扣杀耗体。",
+   "trade": "先做哪一个就用掉奖励，不可兼得，不连续储存。",
+   "link": "switchGrip",
+   "price": 3
+  },
+  "gHook": {
+   "id": "gHook",
+   "no": 70,
+   "name": "逆手钩",
+   "kind": "金色",
+   "old": "救低球或接杀时，回 15 体并减速对手 0.4 秒。",
+   "tags": "逆稳",
+   "verb": "钩救反击",
+   "effect": "救起身后低球时，按吊球可反手钩向对手前场空侧，2D 改为近网回球。",
+   "trade": "每分一次，反手钩球后收拍多 0.12 秒。",
+   "link": "longArm",
+   "price": 3
+  },
+  "gSpring": {
+   "id": "gSpring",
+   "no": 71,
+   "name": "泉脉",
+   "kind": "金色",
+   "old": "体力恢复 +18%，体耗 -10%。",
+   "tags": "稳",
+   "verb": "迁移泉眼",
+   "effect": "本人在前场和后场各正常接一次，生成一枚向中场缓慢移动的水珠。捡到回复 14 体力。",
+   "trade": "每分一枚，3 秒消失，跳过不算拾取。",
+   "link": "swiftSole",
+   "price": 3
+  },
+  "gFlare": {
+   "id": "gFlare",
+   "no": 72,
+   "name": "破晓",
+   "kind": "金色",
+   "old": "每场开局自带 +28 能量。",
+   "tags": "能变",
+   "verb": "抢开发球局",
+   "effect": "每场前两分可在发球准备时预选一次原本只能回合内准备的自身强化，发球结束才扣费启动。",
+   "trade": "限自身强化类。无合适招式则首次付费少耗 5 能，不能预攻击对手。",
+   "link": "battery",
+   "price": 3
+  },
+  "gChain": {
+   "id": "gChain",
+   "no": 73,
+   "name": "四拍鸣钟",
+   "kind": "金色",
+   "old": "一分内每回球 4 次，回 16 体力、得 12 能量。",
+   "tags": "稳能",
+   "verb": "第四拍选择",
+   "effect": "第四次手动回球时，高远回复 10 体，短球得 6 能，进攻则缩短本拍收拍 30%。",
+   "trade": "每分一次，只结算所选一项，提前放招不清进度。",
+   "link": "third",
+   "price": 3
+  },
+  "gTitan": {
+   "id": "gTitan",
+   "no": 74,
+   "name": "金羽重锤",
+   "kind": "金色",
+   "old": "力量 +18%，起跳 +12%。扣杀有 55% 概率让对手掉 20 体力、接球质量降 30%。",
+   "tags": "攻",
+   "verb": "定点重杀",
+   "effect": "起跳后在 2.6 米以上触球，若把球杀向上一次进攻的落区，球速增加 22%。",
+   "trade": "每分一次。必须重复落区，容易被预判。",
+   "link": "gStorm",
+   "price": 3
+  },
+  "gPhantom": {
+   "id": "gPhantom",
+   "no": 75,
+   "name": "流金幻网",
+   "kind": "金色",
+   "old": "控球 +14%；短球 45% 落叶急坠并减速对手 0.75 秒。",
+   "tags": "变",
+   "verb": "真假落叶",
+   "effect": "长转短成功后，下一次吊球飞出一枚向后场继续飞行的假球。",
+   "trade": "每分一次，假球过网 0.35 秒就消散，装置可识别。",
+   "link": "netCharge",
+   "price": 3
+  },
+  "gDynamo": {
+   "id": "gDynamo",
+   "no": 76,
+   "name": "黄金反应炉",
+   "kind": "金色",
+   "old": "开局得 24 能量。每次放技能回 16 体力、返还 8 能量。",
+   "tags": "能",
+   "verb": "冷却反应炉",
+   "effect": "每次实付满 15 能后蓄热，累计两次可让下一招少耗 8 能。",
+   "trade": "必须穿插一次亲手回球散热。未散热就连放会清空，跨分保留一层。",
+   "link": "rebound",
+   "price": 3
+  },
+  "gPhoenix": {
+   "id": "gPhoenix",
+   "no": 77,
+   "name": "金羽涅槃",
+   "kind": "金色",
+   "old": "每分首次在体力低于 40 时回球，回 38 体力、得 16 能量，对手接球质量降 36%。",
+   "tags": "逆稳",
+   "verb": "绝境再起",
+   "effect": "体力低于 18 时，首次救险成功回到 40 体力并结束减速。",
+   "trade": "每场一次。消耗所有现有能量，少于 10 能时暂不触发。",
+   "link": "reserve",
+   "price": 3
+  },
+  "gSovereign": {
+   "id": "gSovereign",
+   "no": 78,
+   "name": "羽冠威压",
+   "kind": "金色",
+   "old": "力量和控球 +12%，跑速 +10%。每次得分让对手掉 12 体力、8 能量。",
+   "tags": "攻逆",
+   "verb": "守住擂台",
+   "effect": "亲手制胜后留下上分击球点，下一分从该点首次出手可选择打穿对面后场或反吊。",
+   "trade": "仅此一分，须回到半径 0.9 米内，提前在其他位置击球即放弃。",
+   "link": "poise",
+   "price": 3
+  },
+  "gChrono": {
+   "id": "gChrono",
+   "no": 79,
+   "name": "时空节拍",
+   "kind": "金色",
+   "old": "交替打长短球，回 12 体力、得 10 能量，对手接球质量降 26%。",
+   "tags": "变能",
+   "verb": "途中变速",
+   "effect": "连续两拍长短交替后，下一次平抽在过网前减速 20%，过网后恢复原速。",
+   "trade": "每分一次，牺牲前半程速度，近网球不触发。",
+   "link": "switch",
+   "price": 3
+  },
+  "thrift": {
+   "id": "thrift",
+   "no": 80,
+   "name": "轻量改装",
+   "kind": "改装",
+   "old": "释放能耗降低 25%。",
+   "tags": "能稳",
+   "verb": "减负改装",
+   "effect": "绑定一招，每分第一次实付费用降低 20%，向上取整。",
+   "trade": "该招本分不能再享受其他减费或即时返还。",
+   "link": "tempoBank",
+   "price": 1
+  },
+  "follow": {
+   "id": "follow",
+   "no": 81,
+   "name": "压拍追击",
+   "kind": "改装",
+   "old": "每分首次放技能后，下一拍让对手接球质量降低 32%。",
+   "tags": "攻变",
+   "verb": "落点追击",
+   "effect": "绑定一招。成功触球后，顺着同一条球路手动追击可提速 12%。",
+   "trade": "每分一次，换线立即放弃。",
+   "link": "gStorm",
+   "price": 1
+  },
+  "echo": {
+   "id": "echo",
+   "no": 82,
+   "name": "余韵回充",
+   "kind": "改装",
+   "old": "释放后回 14 体力，并返还 6 能量。",
+   "tags": "能逆",
+   "verb": "空招保险",
+   "effect": "绑定一招。若付费后未触球、未改变球路或状态就过期，返实际费用的三分之一。",
+   "trade": "每分一次，最多 6 能。主动取消不算。",
+   "link": "battery",
+   "price": 1
+  },
+  "shock": {
+   "id": "shock",
+   "no": 83,
+   "name": "震场余威",
+   "kind": "改装",
+   "old": "释放后减速对手 0.55 秒，并削 10 体力。",
+   "tags": "变攻",
+   "verb": "破步余威",
+   "effect": "绑定一招。若对方在技能触球后 0.5 秒内起跳，其落地后的第一次变向多 0.12 秒。",
+   "trade": "每分一次，地面接起即可反制，不直接扣体。",
+   "link": "netTrap",
+   "price": 1
+  },
+  "dixia": {
+   "id": "dixia",
+   "no": 84,
+   "name": "上蜡滑道",
+   "kind": "进阶",
+   "old": "贴地滑速 +25%，二段落点更难预判。",
+   "tags": "变稳",
+   "verb": "上蜡滑行",
+   "effect": "小学生的网底球滑行时，第二次输入可提前刹停并原地弹起。",
+   "trade": "只强化从下面过去。若不刹停，滑行更远 0.45 米。",
+   "link": "frost",
+   "price": 2
+  },
+  "shensuo": {
+   "id": "shensuo",
+   "no": 85,
+   "name": "超频套管",
+   "kind": "进阶",
+   "old": "每次均以满长 4.2 米伸出，拍头拦网范围大幅扩大。",
+   "tags": "攻能",
+   "verb": "变长取舍",
+   "effect": "丁丁的伸缩长拍轻点缩短回收时间 0.18 秒，长按 0.3 秒伸至 4.2 米。",
+   "trade": "只强化伸缩长拍。选满长就放弃快收。",
+   "link": "rebound",
+   "price": 2
+  },
+  "fanshe": {
+   "id": "fanshe",
+   "no": 86,
+   "name": "快装折页",
+   "kind": "进阶",
+   "old": "展开耗时减半至 0.14 秒，在场时间延至 20 秒。",
+   "tags": "变能",
+   "verb": "折页反射",
+   "effect": "小红的第二块免费反射板可翻面，选择接球反射或只让己方球加速。",
+   "trade": "只强化几何反射板。加速面不拦截，布置后本分不能换面。",
+   "link": "pressLine",
+   "price": 2
+  }
+ },
+ "tactics": {
+  "攻攻": {
+   "name": "连环重扣",
+   "effect": "首次手动扣杀被接回，下一拍可缩短起跳准备 0.1 秒抢高点，或留在地面打出加速 10% 的平抽。",
+   "tip": "给自己留起跳体力，绕开对手的正面封堵。",
+   "deck": {
+    "jumpSpring": "攻",
+    "thunder": "攻",
+    "third": "稳",
+    "gTitan": "攻",
+    "critFeather": "攻",
+    "powerCore": "攻"
+   },
+   "cores": [
+    "jumpSpring",
+    "berserk",
+    "gTitan",
+    "highGear"
+   ]
+  },
+  "变变": {
+   "name": "虚实两面",
+   "effect": "亲手长短交替两次后，下一次高远可在触球前改为同姿势短吊。",
+   "tip": "先让对手退后，再看他是否提前上网。",
+   "deck": {
+    "cut": "变",
+    "leaf": "变",
+    "switch": "变",
+    "poise": "变",
+    "gSilk": "变",
+    "netTrap": "变"
+   },
+   "cores": [
+    "phantomDrop",
+    "switch",
+    "gSilk",
+    "gPhantom"
+   ]
+  },
+  "稳稳": {
+   "name": "中场长守",
+   "effect": "本分两次从边区回中站稳后，下一次接球可在冲刺中按站定质量判定。",
+   "tip": "宁愿放弃一次追杀，保住回中节奏。",
+   "deck": {
+    "spring": "稳",
+    "footwork": "稳",
+    "ironLung": "稳",
+    "swiftSole": "稳",
+    "gSpring": "稳",
+    "reserve": "稳"
+   },
+   "cores": [
+    "ironLung",
+    "spring",
+    "gSpring",
+    "flowMaster"
+   ]
+  },
+  "能能": {
+   "name": "三拍编排",
+   "effect": "付费放招后亲手回两拍，下一次技能可在收拍最后 0.18 秒提前输入，满足条件才扣费。",
+   "tip": "留出第二招费用，别连续空放清掉蓄热。",
+   "deck": {
+    "coil": "能",
+    "battery": "能",
+    "tempoBank": "能",
+    "relay": "能",
+    "gDynamo": "能",
+    "overdriveHit": "能"
+   },
+   "cores": [
+    "relay",
+    "overdriveHit",
+    "gClock",
+    "gDynamo"
+   ]
+  },
+  "逆逆": {
+   "name": "再争一拍",
+   "effect": "比分落后时救起对手进攻，下次亲手回球可把一次勉强接球修正为普通接球。",
+   "tip": "救球后先保回位，手里的能量留给绝境。",
+   "deck": {
+    "surge": "逆",
+    "chase": "逆",
+    "mirageStep": "逆",
+    "gPhoenix": "逆",
+    "breath": "逆",
+    "reserve": "稳"
+   },
+   "cores": [
+    "surge",
+    "reserve",
+    "gNerve",
+    "gPhoenix"
+   ]
+  },
+  "攻变": {
+   "name": "假杀抢网",
+   "effect": "手动引拍扣杀改为放短，落地后向网前的第一步加速 30%，持续 0.4 秒。",
+   "tip": "先跳起骗退对手，落地前决定要不要继续追网。",
+   "deck": {
+    "phantomDrop": "变",
+    "switchGrip": "攻",
+    "jumpSpring": "攻",
+    "leaf": "变",
+    "gPhantom": "变",
+    "netCharge": "变"
+   },
+   "cores": [
+    "switchGrip",
+    "stepChase",
+    "phantomDrop",
+    "gPhantom"
+   ]
+  },
+  "攻稳": {
+   "name": "守转快攻",
+   "effect": "在中场站稳接杀后，下一记手动平抽可在后退时保持正向发力。",
+   "tip": "先守住中场。若对方不扣，就用低平球逼他起球。",
+   "deck": {
+    "counter": "攻",
+    "powerCore": "攻",
+    "footwork": "稳",
+    "ironLung": "稳",
+    "gWings": "稳",
+    "third": "稳"
+   },
+   "cores": [
+    "counter",
+    "powerCore",
+    "heavyGuard",
+    "gWings"
+   ]
+  },
+  "攻能": {
+   "name": "蓄力破阵",
+   "effect": "付费放招后手动杀球，若被挡回，下次起跳可选择用 4 能量代替基础起跳体耗。",
+   "tip": "为最后一次抢点保留能量，别把两招紧挨着放。",
+   "deck": {
+    "powerCore": "攻",
+    "overdriveHit": "能",
+    "jumpSpring": "攻",
+    "rebound": "能",
+    "gDrum": "攻",
+    "thunder": "攻"
+   },
+   "cores": [
+    "shockWave",
+    "overdriveHit",
+    "gDrum",
+    "follow"
+   ]
+  },
+  "攻逆": {
+   "name": "孤注反扑",
+   "effect": "体力低于 35 时救起杀球，下一次起跳进攻免助跑要求，若失误下分少 4 开局能量。",
+   "tip": "押最后一拍，或用挑高等对方提前起跳。",
+   "deck": {
+    "gambler": "逆",
+    "critFeather": "攻",
+    "surge": "逆",
+    "jumpSpring": "攻",
+    "gSovereign": "攻",
+    "rescue": "逆"
+   },
+   "cores": [
+    "gambler",
+    "critFeather",
+    "gSovereign",
+    "chase"
+   ]
+  },
+  "变稳": {
+   "name": "引蛇出洞",
+   "effect": "亲手吊前场再退回中场，下一次在中场打长球可延迟 0.12 秒决定深浅。",
+   "tip": "放短后要退。站在网前等扑球会错过延迟出手。",
+   "deck": {
+    "leaf": "变",
+    "poise": "变",
+    "footwork": "稳",
+    "anchor": "稳",
+    "gFerry": "稳",
+    "cleanArc": "变"
+   },
+   "cores": [
+    "anchor",
+    "gFerry",
+    "poise",
+    "netTrap"
+   ]
+  },
+  "变能": {
+   "name": "借势变线",
+   "effect": "手动长转短后，在下一次付费施放前可储存一次拍法切换，放招后首拍仍可使用。",
+   "tip": "留一招等他先动，再把平抽换成短吊。",
+   "deck": {
+    "switch": "变",
+    "netCharge": "能",
+    "cut": "变",
+    "coil": "能",
+    "gChrono": "变",
+    "tempoBank": "能"
+   },
+   "cores": [
+    "switch",
+    "skillVortex",
+    "netCharge",
+    "gChrono"
+   ]
+  },
+  "变逆": {
+   "name": "以退为进",
+   "effect": "后退中接起快球，若下一拍选择短吊，出球保留高远起手直至离拍。",
+   "tip": "退到底线后反吊，提防对手提前压网。",
+   "deck": {
+    "chase": "逆",
+    "poise": "变",
+    "frost": "逆",
+    "cut": "变",
+    "gMirror": "变",
+    "sweetSpot": "变"
+   },
+   "cores": [
+    "frost",
+    "gMirror",
+    "chase",
+    "fragileEdge"
+   ]
+  },
+  "稳能": {
+   "name": "长跑蓄电",
+   "effect": "亲手从后场跑回中线，停稳 0.35 秒后可等对手触球蓄 5 能，或立即启动免第一次转向耗体。",
+   "tip": "这一拍站着等回能，还是提前去抢点。",
+   "deck": {
+    "spring": "稳",
+    "swiftSole": "稳",
+    "coil": "能",
+    "comboSpark": "能",
+    "gChain": "稳",
+    "third": "稳"
+   },
+   "cores": [
+    "coil",
+    "comboSpark",
+    "gChain",
+    "supportTap"
+   ]
+  },
+  "稳逆": {
+   "name": "绝处回中",
+   "effect": "体力低于 35 时救起低球，下一次向中场的移动忽略减速，停稳后解除本次失衡。",
+   "tip": "不急着打反击，先回中间拿回主动。",
+   "deck": {
+    "rescue": "逆",
+    "rescueMid": "稳",
+    "longArm": "稳",
+    "breath": "逆",
+    "gHook": "逆",
+    "deepRest": "稳"
+   },
+   "cores": [
+    "rescue",
+    "rescueMid",
+    "gHook",
+    "mirageStep"
+   ]
+  },
+  "能逆": {
+   "name": "借势翻盘",
+   "effect": "落后时先接杀再付费放招，若这招逼出勉强回球，可立即清偿最多 6 能量债务，无债则首拍收招缩短 20%。",
+   "tip": "看清下一拍是否能还债，再决定要不要预支。",
+   "deck": {
+    "sparkDebt": "逆",
+    "siphonHit": "能",
+    "surge": "逆",
+    "battery": "能",
+    "gNerve": "逆",
+    "echo": "能"
+   },
+   "cores": [
+    "siphonHit",
+    "sparkDebt",
+    "echo",
+    "gNerve"
+   ]
+  }
+ },
+ "schools": {
+  "攻": [
+   "猛攻",
+   "后场长球后，下一次主动杀球速度提高 8%。",
+   "先逼浅球，再抢高点。"
+  ],
+  "变": [
+   "诡变",
+   "第一次长短切换后，下一记吊球的落点选择可延后 0.08 秒。",
+   "藏住起手，最后一刻改线。"
+  ],
+  "稳": [
+   "续航",
+   "首次回中站稳 0.35 秒，消除 0.3 秒回体延迟。",
+   "放弃追击，拿回站位。"
+  ],
+  "能": [
+   "灵能",
+   "第一次付费后亲手回球，下一招少付 3 能量。",
+   "让付费和回球交替发生。"
+  ],
+  "逆": [
+   "逆转",
+   "首次成功救险后，下一拍时机容错增加 12%。",
+   "先留退路，再反手争分。"
+  ]
+ }
+}</script>
+<script>'use strict';
+const $=id=>document.getElementById(id);
+const {cards:C,tactics:T,schools:S}=JSON.parse($('catalog').textContent);
+const ids=Object.keys(C),keys=Object.keys(T),schools=Object.keys(S);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const fresh=k=>({deck:clone(T[k].deck),move:k,draft:null});
+let state=fresh('攻变'),historyList=[],filter='',tab='all',page=12,preview,toastTimer;
+const cardsIn=d=>Object.keys(d),cost=d=>cardsIn(d).reduce((n,id)=>n+C[id].price,0);
+function stats(d){
+ const n=Object.fromEntries(schools.map(k=>[k,0]));
+ for(const tag of Object.values(d))n[tag]++;
+ const valid=keys.filter(k=>T[k].cores.some(id=>d[id]&&k.includes(d[id]))&&(k[0]===k[1]?n[k[0]]>=4:n[k[0]]>=2&&n[k[1]]>=2));
+ return {n,valid,bases:schools.filter(k=>n[k]>=2)};
+}
+const moveOf=(d,desired)=>{const {valid}=stats(d);return valid.includes(desired)?desired:valid[0]||''};
+const tag=(s)=>`<span class="tag" style="--a:var(--${s})">${S[s][0]}</span>`;
+const tags=seq=>[...new Set(seq)].map(tag).join('　');
+const action=(name,id='',cls='btn',label=name,extra='')=>`<button class="${cls}" data-act="${name}" data-id="${id}" ${extra}>${label}</button>`;
+const color=t=>'style="--a:var(--'+t+')"';
+const cap=(d)=>`<span class="cap"><b>${cost(d)}</b> / 10</span>`;
+function meter(d){return '<div class="meter">'+Array.from({length:Math.max(10,cost(d))},(_,i)=>'<i class="'+(i>=10?'over':i<cost(d)?'fill':'')+'"></i>').join('')+'</div>'}
+function notify(t){$('toast').hidden=false;$('toast').textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2700)}
+const modal=$('modal');
+function pop(title,body){modal.innerHTML=`<div class="row top"><h2>${title}</h2>${action('close','','close','×','aria-label="关闭"')}</div>${body}`;if(!modal.open)modal.showModal();modal.scrollTop=0}
+function hide(){modal.close()}
+modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)hide()}});
+const icons={
+ 攻:'M4 21 15 5h6l-7 9h6L8 27l3-8H5M24 4l-3 3m5 3-3 2',
+ 变:'M4 9h5c7 0 7 14 14 14h5l-4-4m4 4-4 4M4 23h5c6 0 8-14 14-14h5l-4-4m4 4-4 4',
+ 稳:'M16 3 5 8v7q0 9 11 14 11-5 11-14V8ZM10 15l4 4 8-9',
+ 能:'M18 2 6 18h8l-1 12 13-17h-9ZM4 9h4M24 23h4',
+ 逆:'M24 11a11 11 0 1 0 2 10M24 4v8h-8M12 19l4-5 5 3'
+};
+function emblem(c){return `<div class="artbox" ${color(c.tags[0])}><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[c.tags[0]]}"/></svg></div>`}
+const coreNames=k=>T[k].cores.map(id=>C[id].name).join('、');
+const unlocks=id=>keys.filter(k=>T[k].cores.includes(id));
+const owned=id=>!state.draft||state.draft.owned.includes(id);
+const blocked=(d)=>cardsIn(d).filter(id=>C[id].kind==='进阶').length>1;
+function choices(d,c){return [...c.tags].map(t=>{const next={...d,[c.id]:t};return {t,n:stats(next).valid.length*10+stats(next).bases.length}}).sort((a,b)=>b.n-a.n)[0].t}
+function face(id,pick){
+ const c=C[id],on=!!state.deck[id];
+ const reveals=pick?keys.filter(k=>!findRoute(state.draft.owned,k,state.deck)&&findRoute([...state.draft.owned,id],k,state.deck)):[];
+ const verb=pick?'select':'equip',btn=pick?'收下':on?'调整':cost(state.deck)+c.price>10?'换入':'＋ 装配';
+ return `<article class="card ${c.kind==='金色'?'gold':''} ${on?'equipped':''}"><button class="face" data-act="inspect" data-id="${id}"><span class="row"><span class="controls">${emblem(c)}<span class="type">${c.kind} · ${c.verb}${unlocks(id).length?'　◆':''}</span></span><span class="cost">${c.price}</span></span><h3>${c.name}</h3><span>${tags(c.tags)}</span><p class="copy">${c.effect}</p>${reveals.length?'<div class="routeTip">收下可组 · '+reveals.map(k=>T[k].name).join('、')+'</div>':''}<p class="trade">${c.trade}</p></button><div class="foot row">${action('inspect',id,'link',on?'已装 · '+S[state.deck[id]][0]:'看搭配 ↗')}${owned(id)||pick?action(verb,id,'choose',btn):'<small>未获得</small>'}</div></article>`
+}
+function resetFilter(){filter='';page=12;$('find').value='';$('kind').value=''}
+function scrollToBrowser(){document.getElementById('browse').scrollIntoView({block:'start'})}
+function commit(next,view=tab){
+ historyList.push({old:clone(state),tab});if(historyList.length>60)historyList.shift();
+ state=next;state.move=moveOf(state.deck,state.move);tab=view;hide();render();
+}
+function setDeck(deck){commit({...state,deck})}
+function deckView(){
+ const d=state.deck,n=cost(d),m=state.move,{valid,bases,n:counts}=stats(d);
+ const meta=Object.keys(d).map(id=>{
+ const c=C[id],t=d[id],x=c.tags.length>1;
+ return `<div class="row line"><button class="label" data-act="inspect" data-id="${id}">${c.kind==='金色'?'✦ ':''}${c.name}</button><div class="controls">${x?action('flip',id,'pill',S[t][0]+' ⇄',color(t)+' aria-label="切换'+c.name+'计件方向"'):'<span class="pill" '+color(t)+'>'+S[t][0]+'</span>'}<span class="cost">${c.price}</span>${action('del',id,'remove','×','aria-label="卸下'+c.name+'"')}</div></div>`
+ }).join('');
+ $('deck').innerHTML=`<div class="side"><div class="row"><h2>本场装配</h2>${cap(d)}</div>${meter(d)}<div class="row"><small>剩 ${10-n} 点 · 双标签点 ⇄ 切换</small>${action('undo','','link','撤销',historyList.length?'':'disabled')}</div><div class="base">${schools.map(t=>`<div class="${counts[t]>=2?'active':''}" ${color(t)}>${S[t][0]}<b>${counts[t]}</b></div>`).join('')}</div><div class="lines">${meta||'<small>从卡册选牌，先凑两张同系。</small>'}</div><div class="row">${action('clear','','link','全部卸下',n?'':'disabled')}${action('compare','','link','比较并替换 →',n?'':'disabled')}</div></div>
+ <div class="synergy"><div class="row"><small>本场战术 · 仅限一种</small>${action('presets','','link','配方库 ↗')}</div>
+ ${m?`<div class="title">${T[m].name}</div><div class="desc">${tags(m)} · 每分一次</div><p>${T[m].effect}</p><small>${T[m].tip}</small>`:'<p>同系 4 张或两系各 2 张，且含对应关键牌，才可选战术。</p>'}
+ ${valid.length>1?'<div class="rowbtn">'+valid.map(k=>action('activate',k,'mini '+(m===k?'on':''),T[k].name)).join('')+'</div>':''}
+ ${bases.length?'<h3 class="subhead">两件共鸣</h3>'+bases.map(k=>'<p>'+tag(k)+'　'+S[k][1]+'</p>').join(''):''}
+ </div>`;
+ updateJump();
+}
+function render(){
+ deckView();const dr=state.draft;
+ $('tabs').innerHTML=[...(dr?[['pick',dr.done?'试选结果':'选牌'],['bag','已获得']]:[]),['all','全部卡牌'],['recipes','战术配方']].map(([k,t])=>action('tab',k,tab===k?'on':'',t)).join('');
+ const inPool=tab==='all'||tab==='bag';
+ $('tools').style.display=inPool?'flex':'none';
+ $('filter').innerHTML='';$('hand').innerHTML='';$('more').innerHTML='';
+ const grid=$('cards');
+ if(dr)$('hand').innerHTML=`<div class="row strip wrap"><span>试选 · 已取 ${dr.owned.length} 张　${dr.stars} ★</span><div class="controls">${action('routes','','btn','能组 '+availableRoutes().length+' 套')}${tab!=='pick'?action('tab','pick','link',dr.done?'回到结果':'继续选牌'):''}${action('exit','','link','转自由搭配')}</div></div>`;
+ if(tab==='pick'&&dr){
+  $('hand').innerHTML+=dr.done?`<h2 class="gap">八轮完成 · 可再换装</h2><p class="desc">带走了 ${dr.owned.length} 张牌，装配了 ${cardsIn(state.deck).length} 张。剩下的留在备选区。可切换双标签或更换战术。</p><div class="actions">${action('tab','bag','btn main','查看所获卡牌')}${action('start','','btn','再选一届')}</div>`:`<div class="row wrap gap"><h2>第 ${dr.round} / 8 轮 · ${dr.gold?'藏宝室加选':dr.hand.length===2?'余下二选一':'常规三选一'}</h2>${action('redraw','','btn','1 ★ 换一手',!dr.stars||dr.redrawn?'disabled':'')}</div><p class="desc gap">◆ 为战术关键牌。第 2、5、8 轮加选金卡。1 ★ 换牌，或在常规手花 2 ★ 多取一张。</p>`;
+  grid.innerHTML=dr.done?'':dr.hand.map(id=>face(id,true)).join('');return;
+ }
+ if(tab==='recipes'){
+  $('hand').innerHTML+='<p class="desc gap">同系四张或双系各两张，其中要有一张关键牌。点配方查看示例。</p>';
+  grid.innerHTML=keys.map(k=>{const t=T[k];return `<button class="tactic" data-act="recipe" data-id="${k}"><div class="row"><span>${tags(k)}</span><small>${cost(t.deck)} 点</small></div><h3 class="subhead">${t.name}</h3><p>${t.effect}</p><small>关键牌任选一张　${coreNames(k)}</small></button>`}).join('');return;
+ }
+ const q=$('find').value.trim().toLowerCase(),kind=$('kind').value;
+ const list=ids.filter(id=>{const c=C[id];return (tab==='all'||owned(id))&&(!filter||c.tags.includes(filter))&&(!kind||c.kind===kind)&&[id,c.name,c.verb,c.effect,c.trade].join(' ').toLowerCase().includes(q)});
+ $('filter').innerHTML=`<div class="row wrap"><div class="filters">${['',...schools].map(k=>action('filter',k,k===filter?'sel':'',k?S[k][0]:'全系',k?color(k):'')).join('')}</div><div class="count">${list.length} 张　${action('reset','','link','重置')}</div></div>`;
+ grid.innerHTML=list.slice(0,page).map(id=>face(id,false)).join('')||'<div class="blank">没有符合条件的牌，试试其他流派。</div>';
+ if(page<list.length)$('more').innerHTML='<div class="actions">'+action('more','','btn','再看 '+Math.min(12,list.length-page)+' 张')+action('showall','','link','展开全部')+'</div>';
+}
+function inspect(id){
+ const c=C[id],p=C[c.link],select=tab==='pick'&&state.draft?.hand.includes(id)&&!state.draft.done;
+ pop(c.name,`<div class="row"><div>${tags(c.tags)}　<small>${c.kind} · ${c.verb}</small></div><span class="cost">${c.price}</span></div><p class="effect">${c.effect}</p><div class="note">${c.trade}</div>
+ ${unlocks(id).length?'<h3 class="subhead">可作为关键牌</h3><div class="rowbtn">'+unlocks(id).map(k=>action('recipe',k,'mini',T[k].name)).join('')+'</div>':''}<h3 class="subhead">可以配合 ${action('inspect',p.id,'link',p.name+' ↗')}</h3><p class="desc">${p.effect}</p><h3 class="subhead">现行效果</h3><p class="desc">${c.old}</p><div class="actions">${select?action('select',id,'btn main','收下这张'):owned(id)?action('equip',id,'btn main',state.deck[id]?'调整装配':'试着装配'):'<small>这张牌尚未获得。</small>'}${action('close','','btn','返回')}</div>`);
+}
+function equip(id){
+ const c=C[id];preview={id,t:state.deck[id]||choices(state.deck,c),remove:[]};
+ pop('装配 · '+c.name,`<p>${c.effect}</p><p class="trade gap">${c.trade}</p><div id="tagSelect" class="rowbtn"></div><div id="impact"></div><h3 class="subhead">可同时换下</h3>${cardsIn(state.deck).filter(k=>k!==id).map(k=>`<label class="item"><input class="swap" type="checkbox" value="${k}">${C[k].name}　${tag(state.deck[k])}<span style="margin-left:auto" class="cost">${C[k].price}</span></label>`).join('')||'<p class="desc">没有其他已装配的牌。</p>'}<div class="actions">${action('apply',id,'btn main','确认装配','id="apply"')}${state.deck[id]?action('del',id,'btn','卸下这张'):''}${action('close','','btn','取消')}</div>`);impact();
+}
+function impact(){
+ const {id,t,remove}=preview,c=C[id],next={...state.deck,[id]:t};for(const k of remove)delete next[k];
+ preview.deck=next;
+ $('tagSelect').innerHTML='<small>本场计入</small>'+[...c.tags].map(k=>action('as',k,'mini '+(t===k?'on':''),S[k][0],color(k))).join('');
+ const before=stats(state.deck),after=stats(next),move=moveOf(next,state.move);
+ const line=(name,arr)=>arr.length?'<p>'+name+'　'+arr.join('、')+'</p>':'';
+ const diff=(a,b)=>a.filter(x=>!b.includes(x));
+ const err=blocked(next)?'每套只能带一名角色的专属进阶。':cost(next)>10?'还需腾出 '+(cost(next)-10)+' 点容量。':'';
+ $('apply').disabled=!!err;
+ $('impact').innerHTML=`<div class="strip"><div class="row">调整后 ${cap(next)}</div>${meter(next)}<p>出战战术　${T[move]?.name||'未激活'}</p>
+ ${line('新增共鸣',diff(after.bases,before.bases).map(t=>S[t][0]))}${line('失去共鸣',diff(before.bases,after.bases).map(t=>S[t][0]))}
+ ${line('解锁战术',diff(after.valid,before.valid).map(k=>T[k].name))}${line('失去战术',diff(before.valid,after.valid).map(k=>T[k].name))}
+ ${err?'<b class="red">'+err+'</b>':''}</div>`;
+}
+modal.addEventListener('change',e=>{if(e.target.matches('.swap')){preview.remove=[...modal.querySelectorAll('.swap:checked')].map(v=>v.value);impact()}});
+function recipe(k){
+ const t=T[k],miss=cardsIn(t.deck).filter(x=>!owned(x));
+ pop(t.name,`<div class="row">${tags(k)}${cap(t.deck)}</div><p class="effect">${t.effect}</p><div class="strip">${t.tip}</div><p class="desc gap">关键牌任选一张　${coreNames(k)}</p><div class="stack">${Object.entries(t.deck).map(([id,s])=>`<button class="tactic" data-act="inspect" data-id="${id}"><div class="row"><b>${C[id].name} ${owned(id)?'':'· 未获得'}</b>${tag(s)}</div><small>${C[id].effect}</small></button>`).join('')}</div>
+ ${miss.length?'<p class="note">缺 '+miss.length+' 张。载入将退出试选，撤销可恢复。</p>':''}<div class="actions">${action('load',k,'btn main',miss.length?'转自由模式并载入':'载入整套')}${action('close','','btn','返回')}</div>`)
+}
+function draw(dr){
+ const pool=ids.filter(id=>!dr.owned.includes(id)&&!dr.hand.includes(id)&&(dr.gold===(C[id].kind==='金色'))&&C[id].kind!=='进阶');
+ const take=(test)=>{let a=pool.filter(test);if(!a.length)a=pool;let id=a[Math.floor(Math.random()*a.length)];pool.splice(pool.indexOf(id),1);return id};
+ dr.hand=dr.gold?[take(c=>C[c].tags.includes(dr.focus)),take(c=>!C[c].tags.includes(dr.focus)),take(()=>true)]:[take(c=>C[c].price===1&&C[c].kind!=='契约'&&C[c].tags.includes(dr.focus)),take(c=>C[c].price===1&&C[c].kind!=='契约'&&!C[c].tags.includes(dr.focus)),take(c=>C[c].kind===(dr.round%2?'契约':'珍藏'))];
+}
+function start(focus){
+ const dr={focus,stars:3,round:1,hand:[],owned:[],gold:false,done:false,redrawn:false};draw(dr);resetFilter();commit({deck:{},move:'',draft:dr},'pick');scrollToBrowser()
+}
+function selectCard(id){
+ const dr=state.draft;if(!dr||dr.done||!dr.hand.includes(id))return;
+ const c=C[id],suggest=choices(state.deck,c);
+ pop('收下 · '+c.name,`<p>${c.effect}</p><p class="note">${c.trade}</p><p class="desc">装配需 ${c.price} 点，目前剩余 ${10-cost(state.deck)} 点。备选牌不占容量，在「已获得」中可随时换入。</p><div class="actions">${cost(state.deck)+c.price<=10?[...c.tags].sort((a,b)=>Number(b===suggest)-Number(a===suggest)).map(t=>action('take',id+t,'btn main','装入'+S[t][0])).join(''):''}${action('take',id+'留','btn','放入备选')}${dr.stars>=2&&!dr.gold&&dr.hand.length===3?action('extra',id,'btn','2 ★ 额外拿走，留在本轮'):''}${action('close','','btn','再想想')}</div>`)
+}
+function takeCard(arg){
+ const id=arg.slice(0,-1),t=arg.slice(-1),next=clone(state),dr=next.draft;
+ if(!dr||dr.done||!dr.hand.includes(id))return;
+ dr.owned.push(id);if(t!=='留')next.deck[id]=t;
+ if(!dr.gold&&[2,5,8].includes(dr.round))dr.gold=true;
+ else{dr.round++;dr.gold=false}
+ dr.done=dr.round>8;dr.redrawn=false;dr.hand=[];if(!dr.done)draw(dr);
+ commit(next,'pick');scrollToBrowser();notify(C[id].name+(t==='留'?'已存入备选区':'已装配'));
+}
+function help(){
+ pop('先试一手',`<div class="guide"><h3>一张牌只计一个方向</h3><p>普通、契约、改装各占 1 点，珍藏和专属进阶占 2 点，金卡占 3 点。总容量 10。双标签牌点 ⇄ 就能切换计件方向，牌面能力保持不变。◆ 表示可以作为战术关键牌，点开牌面可查对应打法。</p><h3>两件共鸣，四件选战术</h3><p>同系两张有基础共鸣。凑四张同系，或两系各两张，并带上一张匹配流派的关键牌，解锁一套战术。每套有四张可替代的关键牌，至少一张必须计入所需流派。基础共鸣可共存，出战战术只能选一个，每分至多触发一次。</p>${schools.map(t=>'<p>'+tag(t)+'　'+S[t][1]+'</p>').join('')}<h3>自由配牌 / 八轮试选</h3><p>自由模式含 79 张固定牌、4 个改装模板和 3 张专属进阶。改装绑定首发主动，配专属进阶时以该招为首发。最多带一张专属进阶。双招衔接按已携带两个主动预览。</p><p>试选固定八轮三选一，另在◆ 为战术关键牌。第 2、5、8 轮加选金卡。共有 3 星。1 星重抽，每手一次。或在常规手花 2 星先存一张，再从余下两张里正常选一张。额外拿牌后本手不能重抽。普通手提供偏好方向、另一方向与契约或珍藏。试选不发专属进阶，模拟已学两招。所有试选条件仅供比较，和正式赛事的随机发牌不同。</p><h3>装配有后悔药</h3><p>可以先收下，再换装。支持撤销最近 60 次变动，包括试选，方便比较。分享配方只保存上场牌、标签和战术，刷新不保留本届试选。</p></div>${action('close','','btn main','明白了')}`)
+}
+function share(){
+ const url=location.href.split('#')[0]+'#'+encodeURIComponent(JSON.stringify([state.deck,state.move]));
+ pop('分享本场配方','<p class="desc">链接包含当前装配与战术。用同一份页面可恢复配方，跨设备请一并提供 HTML 文件。</p><textarea id="recipeText" readonly style="width:100%;height:95px;margin-top:12px"></textarea><div class="actions">'+action('copy','','btn main','复制配方链接')+action('close','','btn','关闭')+'</div>');
+ $('recipeText').value=url;$('recipeText').select();
+}
+function restore(){
+ if(!location.hash)return;
+ try{const [deck,move]=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+ if(!deck||Array.isArray(deck)||typeof deck!=='object'||typeof move!=='string'||!Object.entries(deck).every(([id,s])=>ids.includes(id)&&schools.includes(s)&&C[id].tags.includes(s))||blocked(deck)||cost(deck)>10)throw Error();
+ state={deck,move:moveOf(deck,move),draft:null};
+ }catch{notify('无法识别该配方，已载入示例。')}
+}
+function findRoute(cards,k,prefer={}){
+ const goal=k;
+ const a=goal[0],b=goal[1],solo=a===b,max=solo?4:2;
+ const results=new Map([['0,0,0',{d:{},spent:0,kept:0,x:0,y:0,has:0}]]);
+ for(const id of cards){
+  for(const item of [...results.values()])for(const t of C[id].tags){
+   if(t!==a&&t!==b)continue;
+   let x=item.x+(t===a),y=item.y+(t!==a);
+   if(x>max||y>2)continue;
+   let spent=item.spent+C[id].price,kept=item.kept+(prefer[id]===t?2:prefer[id]?1:0);
+   if(spent>10)continue;
+   const has=item.has||Number(T[k].cores.includes(id)),key=[x,y,has].join(',');let prior=results.get(key);
+   if(!prior||spent<prior.spent||(spent===prior.spent&&kept>prior.kept)){
+    results.set(key,{d:{...item.d,[id]:t},spent,kept,x,y,has})
+   }
+  }
+ }
+ return results.get(solo?'4,0,1':'2,2,1');
+}
+function availableRoutes(){return keys.map(k=>[k,findRoute(state.draft.owned,k,state.deck)]).filter(pair=>pair[1])}
+function routes(){
+ const dr=state.draft;if(!dr)return;
+ const options=availableRoutes();
+ pop('这届能组什么',`<p class="desc gap">按已获得的 ${dr.owned.length} 张牌计算。先列出花费最少的四张核心牌，同价优先保留在用牌，◆ 为关键牌。余量可手动补强。</p><div class="stack">${options.map(([k,result])=>`<button class="tactic" data-act="route" data-id="${k}"><div class="row"><strong>${T[k].name}</strong>${cap(result.d)}</div><div>${tags(k)}</div><p>${T[k].effect}</p><small>${Object.keys(result.d).map(id=>C[id].name).join(' · ')}</small></button>`).join('')||'<p class="note">还没凑齐四张。收集同系四张或两系各两张，双标签只能计一边，还要有一张对应关键牌。</p>'}</div><div class="actions">${action('close','','btn','返回')}</div>`)
+}
+function route(k){
+ const r=findRoute(state.draft.owned,k,state.deck);
+ if(!r)return;
+ const d=r.d,drop=cardsIn(state.deck).filter(id=>!d[id]);
+ pop(T[k].name,`<p class="effect">${T[k].effect}</p><div class="strip">核心占 ${cost(d)} 点，余 ${10-cost(d)} 点可自行补牌。<br>${T[k].tip}</div>
+ ${cardsIn(d).map(id=>`<div class="row line"><b>${T[k].cores.includes(id)?'◆ ':''}${C[id].name}</b>${tag(d[id])}<span class="desc">${!state.deck[id]?'装入':d[id]===state.deck[id]?'保留':'改计件'}</span></div>`).join('')}
+ <p class="note">放回备选区　${drop.map(id=>C[id].name).join('、')||'无需换下'}</p>
+ <div class="actions">${action('useRoute',k,'btn main','装上这四张')}${action('routes','','btn','看其他打法')}</div>`)
+}
+function extra(id){
+ const next=clone(state),dr=next.draft;
+ if(!dr||dr.done||dr.stars<2||dr.gold||dr.hand.length!==3||!dr.hand.includes(id))return;
+ dr.owned.push(id);dr.stars-=2;dr.redrawn=true;dr.hand=dr.hand.filter(i=>i!==id);
+ commit(next,'pick');scrollToBrowser();notify('已存入备选，还可从余下两张选一张')
+}
+
+const cmds={
+ routes,route,extra,useRoute:k=>{const r=findRoute(state.draft.owned,k,state.deck);if(r){resetFilter();commit({...state,deck:r.d,move:k},'bag');scrollToBrowser()}},
+
+ help,share,inspect,recipe,equip,close:hide,select:selectCard,take:takeCard,begin:start,
+ tab:k=>{tab=k;resetFilter();render()},
+ presets:()=>{cmds.tab('recipes');scrollToBrowser()},
+ filter:s=>{filter=s;page=12;render()},
+ reset:()=>{resetFilter();render()},more:()=>{page+=12;render()},showall:()=>{page=ids.length;render()},
+ undo:()=>{const h=historyList.pop();if(!h)return;state=h.old;tab=h.tab;resetFilter();render();notify('已撤销上一步')},
+ clear:()=>setDeck({}),del:id=>{const d={...state.deck};delete d[id];setDeck(d)},
+ flip:id=>{const d={...state.deck};d[id]=[...C[id].tags].find(t=>t!==d[id]);setDeck(d);notify('已改为'+S[d[id]][0]+' · '+(T[state.move]?.name||'暂无战术'))},
+ as:t=>{preview.t=t;impact()},apply:()=>{if(cost(preview.deck)>10||blocked(preview.deck))return;setDeck(preview.deck);notify('已更新装配')},
+ activate:k=>commit({...state,move:k}),jump:()=>{if($('deck').getBoundingClientRect().top<innerHeight*.5)scrollToBrowser();else $('deck').scrollIntoView({block:'start'})},
+ compare:()=>{cmds.tab(state.draft?'bag':'all');scrollToBrowser();notify('点另一张牌的装配按钮，可多选要换下的牌')},
+ load:k=>{const next=fresh(k);if(state.draft&&cardsIn(next.deck).every(owned))next.draft=state.draft;resetFilter();commit(next,next.draft?'bag':'all');scrollToBrowser();notify('已载入「'+T[k].name+'」')},
+ start:()=>pop('八轮试选 · 选个起手方向','<p class="desc gap">每轮有一个偏好位，后面随时可以转向。开新一届会暂时收起当前搭配，撤销可恢复。</p><div class="stack">'+schools.map(t=>action('begin',t,'tactic',tag(t)+'　'+S[t][2])).join('')+'</div>'),
+ redraw:()=>{const next=clone(state),dr=next.draft;if(!dr||dr.redrawn||!dr.stars||dr.done)return;dr.stars--;dr.redrawn=true;draw(dr);commit(next)},
+ exit:()=>{resetFilter();commit({...state,draft:null},'all')},
+ copy:async()=>{const box=$('recipeText');box.select();try{await navigator.clipboard.writeText(box.value)}catch{if(!document.execCommand('copy')){box.focus();box.select();return}}hide();notify('配方链接已复制')}
+};
+$('kind').innerHTML='<option value="">所有类别</option>'+[...new Set(ids.map(id=>C[id].kind))].map(t=>'<option>'+t+'</option>').join('');
+$('find').oninput=$('kind').onchange=()=>{page=12;render()};
+document.addEventListener('click',e=>{const btn=e.target.closest('button[data-act]');if(btn&&!btn.disabled)cmds[btn.dataset.act]?.(btn.dataset.id)});
+function updateJump(){
+ const cardMode=$('deck').getBoundingClientRect().top<innerHeight*.5;
+ $('jump').textContent=cardMode?'回到卡牌 ↑':'看装配 · '+cost(state.deck)+'/10';
+}
+window.addEventListener('scroll',updateJump,{passive:true});
+window.addEventListener('resize',updateJump);
+restore();render();updateJump()
+</script></body></html>

@@ -173,8 +173,16 @@
       r.cast(r.id, aimAt(r, -.18, .1));
       yield* r.show(() => r.proc()?.label.includes('连板加速'));
     }),
-    zipao: prepared(['来球接近拍面', '备好折线再挥拍', '羽球沿顶点转角'], 'clear',
-      r => r.proc()?.label.includes('转角')),
+    zipao: prepared(['高点已留在前场', '点按折线，亲手回球', '借最高顶点下压'], 'clear',
+      r => r.spatial?r.proc()?.label.includes('转角'):r.proc()?.label.includes('下压')&&r.s.vy<0,{
+        labels3d:['来球接近拍面', '备好折线再挥拍', '羽球沿顶点转角'],
+        setup(r){
+          if(r.spatial)return;
+          r.place(r.p,-4.6);
+          r.m.geometryNode(r.p,-2.85,2.05);
+          r.m.geometryNode(r.p,-1.24,3.32);
+        }
+      }),
     pingyi: scene(['来球进入棱镜区域', '展开三角棱镜', '折射回球带上彩虹'], function* (r) {
       r.feed(r.p, { x: r.p.x, height: 1.85, lead: .92 });
       yield* arm(r, 0, .18);
@@ -242,10 +250,11 @@
       yield* r.stroke(r.p, 'smash');
       yield* r.show(() => !!hitWith(r) && r.s.selfToss < 0);
     }),
-    baozi: scene(['准备包球等来球', '回球套上慢速肉包', '拆包后羽球加速'], function* (r) {
-      r.cast();
+    baozi: scene(['瞄准来球投出肉包', '命中减速后亲手回球', '拆包后羽球加速'], function* (r) {
       r.feed(r.p, { height: 2.2, lead: .83 });
-      yield* r.wait(.36);
+      yield* r.wait(.31);
+      r.cast();
+      yield* r.until(() => !!r.s.bun,.6);
       r.cue(1);
       yield* r.stroke(r.p, 'smash');
       yield* r.wait(.40);
@@ -303,7 +312,20 @@
       yield* arm(r);
       yield* r.show(() => hitWith(r));
     }),
-    youyou: scene(['来球过网，准备飞轮截球', '飞轮锁住羽球', '合齿时再按弹射'], function* (r) {
+    youyou: scene(['对手准备退防', '上弦后亲手打高远球', '过网再按，收线放短'], function* (r) {
+      if(!r.spatial){
+        r.place(r.o,3.8);
+        r.feed(r.p,{height:2.1,lead:.72});
+        yield* arm(r,0,.18);
+        const hit=yield* r.stroke(r.p,'clear');
+        r.move(r.o,-.72);
+        yield* r.until(()=>Y.skillRecastReady(r.m,r.p,r.id),1.4);
+        r.move(r.o);
+        yield* r.wait(.07);
+        yield* recast(r);
+        yield* r.show(()=>hit?.skill===r.id&&!!r.s.reel&&r.m.pred?.landX>0&&r.m.pred.landX<2.2);
+        return;
+      }
       r.place(r.p, -4.5);
       r.feed(r.p, { x: -2.2, height: 1.62, lead: .7 });
       yield* arm(r, r.direction(1), .38);
@@ -311,7 +333,7 @@
       yield* r.wait(.22);
       yield* recast(r);
       yield* r.show(() => r.proc()?.label.includes('合齿'));
-    }),
+    },{labels3d:['来球过网，准备飞轮截球', '飞轮锁住羽球', '合齿时再按弹射']}),
 
     // 猴子
     liansha: scene(['抓住空当先拿一分', '下一分继续进攻', '连得两分获得额外能量'], function* (r) {
@@ -338,10 +360,11 @@
       yield* recast(r);
       yield* r.show(() => hitWith(r));
     }),
-    haomao: scene(['来球飞向预定防区', '小猴就位准备截球', '小猴亲自打回对场'], function* (r) {
+    haomao: scene(['来球飞向预定防区', '小猴就位，再按截球', '小猴亲自打回对场'], function* (r) {
       const target = at(r, r.id);
       r.feed(r.p, { x: target.x, z: target.z, height: 1.27, lead: .77, rise: .6 });
       yield* arm(r, 0, .17);
+      yield* recast(r);
       yield* r.show(() => hitWith(r));
     }),
 
@@ -364,7 +387,11 @@
       r.move(r.p);
       const clone = r.ent('clone');
       if (clone) yield* r.stroke(r.p, 'clear', { anchor: { ...r.p, x: clone.x, y: clone.y, z: clone.z || 0 } });
-      yield* r.show(() => r.s.cloneBy === 0);
+      if(!r.spatial&&r.s.cloneBy===0){
+        yield* r.wait(.32);
+        yield* recast(r);
+        yield* r.show(() => !!clone.swapped);
+      }else yield* r.show(() => r.s.cloneBy === 0);
     }),
     jieli: scene(['来球靠近本体', '接力把球垫到拍前', '手动上拍完成接力'], function* (r) {
       r.feed(r.p, { height: 1.85, lead: .68 });
@@ -397,10 +424,12 @@
       yield* r.stroke(r.o, 'smash');
       yield* r.show(() => r.s.replacedBy === 0 && r.s.shot === 'lift');
     }),
-    yueqiu: scene(['回球将落在己方后场', '预约后场派出投影', '投影到位代击羽球'], function* (r) {
+    yueqiu: scene(['回球将落在己方后场', '预约后场，再按截球', '投影到位代击羽球'], function* (r) {
       r.feed(r.o, { height: 2.16 });
       yield* r.stroke(r.o, 'clear');
       yield* arm(r, 0, .17);
+      yield* r.until(() => r.s.crossedNet && r.s.y < 3.1 && r.s.vy < 0, 2);
+      yield* recast(r);
       yield* r.show(() => hitWith(r));
     }),
     shuangji: scene(['对手在中场准备启动', '在对面铺开冰区', '折返时打滑保留惯性'], function* (r) {
@@ -462,7 +491,7 @@
       r => r.m.entsOf('fake', 0).filter(e => e.mirage).length === 2, { aim: r => aimAt(r, .76) }),
     meida: scene(['迎向落到身前的来球', '提前假拍垫起真球', '收拍后重新按键补球'], function* (r) {
       r.feed(r.p, { height: 1.98, lead: .71 });
-      yield* arm(r);
+      yield* arm(r,0,.39);
       yield* r.until(() => r.s.selfToss === 0 && r.s.tossSkill === 'meida');
       const hit = yield* r.stroke(r.p, 'drop', { limit: 1.9 });
       yield* r.show(() => !!hit && !hit.device && hit.skill === 'meida');
@@ -492,10 +521,11 @@
       }
       yield* r.show(() => r.proc()?.label.includes('精准落子'));
     }),
-    jiezou: scene(['来球飞向角色原站位', '留幻象接球，本体跑位', '本体起跳重新显形'], function* (r) {
+    jiezou: scene(['来球飞向角色原站位', '再按让幻象接球，本体跑位', '本体起跳重新显形'], function* (r) {
       r.feed(r.p, { height: 1.68, lead: .86, rise: 1.5, speed: 5.2 });
       yield* arm(r, 0, .14);
       r.move(r.p, -1);
+      yield* recast(r);
       yield* r.until(() => r.ent('teacherEcho')?.hits > 0, .95);
       r.move(r.p);
       r.press('jump');
@@ -738,9 +768,11 @@
       const hit = yield* cartAssist(r);
       yield* r.show(() => hit?.skill === r.id && !hit.device);
     }),
-    jiaoyan: scene(['来球飞向武生守区', '放出纸武生架拍', '武生自动截击，消耗一拍'], function* (r) {
+    jiaoyan: scene(['来球飞向武生守区', '布置武生，再按开拍', '武生截击，消耗一拍'], function* (r) {
       r.feed(r.p, { x: -1.78, height: 1.65, lead: .75, speed: 6.2 });
       yield* arm(r, 0, .15);
+      yield* r.wait(.27);
+      yield* recast(r);
       yield* r.show(() => hitWith(r)?.device && r.ent('paperPuppet')?.n === 1);
     }),
     fanlun: scene(['落点接近戏台', '再次按键让翻板抬球', '跟进补拍，余一次翻板'], function* (r) {
@@ -873,6 +905,50 @@
       r.cast('xingmen');
       yield* r.show(() => r.p.cnt.borrow?.identity === 'xingxing' && !!r.ent('gate'));
     }, { opponent: 'xingxing', opponentKit: ['xingmen', 'yueliang'] }),
+
+    // 滕总
+    hecai: scene(['先唤出彩球再衔接飞索', '连续衔接不同招式叠起喝彩', '提速并点亮头顶聚光灯'], function* (r) {
+      r.place(r.p, -4.4);
+      r.feed(r.p, { x: -2.3, height: 2.35, lead: 1.05 });
+      yield* r.wait(.12);
+      r.cast('caiqiu');
+      yield* r.wait(.16);
+      r.cue(1);
+      r.cast('feisuo', aimAt(r, .65));
+      yield* r.wait(.32);
+      r.cue(2);
+      yield* r.show(() => (r.p.cnt.circus?.encore || 0) >= 1 && !!r.proc('hecai'));
+    }),
+    feisuo: scene(['甩出高空飞索掠向落点', '黄金时机再按触发完美脱索空翻', '借轻盈滞空亲手完成回球'], function* (r) {
+      r.place(r.p, -4.8);
+      r.feed(r.p, { x: -2.05, height: 4.2, lead: .82 });
+      yield* arm(r, aimAt(r, .72), .14);
+      yield* r.wait(.42);
+      r.cue(2);
+      yield* recast(r, 'feisuo', aimAt(r, .4));
+      const hover = r.p.cnt.circus?.hover > 0;
+      const hit = yield* r.stroke(r.p, 'smash', { max: 5.8, reach: .48 });
+      yield* r.show(() => hover && !!hit && r.s.crossedNet && !!r.proc('hecai'));
+    }),
+    caiqiu: scene(['唤出彩球自动踩球提速', '再按将彩球踢向低空来球', '彩球高高顶起后亲手补拍过网'], function* (r) {
+      r.place(r.p, -4.2);
+      r.feed(r.p, { x: -2.0, height: 1.05, speed: 5.2, lead: .92, rise: .55 });
+      yield* arm(r, 0, .12);
+      yield* r.wait(.22);
+      r.cue(2);
+      yield* recast(r, 'caiqiu', aimAt(r, .75));
+      yield* r.until(() => r.s.selfToss === 0 && r.s.tossSkill === 'caiqiu', 1.4);
+      const hit = yield* r.stroke(r.p, 'clear', { follow: true });
+      yield* r.show(() => !!hit);
+    }),
+    huoquan: scene(['在身前架起燃烧的马戏火圈', '亲手挥拍让羽毛球穿圈点燃火焰', '穿圈加速并叠起喝彩'], function* (r) {
+      r.place(r.p, -3.5);
+      r.feed(r.p, { x: -3.2, height: 2.05, lead: .82 });
+      yield* arm(r, 0, .14);
+      const hit = yield* r.stroke(r.p, 'smash');
+      yield* r.until(() => !!r.s.circusFlame, .8);
+      yield* r.show(() => !!hit && !!r.s.circusFlame);
+    }),
   };
   Y.SKILL_REPLAYS = scenes;
 })(typeof GameGlobal !== 'undefined' ? GameGlobal : typeof window !== 'undefined' ? window : globalThis);

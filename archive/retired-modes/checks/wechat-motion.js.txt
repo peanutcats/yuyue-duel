@@ -1,0 +1,45 @@
+test('3D running, braking, reversing and landing give the same rendered joints at 30, 60 and 120 Hz',()=>{
+ const samples=[];
+ for(const hz of [30,60,120]){
+  const h=loadGame();try{
+   const {m,p,R,Y}=arena(h,'lingfeng','fengkou','3d'),input=m.inputs[0],frames=[];
+   p.x=-4;p.z=-1.6;
+   for(let tick=0;tick<180;tick++){
+    input.strafe=tick<62?.85:tick<122?-.7:0;input.move=tick<70?.38:0;
+    if(tick===87)input.presses.push({btn:'jump'});
+    R.capture(m);m.step(Y.C.DT);
+    if((tick+1)%(120/hz)===0){
+     frame(R,m,1/hz);
+     if((tick+1)%12===0)frames.push(plain(R.nativeMotion.actors[0].pose));
+    }
+   }
+   samples.push(frames);
+  }finally{h.app.destroy();}
+ }
+ for(let i=0;i<samples[0].length;i++)for(const key of ['F1','F2','K1','K2','hd','W','W2']){
+  for(const frames of samples.slice(1))assert.ok(dist(frames[i][key],samples[0][i][key])<.00001,'frame-dependent '+key);
+ }
+});
+
+test('guest interpolates fast velocity changes, restores older gait, and snaps through a lane teleport',()=>{
+ const {YY:Y}=require('../server/rooms'),h=loadGame();try{
+  for(const legacy of [false,true]){
+   const m=new Y.Match3D(),v=new h.YY.GuestView(),p=m.players[0];m.phase='rally';
+   const snap=(t,x,z,vx,vz,phase)=>{
+    m.time=t;Object.assign(p,{x,z,vx,vz,runPhase:phase});
+    Object.assign(p.motion,{speed:vx,lateral:vz,bank:0,accel:0});
+    const frame=Y.snapshot(m,[],t);if(legacy)delete frame.d3.gait;v.push(frame,t);
+    assert.equal(frame.p[0][7],phase);
+   };
+   snap(1,-3,0,2,4,2);snap(1.04,-2.92,.08,0,0,2.8);
+   v.clockOff=0;v.update(1.02+v.delay);
+   const q=v.players[0];
+   assert.ok(Math.abs(q.vx-1)<1e-8 && Math.abs(q.vz-2)<1e-8);
+   assert.ok(Math.abs(q.motion.speed-1)<1e-8 && Math.abs(q.motion.lateral-2)<1e-8);
+   const phase=legacy?h.YY.courtStepPhase(.08,.08,.04,1)/2:2.4;
+   assert.ok(Math.abs(q.runPhase-phase)<1e-8);
+   snap(1.08,-2.92,2.6,0,0,3);v.update(1.06+v.delay);assert.equal(q.z,.08);
+  }
+ }finally{h.app.destroy();}
+});
+

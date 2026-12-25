@@ -16,7 +16,8 @@ test('paper background is reused across navigation, refreshed on resize and rele
     a.show('settings');h.frames();const paper=u.inkPaper.cv;const save=JSON.stringify(h.YY.Profile.d);
     for(const screen of ['settings','account','friend','practice','team','story','journal','help']){a.show(screen);h.frames();assert.equal(u.inkPaper.cv,paper);}
     assert.equal(JSON.stringify(h.YY.Profile.d),save);assert.equal(a.R.uiTheme.gold,colors.gold);
-    h.resize(932,430);h.frames();assert.notEqual(u.inkPaper.cv,paper);
+    const keyBefore=u.inkPaper.key;
+    h.resize(932,430);h.frames();assert.notEqual(u.inkPaper.key,keyBefore);assert.equal(u.inkPaper.cv,paper);
     h.events.MemoryWarning();assert.equal(u.inkPaper,null);h.frames();assert.ok(u.inkPaper.cv);
   }finally{a.destroy();}
 });
@@ -30,7 +31,7 @@ test('themed page actions fit narrow phones and tablets and keep the complete na
         for(const b of u.buttons.filter(b=>b.h>0&&!b.disabled))assert.ok(b.x>=-1&&b.y>=-1&&b.x+b.w<=u.W+1&&b.y+b.h<=u.H+1,`${width} ${screen} ${b.id}`);
       }
       a.show('menu');h.click('settings');h.click('data');h.click('back');assert.equal(a.screen,'settings');h.click('back');assert.equal(a.screen,'menu');
-      h.click('battle');h.click('ai');h.click('me-choose');h.click('roster-filter-技巧');h.click('roster-bobo');h.click('roster-confirm');assert.equal(a.myChar(),'bobo');h.click('back');assert.equal(a.screen,'battle');
+      h.click('battle');h.click('ai');h.click('me-choose');h.click('roster-filter-控场');h.click('roster-canglan');h.click('roster-confirm');assert.equal(a.myChar(),'canglan');h.click('back');assert.equal(a.screen,'battle');
     }finally{a.destroy();}
   }
 });

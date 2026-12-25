@@ -2,12 +2,11 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {loadGame}=require('./wechat-test-harness');
 
-test('reset and invite use canvas decisions; cancelling preserves the story or the current point',t=>{
+test('retired reset is absent and declining an invitation keeps the current point',t=>{
   const h=loadGame({wxOverrides:{showModal(){assert.fail('native modal opened');}}}),{app:a,YY:Y}=h;
   t.after(()=>a.destroy());Y.Profile.setStars('0-1',2);
-  a.show('settings');h.click('reset-save');h.click('dialog-cancel');assert.equal(Y.Profile.d.stages['0-1'],2);
-  h.click('reset-save');h.click('dialog-submit');assert.ok(!Y.Profile.d.stages['0-1']);assert.match(a.ui.feedback.text,/已重置/);
-  assert.equal(typeof a.ui.dialog,'function','story dialogue keeps its own renderer');
+  a.show('settings');a.ui.draw();
+  assert.ok(!a.ui.buttons.some(b=>b.id==='reset-save'));assert.equal(Y.Profile.d.stages['0-1'],2);
   a.startAI('normal');const match=a.match,joined=[];a.joinOnline=room=>joined.push(room);
   a.invite('QXRX');const ticks=a.tickN;h.frames(25);assert.equal(a.tickN,ticks);
   h.click('dialog-cancel');assert.equal(a.match,match);assert.deepEqual(joined,[]);h.frames(8);assert.ok(a.tickN>ticks);

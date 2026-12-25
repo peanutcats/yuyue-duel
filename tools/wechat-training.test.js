@@ -137,13 +137,13 @@ test('quick match: choose your character, the AI character and both skill kits; 
   next.app.destroy();
 });
 
-test('quick match scoreboard displays the selected difficulty on both court modes', () => {
+test('quick match scoreboard displays the selected difficulty on the side court', () => {
   const h = loadGame({ width: 1024, height: 500, safe: true }), { app } = h;
   try {
     h.click('battle'); h.click('ai');
     const levels = ['easy', 'normal', 'hard', 'nightmare'];
-    for (const [court, names] of [['2d', ['简单', '普通', '困难', '噩梦']], ['3d', ['轻松', '认真', '高手', '噩梦']]]) {
-      h.click('court-mode-' + court);
+    for (const [court, names] of [['2d', ['简单', '普通', '困难', '噩梦']]]) {
+      assert.ok(!app.ui.buttons.some(b=>b.id.startsWith('court-mode-')));
       for (const [i, level] of levels.entries()) {
         h.click('level-' + level); h.click('ai-start');
         h.texts.length = 0;

@@ -1,35 +1,170 @@
 'use strict';
 const {trophy}=require('./cup-art');
 const TAU=Math.PI*2,PAL=['#ffcf76','#cde3ee','#e3a57d'],LN='rgba(154,205,240,',DK='rgba(8,17,30,',CN='center',RT='right',LT='left';
-const FMTS=[['trial','试炼','#ffcf76'],['eight','八强','#9ee4b8'],['sixteen','十六强','#86dcff'],['groups','小组','#c8b5f8']];
 const SERS=[['rookie','新秀','#9ee4b8'],['open','公开','#86dcff'],['masters','大师','#ffcf76']];
+const bestText=trial=>trial?`${trial.best}/9`:'—';
+const passText=trial=>trial?`×${trial.passes}`:'—';
+function cupRules(scoring){
+  if(!scoring)return '各难度计分规则暂未加载。';
+  return [
+    `每胜 ${scoring.win} 分，其他赛制每冠 ${scoring.crown} 分。`,
+    ...SERS.map(([id,label])=>{
+      const {stage,clear,brave}=scoring.trial[id];
+      return `${label}　最佳每关 ${stage} 分 · 每次通关 ${clear} 分 · 勇者 +${brave} 分`;
+    }),
+    '同分依次比较勇者通关总数、冠军总数、胜场。',
+  ].join('\n');
+}
 const rCh=(Y,r)=>{if(r?.char&&Y?.CHARS?.some(c=>c.id===r.char))return r.char;const cs=Y?.CHARS;if(!cs?.length)return 'dingding';let h=0,s=String(r?.id||'');for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return cs[h%cs.length].id;};
 const poly=(g,p,k)=>{g.beginPath();p.forEach(([a,b],i)=>i?g.lineTo(a*k,b*k):g.moveTo(a*k,b*k));g.closePath();};
 const medal=(u,x,y,r,p)=>{const g=u.g,m=PAL[p-1]||'#9eb6c9';g.save();g.translate(x,y);poly(g,[[-.58,.46],[-.74,1.46],[-.26,1.2],[0,1.44],[.26,1.2],[.74,1.46],[.58,.46]],r);g.fillStyle=['#6e4e21','#36586b','#5e3d31'][p-1];g.fill();u.circle(0,0,r,u.grad(-r,-r,r,r,[[0,'#fff7de'],[.28,m],[.66,'#584e3f'],[1,m]]));u.circle(0,0,r*.78,'#142333',m,1.2);u.text(String(p),0,.5,r*1.08,m,900,CN,r*1.5);g.restore();};
 const crown=(u,x,y,r,p)=>{const g=u.g,m=PAL[p-1]||'#86dcff';g.save();g.translate(x,y);u.circle(0,0,r,'#102031',m,1.5);if(p===1){poly(g,[[-6.2,3.6],[-7.2,-2.8],[-2.8,.4],[0,-5.2],[2.8,.4],[7.2,-2.8],[6.2,3.6]],r/11);g.fillStyle=m;g.fill();}else u.text('#'+p,0,.5,r*.92,m,900,CN,r*1.8);g.restore();};
-const dots=(u,x,y,w,b,c)=>{const sw=Math.max(2,(w-16)/9);for(let i=0;i<9;i++){const bo=i%3===2,h=bo?5:3.5;u.rect(x+i*(sw+2),y+(5-h)/2,sw,h,i<b?(bo?'#ffebb3':c):LN+'.16)',1.2);}};
 module.exports=function install(UI,C,PAD){
 const P=UI.prototype;
-P.openRankings=function(k='match'){this.app.show('leaderboard');this.loadRankings(k);};
-P.loadRankings=async function(k){
-const a=this.app,ac=a.account,st=this.rankPage={kind:k,user:ac.user?.id||null,loading:true,selectedId:null};
-this.scroll['rank-table']=0;a.requestDraw();
-const go=t=>ac.request('/api/account/leaderboard/'+k,'GET',undefined,t);
-try{let d;try{d=await go(ac.token);}catch(e){if(e.status!==401)throw e;d=await go(null);}
-if(d?.kind!==k||!Array.isArray(d.rows))throw Error('榜单暂时不可用');st.data=d;}
-catch(_){st.error='暂时无法取得全服战绩';}
-finally{st.loading=false;if(this.rankPage===st&&a.screen==='leaderboard')a.requestDraw();}
+
+function awardBadge(ui, id, color, count, x, y, width) {
+  const caption = '×' + count;
+  const inline = ui.measure(caption, 9.5, 850) + 23 <= width;
+  const active = count > 0;
+  ui.rect(x, y, width, 24, ui.alpha(color, active ? .14 : .045), 5, ui.alpha(color, active ? .46 : .18), .85);
+  ui.g.save();
+  if (!active) ui.g.globalAlpha *= .53;
+  trophy(ui, id, inline ? x + 10.5 : x + width / 2, y + (inline ? 10.5 : 7.5), inline ? 21 : 15);
+  ui.g.restore();
+  ui.text(caption, inline ? x + width - 4 : x + width / 2, y + (inline ? 11.5 : 18),
+    9.5, active ? color : C.dim, 850, inline ? RT : CN, width - (inline ? 22 : 3));
+}
+
+function trialRail(ui, x, y, width, best, known) {
+  const gap = Math.min(2.1, width / 32), segment = (width - gap * 8) / 9;
+  const gold = best > 0 ? ui.grad(0, y - 2.5, 0, y + 2.5, [[0, C.goldHi], [.5, C.gold], [1, '#e5a74e']]) : null;
+  const empty = LN + (known ? '.15)' : '.09)');
+  for (let i = 0; i < 9; i++) {
+    const guardian = i % 3 === 2, complete = i < best, height = guardian ? 5 : 3.6;
+    const fill = complete ? (guardian ? C.goldHi : gold) : empty;
+    const rim = guardian ? (complete ? ui.alpha(C.goldHi, .6) : ui.alpha(C.edge, .28)) : null;
+    ui.rect(x + i * (segment + gap), y - height / 2, segment, height, fill, 1.35, rim, .65);
+  }
+}
+
+function trialCard(ui, trial, x, y, width, height, color, label) {
+  const best = trial?.best || 0, inner = width - 8, left = x + 4, right = x + width - 4;
+  const clears = '通关 ' + passText(trial), bestLabel = '最佳 ' + bestText(trial);
+  const brave = trial?.bravePasses ? `勇者×${trial.bravePasses}` : trial?.braveBest ? `勇者 ${trial.braveBest}/9` : '';
+  const header = label ? 14 : 0, top = y + header, body = height - header;
+  const compactBody = body < 42;
+  const countSize = compactBody ? 8.5 : 9, braveSize = compactBody ? 8 : 8.8;
+  const inline = !!brave && ui.measure(clears, countSize, 850) + ui.measure(brave, braveSize, 800) + 3 <= inner;
+  const fill = ui.grad(0, y, 0, y + height, [[0, ui.alpha(color, best ? .095 : .05)], [1, DK + '.56)']]);
+  ui.rect(x, y, width, height, fill, 5, ui.alpha(color, best ? .37 : .18), .9);
+  if (label) ui.text(label, x + width / 2, y + 7.5, 9, color, 800, CN, inner);
+  if (compactBody) {
+    // 手机横屏紧凑态：上方并排显示最佳/通关，下方画 9 格进度条，彻底杜绝文字与进度条重叠
+    const summary = `${bestText(trial)} · ${passText(trial)}`;
+    ui.text(summary, x + width / 2, top + body * .28, 8.8, best ? C.goldHi : C.dim, 850, CN, inner);
+    trialRail(ui, left, top + body * .64, inner, best, !!trial);
+    if (brave && body >= 32) ui.text(brave, x + width / 2, top + body * .89, 7.8, C.purple, 800, CN, inner);
+    return;
+  }
+  const countY = top + body * .19, railY = top + body * .43, bestY = top + body * .65;
+  ui.text(clears, left, countY, countSize, trial?.passes ? C.goldHi : C.dim, 850, LT, inner);
+  trialRail(ui, left, railY, inner, best, !!trial);
+  ui.text(bestLabel, left, bestY, 10, best ? C.goldHi : C.dim, 850, LT, inner);
+  if (brave) ui.text(brave, inline ? right : left, inline ? countY : top + body * .86,
+    braveSize, C.purple, 800, inline ? RT : LT, inner);
+}
+
+P.openRankings=function(k='match'){this.app.show('leaderboard');this.loadRankings(k,'season');};
+P.loadRankings=async function(k,scope='season'){
+  const a=this.app,ac=a.account,previous=this.rankPage,user=ac.user?.id||null;
+  const same=previous?.user===user&&previous.kind===k&&previous.scope===scope;
+  const st=this.rankPage={kind:k,scope,user,loading:true,selectedId:null};
+  this.scroll['rank-table']=0;a.requestDraw();
+  const go=t=>ac.request('/api/account/'+(scope==='season'?'season':'leaderboard')+'/'+k,'GET',undefined,t);
+  try{
+    let d;
+    if(!a.P.web&&ac.cachedUser&&!ac.token&&!ac.conflict&&!ac.pending){
+      await ac.authToken().catch(()=>{});
+      if(this.rankPage!==st)return;
+      st.user=ac.user?.id||null;
+    }
+    try{d=await go(ac.token);}catch(e){if(e.status!==401)throw e;d=await go(null);}
+    if(d?.kind!==k||!Array.isArray(d.rows))throw Error('榜单暂时不可用');
+    st.data=d;
+  }catch(_){
+    st.error='暂时无法取得全服战绩';
+    const month=new Date(Date.now()+28800000).toISOString().slice(0,7);
+    if(same&&previous.data?.rows?.length&&(scope==='all'||previous.data.season===month)){
+      st.data=previous.data;
+      if(this.rankPage===st&&a.screen==='leaderboard')a.P.toast('刷新失败，保留上次排名');
+    }
+  }finally{st.loading=false;if(this.rankPage===st&&a.screen==='leaderboard')a.requestDraw();}
 };
 P.leaderboard=function(){
-const a=this.app,st=this.rankPage||{},k=st.kind||'match',m=k==='match',data=st.data;
-if(st.user!==(a.account.user?.id||null)){this.loadRankings(k);return;}
-const still=this.P.web?.reducedMotion?.(),g=this.g,T=this.text.bind(this),R=this.rect.bind(this),O=this.circle.bind(this),A=this.alpha.bind(this),M=this.measure.bind(this),B=this.button.bind(this),av=(r,x,y,rad,col,lw)=>this.playerAvatar(r,rCh(this.YY,r),x,y,rad,col,lw);
+const a=this.app,st=this.rankPage||{},k=st.kind||'match',m=k==='match',data=st.data,scope=st.scope||'season';
+if(st.user!==(a.account.user?.id||null)){this.loadRankings(k,scope);return;}
+const still=this.P.web?.reducedMotion?.(),g=this.g,Y=this.YY,T=this.text.bind(this),R=this.rect.bind(this),O=this.circle.bind(this),A=this.alpha.bind(this),M=this.measure.bind(this),B=this.button.bind(this),av=(r,x,y,rad,col,lw)=>this.playerAvatar(r,rCh(Y,r),x,y,rad,col,lw);
 const tag=(txt,x,y,col,w0)=>{const w=w0||M(txt,9,850)+10;R(x,y-6.5,w,13,A(col,.18),3,A(col,.55),.8);T(txt,x+w/2,y+.5,9,col,850,CN);return w;};
 this.inkBackdrop('page');
-const w=Math.min(1060,this.W-2*PAD),x=(this.W-w)/2,top=Math.max(57,this.capB+4),foot=this.H-49,h=foot-top-8,tw0=Math.min(220,Math.max(150,this.capL-PAD-244));
-this.header('全服排行榜','',()=>a.back());
-this.seg('rank-kind',Math.max(PAD+154,this.capL-tw0-84),11,tw0,34,[['match','匹配战绩'],['cup','锦标赛']],k,v=>{if(v!==k)this.loadRankings(v);},{size:12.5,color:C.gold});
-B('rank-refresh','刷新',this.capL-76,10,72,36,()=>this.loadRankings(k),{icon:'retry',size:12,disabled:st.loading});
+if(!this.rankForgeWatched){this.rankForgeWatched=true;Y.CharacterSprites?.watch('forge','avatar',()=>a.requestDraw());}
+const w=Math.min(1060,this.W-2*PAD),x=(this.W-w)/2,foot=this.H-48;
+const barY=Math.max(54,this.capB+3),tightH=this.H<420,barH=this.H<350?38:tightH?43:48;
+const top=barY+barH+(tightH?6:8),h=foot-top-8;
+const month=Number((data?.season||new Date(Date.now()+28800000).toISOString().slice(0,7)).slice(-2));
+const compact=this.capL<560,refreshW=compact?42:72,scopeW=compact?120:144;
+const scopeX=this.capL-refreshW-8-scopeW,kindW=Math.min(212,scopeX-PAD-153);
+this.header('排行榜','',()=>a.back());
+this.seg('rank-kind',scopeX-kindW-10,11,kindW,34,[['match','匹配'],['cup','锦标赛']],k,v=>{if(v!==k)this.loadRankings(v,scope);},{size:13,color:C.gold});
+this.seg('rank-scope',scopeX,11,scopeW,34,[['season',month+'月榜'],['all','总榜']],scope,v=>{if(v!==scope)this.loadRankings(k,v);},{size:13,color:C.cyan});
+B('rank-refresh',compact?'':'刷新',this.capL-refreshW,10,refreshW,36,()=>this.loadRankings(k,scope),{icon:'retry',ariaLabel:'刷新',size:12,disabled:st.loading});
+
+// 顶部通栏：丁丁限定皮肤「齿轮之心」醒目奖励展示横幅（月榜/总榜常驻可见，点击直达衣橱）
+const ownsSkin=!!(a.forgeOutfit()||data?.forge),canClaim=!!data?.award&&!ownsSkin;
+const fPressed=this.isPressed('rank-forge'),fAccent=canClaim?C.goldHi:ownsSkin?C.cyan:'#5ce5d5';
+const fFill=canClaim
+  ? this.grad(x,barY,x+w,barY+barH,[[0,'rgba(76,56,22,.94)'],[.55,'rgba(24,44,64,.94)'],[1,'rgba(12,26,42,.95)']])
+  : this.grad(x,barY,x+w,barY+barH,[[0,fPressed?'#214358':'#153348'],[.55,'#11273b'],[1,'#0c1d30']]);
+R(x,barY,w,barH,fFill,9,A(fAccent,canClaim?.92:.58),canClaim?1.4:1.1);
+R(x+1,barY+6,3,barH-12,canClaim?C.goldHi:C.gold,1.5);
+if(Y.SkillIcons?.cog){
+  g.save();Y.rr(g,x,barY,w,barH,9);g.clip();
+  g.globalAlpha=.13;Y.SkillIcons.cog(g,x+w-128,barY+barH*.55,barH*.95,.3);
+  g.globalAlpha=.09;Y.SkillIcons.cog(g,x+w-78,barY+barH*.22,barH*.62,-.5);
+  g.restore();
+}
+const fAvS=barH-(tightH?8:10),fAvX=x+10,fAvY=barY+(barH-fAvS)/2;
+const fAv=Y.CharacterSprites?.image('forge','avatar');
+g.save();Y.rr(g,fAvX,fAvY,fAvS,fAvS,7);g.clip();
+g.fillStyle='#0e2638';g.fillRect(fAvX,fAvY,fAvS,fAvS);
+if(fAv)g.drawImage(fAv,fAvX,fAvY,fAvS,fAvS);
+else this.portrait('dingding',fAvX,fAvY,fAvS);
+g.restore();
+R(fAvX,fAvY,fAvS,fAvS,null,7,A(canClaim?C.goldHi:C.gold,.85),1.25);
+const fCtaW=w<620?82:104,fCtaH=Math.min(30,barH-10),fCtaX=x+w-fCtaW-10,fCtaY=barY+(barH-fCtaH)/2;
+const fCtaFill=canClaim?this.grad(fCtaX,fCtaY,fCtaX+fCtaW,fCtaY+fCtaH,[[0,C.goldHi],[1,C.goldLo]]):A(fAccent,.16);
+R(fCtaX,fCtaY,fCtaW,fCtaH,fCtaFill,fCtaH/2,A(fAccent,canClaim?1:.76),1.1);
+const fCtaLabel=canClaim?'立即领取':ownsSkin?'去衣橱':'预览皮肤';
+if(!canClaim&&fCtaW>=96){
+  this.icon('shirt',fCtaX+18,fCtaY+fCtaH/2,12,fAccent);
+  T(fCtaLabel,fCtaX+30,fCtaY+fCtaH/2+.5,11.5,fAccent,850,LT,fCtaW-36);
+}else{
+  T(fCtaLabel,fCtaX+fCtaW/2,fCtaY+fCtaH/2+.5,11.5,canClaim?C.ink:fAccent,850,CN,fCtaW-10);
+}
+if(canClaim){
+  const pulse=.55+.45*Math.sin(this.now*3.4);
+  O(fCtaX+fCtaW-4,fCtaY+3,5,A('#ff5a6e',.26*pulse));
+  O(fCtaX+fCtaW-4,fCtaY+3,2.6,'#ff5a6e');
+}
+const fTx=fAvX+fAvS+10,fTw=Math.max(120,fCtaX-fTx-10);
+const badgeW=tag(canClaim?'可免费领取':ownsSkin?'已拥有':'月赛限定',fTx,barY+barH*(tightH?.31:.33),canClaim?C.goldHi:ownsSkin?C.green:C.gold);
+T('丁丁 · 齿轮之心',fTx+badgeW+7,barY+barH*(tightH?.32:.34),tightH?12:14,C.goldHi,900,LT,fTw-badgeW-7);
+const fSub=canClaim?'恭喜上月冲榜达标！点击立即免费领取丁丁限定皮肤'
+  : ownsSkin?'已拥有丁丁限定皮肤 · 含全新机械立绘、齿轮特效与四款技能图标'
+  : fTw<320?'匹配月榜前3 / 锦标赛前10 · 每月1日免费领'
+  : m?'匹配月榜前 3 名 或 锦标赛月榜前 10 名 · 每月 1 日结算永久领取'
+  : '锦标赛月榜前 10 名 或 匹配月榜前 3 名 · 每月 1 日结算永久领取';
+T(fSub,fTx,barY+barH*(tightH?.73:.71),tightH?9.5:11,canClaim?C.goldHi:'#9deef0',650,LT,fTw);
+this.buttons.push({id:'rank-forge',label:'丁丁皮肤·齿轮之心',x,y:barY,w,h:barH,onClick:()=>this.openForge()});
 const lw=Math.round(Math.max(198,Math.min(286,w*.315))),rx=x+lw+12,rw=w-lw-12,pr=still?1:this.enterProgress(0,.22);
 const rows=data?.rows||[],sel=st.selectedId?rows.find(r=>r.id===st.selectedId):null,hero=sel||rows[0]||null,pl=hero?.rank||1,acc=pl<=3?PAL[pl-1]:C.cyan,is1=!sel||pl===1,cx=x+lw/2;
 g.save();g.globalAlpha*=.85+.15*pr;g.translate((1-pr)*-6,0);
@@ -42,9 +177,10 @@ g.restore();
 if(hero&&!still)this.inkSheen(x+2,top+2,lw-4,h-4,{radius:4,period:4.8,alpha:.12,color:acc});
 this.chip(is1?(m?'匹配榜首':'锦标赛榜首'):'第 '+pl+' 名 · 名片',x+12,top+18,acc,{size:10,h:19,icon:pl===1?'trophy':'star'});
 if(!is1)B('rank-top','榜首',x+lw-48,top+8,40,20,()=>{st.selectedId=null;},{size:9.5,radius:4});
-const avR=Math.min(m?28:24,h*(m?.115:.095),lw*.14),avY=top+Math.max(m?60:54,h*(m?.28:.22));
+const cupTight=!m&&h<250;
+const avR=Math.min(m?26:cupTight?18:22,h*(m?.12:.085),lw*.14),avY=top+Math.max(m?(h<185?44:54):(cupTight?36:46),h*(m?.27:cupTight?.165:.19));
 if(hero){
-const pu=still?.45:.5+.5*Math.sin(this.now*2.6),ny=avY+avR+(m?17:15),py=ny+(m?21:19),pt=hero.points+' 积分',pw=Math.min(lw-28,Math.max(84,M(pt,12,850)+26)),bx=x+10,bw=lw-20,it=py+(m?17:15),ah=top+h-it-8;
+const shortCard=h<195||cupTight,pu=still?.45:.5+.5*Math.sin(this.now*2.6),ny=avY+avR+(shortCard?11:m?17:15),py=ny+(shortCard?16:m?21:19),pt=hero.points+' 积分',pw=Math.min(lw-28,Math.max(84,M(pt,12,850)+26)),bx=x+10,bw=lw-20,it=py+(shortCard?12:m?17:15),ah=top+h-it-6;
 O(cx,avY,avR+5+pu*2.2,null,A(acc,.18+pu*.16),1.2);O(cx,avY,avR+2.5,null,A(acc,.42),.9);
 av(hero,cx,avY,avR,acc,2.2);crown(this,cx+avR*.74,avY+avR*.68,Math.max(9,avR*.38),pl);
 T(hero.nickname,cx,ny,Math.min(17.5,lw*.084),C.text,850,CN,lw-22);
@@ -54,12 +190,21 @@ const cw=(bw-12)/3,ch=Math.min(54,Math.max(42,ah*.58)),by=it+ch+10;
 [['胜场',hero.wins,C.green],['胜率',hero.rate+'%',C.goldHi],['总场',hero.games,C.cyan]].forEach(([l,v,c],idx)=>{const sx=bx+idx*(cw+6);R(sx,it,cw,ch,DK+'.58)',6,A(c,.28),1);T(l,sx+cw/2,it+13,9.5,C.dim,700,CN,cw-4);T(String(v),sx+cw/2,it+ch-16,Math.min(15,cw*.26),c,900,CN,cw-6);});
 if(top+h-by>=24){R(bx,by,bw,Math.min(28,top+h-by-8),DK+'.46)',6,C.hair,1);T(hero.wins+' 胜 · '+Math.max(0,hero.games-hero.wins)+' 负',bx+8,by+10,9.5,C.sub,700,LT,bw-16);this.bar(bx+8,by+19,bw-16,4,hero.rate/100,C.green);}
 }else{
-const sc=hero.seriesCrowns||{},fc=hero.formatCrowns||{},sh=Math.min(52,Math.max(38,ah*.38)),sw=(bw-10)/3,ty=it+sh+6,th=Math.min(44,Math.max(32,ah*.31)),fy=ty+th+6,fh=Math.min(24,top+h-fy-8);
-SERS.forEach(([sk,sl,c],idx)=>{const sx=bx+idx*(sw+5),n=sc[sk]||0;R(sx,it,sw,sh,n?'#122436':DK+'.48)',6,A(c,n?.56:.18),1);trophy(this,sk,sx+sw*.28,it+sh*.48,Math.min(26,sh*.64),n>0);T(sl,sx+sw*.54,it+sh*.32,9.5,n?C.text:C.dim,750,LT,sw*.44);T('×'+n,sx+sw*.54,it+sh*.7,11.5,n?c:C.dim,900,LT,sw*.44);});
-R(bx,ty,bw,th,DK+'.66)',6,A(C.gold,.36),1);R(bx+1,ty+5,2.5,th-10,C.gold,1.2);T('羽跃试炼',bx+9,ty+11,10,C.goldHi,800,LT,bw*.48);
-T(hero.brave>0?'勇者通关 ×'+hero.brave:hero.braveBest>0?'勇者 '+hero.braveBest+'/9':'常规 '+(hero.best||0)+'/9',bx+bw-8,ty+11,9.5,hero.brave>0?C.purple:C.cyan,800,RT,bw*.52);
-dots(this,bx+9,ty+th-12,bw-56,hero.best||0,C.gold);T((hero.best||0)+'/9 关',bx+bw-8,ty+th-9.5,9.5,C.goldHi,800,RT,42);
-if(fh>=18){const fw=(bw-12)/4;FMTS.forEach(([fk,fl,c],idx)=>{const fx=bx+idx*(fw+4),n=fc[fk]||0;R(fx,fy,fw,fh,n?A(c,.14):DK+'.44)',4,A(c,n?.5:.14),.9);T(fl+' '+n,fx+fw/2,fy+fh/2+.5,9,n?c:C.dim,n?800:600,CN,fw-4);});}
+const sh=Math.min(48,Math.max(28,ah*.27)),sw=(bw-10)/3,ty=it+sh+7,th=Math.min(108,ah-sh-7);
+SERS.forEach(([id,label,color],idx)=>{
+  const sx=bx+idx*(sw+5),n=hero.seriesCrowns?.[id]||0,on=n>0;
+  R(sx,it,sw,sh,on?'#122436':DK+'.48)',6,A(color,on?.58:.18),1);
+  trophy(this,id,sx+sw*.25,it+sh*.53,Math.min(29,sh*.69),on);
+  T(label,sx+sw*.49,it+sh*.31,9.5,on?C.text:C.dim,750,LT,sw*.47);
+  T('×'+n,sx+sw*.49,it+sh*.71,11,on?color:C.dim,900,LT,sw*.47);
+});
+R(bx,ty,bw,th,DK+'.66)',7,A(C.gold,.34),1);
+T('羽冠试炼',bx+8,ty+11,11,C.goldHi,850);
+R(bx+58,ty+11,bw-67,1,A(C.gold,.18),0);
+const cellY=ty+21,cellH=th-26,cellW=(bw-20)/3;
+SERS.forEach(([id,label,color],idx)=>{
+  trialCard(this,hero.trialBySeries?.[id],bx+6+idx*(cellW+4),cellY,cellW,cellH,color,label);
+});
 }
 }else{
 O(cx,avY,avR+4,LN+'.06)',A(C.gold,.25),1.2);this.icon('trophy',cx,avY,avR*1.15,C.dim);
@@ -69,14 +214,20 @@ T(st.loading?'同步全服最新排名…':st.error?'点击右上角重试':m?'�
 g.restore();g.save();g.globalAlpha*=.85+.15*pr;g.translate((1-pr)*6,0);
 this.kb(rx,top,rw,h,m?C.cyan:C.gold,{slantL:2,accentWidth:1.8,top:'#1a3043',rimAlpha:.52,glowAlpha:.1});
 const tx=rx+11,tw=rw-22,ptsX=tx+tw-4;
+const trialW=Math.min(286,tw*.48),trialX=ptsX-54-trialW,trialCol=(trialW-8)/3;
+const listY=top+(m?36:51),headerY=top+(m?18:24);
 if(m){T('名次 · 球员',tx+4,top+18,11,C.dim,750);T('胜场',tx+tw-122,top+18,11,C.dim,750,RT);T('胜率',tx+tw-66,top+18,11,C.dim,750,RT);}
-else{T('名次 · 球员与各赛制夺冠',tx+4,top+18,11,C.dim,750);T('羽跃试炼',tx+tw-72,top+18,11,C.cyan,750,RT);}
-T('积分',ptsX,top+18,11,C.gold,800,RT);R(tx,top+32,tw,1,C.line,0);
+else{
+  T('名次 · 球员与奖杯',tx+4,headerY,11,C.dim,750,LT,trialX-tx-11);
+  T('羽冠试炼',trialX+trialW/2,top+13,11,C.goldHi,800,CN,trialW);
+  SERS.forEach(([,label,color],idx)=>T(label,trialX+idx*(trialCol+4)+trialCol/2,top+33,10.5,color,800,CN,trialCol));
+}
+T('积分',ptsX,headerY,11,C.gold,800,RT);R(tx,listY-4,tw,1,C.line,0);
 if(rows.length){
 const rowH=m?44:58;
-this.scrollArea('rank-table',tx,top+36,tw,h-42,rows.length*rowH,yy=>rows.forEach((row,i)=>{
-const y=yy+i*rowH;if(y+rowH<top+32||y>top+h)return;
-const own=row.id===data.me?.id,pk=st.selectedId===row.id||(!st.selectedId&&!i),tn=PAL[i]||(own?C.cyan:C.dim),rh=rowH-5,my=y+1+rh/2,r0=m?13.5:15.5,ax=tx+48,ix=ax+r0+10;
+this.scrollArea('rank-table',tx,listY,tw,top+h-listY-6,rows.length*rowH,yy=>rows.forEach((row,i)=>{
+const y=yy+i*rowH;if(y+rowH<listY||y>top+h)return;
+const own=row.id===data.me?.id,pk=st.selectedId===row.id||(!st.selectedId&&!i),tn=PAL[i]||(own?C.cyan:C.dim),rh=rowH-5,my=y+1+rh/2,r0=m?13.5:13,ax=tx+(m?48:44),ix=ax+r0+(m?9:8);
 R(tx,y+1,tw-4,rh,own?'#1f4952':i<3?A(tn,.085):i%2?'#122436':'#0c1928',7,pk?A(tn,.65):own?A(C.cyan,.52):i<3?A(tn,.26):LN+'.08)',pk||own?1.2:.8);
 if(i<3||own)R(tx+1,y+7,2.6,rh-12,own?C.cyan:tn,1.3);
 if(i<3)medal(this,tx+18,my-2,8.8,i+1);else T(String(row.rank),tx+18,my,12.5,own?C.cyan:C.dim,800,CN,28);
@@ -89,27 +240,38 @@ T(row.games+' 场 · '+Math.max(0,row.games-row.wins)+' 负',ix,y+30.5,9.5,C.dim
 if(bw>=24)this.bar(bx,y+29,bw,3.2,row.rate/100,i<3?tn:C.green);
 T(String(row.wins),wX,my,13.5,C.text,800,RT,42);T(row.rate+'%',rX,my,12.5,row.rate>=60?C.green:C.sub,750,RT,48);T(String(row.points),ptsX-2,my,15,i<3?tn:C.goldHi,900,RT,56);
 }else{
-const trR=tx+tw-66,trW=Math.min(108,Math.max(82,tw*.22)),lx=trR-trW-8,naw=Math.max(60,lx-ix),ct=row.crowns>0?row.crowns+'冠':'',cw=ct?M(ct,9.5,850)+12:0,mnw=Math.max(40,naw-cw-(own?24:4)),fc=row.formatCrowns||{},pw=Math.min(54,Math.max(34,(naw-12)/4)),tbx=trR-trW;
-T(row.nickname,ix,y+15.5,13.5,own?C.cyan:C.text,own||i<3?850:750,LT,mnw);
-let gx=ix+Math.min(mnw,M(row.nickname,13.5,own||i<3?850:750))+5;
-if(own)gx+=tag('我',gx,y+15,C.cyan,18)+4;if(ct&&gx+cw<=lx+2)tag(ct,gx,y+15,C.goldHi,cw);
-FMTS.forEach(([fk,fl,c],idx)=>{const px=ix+idx*(pw+4),n=fc[fk]||0;R(px,y+30.5,pw,17,n?A(c,.15):DK+'.46)',4,A(c,n?.52:.14),.85);T((pw>=46?fl:fl.slice(0,2))+' '+n,px+pw/2,y+39.5,9,n?c:C.dim,n?800:600,CN,pw-4);});
-R(tbx,y+6,trW,rh-10,DK+'.52)',5,A(row.brave>0?C.purple:C.gold,row.best>0?.32:.12),.85);
-T('试炼 '+(row.best||0)+'/9',tbx+6,y+15,9.5,row.best>=9?C.goldHi:C.text,800,LT,trW-12);
-dots(this,tbx+6,y+24.5,trW-12,row.best||0,row.brave>0?C.purple:C.gold);
-T(row.brave>0?'勇者通关×'+row.brave:row.braveBest>0?'勇者 '+row.braveBest+'/9':row.wins+' 胜',tbx+6,y+39,9,row.brave>0?C.purple:row.braveBest>0?C.cyan:C.dim,750,LT,trW-12);
-T(String(row.points),ptsX-2,y+20,15.5,i<3?tn:C.goldHi,900,RT,56);T(row.wins+' 胜',ptsX-2,y+38,9.5,C.dim,650,RT,54);
+const nameW=trialX-ix-8,nameWeight=own||i<3?850:750,limit=nameW-(own?22:0),awardW=(nameW-6)/3;
+T(row.nickname,ix,y+15.5,13.5,own?C.cyan:C.text,nameWeight,LT,limit);
+if(own)tag('我',ix+Math.min(limit,M(row.nickname,13.5,nameWeight))+4,y+15,C.cyan,18);
+SERS.forEach(([id,,color],idx)=>{
+  awardBadge(this,id,color,row.seriesCrowns?.[id]||0,ix+idx*(awardW+3),y+25,awardW);
+  trialCard(this,row.trialBySeries?.[id],trialX+idx*(trialCol+4),y+5,trialCol,rh-8,color);
+});
+T(String(row.points),ptsX-2,y+17,15.5,i<3?tn:C.goldHi,900,RT,50);T(row.wins+' 胜',ptsX-2,y+35,9.5,C.dim,650,RT,50);
 }
 this.buttons.push({id:'rank-row-'+i,label:row.nickname,x:tx,y:y+1,w:tw-4,h:rh,onClick:()=>{st.selectedId=row.id;}});
 }));
-}else this.emptyState('trophy',st.loading?'正在读取全服战绩…':st.error||'首份战绩尚待入榜',st.loading?'':st.error?'点击右上角刷新重试':m?'完成真人匹配即可入榜':'同步锦标赛成绩即可入榜',rx,top+34,rw,h-40,C.gold);
+}else this.emptyState('trophy',st.loading?'正在读取全服战绩…':st.error||'首份战绩尚待入榜',st.loading?'':st.error?'点击右上角刷新重试':m?'完成真人匹配即可入榜':'同步锦标赛成绩即可入榜',rx,listY,rw,top+h-listY-6,C.gold);
 g.restore();
 const me=data?.me,self=a.account.token?a.account.user:null;
 R(x,foot,w,38,this.grad(x,foot,x+w,foot,[[0,'#1e3648'],[.5,'#15293a'],[1,'#102030']]),7,A(C.gold,.42),1.1);
 let ml=x+12;if(me||self){av(me||{...self,char:a.myChar()},x+22,foot+19,12.5,me?C.gold:C.cyan,1.4);ml=x+42;}
-T(me?'我的排名 #'+me.rank:'我的排名 '+(st.loading?'读取中':st.error?'待获取':a.account.token?'待上榜':'登录后可见'),ml,foot+19,13.5,C.goldHi,850,LT,w*.3);
-if(me)T(m?`${me.points} 积分 · ${me.wins} 胜 · ${me.rate}%`:`${me.points} 积分 · ${me.crowns} 冠 · 试炼 ${me.best}/9`+(me.brave>0?` · 勇者×${me.brave}`:''),x+w*.34,foot+19,12,C.text,700,LT,w*.36);
-if(data)T('全服 '+data.total+' 人 · 前 50 名',x+w-112,foot+19,11.5,C.sub,650,RT,w*.24);
-B('rank-rules','计分规则',x+w-102,foot+3,98,32,()=>this.openDialog({title:'排名如何计算',body:m?'仅计服务器结算的真人匹配。积分取整为 100×(胜场+2)÷(总场+4)×log₂(胜场+1)。同分比胜场、胜率。':'按云存档统计。每胜 1 分，每冠 15 分，勇者通关另加 20 分，羽跃试炼每关 3 分。同分优先勇者、冠军、胜场。',icon:'trophy',action:'知道了'}),{icon:'help',size:12});
+T(me?'我的排名 #'+me.rank:'我的排名 '+(st.loading?'读取中':st.error?'待获取':a.account.token?'待上榜':'登录后可见'),ml,foot+(!m&&me?11.5:19),13.5,C.goldHi,850,LT,!m&&me?111:w*.3);
+if(me&&m)T(`${me.points} 积分 · ${me.wins} 胜 · ${me.rate}%`,x+w*.32,foot+19,12,C.text,700,LT,w*.68-227);
+if(me&&!m){
+  T(`${me.points} 分 · ${me.crowns} 冠`,ml,foot+27,10.5,C.text,700,LT,111);
+  const ownCol=Math.min(133,(w-382)/3);
+  SERS.forEach(([id,label,color],idx)=>{
+    const trial=me.trialBySeries?.[id],center=x+156+(idx+.5)*ownCol;
+    T(label,center,foot+11.5,9.5,color,750,CN,ownCol);
+    T(`${bestText(trial)} · ${passText(trial)}`,center,foot+26.5,10.5,C.text,750,CN,ownCol-4);
+  });
+}
+if(scope==='all'&&data)T('共 '+data.total+' 人',x+w-114,foot+19,12,C.sub,700,RT,95);
+B('rank-rules','计分规则',x+w-102,foot+3,98,32,()=>this.openDialog({
+  title:'排名如何计算',icon:'trophy',action:'知道了',
+  body:m?'仅计服务器结算的真人匹配。积分取整为 100×(胜场+2)÷(总场+4)×log₂(胜场+1)。同分比胜场、胜率。':cupRules(data?.scoring)+(scope==='season'?'\n按北京时间同步月份计分。首季含历史成绩。'+(a.account.dirty||a.account.conflict?'本机有未同步进度。':''):''),
+  bodyHeight:!m&&data?.scoring?(scope==='season'?155:118):undefined,
+}),{icon:'help',size:12});
 };
 };

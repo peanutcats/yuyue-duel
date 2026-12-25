@@ -2,13 +2,19 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {YY:Y}=require('../server/rooms'),{loadGame}=require('./wechat-test-harness');
 const Foley=require('../js/foley'),{EFFECTS}=require('./sound-design');
-test('fresh save can select all characters in AI and practice, persist selection, and retain story locks',()=>{
+test('fresh save limits player selection to 3 starters, rejects unowned equip, and unlocks characters persistently',()=>{
  const storage=new Map(),h=loadGame({storage});
- try{const a=h.app,P=h.YY.Profile;const owned=JSON.stringify(P.d.chars);
+ try{const a=h.app,P=h.YY.Profile;
+  assert.deepEqual([...a.quickOwned()],['dingding','canglan','lingfeng']);
+  assert.equal(P.choose('char','bobo'),false);assert.equal(a.myChar(),'dingding');
+  for(const c of h.YY.CHARS){
+    if(!P.has('char',c.id))P.unlock('char',c.id);
+    assert.equal(P.choose('char',c.id),true);assert.equal(a.myChar(),c.id);
+    a.settings.courtMode='2d';a.startQuick();assert.equal(a.myLoadout().id,c.id);assert.equal(a.match.players[0].kit.passive,c.passive);
+    a.startPractice('clear');assert.equal(a.myLoadout().id,c.id);
+  }
   assert.equal(a.quickOwned().length,h.YY.CHARS.length);
-  for(const c of h.YY.CHARS){P.choose('char',c.id);assert.equal(a.myChar(),c.id);a.settings.courtMode='2d';a.startQuick();assert.equal(a.myLoadout().id,c.id);assert.equal(a.match.players[0].kit.passive,c.passive);a.startPractice('clear');assert.equal(a.myLoadout().id,c.id);}
   P.choose('char','bobo');a.settings.courtMode='3d';a.startQuick();assert.equal(a.match.players[0].kit.passive,'shihua');assert.equal(a.match.courtMode,'3d');
-  assert.equal(JSON.stringify(P.d.chars),owned);assert.equal(P.has('char','bobo'),false);
  }finally{h.app.destroy();}
  const reloaded=loadGame({storage});try{assert.equal(reloaded.YY.Profile.sel.char,'bobo');assert.equal(reloaded.app.myChar(),'bobo');}finally{reloaded.app.destroy();}
 });

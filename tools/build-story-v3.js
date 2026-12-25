@@ -278,9 +278,12 @@ function tokenize(id, raw) {
 }
 const stageMatches=[...source.matchAll(/^### (\d+-\d+) (.+)$/gm)];
 const chapters=chapterInfo.map(([title,date,scene,blurb],i)=>({id:'ch'+i,title,date,scene,blurb,venue:'homecourt',act:i<3?'听见':i<8?'被听见':'说出来',stages:[]}));
-const charUnlocks={'1-4':'bobo','8-2':'miaomiao','5-4':'mage','11-1':'nan','0-4':'dingding','1-2':'ruibao','1-3':'houzi','2-2':'ranran','2-3':'xiaohong','2-4':'xingxing','3-2':'zhu','4-2':'canglan','4-3':'lingfeng','5-2':'lu','5-3':'laochen','6-2':'guoge','9-5':'tianchu'};
-const featherUnlocks={...charUnlocks,'1-4':'bobo','8-2':'miaomiao','11-1':'nan'};
-delete featherUnlocks['0-4'];
+// 羽毛仅用于故事收藏，和球员出战资格无关。
+const featherUnlocks={
+ '1-2':'ruibao','1-3':'houzi','1-4':'bobo','2-2':'ranran','2-3':'xiaohong','2-4':'xingxing',
+ '3-2':'zhu','4-2':'canglan','4-3':'lingfeng','5-2':'lu','5-3':'laochen','5-4':'mage',
+ '6-2':'guoge','8-2':'miaomiao','9-5':'tianchu','11-1':'nan',
+};
 const gearUnlocks={'0-3':['r_flex'],'1-2':['sh_light'],'1-5':['r_tide'],'2-2':['r_silk'],'2-4':['sh_butterfly'],'3-1':['r_heavy','r_light'],'3-2':['sh_stable','s_crisp'],'3-3':['s_ctrl'],'3-5':['sh_cruise'],'4-2':['r_prism'],'4-3':['sh_moon'],'6-2':['r_shield'],'6-3':['s_rep','sh_cushion'],'9-1':['r_star']};
 const knowledgeBy={};
 const knowledgeTable=source.slice(source.indexOf('## 六、羽球知识卡'),source.indexOf('## 七、番外'));
@@ -308,7 +311,7 @@ for(let i=0;i<stageMatches.length;i++){
  addPlayableLine(id,steps);
  const knowledge=knowledgeBy[id]||[];
  const game=steps.find(s=>!['cinema','dialog','card'].includes(s.t));
- const st={id,title:clean(m[2]),scene:baseScenes[id],date:raw.match(/^- (.+)$/m)?.[1]||'',desc:id==='2-3'?'反射守线 · 连点折射 · 三角棱镜':id==='1-1'?'三张小订单 · 菜包、肉包、加急单':id==='6-3'?'八组抽检 · 凑齐同侧十六根羽毛':clean(raw.match(/^- 目标：(.+)$/m)?.[1]||chapters[chapter].blurb),knowledge,kind:game?.t||'special',steps,rewards:{cards:knowledge,chars:charUnlocks[id]?[charUnlocks[id]]:[],gear:gearUnlocks[id]||[]},feather:featherUnlocks[id]||null};
+ const st={id,title:clean(m[2]),scene:baseScenes[id],date:raw.match(/^- (.+)$/m)?.[1]||'',desc:id==='2-3'?'反射守线 · 连点折射 · 三角棱镜':id==='1-1'?'三张小订单 · 菜包、肉包、加急单':id==='6-3'?'八组抽检 · 凑齐同侧十六根羽毛':clean(raw.match(/^- 目标：(.+)$/m)?.[1]||chapters[chapter].blurb),knowledge,kind:game?.t||'special',steps,rewards:{cards:knowledge,gear:gearUnlocks[id]||[]},feather:featherUnlocks[id]||null};
  if(id==='9-1'){st.rewards.feats=['tension'];st.rewards.cards=[...new Set([...knowledge,'v3_24'])];}
  for(let j=0;j<steps.length;j++)steps[j].uid=id+':'+j;
  chapters[chapter].stages.push(st);

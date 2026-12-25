@@ -13,5 +13,10 @@ host.YuyueGame.init();
 // Recompiling in Developer Tools leaves stale native views from the ad SDK.
 if (host.YuyueGame.nativeViewport.host !== 'devtools') {
   platform.resultAd = require('./src/result-ad')(platform, config.resultAdUnitId);
-  platform.cupRewardAd = require('./src/cup-reward-ad')(platform, config.cupRewardAdUnitId);
+  // Creating the SDK singleton immediately pulls a video. Defer it until
+  // entering an eligible tournament fixture or revisiting a saved loss.
+  platform.prepareCupRewardAd = () => {
+    platform.cupRewardAd ||= require('./src/cup-reward-ad')(platform, config.cupRewardAdUnitId);
+  };
+  platform.resultNativeAd = require('./src/result-native-ad')(platform, config.resultNativeAdUnitId);
 }

@@ -5,7 +5,7 @@ const { Rooms, YY: SY } = require('../server/rooms');
 
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
-test('free battle, training and story read each character\'s own loadout; story still swaps locked gear for starters', () => {
+test('free battle and training retain the chosen gear even with legacy mode flags', () => {
   const h = loadGame(), { app, YY } = h, p = YY.Profile, me = app.myChar();
   p.choose('racket', 'r_heavy'); p.choose('shoe', 'sh_stable'); p.choose('tension', 28);
   assert.equal(p.gear(me).racket, 'r_heavy'); assert.equal(p.sel.racket, 'r_heavy');
@@ -21,7 +21,7 @@ test('free battle, training and story read each character\'s own loadout; story 
   assert.equal(p.gear('canglan').racket, 'r_tide'); assert.equal(p.gear('canglan').shoe, 'sh_cruise');
   assert.ok(near(app.match.players[0].st.power, trial.power)); app.quit();
   app.mode = 'story'; const story = app.myLoadout(); app.mode = 'attract';
-  assert.equal(story.gear.racket, 'r_basic'); assert.equal(story.gear.shoe, 'sh_basic'); assert.equal(story.gear.tension, 24);
+  assert.equal(story.gear.racket, 'r_heavy'); assert.equal(story.gear.shoe, 'sh_stable'); assert.equal(story.gear.tension, 28);
   app.destroy();
 });
 
@@ -76,16 +76,14 @@ test('local duel: each side edits its own character\'s loadout, and the match us
   const again = loadGame({ storage }); assert.equal(again.YY.Profile.gear(c1).racket, 'r_flex'); again.app.destroy();
 });
 
-test('story unlocks: every locked racket and shoe is rewarded by exactly the stage its badge names', () => {
-  const h = loadGame(), { YY } = h, rewards = {};
-  const stages = YY.CAMPAIGN.flatMap(ch => ch.stages || []); assert.ok(stages.length > 30);
-  for (const st of stages) for (const id of st.rewards.gear || []) (rewards[id] = rewards[id] || []).push(st.id);
+test('racket and shoe traits remain available without a story checkpoint', () => {
+  const h = loadGame(), { YY } = h;
   const items = [...YY.GEAR.racket, ...YY.GEAR.shoe];
   assert.equal(YY.GEAR.racket.filter(it => it.trait).length, 8); assert.equal(YY.GEAR.shoe.filter(it => it.trait).length, 6);
   for (const it of items) {
     if (it.trait) { assert.ok(it.cost && it.fits && it.fits.length && it.style && it.lock, it.id + ' has trait, cost, fits, style, lock'); for (const c of it.fits) assert.ok(YY.CHARS.some(x => x.id === c), it.id + ' fits ' + c); }
-    if (!it.lock) continue;
-    assert.deepEqual(rewards[it.id], [it.lock], it.id);
+    YY.Profile.choose(it.cat,it.id);
+    assert.equal(YY.Profile.gear()[it.cat],it.id);
   }
   h.app.destroy();
 });

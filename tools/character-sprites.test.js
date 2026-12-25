@@ -4,7 +4,7 @@ const {loadGame}=require('./wechat-test-harness');
 const root=path.resolve(__dirname,'..');
 function imageHost(){
   const requests=[];
-  return {requests,wxOverrides:{createImage(){return{set src(value){this.path=value;requests.push(value);queueMicrotask(()=>this.onload?.());}};},loadSubpackage({success}){queueMicrotask(success);}}};
+  return {requests,wxOverrides:{createImage(){return{set src(value){this.path=value;if(value){requests.push(value);queueMicrotask(()=>this.onload?.());}}};},loadSubpackage({success}){queueMicrotask(success);}}};
 }
 test('every roster identity has transparent key art, a matching avatar and a complete bounded animation atlas',()=>{
   const h=loadGame();try{
@@ -43,6 +43,50 @@ test('loaded textures animate both courts and keep simulation, RNG and racket co
     }
     assert.ok(host.requests.every(p=>/^characters-[0-3]\/[-a-z]+\/(portrait|avatar|rig|hair)\.png$/.test(p)));
   }finally{h.app.destroy();}
+});
+test('2D court models keep portrait-consistent painted heads facing the net, pitch with the shuttle and turn on spin',async t=>{
+  const h=loadGame(imageHost()),Y=h.YY,S=Y.CharacterSprites,r=h.app.R,g=r.ctx;
+  t.after(()=>h.app.destroy());
+  const draws=[],stack=[],mirrored=new Set(['xingxing','zhuzhu']);
+  let dir=1,angle=0;
+  g.save=()=>stack.push([dir,angle]);g.restore=()=>{[dir,angle]=stack.pop();};
+  g.scale=x=>{dir*=Math.sign(x);};g.rotate=v=>{angle+=v;};
+  g.drawImage=(asset,...args)=>draws.push({asset,rect:args.slice(0,4),dir,angle});
+  const inside=(inner,outer)=>inner[0]>=outer[0]&&inner[1]>=outer[1]&&inner[0]+inner[2]<=outer[0]+outer[2]&&inner[1]+inner[3]<=outer[1]+outer[3];
+  const looks=Y.CHARS.map(c=>Y.lookOf(c.id));
+  for(const [skin,id] of [['forge','dingding'],['prism','xiaohong'],['tide','canglan']])looks.push({...Y.lookOf(id),[skin]:true});
+  for(const look of looks){
+    const id=S.idOf(look),[rig]=await S.load(look,['rig']),{head,headBack}=S.info(look).parts;
+    const findPart=outer=>draws.filter(d=>d.asset===rig&&inside(d.rect,outer));
+    for(const p of h.app.match.players)for(const mirror of [false,true]){
+      r.mirror=mirror;
+      const pitch=[];
+      for(const gazeY of [-1,1]){
+        draws.length=0;
+        r.drawCharAt(g,p,look,{time:.4,gazeY,quality:mirror?0:1});
+        const heads=findPart(head);
+        assert.equal(heads.length,1,id+' draws its painted head once');
+        assert.equal(findPart(headBack).length,0,id+' does not draw back head while facing forward');
+        const expectedDir=p.dir*(mirror?-1:1)*(mirrored.has(id)?-1:1);
+        assert.equal(heads[0].dir,expectedDir,id+' orients painted face toward the net');
+        pitch.push(heads[0].angle);
+      }
+      assert.ok(pitch[1]<pitch[0],id+' looks up at a high shuttle');
+    }
+    const p=h.app.match.players[0],pose=Y.charPose(p,.4);
+    for(const mood of ['play','cheer','tired','angry']){
+      draws.length=0;
+      r.drawCharAt(g,p,look,{pose,time:3.82,mood,quality:1});
+      assert.equal(findPart(head).length,1,id+' renders mood '+mood);
+    }
+    draws.length=0;r.drawCharAt(g,p,look,{pose:{...pose,spinAngle:Math.PI}});
+    assert.equal(findPart(headBack).length,1,id+' turns its back during a spin');
+    assert.equal(findPart(head).length,0,id+' hides front face during a spin');
+    draws.length=0;r.drawCharAt(g,p,look,{pose,showcase:true});
+    assert.equal(findPart(head).length,1,id+' keeps the showcase portrait head');
+    draws.length=0;Y.drawCharacter(g,p,look,{pose});
+    assert.equal(findPart(head).length,1,id+' keeps the original head in story illustrations');
+  }
 });
 test('an asynchronously loaded avatar repaints the same cached Canvas and model cache remains bounded',async()=>{
   const h=loadGame(imageHost());try{
@@ -200,4 +244,66 @@ test('painted idle joints stay joined and preserve segment length, grounded feet
       assert.ok(Math.abs(distance(point(gesture[5],tip),point(gesture[5],grip))-distance(tip,grip))<1e-8);
     }
   }
+});
+test('wardrobe and cue-only previews keep every painted layer finite without a story gesture',async t=>{
+  const h=loadGame(imageHost()),Y=h.YY,S=Y.CharacterSprites,g=h.app.R.ctx;
+  t.after(()=>h.app.destroy());
+  for(const {id} of Y.CHARS){
+    await S.load(id,['portrait','idle','expression']);
+    const {idle}=S.info(id);
+    for(const cue of [{explicitSkin:true},{gesture:'nod'},{quiet:true}]){
+      const seen=[];let current;
+      g.transform=(...m)=>{assert.ok(m.every(Number.isFinite),id+' finite transform');current=m;};
+      g.drawImage=(img,...args)=>{
+        if(!img.path?.endsWith('/idle.png'))return;
+        const i=idle.layers.findIndex(r=>r[0]===args[0]&&r[1]===args[1]);
+        assert.ok(i>=0);seen[i]=current;
+      };
+      S.figure(g,Y.lookOf(id),0,0,200,300,1.23,null,cue);
+      assert.equal(seen.length,idle.layers.length,id+' '+JSON.stringify(cue));
+      assert.ok(seen.every(m=>m&&m.every(Number.isFinite)),id+' '+JSON.stringify(cue));
+    }
+  }
+});
+test('forge skin ships a registered six-layer idle atlas and expression strip',async t=>{
+  const h=loadGame(imageHost()),Y=h.YY,S=Y.CharacterSprites,g=h.app.R.ctx;
+  t.after(()=>h.app.destroy());
+  const meta=S.info('forge');
+  assert.ok(meta.idle&&meta.idle.layers.length===6&&meta.idle.pivots.length===5);
+  assert.ok(meta.expression&&meta.expression.length===4);
+  assert.ok(meta.idle.pivots.every(p=>p.every(Number.isFinite)));
+  await S.load('forge',['portrait','idle','expression']);
+  const {idle}=meta,seen=[];let current;
+  g.transform=(...m)=>{assert.ok(m.every(Number.isFinite),'forge finite transform');current=m;};
+  g.drawImage=(img,...args)=>{
+    if(!img.path?.endsWith('/idle.png'))return;
+    const i=idle.layers.findIndex(r=>r[0]===args[0]&&r[1]===args[1]);
+    assert.ok(i>=0);seen[i]=current;
+  };
+  const bounds=S.figure(g,'forge',0,0,240,320,1.23,null,{explicitSkin:true});
+  assert.equal(seen.length,idle.layers.length);
+  assert.ok(seen.every(m=>m&&m.every(Number.isFinite)));
+  assert.ok(Number.isFinite(bounds.x+bounds.y+bounds.w+bounds.h));
+  // The racket hand is its own articulated layer, so it moves between frames.
+  seen.length=0;
+  S.figure(g,'forge',0,0,240,320,1.23+Y.PortraitMotion.cycleSeconds('forge')*.445,null,{explicitSkin:true});
+  assert.equal(seen.length,idle.layers.length);
+  assert.ok(seen.every(m=>m&&m.every(Number.isFinite)));
+});
+test('forge racket travels as one rigid prop layer with the gripping hand',()=>{
+  const h=loadGame(imageHost()),Y=h.YY,S=Y.CharacterSprites;
+  try{
+    const meta=S.info('forge'),layers=meta.idle.layers;
+    const [sx,sy,w,hgt,dx,dy]=layers[5];
+    // The whole racket (head 392..547,238..344; grip and strap down to 68,443)
+    // belongs to the hand layer, so no piece of it can stay behind on the body.
+    assert.ok(dx<=70&&dx+w>=547&&dy<=240&&dy+hgt>=440,`prop layer bbox ${JSON.stringify([dx,dy,w,hgt])}`);
+    // The torso layer keeps its registered bounds and does not grow into the
+    // racket head over the transparent background.
+    assert.equal(layers[1][4],39);
+    assert.equal(layers[1][5],2);
+    assert.ok(layers[1][2]===509&&layers[1][3]===423);
+    // The hand outline only covers the cuff and fist, not a band across the torso.
+    assert.ok(layers[4][2]<=100&&layers[4][3]<=100,`forearm tile ${JSON.stringify(layers[4])}`);
+  }finally{h.app.destroy();}
 });

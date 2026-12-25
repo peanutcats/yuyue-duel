@@ -68,6 +68,17 @@ function drawTossStage(ui, box, cx, baseY, floorY, r, st) {
   g.strokeStyle = ui.alpha(tone, ringAlpha); g.lineWidth = 1.25;
   g.stroke();
 
+  // 2.5 舞台聚光浮尘（缓慢上升的金色/青色微光尘粒）
+  if (!st.still) {
+    for (let i = 0; i < 8; i++) {
+      const seed = ((i * 1993 + 71) % 100) / 100;
+      const u = (ui.now * (.15 + seed * .12) + seed) % 1;
+      const dx = (seed - .5) * Math.min(w * .54, 210) + Math.sin(ui.now * 1.1 + i) * 7;
+      const dy = floorY - u * (floorY - y - 24);
+      drawSpark(g, cx + dx, dy, 1.5 + seed * 1.8, i % 3 === 0 ? '#fff9e6' : tone, Math.sin(u * Math.PI) * .38);
+    }
+  }
+
   // 3. 落定光束（猜中时背后轻旋放射光）
   if (st.rayAlpha > .01) {
     ui.cupRays(cx, baseY, r * 2.55, st.rayAlpha, ui.now * .28, T.goldHi);
@@ -153,7 +164,7 @@ module.exports = function install(UI) {
     if (!entry) return;
     t.entry = entry; t.phase = 'flip'; t.at = this.now;
     t.landed = false; t.impacted = false; t.impactAt = null; t.landedAt = null;
-    if (a.settings.sound !== false) Y.Audio.play('swing', .78);
+    if (a.settings.sound !== false) Y.Audio.menu('open');
     a.requestDraw();
   };
   P.chooseCupServe = function (server) {
@@ -161,7 +172,7 @@ module.exports = function install(UI) {
     if (!t || t.phase !== 'won') return;
     a.cupChooseServe(server);
     t.phase = 'ready';
-    if (a.settings.sound !== false) this.YY.Audio.play('click', .8);
+    if (a.settings.sound !== false) this.YY.Audio.menu('select');
     a.requestDraw();
   };
 
@@ -205,10 +216,11 @@ module.exports = function install(UI) {
     const titleColor = t.phase === 'ready' && !wonToss ? T.cyan : T.goldHi;
     this.text(title, cx, y + 39, 20.5, titleColor, 850, 'center', w - 86);
 
-    const sub = t.phase === 'pick' ? '猜中正反面的一方决定首分谁先发球'
+    const sub = t.phase==='pick'&&Y.Tournament.canRetryRound(t.run) ? '投币后将确认上轮赛果，不能再重试上轮'
+      : t.phase === 'ready' ? '开赛后退出或关闭游戏，本轮按弃权判负'
+      : t.phase === 'pick' ? '猜中正反面的一方决定首分谁先发球'
       : t.phase === 'flip' ? '正反轮转 · 静候落定'
-      : wonToss ? (t.phase === 'won' ? '由你选择本场先发球或先接发' : (entry.server === 0 ? '你将在第一分率先发球' : '对手率先发球，你接发开局'))
-      : '对手先发球，你准备接发';
+      : '由你选择本场先发球或先接发';
     this.text(sub, cx, y + 61, 12, T.sub, 650, 'center', w - 40);
 
     // 硬币物理轨迹：抛起 → 高空翻转 → 触地弹跳 → 落定闪光
@@ -240,7 +252,7 @@ module.exports = function install(UI) {
       if (flipU >= 1 && !t.landed) {
         t.landed = true; t.landedAt = this.now;
         t.phase = wonToss ? 'won' : 'ready';
-        if (a.settings.sound !== false) Y.Audio.play(wonToss ? 'ready' : 'ready', wonToss ? .95 : .74);
+        if (a.settings.sound !== false) Y.Audio.menu('confirm', wonToss ? .95 : .74);
       }
     } else if (entry) {
       face = entry.face;

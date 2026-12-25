@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>羽跃对决 · 场景原声集</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f4f3e7;background:#0a191d;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:24px 36px 80px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #385355;padding:0 0 17px;letter-spacing:.08em}
+header b{font-style:italic;font-size:21px}small,header span{color:#b0c7c5;font-size:13px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3.4vw,36px);line-height:1.25;letter-spacing:.025em}
+h2{font-size:14px;color:var(--a);letter-spacing:.14em;padding:20px 0 9px}
+#layout{display:grid;grid-template-columns:39% 1fr;gap:6%;align-items:start}
+aside{position:sticky;top:12px;padding-top:28px}
+#art{width:100%;display:block;background:#1b4749;border-radius:5px;aspect-ratio:1.42}
+#scene{display:block;color:var(--a);margin:20px 0 6px}p{color:#bad0cc;min-height:52px;margin-top:10px}
+audio{display:block;width:100%;height:42px;margin:18px 0 12px}
+button{background:none;color:inherit;border:0;font:inherit;cursor:pointer;padding:0}
+nav,footer{display:flex;flex-wrap:wrap;gap:6px}nav{margin:26px 0 6px}nav button,footer button{padding:6px 12px;border-radius:20px;border:1px solid #43615e;font-size:13px}
+button[aria-pressed=true],nav button:hover,footer button:hover{color:#07191e;background:var(--a);border-color:var(--a)}
+.row{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;padding:11px 8px;text-align:left;border-bottom:1px solid #2c4043}
+.row:hover,.row[aria-current=true]{background:#163337}.row[aria-current=true] b,.row[aria-current=true] span:first-child{color:var(--a)}
+.row span:first-child{font:13px ui-monospace,monospace;color:#84a19f}.row b{font-weight:580;font-size:16px}.row small{display:block}
+footer{justify-content:space-between;gap:4px}footer button{border-radius:6px;padding:7px 10px}button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:750px){main{padding:18px 16px 60px}#layout{display:block}aside{top:0;padding:14px 0 12px;background:#0a191d;border-bottom:1px solid #365155;z-index:1}
+#art{width:28%;float:left;margin:0 14px 4px 0}#scene{margin:0 0 4px;font-size:12px}p{font-size:13px;min-height:auto;margin:6px 0 8px calc(28% + 14px)}
+h1{font-size:20px}header b{font-size:17px}header span{font-size:11px}audio{clear:both;margin:10px 0;height:36px}nav{margin-top:13px}nav button{padding:5px 9px}
+footer button{padding:6px 8px;font-size:12px}.row b{font-size:15px}.row small{font-size:12px}}
+</style>
+<main style="--a:#afebaf">
+<header><b>羽跃对决　/　原声集</b><span>21 首场景曲　·　8 段短主题</span></header>
+<div id="layout">
+<aside>
+<svg viewBox="0 0 500 352" id="art" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x1="0" x2="0.8" y2="1"><stop stop-color="#0d2f34"/><stop offset="1" stop-color="var(--a)"/></linearGradient>
+<pattern id="net" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 0V6H6" fill="none" stroke="#f5f7d9" stroke-width=".65"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h500v352H0z"/>
+<circle cx="375" cy="128" r="101" fill="var(--a)" opacity=".9"/>
+<g stroke="#09252c" stroke-width="3" fill="none" opacity=".47">
+<path d="M0 227 Q120 136 280 171 T500 168 M0 244 Q190 151 336 191 T500 181 M0 254 Q230 165 390 210 L500 197"/>
+</g>
+<path d="M0 216 H500V352H0Z" fill="#10363b"/>
+<path d="M20 352L120 219H380L480 352M250 219V352M67 290H432M91 258H410M67 352L150 219M433 352L350 219" fill="none" stroke="var(--a)" stroke-width="2"/>
+<path d="M72 213H428V269H72Z" fill="url(#net)"/><path d="M72 269V213H428V269" fill="none" stroke="#eeeeda" stroke-width="3"/>
+<path d="M-20 198Q171 2 313 107" stroke="#fffde6" fill="none" stroke-width="2" stroke-dasharray="4 7"/>
+<g transform="translate(316 101) rotate(-47)"><path d="M-13 0L-37 -56Q-28 -65 -20 -57Q-10 -69 0 -60Q10 -69 20 -57Q28 -65 37 -56L13 0Z" fill="#faf9df"/>
+<path d="M-20 -57L-7 -4M0 -60V-3M20 -57L7 -4M-25 -28H25" stroke="#34706b" stroke-width="2"/>
+<path d="M-14 3H14V9A14 14 0 0 1 -14 9Z" fill="#ffdc85"/></g>
+<text x="21" y="42" fill="#fffce6" font-family="monospace" letter-spacing="4" font-size="15">FEATHER LINES</text>
+<text id="num" x="22" y="101" font-family="Georgia" font-style="italic" fill="#fffce6" font-size="65">01</text>
+</svg>
+<small id="scene"></small><h1></h1><p></p>
+<audio controls preload="metadata"></audio>
+<footer><button id="prev">上一首</button><button id="next">下一首</button><button id="repeat" aria-pressed="false">单曲循环</button><button id="seam">试听接缝</button></footer>
+</aside>
+<div><nav></nav><section></section></div>
+</div>
+</main>
+<script>
+const tracks=/*TRACKS*/[];
+const $=s=>document.querySelector(s),player=$('audio'),groups=[...new Set(tracks.map(t=>t.group))];
+let index=0, filter='全部';
+const number=i=>String(i+1).padStart(2,'0');
+const colors=['#a0e9bb','#97d9ed','#ffbf82','#f2d9a1','#d1c1fa'];
+function button(text,action){
+ const b=document.createElement('button');b.textContent=text;b.onclick=action;return b;
+}
+function rows(){
+ $('section').replaceChildren();
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===filter));
+ for(const group of groups){
+  if(filter!=='全部'&&group!==filter)continue;
+  const h=document.createElement('h2');h.textContent=group;$('section').append(h);
+  tracks.forEach((t,i)=>{
+   if(t.group!==group)return;
+   const b=button('',()=>choose(i,true));b.className='row';b.dataset.track=i;
+   b.innerHTML='<span>'+number(i)+'</span><span><b>'+t.title+'</b><small>'+t.scene+'</small></span><small>'+t.meter+'</small>';
+   b.setAttribute('aria-current',i===index);$('section').append(b);
+  });
+ }
+}
+function choose(i,play){
+ index=i;const t=tracks[i];
+ $('main').style.setProperty('--a',colors[groups.indexOf(t.group)]);
+ $('#num').textContent=number(i);$('h1').textContent=t.title;$('p').textContent=t.details;
+ $('#scene').textContent=t.scene+'　/　'+t.meter;
+ document.querySelectorAll('.row').forEach(b=>b.setAttribute('aria-current',Number(b.dataset.track)===i));
+ player.src=t.src; if(play)player.play().catch(()=>{});
+}
+function move(step){
+ const list=tracks.map((t,i)=>i).filter(i=>filter==='全部'||tracks[i].group===filter);
+ let i=list.indexOf(index);
+ if(i<0)i=step===1?-1:0;
+ choose(list[(i+step+list.length)%list.length],true);
+}
+function loop(on){player.loop=on;$('#repeat').setAttribute('aria-pressed',on)}
+$('#next').onclick=()=>move(1);$('#prev').onclick=()=>move(-1);
+$('#repeat').onclick=()=>loop(!player.loop);
+$('#seam').onclick=()=>{loop(true);player.currentTime=Math.max(0,(player.duration||0)-4);player.play().catch(()=>{})};
+player.onended=()=>move(1);
+for(const group of ['全部',...groups])$('nav').append(button(group,()=>{filter=group;rows()}));
+rows();choose(0,false);
+</script>
+</html>

@@ -8,8 +8,8 @@ module.exports=function install(UI,C,PAD){
 const P=UI.prototype;
 P.kb=function(x,y,w,h,ac,o){return this.kineticBlade(x,y,w,h,{slantL:3,accent:ac,accentWidth:2.2,top:'#1e364c',mid:'#142639',bot:'#0b1725',rimAlpha:.5,glowAlpha:.12,...o});};
 const hit=(u,id,x,y,w,h,fn,ex)=>u.buttons.push({id,x,y,w,h,onClick:fn,...ex});
-P.playerAvatar=function(id,ch,x,y,r,col=C.green,lw=2){
-const img=this.YY.PlayerIdentity?.image(id?.avatarUrl);if(!img)return this.roundPortrait(ch,x,y,r,col,lw);
+P.playerAvatar=function(id,ch,x,y,r,col=C.green,lw=2,skin){
+const img=this.YY.PlayerIdentity?.image(id?.avatarUrl);if(!img)return this.roundPortrait(ch,x,y,r,col,lw,skin);
 const g=this.g;g.save();g.beginPath();g.arc(x,y,r,0,TAU);g.clip();g.drawImage(img,x-r,y-r,r*2,r*2);g.restore();this.circle(x,y,r,null,col,lw);
 };
 P.battleAvatar=function(r,x,y,rad){if(r.opponentChar||r.opponentAvatar)return this.playerAvatar({avatarUrl:r.opponentAvatar},r.opponentChar||'lingfeng',x,y,rad);this.circle(x,y,rad,'#28435d',this.alpha(C.cyan,.3),1);this.icon('users',x,y,rad,C.dim);};
@@ -21,6 +21,16 @@ this.rect(mid-27,my-12,54,24,DK+'.68)',6,this.alpha(r.won?C.green:C.red,.34),.9)
 this.lineupPortrait(r.opponentChar,x+w-15,my,13.5,C.cyan);T(r.opponentChar?Y.charName(r.opponentChar):'角色未记录',x+w-34,my-7.5,11.5,C.text,800,RT,nw);T(r.opponent||'对手',x+w-34,my+8.5,9,C.sub,550,RT,nw);
 };
 P.accountAction=function(fn){return Promise.resolve().then(fn).catch(e=>this.P.toast(e.message||e.errMsg||'操作失败，请重试'));};
+P.syncProgress=function(profile){
+  const a=this.app,s=a.account;
+  return this.accountAction(async()=>{
+    if(s.token)await s.sync();else await s.login(profile);
+    if(a.screen!=='account')return;
+    if(s.conflict)this.openProgressChoice();
+    else if(!s.pending&&!s.dirty)this.P.toast('进度已同步');
+    a.requestDraw();
+  });
+};
 P.hideUserInfoButton=function(){this.userInfoButton?.destroy();this.userInfoButton=null;this.userInfoButtonKey=null;};
 P.syncUserInfoButton=function(){
 const a=this.app,s=a.account,b=this.userInfoRect;
@@ -31,13 +41,25 @@ const key=m+JSON.stringify(st)+(s.token||'');if(this.userInfoButtonKey===key)ret
 try{
 this.userInfoButton=this.P.wx.createUserInfoButton({type:'text',text:'',style:st,withCredentials:true,lang:'zh_CN'});this.userInfoButtonKey=key;
 this.userInfoButton.onTap(d=>{
-if(m==='login')return this.accountAction(async()=>{await s.login(d);this.app.requestDraw();});
+if(m==='login')return this.syncProgress(d);
 if(d?.userInfo)this.accountAction(async()=>{if(d.rawData&&d.signature){try{await s.updateUserInfo(d);this.P.toast('微信资料已同步');return;}catch(e){if(e?.status!==401)throw e;}}if(await s.bindWechatProfile(d))this.P.toast('微信资料已同步');});
 });
 }catch(_){}
 };
 P.editNickname=function(){
-const s=this.app.account;if(!s.token||this.activeDialog||this.nicknameSaving)return;
+const s=this.app.account,web=this.P.web;
+if(this.activeDialog||this.nicknameSaving)return;
+if(!s.token){
+  if(!web)return;
+  const current=this.P.getStorage?.('yuyue.web.nickname')||'';
+  this.openDialog({title:'设置本机昵称',value:current,input:true,placeholder:'输入游戏昵称',maxLength:48,icon:'users',body:'昵称可使用 1–24 个字符，保存在当前浏览器。',action:'保存昵称',validate:v=>!v.trim()||[...v.trim()].length>24?'请输入 1–24 个字符的昵称':'',submit:v=>{
+    const clean=v.trim().slice(0,24);
+    this.P.setStorage?.('yuyue.web.nickname',clean);
+    this.notify('昵称已更新');
+    this.app.requestDraw();
+  }});
+  return;
+}
 this.openDialog({title:'修改昵称',value:s.user?.nickname||'',input:true,placeholder:'输入游戏昵称',maxLength:48,icon:'users',body:'昵称可使用 1–24 个字符。',action:'保存昵称',validate:v=>!v.trim()||[...v.trim()].length>24?'请输入 1–24 个字符的昵称':'',submit:v=>{this.nicknameSaving=true;this.accountAction(async()=>{await s.updateNickname(v);this.notify('昵称已修改');}).finally(()=>{this.nicknameSaving=false;this.syncUserInfoButton();this.app.requestDraw();});}});
 };
 P.linkBrowser=function(){
@@ -83,10 +105,14 @@ P.account=function(){
 if(this.progressChoice)return this.accountProgress();
 const a=this.app,s=a.account,W=this.W,H=this.H,g=this.g,logged=!!s.token&&!!s.user,still=this.P.web?.reducedMotion?.();
 const T=this.text.bind(this),R=this.rect.bind(this),O=this.circle.bind(this),I=this.icon.bind(this),AL=this.alpha.bind(this),B=this.button.bind(this),BR=this.bar.bind(this),CH=this.chip.bind(this),PR=this.isPressed.bind(this),K=this.kb.bind(this),GR=this.grad.bind(this);
-this.inkBackdrop('page');this.userInfoRect=null;this.header('个人资料','',()=>a.back());
+this.inkBackdrop('page');this.userInfoRect=null;this.header('个人资料','',()=>a.back(),'back',logged&&!this.P.web?224:124);
 if(s.conflict)B('account-progress','确认游戏进度',this.capL-124,12,124,34,()=>this.openProgressChoice(),{size:12,icon:'shield',color:C.gold});
 else if(s.enabled&&this.P.web&&logged)B('web-cloud','微信云存档',this.capL-124,12,124,34,()=>this.P.web.openAccount(s),{size:12,icon:'shield',color:C.gold});
-else if(logged&&!this.P.web)B('account-link','关联网页',this.capL-114,12,114,34,()=>this.linkBrowser(),{size:12,icon:'share'});
+else if(logged&&!this.P.web){
+  const busy=!!(s.logging||s.writing||s.syncing);
+  B('account-sync',busy?'同步中…':'同步进度',this.capL-222,12,100,34,()=>this.syncProgress(),{size:12,icon:'retry',disabled:busy});
+  B('account-link','关联网页',this.capL-114,12,114,34,()=>this.linkBrowser(),{size:12,icon:'share'});
+}
 const Y=this.YY,p=Y.Profile,A=Y.AIChallenge,tab=this.accountTab||'overview',b=p.d.battles||{total:0,wins:0,characters:{},history:[]},eq=A.equipped(),col=eq?.color||C.gold;
 const x=PAD,w=W-PAD*2,top=Math.max(62,this.capB+5),bot=H-14,h=bot-top,side=Math.round(Math.max(182,Math.min(220,w*.285))),rx=x+side+16,rw=w-side-16;
 const ep=still?1:this.enterProgress(0,.22),cid=a.myChar(),acc=eq?.color||this.vibrantAccent(Y.lookOf(cid)?.shirt,C.cyan)||C.gold;
@@ -102,8 +128,9 @@ const cx=x+side/2,avR=Math.min(30,h*.102,side*.165),avY=top+Math.max(46,capH*.64
 O(cx,avY,avR+7+pu*2.2,null,AL(acc,.14+pu*.14),1.1);O(cx,avY,avR+3.5,null,AL(acc,.36),.9);
 if(!still){g.save();g.translate(cx,avY);g.rotate(this.now*.45);g.strokeStyle=AL(C.goldHi,.62);g.lineWidth=1.6;g.lineCap='round';g.beginPath();g.arc(0,0,avR+3.5,-.4,.55);g.stroke();g.restore();}
 this.playerAvatar(logged?s.user:null,cid,cx,avY,avR,acc,2.2);
-const ny=avY+avR+18,iy=ny+20,it=logged?'ID '+s.user.id:'登录后同步资料',iw=Math.min(side-20,Math.max(98,this.measure(it,9.5,650)+18));
-T(logged?s.user.nickname:'球馆新人',cx,ny,Math.min(18.5,side*.095),C.text,850,CN,side-22);
+const localNick=this.P.web?(this.P.getStorage?.('yuyue.web.nickname')||''):'';
+const ny=avY+avR+18,iy=ny+20,it=logged?'ID '+s.user.id:s.cachedUser?'本机进度 · 可同步':this.P.web?(s.enabled?'本机存档 · 可关联云端':'本机浏览器存档'):'仅存本机 · 登录可同步',iw=Math.min(side-20,Math.max(98,this.measure(it,9.5,650)+18));
+T(s.cachedUser?.nickname||localNick||'球馆新人',cx,ny,Math.min(18.5,side*.095),C.text,850,CN,side-22);
 R(cx-iw/2,iy-8.5,iw,17,DK+'.58)',8.5,LN+'.16)',.8);T(it,cx,iy+.5,9.5,C.dim,600,CN,iw-10);
 const ty=iy+18,th=36,tx=x+12,tw=side-24,tp=PR('account-title')?1:0;
 R(tx,ty+tp,tw,th,eq?GR(tx,ty,tx+tw,ty+th,[[0,AL(col,.2)],[1,'#0c1826']]):'#0c1826',7,AL(col,eq?.65:.28),eq?1.2:1);
@@ -118,9 +145,20 @@ B('account-nickname',this.nicknameSaving?'保存中…':'修改昵称',x+12,ky,s
 if(wxB){const wy=bot-bh-10;this.userInfoRect={mode:'userinfo',x:x+12,y:wy,w:side-24,h:bh};B('account-userinfo','使用微信资料',x+12,wy,side-24,bh,()=>{},{size:12,tone:'good'});}
 }else{
 const web=this.P.web,ly=bot-bh-12,dis=s.status==='logging'||!s.enabled;
-B('account-login',web?'关联微信':s.status==='logging'?'登录中…':'微信登录',x+12,ly,side-24,bh,()=>web?web.openAccount(s):this.accountAction(()=>s.login()),{tone:'good',size:13,disabled:dis});
-if(!dis&&!still)this.inkSheen(x+12,ly,side-24,bh,{radius:8,period:3.4,alpha:.2,color:C.green});
-if(!web&&!dis&&this.P.wx.createUserInfoButton)this.userInfoRect={mode:'login',x:x+12,y:ly,w:side-24,h:bh};else this.hideUserInfoButton();
+if(web){
+  const hasCloud=s.enabled;
+  const nyBtn=hasCloud?ly-bh-7:ly;
+  B('account-nickname','修改昵称',x+12,nyBtn,side-24,bh,()=>this.editNickname(),{size:12});
+  if(hasCloud){
+    B('account-login','关联云存档',x+12,ly,side-24,bh,()=>web.openAccount(s),{tone:'good',size:12.5,disabled:dis});
+    if(!dis&&!still)this.inkSheen(x+12,ly,side-24,bh,{radius:8,period:3.4,alpha:.2,color:C.green});
+  }
+  this.hideUserInfoButton();
+}else{
+  B('account-login',s.status==='logging'?'登录中…':s.cachedUser?'同步微信进度':'微信登录',x+12,ly,side-24,bh,()=>this.syncProgress(),{tone:'good',size:13,disabled:dis});
+  if(!dis&&!still)this.inkSheen(x+12,ly,side-24,bh,{radius:8,period:3.4,alpha:.2,color:C.green});
+  if(!dis&&!s.cachedUser&&this.P.wx.createUserInfoButton)this.userInfoRect={mode:'login',x:x+12,y:ly,w:side-24,h:bh};else this.hideUserInfoButton();
+}
 }
 g.restore();
 const bw=(rw-20)/4,ci=Math.max(0,TABS.findIndex(t=>t[0]===tab)),an=this.accountTabAnim;
@@ -165,7 +203,7 @@ K(cx2,hy,cw2,hh,C.gold,{pressed:PR('account-cup-peek'),top:'#243844'});
 T('锦标赛荣誉',cx2+12,hy+16,11.5,C.goldHi,850,LT,cw2-60);T(tc+' 冠',cx2+cw2-22,hy+16,11,tc?C.gold:C.dim,850,RT);I('next',cx2+cw2-12,hy+16,10,AL(C.gold,.75));
 const sfY=hy+hh*.55,tg=(cw2-24)/3;
 ser.forEach((u,idx)=>{const n=sc(u.id),tcx=cx2+12+tg*(idx+.5);trophy(this,u.id,tcx-10,sfY,Math.min(26,hh*.32),n>0);T('×'+n,tcx+10,sfY+1,10.5,n>0?u.color:C.dim,800,LT,26);});
-T('羽跃试炼 · 最佳 '+(tr.progress?.best||0)+'/9 关',cx2+12,hy+hh-13,9.5,C.cyan,700,LT,cw2-24);g.restore();
+T('羽冠试炼 · 最佳 '+(tr.progress?.best||0)+'/9 关',cx2+12,hy+hh-13,9.5,C.cyan,700,LT,cw2-24);g.restore();
 hit(this,'account-honors',rx,hy,hw,hh,()=>this.switchAccountTab('achievements'),{label:'荣誉成就'});
 hit(this,'account-cup-peek',cx2,hy,cw2,hh,()=>a.show('cupCabinet'),{label:'锦标赛奖杯柜'});
 }else if(tab==='achievements'){

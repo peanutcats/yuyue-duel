@@ -14,7 +14,8 @@ for(const space of[false,true])for(const seat of[0,1]){
  test(tag+' forecourt touch quality and recovery reward actual manual net play only',()=>{
   const{m,p}=arena(space,seat);feed(m,p);assert.ok(m.mods(p).reach>=1.16);assert.ok(m.mods(p).timing>=1.2);const e=hit(m,p);assert.ok(e.q>=.86);assert.ok(p.swing.dur<.44);assert.equal(m.shuttle.bowBy,seat);
   const energy=p.energy,stam=p.stamina;m.shuttle.x=p.dir*.1;m.shuttle.crossedNet=true;m.skStep(dt);
-  assert.equal(m.entsOf('bow',seat).length,1);assert.equal(p.energy,Math.min(100,energy+bow.energy));assert.equal(p.stamina,Math.min(100,stam+bow.stamina));
+  const overflow = Math.max(energy+bow.energy-Y.C.ENERGY_MAX,0) / Y.C.ENERGY_PER_STAMINA;
+  assert.equal(m.entsOf('bow',seat).length,1);assert.equal(p.energy,Math.min(100,energy+bow.energy));assert.equal(p.stamina,Math.min(100,stam+bow.stamina+overflow));
   for(const ctx of[{device:true},{serve:true},{ownSide:true}]){feed(m,p);m.afterHit(p,{type:'drop'},.9,ctx);assert.equal(m.shuttle.bowBy,null);}
   for(const extra of[{selfToss:seat},{crossedNet:false},{lastHitter:seat}]){feed(m,p,extra);assert.ok(m.skHitQ(p,.2,{})<.86);m.afterHit(p,{type:'net'},.9,{});assert.equal(m.shuttle.bowBy,null);}
   p.x=p.side*4;feed(m,p);assert.ok(m.skHitQ(p,.2,{})<.86);m.afterHit(p,{type:'drop'},.9,{});assert.equal(m.shuttle.bowBy,null);
@@ -23,7 +24,7 @@ for(const space of[false,true])for(const seat of[0,1]){
  test(tag+' each player owns up to three bows; only their own light net miss is rescued',()=>{
   const{m,p,o}=arena(space,seat);m.addEnt('bow',o.idx,0,Y.C.NET_H,99);p.energy=0;p.stamina=20;
   for(let i=0;i<6;i++){feed(m,p);m.afterHit(p,{type:'net'},.6,{});Object.assign(m.shuttle,{x:p.dir*.1,crossedNet:true});m.skStep(dt);}
-  assert.equal(m.entsOf('bow',p.idx).length,3);assert.equal(m.entsOf('bow',o.idx).length,1);assert.equal(p.cnt.ribbon.rewards,4);assert.equal(p.stamina,20+4*bow.stamina);assert.equal(p.energy,6*3+4*bow.energy);
+  assert.equal(m.entsOf('bow',p.idx).length,3);assert.equal(m.entsOf('bow',o.idx).length,1);assert.equal(p.cnt.ribbon.rewards,4);assert.equal(p.stamina,20+4*bow.stamina);assert.equal(p.energy,Y.C.ENERGY_RETURN_CAP+4*bow.energy);
   m.dropEnt(m.entsOf('bow',o.idx)[0]);Object.assign(m.shuttle,{lastHitter:o.idx,netHit:true,crossedNet:false,isServe:false});assert.equal(m.skNet({vx:o.dir*4,y:1.5}),false);assert.equal(m.entsOf('bow',p.idx).length,3);
   m.shuttle.lastHitter=p.idx;assert.equal(m.skNet({vx:p.dir*4,y:.7}),false);assert.equal(m.skNet({vx:p.dir*4,y:1.5}),true);assert.equal(m.entsOf('bow',p.idx).length,2);assert.ok(m.shuttle.vx*p.dir>0);
  });

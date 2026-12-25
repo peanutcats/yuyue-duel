@@ -19,7 +19,7 @@ test('pause/background resume the saved cursor and mute also cancels pending cha
  const h=fixture();const arena=await h.load('arena');arena.currentTime=23.75;
  await h.load('pause');const resumed=await h.load('arena');assert.equal(resumed.startTime,23.75);
  resumed.currentTime=38.25;h.A.suspend();h.tick(20);assert.equal(h.A.diagnostics().music.length,0);h.A.resume();h.tick();assert.equal(h.voices.at(-1).startTime,38.25);
- h.A.storyTheme(4);const request=h.loads.at(-1);h.A.musicEnabled=false;request.success();await Promise.resolve();h.tick();assert.equal(h.A.diagnostics().music.length,0);assert.ok(!h.voices.some(v=>v.src?.endsWith('summer-4.wav')&&v.played));
+ h.A.storyTheme(4);const request=h.loads.at(-1);h.A.musicEnabled=false;request.success();await Promise.resolve();h.tick();assert.equal(h.A.diagnostics().music.length,0);assert.ok(!h.voices.some(v=>/summer-4\.(wav|mp3)$/.test(v.src||'')&&v.played));
  h.A.hit(1,true);assert.ok(h.voices.some(v=>v.src?.endsWith('power.wav')&&v.played),'music mute preserves contacts');h.A.destroy();
 });
 test('failed or stalled music recovers with bounded contexts; late callbacks cannot restart stopped music',async()=>{
@@ -124,4 +124,78 @@ test('story ambience respects night scenes, explicit silence and the unique fina
 });
 test('real 2D and 3D game orchestration selects music without mutating match state',()=>{
  const h=loadGame();try{for(const mode of ['2d','3d']){h.app.setCourtMode(mode);h.app.startAI('normal');const m=h.app.match;m.phase='rally';m.rally=11;const before=JSON.stringify(m);let wanted;h.YY.Audio.musicScene=id=>wanted=id;h.app.updateSoundscape(1/60);assert.equal(wanted,'rally');assert.equal(JSON.stringify(m),before);}}finally{h.app.destroy();}
+});
+test('rapid changes, slow package callbacks and story music never leave competing audible songs',async()=>{
+ const h=fixture(),A=h.A;
+ const audible=()=>h.voices.filter(v=>!v.dead&&v.played&&v.volume>0&&/(bgm-|summer-)/.test(v.src)).length;
+ await h.load('menu');
+ for(const id of ['arena','pause','arena','clutch','victory','rally','menu']){
+   A.musicScene(id);h.tick();
+   const req=h.loads.find(r=>r.name===score.TRACKS[id].root);
+   req?.success();await Promise.resolve();
+   const voice=h.voices.findLast(v=>!v.dead&&v.src===score.TRACKS[id].src);
+   voice?.playing();
+   for(let k=0;k<4;k++){h.tick();assert.ok(audible()<=1,id);}
+ }
+ A.storyTheme(4);h.loads.at(-1).success();await Promise.resolve();h.tick();
+ assert.equal(audible(),1);
+ assert.ok(h.voices.some(v=>/summer-4\.(wav|mp3)$/.test(v.src||'')&&!v.dead));
+ A.suspend();h.tick();assert.equal(audible(),0);A.destroy();
+});
+test('quiet walking, shared footstep budget and impact priority',()=>{
+ const h=fixture();
+ const count=()=>h.voices.filter(v=>v.played&&/step|skid/.test(v.src)).length;
+ for(let i=0;i<20;i++){h.A.step({p:0,v:1.9});h.A.turn({p:0,v:2});h.tick();}
+ assert.equal(count(),0);
+ for(let i=0;i<10;i++){h.A.step({p:0,v:6});h.A.step({p:1,v:6},.94);h.A.turn({p:0,v:6});h.tick();}
+ assert.ok(count()>=1&&count()<=4);
+ h.tick(8);const previous=count();h.A.hit(1,true);h.A.step({p:0,v:6});h.A.turn({p:0,v:6});assert.equal(count(),previous);h.A.destroy();
+});
+
+test('every new arrangement has its own melody and harmony, covers whole bars, and fits the decoded package',()=>{
+ const charts=require('./score/charts'),{arrangement}=require('./compose-score');
+ const ids=Object.keys(score.TRACKS), digests=require('../minigame/build-manifest.json').audio.files;
+ assert.deepEqual(Object.keys(charts).sort(),[...ids].sort());
+ for(const key of ['tune','harmony'])assert.equal(new Set(Object.values(charts).map(c=>c[key])).size,ids.length);
+ assert.equal(new Set(ids.map(id=>digests['bgm-'+id])).size,ids.length);
+ for(const id of ids){
+   const chart=charts[id],{track,sections,events}=arrangement(id),end=track.bars*track.beats;
+   assert.equal(sections.length*4,track.bars);
+   assert.equal(chart.harmony.split(' ').length,16);
+   for(const cell of chart.tune.split(' ')){
+     assert.match(cell,/^[vwx1-9ABCDE.-]+$/);
+     assert.ok([track.beats*2,track.beats*4].includes(cell.length),id+' melody grid');
+   }
+   assert.ok(events.length>100);
+   for(const e of events){
+     assert.ok(Number.isFinite(e.at+e.gain+e.length+e.pan+e.midi),id);
+     assert.ok(e.at>=0 && e.at<end && e.length>0 && e.gain>0 && Math.abs(e.pan)<=1,id);
+   }
+   assert.ok(Math.abs(BANK['bgm-'+id].duration-end*60/track.bpm)<.0001);
+ }
+});
+test('menu destinations, match preparation, room settings, tournament registration and trial use their own music', t=>{
+ const h=loadGame(),app=h.app,s=h.YY.Soundtrack;
+ t.after(()=>app.destroy());
+ for(const [id,pages] of Object.entries({menu:['menu','settings'],team:['gear','team','collection','forge'],
+   prep:['battle','ai','duo'],practice:['academy','practice'],online:['friend','lobby','matchmaking','matching','bookings'],
+   map:['story','journal','codex'],tournament:['tournament','cupCabinet','leaderboard'],trial:['cupBuild','cupCodex']})){
+   for(const screen of pages){app.screen=screen;assert.equal(s.scene(app),id,screen);}
+ }
+ app.screen='matchSettings';app.matchSettingsBack='lobby';assert.equal(s.scene(app),'online');
+ app.show('menu');h.click('tournament');assert.equal(s.scene(app),'tournament');
+ h.click('cup-draw');assert.equal(s.scene(app),'trial');app.screen='cupBoard';assert.equal(s.scene(app),'trial');
+ app.screen=null;app.mode='ai';app.match.phase='serve';
+ for(const venue of h.YY.MATCH_VENUES){app.R.setVenue(venue);assert.equal(s.scene(app),venue);}
+});
+test('the chapter theme has eight progressively longer stereo fragments and a distinct ending',()=>{
+ const {counts,melody}=require('./score/summer');
+ assert.deepEqual(counts,[2,4,6,8,10,12,14,16]);assert.equal(melody.length,16);
+ let previous=0;
+ for(const n of counts){
+  const clip=BANK['summer-'+n];
+  assert.equal(clip.channels,2);assert.ok(clip.duration>previous);previous=clip.duration;
+  const wav=require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/story/sixteen/audio/summer-'+n+'.wav'));
+  assert.equal(wav.readUInt16LE(22),2);assert.ok(Math.abs((wav.length-44)/4/score.RATE-clip.duration)<.0001);
+ }
 });

@@ -12,7 +12,7 @@ function ball(m,i=0,extra={}) {const p=m.players[i];Object.assign(m.shuttle,{x:p
 function cast(m,i,id,aim) {const p=m.players[i];p.skillCd=0;return m.useSkill(p,p.kit.act.indexOf(id),{aim});}
 
 test('directional skills ignore movement, accept continuous vectors and mirror around the net',()=>{
-  for(const [id,char,entity] of [['fanshe','xiaohong','geoNode'],['shensuo','dingding','pole'],['youyou','dingding','yoyo'],['yueliang','xingxing','moon']]) {
+  for(const [id,char,entity] of [['fanshe','xiaohong','geoNode'],['shensuo','dingding','pole'],['yueliang','xingxing','moon']]) {
     const states=[];
     for(const move of [-1,1]) {const m=match(char,[id]);ball(m);m.inputs[0].move=move;cast(m,0,id,{x:-.6,y:.8});const e=m.entOf(entity,0);states.push(clone(e));assert.equal(m.inputs[0].move,move);}
     assert.deepEqual(states[0],states[1],id+' must not bind to movement');
@@ -39,25 +39,29 @@ test('touch aiming holds until release, leaves movement active and supports canc
   h.touch('Start',[[6,b.x,b.y]]);app.hide();assert.equal(app.input.pointers.size,0);assert.equal(app.ctrlFor[0].move(),0);
 });
 
-test('pole and yoyo intercept swept paths at arbitrary angles and leave only one valid hit',()=>{
-  for(const id of ['shensuo','youyou'])for(const angle of [-.45,.4,1.25,2.4]) {
-    const m=match('dingding',[id]),p=m.players[0];p.x=-3.5;
-    cast(m,0,id,{x:Math.cos(angle),y:Math.sin(angle)});const e=m.entOf(id==='shensuo'?'pole':'yoyo',0);
-    if(id==='shensuo'){e.L=1.4;m.poleHead(p,e);}else{e.d=1.4;m.yoyoHead(p,e);e.ph=1;}
+test('pole intercepts swept paths at arbitrary angles and leaves only one valid hit',()=>{
+  for(const angle of [-.45,.4,1.25,2.4]) {
+    const id='shensuo',m=match('dingding',[id]),p=m.players[0];p.x=-3.5;
+    cast(m,0,id,{x:Math.cos(angle),y:Math.sin(angle)});const e=m.entOf('pole',0);
+    e.L=1.4;m.poleHead(p,e);
     ball(m,0,{x:e.x+.55,y:e.y,vx:-60,vy:0,path:[[e.x-.55,e.y,60,0],[e.x+.55,e.y,60,0]]});
     e.px=e.x;e.py=e.y;
-    if(id==='shensuo')m.poleTry(p,e);else m.skStep(.001);
+    m.poleTry(p,e);
     assert.equal(m.shuttle.lastHitter,0,id+' angle '+angle);assert.ok(p.buff.overclock>0);
-    if(id==='shensuo')assert.ok(!m.pred.netHit&&m.pred.landX>0&&m.pred.landX<YY.C.HALF,id+' return stays in court');else assert.equal(m.shuttle.ctl?.k,'yoyo','yoyo captures for a manual return');
+    assert.ok(!m.pred.netHit&&m.pred.landX>0&&m.pred.landX<YY.C.HALF,id+' return stays in court');
     const n=m.hitCount;m.skStep(.01);assert.equal(m.hitCount,n,'one ball cannot be hit twice by one device');
   }
 });
 
-test('yoyo stays at its aimed world position while the player can move and swing',()=>{
-  const m=match('dingding',['youyou']);cast(m,0,'youyou',{x:.6,y:.8});const p=m.players[0],e=m.entOf('yoyo',0);
-  for(let i=0;i<60;i++)m.skStep(YY.C.DT);
-  const x=e.x,y=e.y;p.x-=1;m.skStep(YY.C.DT);assert.equal(e.x,x);assert.equal(e.y,y);assert.equal(m.mods(p).noSwing,0);
-  cast(m,0,'youyou');const energy=p.energy;cast(m,0,'youyou');assert.equal(p.energy,energy+6);assert.ok(!m.entOf('yoyo',0));
+test('2D reel follows its owner for six seconds without taking over movement, aim or swings',()=>{
+  const m=match('dingding',['youyou']),p=m.players[0];
+  assert.ok(!YY.deviceGhost('youyou')&&!YY.SKILLS.youyou.aim);
+  assert.ok(cast(m,0,'youyou'));
+  const e=m.entOf('reel',0);
+  assert.equal(e.t,6);p.x-=1;m.skStep(YY.C.DT);assert.equal(e.x,p.x);assert.ok(!m.mods(p).noSwing);
+  assert.equal(cast(m,0,'youyou'),false);assert.equal(p.energy,78);
+  for(let i=0;i<Math.ceil(6/YY.C.DT);i++)m.skStep(YY.C.DT);
+  assert.ok(!m.entOf('reel',0));assert.ok(cast(m,0,'youyou'));assert.equal(p.energy,56);
 });
 
 test('pole can redirect its sweep and recasts are rejected after the point ends',()=>{
@@ -140,7 +144,7 @@ test('summon has warmup, three returns, visible landing and only one banana',()=
   const m=match('houzi',['haomao']);m.players[0].x=-5;cast(m,0,'haomao');const e=m.entOf('mini',0);assert.equal(e.t,12);assert.equal(e.n,3);
   ball(m,0,{x:e.x,y:1.5});assert.equal(m.skShuttle({x:e.x+.1,y:1.5},null),false);
   e.warm=0;e.throwT=0;m.miniStep(e,m.players[0],.1,true);e.throwT=0;m.miniStep(e,m.players[0],.1,true);assert.equal(m.entsOf('peel',0).length,1);
-  ball(m,0,{x:e.x,y:2.2});assert.equal(m.skShuttle({x:e.x+.1,y:2.2},null),false,'high ball bypasses guard');
+  cast(m,0,'haomao');ball(m,0,{x:e.x,y:2.2});assert.equal(m.skShuttle({x:e.x+.1,y:2.2},null),false,'high ball bypasses guard');
   ball(m,0,{x:e.x,y:1.5});assert.equal(m.skShuttle({x:e.x+.1,y:1.5},null),true);assert.equal(e.n,2);assert.equal(m.shuttle.hide,false);assert.ok(e.t>1);
 });
 

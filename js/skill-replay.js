@@ -11,8 +11,8 @@
   class SkillReplay {
     constructor(id, mode) {
       this.id = id;
-      this.mode = Y.cleanCourtMode(mode);
-      this.spatial = this.mode === '3d';
+      this.mode = '2d';
+      this.spatial = false;
       this.scene = Y.SKILL_REPLAYS[id];
       this.owner = Y.skillOwner(id);
       this.cues = [0];
@@ -47,7 +47,7 @@
       this.advanceScript();
     }
     get time() { return this.tick * C.DT; }
-    get labels() { return this.scene.labels; }
+    get labels() { return this.spatial&&this.scene.labels3d||this.scene.labels; }
     advanceScript() {
       this.ended = this.script.next().done;
       if (this.ended) this.duration = this.time;
@@ -212,6 +212,7 @@
   class SkillReplayView {
     get aspect() { return this.replay?.spatial ? 1.85 : 2.15; }
     load(id, mode) {
+      mode='2d';
       if (this.replay?.id !== id || this.replay.mode !== mode) this.replay = new SkillReplay(id, mode);
       return this.replay;
     }
@@ -239,25 +240,20 @@
       const R = this.renderer;
       replay.seek(time);
       const { m, tick, clip } = replay;
+      if(this.outfit)m.identities=[this.outfit,null];
       const reset = this.match !== m || this.clip !== clip || tick - this.tick > frames(.12);
       const dt = reset ? 0 : (tick - this.tick) * C.DT;
       if (reset || resized || dt > 0) {
         const since = reset ? Math.max(-1, tick - frames(.32)) : this.tick;
         if (reset) {
-          const oldCourt = R.court3D;
           R.clearFx();
           R.time = m.time;
           R.netWob = 0;
-          if (oldCourt && replay.spatial) {
-            const court = R.court3D = new Y.CourtView3D(R);
-            court.key = oldCourt.key;
-            court.background = oldCourt.background;
-          }
         }
         for (const row of replay.events) if (row.tick > since && row.clip === clip) this.event(row.event, replay);
         const sketchReplay = replay.p.passive === 'suxieben';
         const options = { noHud: true, fixedCamera: true, sharedCourt: true, courtCamera: 'replay',
-          labels: m.names, sketchReplay, ...(sketchReplay ? { meterFor: [0] } : {}) };
+          labels: this.wardrobe?null:m.names, sketchReplay, ...(sketchReplay ? { meterFor: [0] } : {}) };
         R.draw(m, options, dt);
         this.markShuttle(replay);
         if (R.sketchFrame) Y.SkillFX.sketchPage(R, R.ctx, m, options, 12, 8, 132, 32);
@@ -297,7 +293,7 @@
       else if (e.type === 'net' && !spatial) R.netFx(e);
       else if (e.type === 'point') R.landFx(e.x, e.inB);
       else if (e.type === 'skill' || e.type === 'skillMotion') R.characterSkill(e);
-      else if (e.type === 'skillProc' && e.id === replay.id && e.label && e.id !== 'xingyin') {
+      else if (!this.wardrobe && e.type === 'skillProc' && e.id === replay.id && e.label && e.id !== 'xingyin') {
         const p = m.players[e.p];
         R.popText(e.label, p.x, p.y + 2.28, sk.color, .72, 1.05);
       }

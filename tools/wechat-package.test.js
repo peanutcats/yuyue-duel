@@ -4,6 +4,23 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const { loadGame } = require('./wechat-test-harness');
 const root = path.resolve(__dirname, '..');
 
+test('client packages exclude retired story and 3D runtimes', t => {
+  const h = loadGame(); t.after(()=>h.app.destroy());
+  const Y=h.YY, bundle=require('./build-web').webBundle();
+  for(const id of ['Match3D','CourtView3D','StoryMatch','STAGES','CAMPAIGN'])assert.equal(Y[id],undefined);
+  for(const id of ['story','campaign','scenes','court3d','court3d-ai','court3d-render','character-model3d']){
+    assert.ok(!fs.existsSync(path.join(root,'minigame/shared',id+'.js')),id);
+    assert.ok(!bundle.includes('"minigame/shared/'+id+'.js"'),id);
+  }
+  assert.equal(Y.createMatch({courtMode:'3d'}).courtMode||'2d','2d');
+  assert.equal(Y.CloudSave.clean({settings:{courtMode:'3d'}}).settings.courtMode,'2d');
+  assert.ok(!Y.Journey.lessons.includes('spatial'));
+  for(const screen of ['battle','ai','practice','team','settings','tournament','matchmaking']){
+    h.app.show(screen);h.app.ui.draw();
+    assert.ok(!h.app.ui.buttons.some(b=>['story','court-mode-3d','reset-save'].includes(b.id)));
+  }
+});
+
 test('WeChat project binds the supplied AppID and ships the current shared code and assets within budget', () => {
   const project = require('../project.config.json'), game = require('../minigame/game.json'), config = require('../minigame/config');
   assert.equal(project.appid, 'wx4c24e883bac82367'); assert.equal(project.appid, config.appId); assert.equal(project.compileType, 'game'); assert.equal(project.miniprogramRoot, 'minigame/'); assert.equal(game.deviceOrientation, 'landscape'); assert.equal(project.setting.urlCheck, true);
@@ -43,7 +60,7 @@ test('WeChat project binds the supplied AppID and ships the current shared code 
   assert.equal(files.filter(f => /\.(wav|mp3)$/.test(f)).length, Object.keys(audioBank).length);
   for (const name of Object.keys(audioBank)) {
     const clip=audioBank[name];
-    const data = fs.readFileSync(path.join(root, 'minigame',clip.src || (clip.root||'assets/audio')+'/'+name+'.wav'));
+    const data = fs.readFileSync(path.join(root, 'minigame',clip.src || (clip.root||'assets/audio')+'/'+name+(clip.format==='mp3'?'.mp3':'.wav')));
     if(clip.format==='mp3') {
       assert.equal(clip.channels,clip.group==='music'?2:1);
       assert.ok(data.includes(Buffer.from('Info')) || data.includes(Buffer.from('Xing')), name+' has MP3 timing metadata');
@@ -51,7 +68,7 @@ test('WeChat project binds the supplied AppID and ships the current shared code 
     else {assert.equal(data.toString('ascii', 0, 4), 'RIFF');assert.equal(data.readUInt32LE(24), manifest.audio.sampleRate);}
     assert.equal(sha256(data), manifest.audio.files[name]);
   }
-  assert.equal(manifest.voices,0);assert.equal(manifest.story.mainStages,59);assert.equal(manifest.story.revision,'sixteen-v3');
+  assert.equal(manifest.voices,0);assert.equal(manifest.story,undefined);
   const roots=new Set(game.subpackages.map(p=>p.root));
   const scoreRoots=new Set(Object.values(audioBank).map(clip=>clip.root).filter(Boolean));
   const art=JSON.parse(fs.readFileSync(path.join(root,'assets/characters/painted/manifest.json'),'utf8'));
@@ -64,7 +81,7 @@ test('WeChat project binds the supplied AppID and ships the current shared code 
   for(const part of roots)assert.ok(fs.existsSync(path.join(root,'minigame',part,'game.js')),part+' entry');
   assert.ok(files.filter(f=>f.endsWith('.mp3')).every(f=>audioBank[path.basename(f,'.mp3')]?.format==='mp3'),'only current cues and music are packaged');
   assert.ok(!fs.existsSync(path.join(root,'minigame/src/voice-bank.js')));
-  for(const count of [2,4,6,8,10,12,14,16])assert.ok(audioBank['summer-'+count].root==='summer-score');
+  assert.ok(Object.keys(audioBank).every(id=>! /^(summer-|story-|bgm-story-|bgm-map$)/.test(id)));
   let main=0,total=0;const sizes={};
   for(const file of files){
     const relative=path.relative(path.join(root,'minigame'),file).split(path.sep).join('/');

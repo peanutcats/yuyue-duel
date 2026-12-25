@@ -56,12 +56,13 @@
   },
   playDialog(lines,done,step){
    const resume=this.story?.resume?.index===this.story?.i?this.story?.resume:null;
-   const i=Math.min(lines.length-1,resume?.line||0);
    lines=this.storyDialogueLines?.(lines)||lines;
+   if(!Array.isArray(lines)||!lines.length){done?.();return;}
+   const i=Math.max(0,Math.min(lines.length-1,resume?.line||0));
    this.dlg={lines,done,step,i,furthest:i,playedThrough:i-1,readTime:0};
    this.show('dialog');
    const saved=resume?.activity?.game;
-   const beat=lines[i][4]?.play;
+   const beat=lines[i]?.[4]?.play;
    const restore=beat&&saved?.game===beat.game;
    this.storyLine(restore?saved:null);
    if(restore)this.enterStoryBeat(beat,saved);
@@ -109,7 +110,14 @@
   },
   skipStoryDialogue(){
    const d=this.dlg;if(!d||d.playing)return;
-   const i=d.lines.findIndex((line,i)=>i>=d.i&&i>d.playedThrough&&line[4]?.play);
+   const i=d.lines.findIndex((line,idx)=>idx>=d.i&&idx>d.playedThrough&&line[4]?.play);
+   const end=i<0?d.lines.length:i;
+   let unlocked=false;
+   for(let k=d.i;k<end;k++){
+    const cg=d.lines[k]?.[4]?.cg;
+    if(cg&&!Y.Profile.d.campaign.gallery.includes(cg)){Y.Profile.d.campaign.gallery.push(cg);unlocked=true;}
+   }
+   if(unlocked)Y.Profile.save();
    if(i<0){this.dlgFinish();return;}
    if(i===d.i){this.dlgAdvance();return;}
    d.i=i;this.storyLine();
@@ -142,7 +150,7 @@
   finishInspect(){const a=this.activity;if(!a||a.found.length!==a.step.items.length)return;this.activity=null;this.activityDone(3,'都记住了。走吧。');},
   activityDone(stars,main){this.storyStep=this.story.st.steps[this.story.i];this.showStepResult({win:true,stars,main,goals:[{text:'这一段，亲手完成',ok:true}]});},
   startStorySetup(step){
-   const ids=step.players||Y.CHARS.filter(c=>Y.Profile.has('char',c.id)).map(c=>c.id),relay=step.t==='relay';
+   const ids=step.players||Y.CHARS.filter(c=>Y.Profile.canPlayChar(c.id)).map(c=>c.id),relay=step.t==='relay';
    this.storySetup={step,ids,actor:step.as&&step.as!=='choose'?step.as:ids[0]||'dingding',relay,lineup:(Y.Profile.d.campaign.relay||[]).filter(id=>ids.includes(id)&&id!=='dingding').slice(0,7)};
    if(relay&&!this.storySetup.lineup.length)this.storySetup.lineup=ids.filter(id=>!['dingding','zhu'].includes(id)).slice(0,7);
    this.show('storysetup');

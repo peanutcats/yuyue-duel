@@ -78,6 +78,9 @@ const clips = {
   lingxin: clip('拢指读数 → 伸掌送芯 → 收腕封装','place','hand','panel',.44,[110,65,45,128,12,90],[.10,.07,.12,.32]),
   kuorong: clip('合掌聚雾 → 双臂扬雾 → 沉腕压云','summon','hand','cloud',.48,[70,120,115,55,35,140],[-.09,.06,.10,.40]),
   rongzai: clip('沉肩卸力 → 推掌熔断 → 收臂待反','reach','hand','panel',.38,[115,65,22,112,65,85],[.16,.10,.17,.45]),
+  feisuo: clip('屈膝扬索 → 腾空摆荡 → 展臂空翻','leap','hand','star',.40,[42,135,148,54,68,94],[-.11,.13,.24,.46]),
+  caiqiu: clip('点步抛球 → 顺势登球 → 轻摆稳身','place','feet','ball',.42,[108,72,-28,44,62,88],[.15,.12,.16,.34]),
+  huoquan: clip('振腕起环 → 挥臂燃圈 → 顺势指路','summon','hand','star',.46,[66,128,118,46,56,96],[-.07,.07,.12,.52]),
 };
 
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -93,13 +96,13 @@ const passiveProps={
   yihan:'wind',dishui:'water',biaochi:'geoPoint',hudie:'ribbon',zheteng:'pan',yekong:'star',
   jixie:'gear',liansha:'cloud',rizhi:'panel',qiandao:'clock',jihui:'coin',canying:'water',
   kandong:'quote',shihua:'bone',dingzhou:'wing',gongxiu:'paper',lvyue:'film',moyun:'ink',
-  qiuyou:'ball',guance:'panel',kejian:'door',jiyao:'paper',wuhou:'leaf',suxieben:'sketchbook'
+  qiuyou:'ball',guance:'panel',kejian:'door',jiyao:'paper',wuhou:'leaf',suxieben:'sketchbook',hecai:'star'
 };
 // A passive is a small accent around play: point at a reading, set a guarded
 // base, flick the wrist, or open the free palm. Keep the hitting chain available.
 const beats={};
 for(const [ids,shape] of [
-  ['yihan hudie dingzhou kejian',[58,120,.075,.095,-.16]],
+  ['yihan hudie dingzhou kejian hecai',[58,120,.075,.095,-.16]],
   ['jixie liansha shihua qiuyou',[82,62,.08,.065,.24]],
   ['dishui yekong wuhou canying',[48,135,-.065,.03,-.24]],
   ['rizhi qiandao guance suxieben',[26,94,.04,.025,.17]],
@@ -124,13 +127,17 @@ function sample(id, age, stage, gestures) {
   const release=smooth((u-loadAt)/(contactAt-loadAt));
   const wrist=smooth((u-loadAt-lag)/(contactAt-loadAt)),lead=smooth((u-loadAt+.055)/(contactAt-loadAt));
   const follow=smooth((u-contactAt)/(settleAt-contactAt)),recover=smooth((u-settleAt)/(1-settleAt));
+  // Let the hand finish its arc before the forearm settles back in guard.
+  // Use the shortest turn when a clip crosses the -180 / +180 seam.
   const recoil=Math.sin(Math.PI*follow)*weight;
+  const wristFollow=smooth((u-contactAt-lag*.5)/(settleAt-contactAt));
+  const arc=(a,b,t)=>a+Math.atan2(Math.sin((b-a)*Math.PI/180),Math.cos((b-a)*Math.PI/180))*180/Math.PI*t;
   const second=stage&&stage!=='cast'&&{tianan:[28,32,115,98,65,82],jiaoyan:[120,62,21,153,65,82],fanlun:[-45,-22,139,88,65,82]}[id];
   const puppetCue=id==='jiaoyan'&&(stage==='off'?[35,135,148,32,65,82]:stage==='jump'?[36,48,145,126,65,82]:null);
   const [r0,h0,r1,h1,r2,h2]=puppetCue||second||c.arms, bend=gestures?.[id];
   return {id, family:c.family, age,u,e:weight,release,recover,variant:c.body[3]*.3,
-    arm:[mix(mix(r0,r1,wrist),r2,follow)+recoil*c.body[3]*9,mix(1.35,bend?.[2]??.6,release),
-      mix(mix(h0,h1,lead),h2,follow),mix(1.1,bend?.[4]??.7,release)],
+    arm:[arc(arc(r0,r1,wrist),r2,wristFollow)+recoil*c.body[3]*9,mix(1.35,bend?.[2]??.6,release),
+      arc(arc(h0,h1,lead),h2,follow),mix(1.1,bend?.[4]??.7,release)],
     lean:c.body[0]*mix(-.35,1,release),crouch:c.body[1]*weight*(1-.76*hip+.29*recoil),
     yaw:c.body[3]*weight*(mix(-.72,.60,hip)-recoil*.19),reach:c.body[2]*weight*release,
     step:c.body[2]*weight*hip,heel:c.body[1]*weight*recoil,source:c.source,prop:c.prop};

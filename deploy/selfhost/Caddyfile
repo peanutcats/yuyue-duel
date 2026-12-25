@@ -1,0 +1,25 @@
+# Enable sites separately, only once their DNS and WeChat settings are ready.
+(proxy_headers) {
+	header_up -X-WX-ClientIP
+	header_up X-Real-IP {remote_host}
+}
+
+trial-api.yuyueduel.cn {
+	@public path /ws /api/account/* /api/announcement
+	handle @public {
+		reverse_proxy 127.0.0.1:18080 {
+			import proxy_headers
+		}
+	}
+	respond 404
+}
+
+# api.yuyueduel.cn {
+#     @public path /ws /api/account/* /api/announcement
+#     handle @public {
+#         reverse_proxy 127.0.0.1:8080 {
+#             import proxy_headers
+#         }
+#     }
+#     respond 404
+# }

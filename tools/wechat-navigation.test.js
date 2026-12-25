@@ -4,7 +4,7 @@ const {loadGame}=require('./wechat-test-harness'),{Rooms,YY}=require('../server/
 const plain=v=>JSON.parse(JSON.stringify(v));
 const overlap=(a,b)=>a.x<b.x+b.w-.5&&b.x<a.x+a.w-.5&&a.y<b.y+b.h-.5&&b.y<a.y+a.h-.5;
 
-test('home keeps teaching and story separate before and after learning, on both court modes and all safe areas',()=>{
+test('home keeps training accessible before and after learning, with legacy settings and all safe areas',()=>{
   for(const [width,height]of[[667,375],[844,390],[932,430],[1024,768]]){
     const h=loadGame({width,height,safe:true}),a=h.app;try{
       for(const mode of ['2d','3d'])for(const completed of [false,true]){
@@ -14,7 +14,7 @@ test('home keeps teaching and story separate before and after learning, on both 
         for(const b of buttons)assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=a.ui.W+1&&b.y+b.h<=a.ui.H+1,b.id);
         for(let i=0;i<buttons.length;i++)for(let j=i+1;j<buttons.length;j++)assert.ok(!overlap(buttons[i],buttons[j]),buttons[i].id+'/'+buttons[j].id);
         assert.ok(!buttons.some(b=>b.id==='academy-entry'));h.click('battle');h.click('drills');assert.equal(a.screen,'academy');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
-        h.click('battle');h.click('story');assert.equal(a.screen,'story');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
+        h.click('battle');h.click('practice');assert.equal(a.screen,'practice');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
         assert.ok(!buttons.some(b=>b.id==='practice'),'training stays inside the match hub');h.click('battle');h.click('practice');assert.equal(a.screen,'practice');h.click('back');assert.equal(a.screen,'battle');h.click('back');assert.equal(a.screen,'menu');
       }
     }finally{a.destroy();}
@@ -24,7 +24,7 @@ test('home keeps teaching and story separate before and after learning, on both 
 test('battle list and details show actual hero portraits for both sides, independent of nickname, avatar and later loadout',()=>{
   const h=loadGame(),a=h.app,Y=h.YY;try{
     for(const c of ['mage','lingfeng'])Y.Profile.recordBattle({char:c,opponent:'好友甲',opponentChar:'sun',opponentAvatar:'https://qlogo.cn/avatar',mode:'online',kind:'friend',won:true,score:[7,3],at:1700000000000,court:'2d'});
-    Y.Profile.choose('char','dong');const seen=[],draw=a.ui.lineupPortrait;
+    Y.Profile.unlock('char','dong');assert.ok(Y.Profile.choose('char','dong'));const seen=[],draw=a.ui.lineupPortrait;
     a.ui.lineupPortrait=function(id,...args){seen.push(id);return draw.call(this,id,...args);};
     a.show('account');h.click('profile-tabs-history');assert.ok(seen.includes('mage'));assert.ok(seen.includes('lingfeng'));assert.ok(seen.includes('sun'));
     h.click('battle-1');seen.length=0;a.ui.draw();assert.deepEqual(seen.slice(-2),['mage','sun']);h.click('back');
@@ -64,6 +64,11 @@ test('every unfinished profile achievement opens an eligible destination with th
       else if(['move','core','lessons'].includes(t.metric)){assert.equal(a.screen,'academy');assert.equal(a.academyTab,'core');}
       else if(t.metric==='workshops'){assert.equal(a.screen,'academy');assert.equal(a.academyTab,'heroes');}
       else if(t.metric==='venues'){assert.equal(a.screen,'matchSettings');assert.ok(Y.MATCH_VENUES.includes(a.matchSettingsDraft.venue));}
+      else if(t.hero&&!Y.Profile.has('char',t.hero)){
+        assert.equal(a.screen,'team');assert.equal(a.teamPeek,t.hero);assert.ok(a.ui.activeDialog);a.ui.closeDialog();
+        Y.Profile.unlock('char',t.hero);a.goToAchievement(t.id);
+        assert.equal(a.screen,'ai');assert.equal(a.myChar(),t.hero);assert.equal(a.settings.skills,true);
+      }
       else{assert.equal(a.screen,'ai',t.id);if(t.hero)assert.equal(a.myChar(),t.hero);if(/^(easy|normal|hard|nightmare)Wins$/.test(t.metric))assert.equal(a.quick.level,t.metric.slice(0,-4));}
       assert.equal(a.match.phase==='over',false,'navigation does not finish a match');
     }

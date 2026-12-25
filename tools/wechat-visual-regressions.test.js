@@ -18,7 +18,7 @@ function drag(h, id, x, y) {
   h.frames();
 }
 
-test('hit grades follow their contact points through both cameras and expire outside the scoreboard', t => {
+test('hit grades follow their contact points on the side court with legacy preferences and expire outside the scoreboard', t => {
   const isGrade = label => /^(完美|稳健|勉强)击球$/.test(label);
   for (const courtMode of ['2d', '3d']) {
     const { app: a } = game(t, 844, 390);
@@ -115,17 +115,17 @@ test('classroom trial returns to the selected skill with original training setti
   const id = h.YY.char(a.myChar()).acts[1];
   h.click('workshop-pick-' + id);
   h.click('workshop-info-' + id);
-  h.click('skill-info-mode-3d'); h.click('skill-try');
+  assert.ok(!a.ui.buttons.some(b=>b.id==='skill-info-mode-3d')); h.click('skill-try');
   h.click('train-open'); h.click('train-type-drop'); h.click('train-apply');
   assert.equal(a.practice.cfg.type, 'drop');
-  assert.equal(a.match.courtMode, '3d');
+  assert.equal(a.match.courtMode||'2d', '2d');
   assert.equal(JSON.stringify(a.trainCfg), before);
   assert.equal(h.storage.get('yuyue.settings'), saved);
   h.click('trial-back');
   assert.equal(a.screen, 'academy');
   assert.equal(a.academyTab, 'heroes');
   assert.equal(a.ui.info.id, id);
-  assert.equal(a.ui.info.mode, '3d');
+  assert.equal(a.ui.info.mode, '2d');
   h.click('skill-info-close');
   assert.equal(a.academySkill, id);
   assert.ok(a.ui.buttons.some(b => b.id === 'workshop-' + id));
@@ -201,6 +201,48 @@ test('text helpers respect the available room and keep punctuation off the follo
   assert.deepEqual(Array.from(u.richLines('前往{网}，向后跑。', 42, 12), line => line.map(run => run.t).join('')), ['前往', '网，向', '后跑。']);
 });
 
+test('skin requirements fit below the portrait and beside the action until claimed', t => {
+  for (const [width, height] of [[568, 320], [929, 429], [1024, 768]]) {
+    const h = game(t, width, height), ui = h.app.ui, profile = h.YY.Profile.d;
+    const labels = new Map(), stage = ui.skinStage.bind(ui), g = ui.g;
+    let stageBottom;
+    ui.skinStage = (s, x, y, w, height) => {
+      stageBottom = y + height;
+      stage(s, x, y, w, height);
+    };
+    const fontSize = () => Number(g.font.match(/([\d.]+)px/)[1]);
+    g.measureText = text => ({ width: [...text].reduce((n, c) => n + (c.charCodeAt(0) < 128 ? .55 : 1), 0) * fontSize() });
+    g.fillText = (text, x, y) => labels.set(text, { top: y - fontSize() / 2, right: x + g.measureText(text).width });
+    const check = (source, goal) => {
+      labels.clear();
+      ui.draw();
+      const action = ui.buttons.find(b => b.id === 'forge-action');
+      for (const text of [source, goal]) {
+        const line = labels.get(text);
+        assert.ok(line, width + ' shows the full text ' + text);
+        assert.ok(line.top > stageBottom && line.right < action.x, text);
+      }
+    };
+    ui.openPrism();
+    check('锦标赛·大师难度', '使用小红通关');
+    profile.tournament.records.masters.heroes = ['xiaohong'];
+    check('锦标赛·大师难度', '条件已达成');
+    h.click('forge-action');
+    labels.clear();
+    ui.draw();
+    assert.ok(labels.get('已领取并穿戴')?.top > stageBottom && !labels.has('锦标赛·大师难度'));
+    h.click('cel-close');
+    h.click('skin-card-classic');
+    h.click('skin-card-prism');
+    labels.clear();
+    ui.draw();
+    assert.ok(labels.has('已穿戴') && !labels.has('已领取并穿戴'));
+    profile.retention.checkInDays = 6;
+    ui.openTide();
+    check('七日签到', '累计签到 6/7 天');
+  }
+});
+
 test('short landscapes can scroll locked gear descriptions without hitting the equip action', t => {
   const h = game(t, 844, 390), { app: a } = h, u = a.ui;
   a.openArmory('racket', 'battle');
@@ -218,148 +260,6 @@ test('short landscapes can scroll locked gear descriptions without hitting the e
   assert.notEqual(h.YY.Profile.gear(a.gearChar).racket,'r_heavy');
   h.click('gitem-r_basic');
   assert.equal(u.scroll['gear-description'], 0);
-});
-
-test('3D training shows a predicted landing ring, uses its practice HUD, and keeps the chosen camera', t => {
-  const h = game(t), { app: a, YY: Y } = h;
-  a.openSpatialTraining(); h.click('train-start');
-  const m = a.match, r = a.R;
-  assert.equal(m.courtMode, '3d');
-  a.practice.feed(); a.render(.016);
-  const v = r.court3D, ring = v.ring, calls = [];
-  v.ring = function (ctx, x, z, rad, color, ...opt) {
-    if (color === '#6cf1ef') calls.push([x, z]);
-    return ring.call(this, ctx, x, z, rad, color, ...opt);
-  };
-  h.texts.length = 0; a.render(.016);
-  assert.ok(calls.some(([x, z]) => x === m.pred.landX && z === m.pred.landZ));
-  assert.ok(h.texts.includes('发球机') && h.texts.includes(a.practice.def.name));
-  assert.ok(!h.texts.includes('7 分制'));
-  assert.equal(v.cameraName, 'baseline');
-  assert.ok(v.project(Y.C.HALF, 0, 0).y < r.H * .45, 'far baseline is readable from the raised end camera');
-  const projected = v.project(-4, 0, 1.4), back = v.groundAt(projected.x, projected.y);
-  assert.ok(Math.abs(back.x + 4) < 1e-8 && Math.abs(back.z - 1.4) < 1e-8);
-  h.click('pause');
-  const camera = a.ui.buttons.find(b => b.id === 'court-camera');
-  assert.ok(camera.x + camera.w < a.ui.capL);
-  h.click('court-camera'); h.click('resume');
-  assert.equal(v.cameraName, 'wide');
-  assert.equal(Y.CloudSave.settings(a.settings).courtCamera, 'wide');
-});
-
-test('3D side scores follow the viewing seat and leave room for controls, stickers and high clears', t => {
-  const overlap = (a,b) => a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
-  for (const [width,height] of [[568,320],[667,375],[844,390],[1024,768]]) {
-    const {app:a,texts}=game(t,width,height), r=a.R, ui=a.ui;
-    a.setCourtMode('3d');
-    for (const mode of ['ai','local']) {
-      if (mode==='ai') a.startAI('normal'); else a.startLocal();
-      const m=a.match;
-      m.phase='rally'; m.score=[6,4]; m.server=0; m.rally=5;
-      for (const mirror of [false,true]) {
-        r.mirror=mirror;
-        texts.length=0; a.render(0);
-        const b=r.scoreboardLayout(), v=r.court3D;
-        assert.ok(b.side && b.x>=ui.v.left && b.x+b.w<width*.30);
-        assert.ok(b.y+b.h<height*.60 && b.y>v.ballTop);
-        assert.ok(ui.courtControlRects().every(button=>!overlap(b,button)));
-        assert.equal(v.shuttleTop(width/2),v.ballTop);
-        const pause = ui.headerControlRects()[0], menu = ui.v.nativeMenu;
-        assert.ok(v.shuttleTop(pause.x+pause.w/2)>pause.y+pause.h);
-        assert.ok(v.shuttleTop((menu.left+menu.right)/2)>menu.bottom);
-        for (const trigger of ui.emoteButtons()) {
-          const panel=ui.emotePanelRect(trigger);
-          assert.ok(panel && !overlap(b,ui.screenRect(panel)), mode+' '+width+' sticker picker fits beside the score');
-        }
-        assert.ok(texts.includes('赛点') && texts.includes('回合 5'));
-        const names=m.identities.map(player=>player.nickname);
-        if(mode==='ai')names[1]='AI · 认真';
-        const positions=names.map(name=>texts.indexOf(name));
-        assert.ok(positions.every(index=>index>=0));
-        assert.ok(positions[mirror?1:0]<positions[mirror?0:1]);
-      }
-    }
-  }
-});
-
-test('3D courts keep their framing through lateral movement, high clears and smash impact', t => {
-  const { app: a, YY: Y, texts } = game(t, 844, 390), r = a.R;
-  a.settings.courtMode = '3d'; a.startAI('normal'); a.render(1 / 60);
-  const v = r.court3D, h = Y.C.HALF, w = Y.COURT3D.netWidth, m = a.match;
-  const frame = () => [v.project(-h, 0, -w), v.project(0, Y.C.NET_H, w), v.project(h, 0, w)];
-  const initial = frame(), background = v.background;
-  m.phase = 'rally';
-  v.event({ type: 'hit', shot: 'smash', x: -2, y: 2.7, z: .5, speed: 50 }, m);
-  for (let i = 0; i < 40; i++) {
-    m.players[0].z = 2.4 * Math.sin(i * .1);
-    Object.assign(m.shuttle, { live: true, held: false, x: 0, y: 5.8, z: m.players[0].z, vx: -1, vy: 0, vz: 0 });
-    a.render(1 / 60);
-    const current=frame(),pan=current[0].x-initial[0].x;
-    assert.ok(Math.abs(pan)<=16);
-    current.forEach((q,j)=>{
-      assert.ok(Math.abs(q.x-initial[j].x-pan)<1e-8,'court, net and athlete share one horizontal pan');
-      for(const key of ['y','k','d'])assert.equal(q[key],initial[j][key]);
-    });
-    assert.equal(v.background, background);
-  }
-  assert.ok(v.project(0, 5.8, 0).y < v.ballTop);
-  assert.ok(texts.includes('5.8 m'), 'a high clear outside the close framing has a height marker');
-  for (const [width, height] of [[1620, 945], [1150, 647], [844, 390], [568, 320], [1024, 768]]) {
-    r.W = width; r.H = height;
-    for (const mirrored of [false, true]) {
-      r.mirror = mirrored;
-      for (const camera of ['baseline', 'wide', 'sideline', 'sidelineWide']) {
-        v.setCamera(camera); v.fitCamera();
-        if (camera === 'baseline') {
-          const sign = mirrored ? -1 : 1;
-          const bodyHeight = x => (v.project(x*sign,0,0).y-v.project(x*sign,1.7,0).y)/height;
-          const near = v.project(-h*sign,0,0), far = v.project(h*sign,0,0);
-          assert.ok(near.y-far.y > height*.43 && near.x === far.x);
-          const board = r.scoreboardLayout(true);
-          const head = v.project(Y.C.X_FAR*sign,1.9,0);
-          assert.ok(head.y >= v.ballTop && head.x > board.x+board.w, 'far player is visible beside the score');
-          if (width === 1620) {
-            const fraction = (actual, reference) => assert.ok(Math.abs(actual-reference) < .035, actual+' vs '+reference);
-            fraction(near.y/height,.94); fraction(far.y/height,.335);
-            fraction(v.project(0,Y.C.NET_H,0).y/height,.295);
-            fraction(2*Math.abs(v.project(-h*sign,0,w).x-width/2)/width,.85);
-          }
-          if (width/height > 1.7) {
-            assert.ok(bodyHeight(-2) >= .26 && bodyHeight(-2) <= .33, 'near player fills the foreground');
-            assert.ok(bodyHeight(3.15) >= .20 && bodyHeight(3.15) <= .27, 'far player stays readable');
-          }
-          for (const z of [-Y.COURT3D.moveLimit,Y.COURT3D.moveLimit]) {
-            const foot=v.project(-Y.C.X_FAR*sign,0,z);
-            assert.ok(foot.x > 0 && foot.x < width && foot.y < height, 'backcourt footwork stays in frame');
-          }
-        }
-        if (camera === 'wide') assert.ok(v.project(0,5.8,0).y > v.ballTop, 'high clear fits within the central flight area');
-        for (const x of [-h, h]) for (const z of [-w, w]) {
-          const q = v.project(x, 0, z), back = v.groundAt(q.x, q.y);
-          assert.ok(q.x > 0 && q.x < width && q.y > 0 && q.y < height, camera);
-          assert.ok(Math.abs(back.x - x) < 1e-8 && Math.abs(back.z - z) < 1e-8);
-        }
-      }
-    }
-  }
-});
-
-test('close 3D framing softens control backgrounds over players while preserving touch targets', t => {
-  const {app:a}=game(t,568,320), ui=a.ui;
-  a.setCourtMode('3d'); a.startAI('normal');
-  a.match.phase = 'rally';
-  const p=a.match.players[0], shot=ui.controls.find(b=>b.action==='smash');
-  p.x=-7.3; p.z=3.05; a.render(.016);
-  const torso=a.R.court3D.project(p.x,1.3,p.z);
-  const place=ui.point(torso.x,torso.y);
-  const cover={...shot,...place}, far={...shot,x:0,y:0}, opacities=[];
-  const paint=ui.controlFace;
-  ui.controlFace=(_b,_r,_on,_editing,alpha)=>opacities.push(alpha);
-  try { ui.drawControls([cover,far]); ui.drawControls([cover],true); }
-  finally { ui.controlFace=paint; }
-  assert.ok(opacities[0]<.4);
-  assert.deepEqual(opacities.slice(1),[1,1]);
-  assert.equal(a.input.hit(shot.x,shot.y).id,shot.id);
 });
 
 test('2D action keys yield to the displayed opponent and shuttle on both sides of the camera', t => {
@@ -421,7 +321,7 @@ test('a passing shuttle leaves both energy and passive progress text fully reada
   } finally { u.text=draw; }
 });
 
-test('3D and 2D share default and saved action positions for solo and local doubles', t => {
+test('a stale court choice preserves default and saved action positions for solo and local doubles', t => {
   for (const [width, height] of [[568, 320], [844, 390], [1024, 768]]) {
     const { app: a } = game(t, width, height);
     const u = a.ui;
@@ -441,76 +341,9 @@ test('3D and 2D share default and saved action positions for solo and local doub
         start('2d'); const keys = actionKeys();
         assert.ok(keys.some(b => b[0].endsWith('skill2')));
         start('3d'); assert.deepEqual(actionKeys(), keys);
-        assert.ok(u.controls.some(b => b.stick));
-        for (const b of u.controls.filter(b => b.spatialShot)) {
-          assert.equal(a.input.hit(b.x, b.y), b);
-          assert.equal(b.aim, 'court-shot');
-        }
+        assert.ok(!u.controls.some(b => b.spatialShot));
+        assert.equal(!!u.controls.find(b => b.stick), moveCtrl === 'stick');
       }
     }
   }
-});
-
-test('3D displays an extended live trail and clears it for concealed, decoy and new flights', t => {
-  const { app: a, YY: Y } = game(t, 844, 390);
-  a.startTraining({ type: 'clear', depth: 'mid', lane: 'alternate', hint: true }, { courtMode: '3d' });
-  a.practice.feed(); a.render(1 / 60);
-  const m = a.match, v = a.R.court3D, future = v.remainingFlight(m), landing = v.project(m.pred.landX, Y.C.SHUTTLE_R, m.pred.landZ);
-  assert.ok(future.length > 10);
-  assert.ok(Math.hypot(future.at(-1).x - landing.x, future.at(-1).y - landing.y) < .01);
-  for (let i = 0; i < 72; i++) { m.step(Y.C.DT); a.render(Y.C.DT); }
-  assert.ok(m.time - v.trail[0].t > .45);
-  assert.ok(v.trail.some(p => Math.abs(p.z - v.trail[0].z) > .05));
-  let forecasts = 0;
-  const draw = v.drawForecast;
-  v.drawForecast = function (...args) { forecasts++; return draw.apply(this, args); };
-  a.render(1 / 60); assert.equal(forecasts, 1);
-  a.practice.cfg.hint = false;
-  a.render(1 / 60); assert.equal(forecasts, 1); assert.ok(v.trail.length > 3);
-  a.practice.cfg.hint = true;
-  m.ents.push({ k: 'fake', x: 2, y: 3, z: 0 });
-  a.render(1 / 60); assert.equal(forecasts, 1); assert.equal(v.trail.length, 0);
-  m.ents.pop();
-  m.shuttle.veil = .4;
-  a.render(1 / 60); assert.equal(forecasts, 1); assert.equal(v.trail.length, 0);
-  m.shuttle.veil = 0;
-  a.render(1 / 60); assert.equal(forecasts, 2); assert.equal(v.trail.length, 1);
-  m.hitCount++;
-  a.render(1 / 60); assert.equal(v.trail.length, 1);
-});
-
-test('3D renders a compatible forecast from authoritative landing coordinates only', t => {
-  const { app: a, YY: Y } = game(t);
-  const m = new Server.Match3D(), s = m.shuttle;
-  Object.assign(s, { x: 3.2, y: 2.3, z: .5, vx: -9, vy: 5, vz: -1.3, live: true, held: false, lastHitter: 1 });
-  m.phase = 'rally'; m.hitCount = 2; m.rePred();
-  const guest = new Y.GuestView();
-  guest.push(JSON.parse(JSON.stringify(Server.snapshot(m, [], 1))), 1); guest.update(1.1);
-  assert.equal(guest.hitCount, 2);
-  assert.equal(guest.pred.pts, undefined);
-  const v = new Y.CourtView3D(a.R), path = v.remainingFlight(guest);
-  assert.ok(path?.length > 10);
-  const landing = v.project(guest.pred.landX, Y.C.SHUTTLE_R, guest.pred.landZ);
-  assert.ok(Math.hypot(path.at(-1).x - landing.x, path.at(-1).y - landing.y) < .01);
-  guest.pred.landZ += 2;
-  assert.equal(v.remainingFlight(guest), null);
-});
-
-test('spatial hit effects and stickers advance and expire, and impact stars receive finite transforms', t => {
-  const h = game(t), a = h.app, r = a.R, g = r.ctx;
-  a.settings.courtMode = '3d'; a.startLocal();
-  const m = a.match; a.handleEvent({ type: 'dirtyBounce', p: 0, x: -3, z: 1.4 }, m);
-  const dust = r.parts.filter(p => p.type === 'dust');
-  assert.ok(dust.length && dust.every(p => p.z === 1.4));
-  h.click('emote-0'); h.click('emo-bonk');
-  const emote = r.emotes[0];
-  for (let i = 0; i < 60; i++) a.render(1 / 60);
-  assert.ok(emote.hit && dust.every(p => p.t > 0));
-  assert.ok(dust.every(p => !r.parts.includes(p)));
-  for (let i = 0; i < 120; i++) a.render(1 / 60);
-  assert.equal(r.emotes.length, 0);
-  const rotate = g.rotate;
-  g.rotate = n => { assert.ok(Number.isFinite(n)); rotate.call(g, n); };
-  r.impact(-3, 1.5, '255,255,255', .2);
-  r.drawParts(g, .016);
 });

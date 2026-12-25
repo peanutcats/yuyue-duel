@@ -34,4 +34,5 @@ kit(b,['kejian','bell','chalk','pulse',1.24], ['dixia','chalk','sole','dash',.94
 kit(b,['jiyao','clapper','paper','pulse',1.1], ['tianan','wood','fold','dash',.86], ['jiaoyan','fold','clapper','rise',1.14], ['fanlun','clapper','wood','turn',.93]);
 kit(b,['wuhou','seed','vine','pulse',1.16], ['luchao','seed','vine','rise',.89], ['qianhua','vine','wood','stamp',1.03], ['xingyin','vine','seed','return',.82]);
 kit(b,['suxieben','pencil','paper','pulse',1.04], ['nuoxiang','paper','pencil','split',.95], ['jiebi','pencil','brush','return',1.19], ['gaifeng','brush','pencil','turn',.89]);
+kit(b,['hecai','bell','star','pulse',1.22], ['feisuo','wire','air','dash',1.08], ['caiqiu','leather','wood','rise',.94], ['huoquan','steam','bell','orbit',1.02]);
 module.exports = skills;

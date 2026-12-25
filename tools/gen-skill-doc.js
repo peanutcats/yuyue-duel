@@ -12,11 +12,22 @@ const THEME = { pupil:'课间规则发明家', zhuzhu:'书法控球',sun:'篮球
 };
 const md = text => YY.richText(text).map(({t,k}) => k ? '**' + t + '**' : t).join('').replace(/(?=【)/g, '\n\n');
 
+const K = YY.C;
 const header = `# 角色技能图鉴
 
 每位角色有一个常驻被动和三个主动技能，赛前可携带两个主动技能。亲手回球指自己按击球键接回对手的球，收拍指挥拍后恢复到能再次出拍的过程。2D 与 3D 有差别的招式可按对应模式阅读。
 
 > 文案由 \`node tools/gen-skill-doc.js\` 从游戏数据生成，对应微信 ${clientVersion}、物理规则 ${YY.PHYSICS_VERSION}。
+
+## 对局能量
+
+启用技能的比赛开局有 ${K.ENERGY_START} 点能量。赢分 +${K.ENERGY_WIN}，失分 +${K.ENERGY_LOSS}，回球 +${K.ENERGY_RETURN}，完美额外 +${K.ENERGY_PERFECT}，救险额外 +${K.ENERGY_SAVE}。这三项每人每分合计最多 +${K.ENERGY_RETURN_CAP} 点，训练不受此限。
+
+首拍回球后，羽毛球自由飞行时双方每满 ${1/K.ENERGY_RALLY_RATE} 秒各 +1 点，每分最多各 +${K.ENERGY_RALLY_CAP} 点。扣杀、点杀或扑球被对手接到或直接落在界内时，出球方额外 +${K.ENERGY_SMASH}。对手被迫救险或勉强接球后直接下网、未过网或出界，施压方额外 +${K.ENERGY_FORCED_ERROR}。
+
+装置与分身直接代打时，回球能量折半并向上取整，一次有效回球也计入试炼拍数。只负责垫球的机关在后续补拍时结算。首次施放的能耗分为轻技能 10–16、核心技能 18–22、大招 26–30。
+
+两个主动技能共用 ${K.ENERGY_MAX} 点能量。充满后，每多获得 ${K.ENERGY_PER_STAMINA} 点能量回复 1 点体力，单次结算最多回复 ${K.ENERGY_OVERFLOW_STAM_CAP} 点。
 
 `;
 
@@ -41,7 +52,7 @@ for (const char of YY.CHARS) {
   body += `默认携带 ${carried}\n`;
   for (const id of [char.passive, ...char.acts]) {
     const skill = YY.SKILLS[id];
-    body += `\n### ${skill.name} · ${skill.passive ? '被动' : skill.cost + ' 能量'}\n\n`;
+    body += `\n### ${skill.name} · ${skill.passive ? '被动' : skill.cost3d ? '2D '+skill.cost+' 能量 / 3D '+skill.cost3d+' 能量' : skill.cost + ' 能量'}\n\n`;
     if (skill.prose3d && skill.prose3d !== skill.prose) {
       body += `**2D 横版**　${md(skill.prose)}\n\n**3D 纵深**　${md(skill.prose3d)}\n`;
     } else {

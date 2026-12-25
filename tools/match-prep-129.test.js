@@ -33,6 +33,7 @@ function connect(h,r,identity){
 }
 for(const mode of['2d','3d'])test(`native ${mode}: pair first, edit through real pickers, retain reconnect lineup and record authenticated opponent for both seats`,async t=>{
  const a=loadGame(),b=loadGame(),r=new Rooms({clock:()=>a.app.net.P.now()/1000});t.after(()=>{a.app.destroy();b.app.destroy();});
+ a.YY.Profile.unlock('char','mage');b.YY.Profile.unlock('char','mage');
  const identities=[{id:'YY129A',nickname:'甲号球友',avatarUrl:''},{id:'YY129B',nickname:'乙号球友',avatarUrl:''}];
  for(const [i,h]of[a,b].entries()){connect(h,r,identities[i]);h.app.settings.courtMode=mode;h.app.settings.target=15;}
  await a.app.startMatchmaking();assert.equal('char' in a.app.net.request,false);await b.app.startMatchmaking();await drain();

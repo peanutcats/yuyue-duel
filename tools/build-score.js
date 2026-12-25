@@ -7,7 +7,9 @@ const root = path.resolve(__dirname, '..');
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function buildScore(out = path.join(root,'minigame')) {
   const encoder = 'libmp3lame-96k-stereo-v1';
-  const sourceHash = hash(Buffer.concat([fs.readFileSync(__filename),fs.readFileSync(path.join(__dirname,'compose-score.js')),fs.readFileSync(path.join(root,'js/soundtrack.js')),Buffer.from(encoder)]));
+  const sourceHash = hash(Buffer.concat([fs.readFileSync(__filename),
+    ...['compose-score.js','score/charts.js','score/arrange.js','score/voices.js','score/palette.js','score/palette.gz']
+      .map(file=>fs.readFileSync(path.join(__dirname,file))),fs.readFileSync(path.join(root,'js/soundtrack.js')),Buffer.from(encoder)]));
   const cacheFile = path.join(root,'output/music-upgrade/build-cache.json');
   let previous = {}; try { previous = JSON.parse(fs.readFileSync(cacheFile,'utf8')); } catch (_) {}
   const bank = {}, files = {}, report = {};
@@ -25,7 +27,7 @@ function buildScore(out = path.join(root,'minigame')) {
     fs.rmSync(path.join(out,tr.root,name+'.wav'),{force:true});
     files[name] = hash(fs.readFileSync(dest));
     bank[name] = {duration:tr.duration,peak:.72,group:'music',priority:0,gain:tr.gain,cooldown:0,root:tr.root,src:tr.src,format:'mp3',sampleRate:RATE,channels:2};
-    report[id] = {title:tr.title,bpm:tr.bpm,bars:tr.bars,seconds:tr.duration,bytes:fs.statSync(dest).size,sections:composer.arrangement(id).sections};
+    report[id] = {title:tr.title,bpm:tr.bpm,bars:tr.bars,meter:tr.meter,seconds:tr.duration,bytes:fs.statSync(dest).size,sections:composer.arrangement(id).sections};
   }
   fs.mkdirSync(path.dirname(cacheFile),{recursive:true});
   fs.writeFileSync(cacheFile,JSON.stringify({sourceHash,files,report},null,2)+'\n');

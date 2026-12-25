@@ -8,7 +8,7 @@ test('home routes to tournaments, free battle, friend duels, characters and the 
     app.show('menu'); h.frames(); h.click(id); assert.equal(app.screen, screen, id);
     h.click('back'); assert.equal(app.screen, 'menu', id + ' back');
   }
-  h.click('battle'); h.click('story'); h.click('story-codex'); assert.equal(app.screen, 'codex'); h.click('back'); assert.equal(app.screen, 'story'); h.click('back'); assert.equal(app.screen,'battle'); h.click('back');
+  h.click('battle'); assert.ok(!app.ui.buttons.some(b=>b.id==='story')); assert.equal(app.screen,'battle'); h.click('back');
   h.click('settings'); h.click('help'); assert.equal(app.screen, 'help'); h.click('back'); assert.equal(app.screen, 'settings'); h.click('back');
   assert.equal(app.screen, 'menu');
   app.destroy();

@@ -78,21 +78,21 @@ test('offscreen caches build lazily and the frame callback is cancelled on hide'
   h.frames(30);
   assert.equal(r.far, null);
   a.setCourtMode('3d'); a.startLocal(); h.frames();
-  assert.ok(r.court3D.background);
-  assert.equal(r.far, null, '3D does not allocate the 2D court');
+  assert.ok(r.far);
+  assert.equal(r.court3D, null);
   const now = a.match.time;
   h.events.Hide();
   assert.equal(a.raf, null);
   const count = h.canvases.length;
   h.events.MemoryWarning(); h.frames(30);
   assert.equal(h.canvases.length, count);
-  assert.equal(r.court3D.background, null);
+  assert.equal(r.far, null);
   assert.equal(a.match.time, now);
   h.events.Show({}); h.frames();
   assert.equal(a.screen, 'pause');
   assert.equal(a.match.time, now);
   h.click('resume');
-  assert.ok(r.court3D.background);
+  assert.ok(r.far);
   assert.equal(r.dpr, Math.sqrt(1.15e6 / (r.W * r.H)));
   assert.ok(a.match.time > now);
 });
@@ -134,23 +134,14 @@ test('steady background music leaves the native volume alone', async t => {
   assert.equal(writes, steady);
 });
 
-test('story art is built only when displayed and unlocked CGs outside the scroll view stay lazy', t => {
-  const h = loadGame(), a = h.app, y = h.YY;
+test('stale journal links never allocate story art', t => {
+  const h = loadGame(), a = h.app;
   t.after(() => a.destroy());
-  const built = art => Object.values(Object.getOwnPropertyDescriptors(art)).filter(entry => entry.value).length;
-  assert.ok(built(y.STORY_ART) <= 1);
-  assert.equal(built(y.STORY_CGS), 0);
-  y.Profile.d.campaign.gallery = Object.keys(y.STORY_CGS);
-  a.journalTab = 'gallery'; a.show('journal'); h.frames();
-  const loaded = built(y.STORY_CGS);
-  assert.ok(loaded > 0 && loaded < Object.keys(y.STORY_CGS).length);
-  const canvases = h.canvases.length;
-  h.frames(20);
-  assert.equal(h.canvases.length, canvases);
-  const region = a.ui.regions.find(r => r.id === 'cg-gallery');
-  a.ui.scroll['cg-gallery'] = region.max; h.frames(2);
-  assert.ok(built(y.STORY_CGS) > loaded);
-  assert.ok(a.ui.storyImages.size <= 12);
+  a.show('journal');h.frames();
+  assert.equal(a.screen, 'battle');
+  assert.equal(h.YY.STORY_ART, undefined);
+  assert.equal(h.YY.STORY_CGS, undefined);
+  assert.ok(!a.ui.storyImages?.size);
 });
 
 test('moderate load relieves effects first and restores them after sustained smooth frames', t => {
@@ -165,7 +156,7 @@ test('moderate load relieves effects first and restores them after sustained smo
   assert.equal(r.dpr,3);
 });
 
-test('court and control tiles are reused, invalidated on camera changes, and released on memory pressure',t=>{
+test('court and control tiles are reused, kept in 2D, and released on memory pressure',t=>{
   const h=loadGame(),a=h.app,r=a.R;
   t.after(()=>a.destroy());
   a.setCourtMode('2d');a.startAI('normal');h.frames(6);
@@ -181,12 +172,9 @@ test('court and control tiles are reused, invalidated on camera changes, and rel
   r.paintNet=function(...args){live++;return paint.apply(this,args);};
   h.frames(2);assert.ok(live>=1);assert.equal(r.flatNet,net);
   a.setCourtMode('3d');a.startAI('normal');h.frames(4);
-  const view=r.court3D,tile=view.netSprite;
-  assert.ok(tile);h.frames(3);assert.equal(view.netSprite,tile);
-  a.settings.courtCamera='wide';h.frames(2);assert.notEqual(view.netSprite,tile);
-  a.match.sk.netUp=1;h.frames(2);assert.ok(view.netSprite.raised);assert.notEqual(view.netSprite,tile);
+  assert.ok(r.flatNet && !r.court3D);
   h.events.MemoryWarning();
-  assert.equal(r.flatNet,null);assert.equal(view.netSprite,null);assert.equal(a.ui.faceTiles.size,0);
+  assert.equal(r.flatNet,null);assert.equal(a.ui.faceTiles.size,0);
 });
 
 test('fading controls never create a new canvas for each opacity', t=>{

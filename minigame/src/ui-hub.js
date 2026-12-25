@@ -15,10 +15,8 @@ module.exports = function install(UI, C, PAD) {
   // ---------------- 通用视觉 ----------------
   P.res = function () { return this.scale * (this.app.R.dpr || 1); };
   /** 圆形头像 */
-  P.roundPortrait = function (id, cx, cy, r, ring, ringW = 2) {
-    const g = this.g; id = id === 'me' ? 'lingfeng' : id;
-    let cv = this.portraits.get(id);
-    if (!cv) { cv = this.YY.portrait(this.YY.lookOf(id), 160); this.portraits.set(id, cv); }
+  P.roundPortrait = function (id, cx, cy, r, ring, ringW = 2, skin) {
+    const g = this.g, cv = this.portraitTile(id, skin);
     g.save(); g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.clip();
     g.fillStyle = this.grad(0, cy - r, 0, cy + r, [[0, '#3f6480'], [1, '#203d57']]); g.fillRect(cx - r, cy - r, r * 2, r * 2);
     g.drawImage(cv, cx - r, cy - r, r * 2, r * 2); g.restore();
@@ -77,7 +75,6 @@ module.exports = function install(UI, C, PAD) {
     const a = this.app, YY = this.YY, W = this.W, H = this.H, q = a.quick, me = a.myChar();
     this.header('自由对战', '', () => a.backFromGuideModule());
     this.button('battle-challenges', '挑战成就', this.capL - 126, 10, 118, 38, () => a.openAIChallenges('battle'), { icon: 'trophy', color: C.purple, size: 13.5, radius: 7 });
-    this.courtModeSelector();
 
     const top = Math.max(59, this.capB + 4), barH = 46, by = H - barH - 12, gap = 10;
     const avail = by - 12 - top;
@@ -94,14 +91,8 @@ module.exports = function install(UI, C, PAD) {
       oppName: q.opp === 'random' ? '随机对手' : YY.charName(q.opp),
     });
 
-    const storyH = Math.round((stageH - 2*gap) * .37);
-    const classH = Math.floor((stageH - 2*gap - storyH) / 2);
-    const classY = stageY + storyH + gap, practiceY = classY + classH + gap;
-    const chapter = a.storyMapChapter();
-    this.battleSideBlade('story', rx, stageY, rightW, storyH, {
-      title:'故事模式', sub:'十六根羽毛 · '+chapter.title.split(' · ')[0],
-      color:'#dbcfaa', scene:chapter.scene, onClick:()=>a.show('story'),
-    });
+    const classH = Math.floor((stageH - gap) / 2);
+    const classY = stageY, practiceY = classY + classH + gap;
     this.battleSideBlade('drills', rx, classY, rightW, classH, {
       title: '羽球课堂', color: C.green, art: this.artDrills, delay: .03,
       stepsDone: coreDone, stepsTotal: a.academyCore.length,
@@ -198,8 +189,7 @@ module.exports = function install(UI, C, PAD) {
     g.save();
     this.bladePath(x, y + dy, w, h, 12, 0);
     g.clip();
-    if(o.scene) this.storyImage(o.scene,x+w*.26,y+dy,w*.74,h);
-    else o.art.call(this, x + w - artW - 4, y + dy + 4, artW, h - 8, col);
+    o.art.call(this, x + w - artW - 4, y + dy + 4, artW, h - 8, col);
     const scrim = g.createLinearGradient(x, 0, x + w, 0);
     scrim.addColorStop(0, o.scene?'#1d3339':'#233a49');
     scrim.addColorStop(.39, o.scene?'rgba(19,39,46,.95)':'rgba(19,34,50,.85)');
@@ -267,7 +257,6 @@ module.exports = function install(UI, C, PAD) {
   P.friend = function () {
     const a = this.app, YY = this.YY, W = this.W, H = this.H, g = this.g, online = a.net.configured(), me = a.myChar(), other = me === 'canglan' ? 'lingfeng' : 'canglan';
     this.header('联机对决', '', () => a.backFromGuideModule());
-    this.courtModeSelector(a.settings.courtMode, v => a.setCourtMode(v), false, { reserve: 202 });
     this.formatButton(this.capL - 190, 10, 182, 'friend');
 
     const top = 66, gap = 22, w = (W - 2 * PAD - gap) / 2, h = H - top - 14, ih = Math.round(h * .38);
@@ -336,14 +325,18 @@ module.exports = function install(UI, C, PAD) {
       for (let i = 0; i < 3; i++) { const k = (this.now * .75 + i / 3) % 1; g.globalAlpha = 1 - k; this.circle(x0 + ww / 2, cy, 8 + k * ww * .14, null, C.cyan, 1.5); } g.globalAlpha = 1;
       this.icon('share', x0 + ww / 2, cy, 19, C.gold);
     });
-    this.text('在线约球', x + 22, top + ih + 30, 20, C.text, 900);
+    this.text('线上对战', x + 22, top + ih + 30, 20, C.text, 900);
     if (!online) this.chip('暂未开放', x + w - 16, top + ih + 30, C.cyan, { align: 'right', size: 10.5, h: 20 });
     else this.chip('天梯实时匹配', x + w - 16, top + ih + 30, C.cyan, { align: 'right', size: 10, h: 19, icon: 'target' });
-    this.fitWrap('全服在线匹配计入排行榜，也可建房邀请好友切磋。', x + 22, top + ih + 53, w - 40, Math.max(20, h - ih - 166), C.sub, { size: 12, min: 10.5, lead: 1.4 });
+    this.fitWrap('即时匹配上榜，或约个时间和球友切磋。', x + 22, top + ih + 53, w - 40, Math.max(20, h - ih - 166), C.sub, { size: 12, min: 10.5, lead: 1.4 });
     g.restore();
-    this.button('matchmaking', '在线匹配', x + 18, top + h - 108, w - 34, 42, () => a.show('matchmaking'), { primary: true, disabled: !online, size: 15.5, icon: 'target', radius: 7 });
-    if (online && !this.P.web?.reducedMotion?.()) this.inkSheen(x + 18, top + h - 108, w - 34, 42, { radius: 7, period: 3.6, alpha: .24 });
     const bw = (w - 44) / 2;
+    const pending = a.bookings.current();
+    this.button('matchmaking', '在线匹配', x + 18, top + h - 108, bw, 42, () => a.show('matchmaking'), { primary: true, disabled: !online, size: 14.5, icon: 'target', radius: 7 });
+    if (online && !this.P.web?.reducedMotion?.()) this.inkSheen(x + 18, top + h - 108, bw, 42, { radius: 7, period: 3.6, alpha: .24 });
+    this.button('bookings', pending?.code ? '约球已开房' : '在线约球', x + 28 + bw, top + h - 108, bw, 42,
+      () => a.bookings.enter(pending ? 'mine' : 'open'), { selected: true, disabled: !online, icon:'clock', size:14.5, radius:7 });
+    if (pending) this.circle(x + w - 23, top + h - 103, 4, C.green);
     this.button('host', '创建房间', x + 18, top + h - 58, bw, 44, () => a.hostOnline(), { disabled: !online, size: 14.5, icon: 'share', radius: 7 });
     this.button('join', '加入房间', x + 28 + bw, top + h - 58, bw, 44, () => { a.roomInput = ''; a.show('join'); }, { disabled: !online, size: 14.5, icon: 'key', radius: 7 });
   };
@@ -375,9 +368,6 @@ module.exports = function install(UI, C, PAD) {
 
   // ---------------- 器械库 ----------------
   // 器械库同时是赛前搭配器：自由对战、训练场与好友对决可用全部器械和 20–30 磅；
-  // 故事里只认已解锁的器械（未解锁的以入门款代替），所以未解锁只显示为“故事锁”角标，不再禁止装备。
-  /** 该器械在故事模式里是否可用 */
-  P.storyOk = function (item) { const p = this.YY.Profile; return item ? !item.lock || p.has('gear', item.id) : p.canTune(); };
   P.gear = function () {
     const YY = this.YY, a = this.app, p = YY.Profile, W = this.W, H = this.H, GA = this.GA, g = this.g;
     const cat = GEAR_CATS.includes(a.gearCat) ? a.gearCat : 'racket'; a.gearCat = cat;
@@ -414,6 +404,7 @@ module.exports = function install(UI, C, PAD) {
     const rh = 58;
     this.scrollArea('glist', PAD, bodyY, listW - 4, bodyH, list.length * (rh + 6) - 6, y => list.forEach((it, i) => {
       const on = it.id === pick.id, used = loadout[cat] === it.id, tier = GA.tier(it), yy = y + i * (rh + 6), id = 'gitem-' + it.id, pressed = this.isPressed(id);
+      if (yy + rh < bodyY || yy > bodyY + bodyH) return;
       this.rect(PAD, yy + (pressed ? 1 : 0), listW - 4, rh, on ? this.grad(PAD, 0, PAD + listW, 0, [[0, this.alpha(tier.color, .26)], [1, 'rgba(20,30,60,.9)']]) : 'rgba(255,255,255,.04)', 12, on ? tier.color : 'rgba(255,255,255,.08)', on ? 1.6 : 1);
       this.gearThumb(it, PAD + 6, yy + 6, 54, rh - 12, { stroke: this.alpha(tier.color, .3) });
       const tx = PAD + 68, mw = listW - 4 - 74;
@@ -428,7 +419,6 @@ module.exports = function install(UI, C, PAD) {
     const info = GA.stage(g, pick, sx, bodyY, stageW, artH, this.now, this.res(), {burst: this.burstAt == null ? null : (this.now-this.burstAt)/.9});
     this.rect(sx+.5,bodyY+.5,stageW-1,artH-1,null,4,this.alpha(tier.color,.45),1.2);
     this.chip(tier.name,sx+12,bodyY+18,tier.color,{size:10.5,h:20});
-    if(!this.storyOk(pick))this.chip('故事未解锁',sx+stageW-10,bodyY+18,C.dim,{align:'right',size:10,h:20});
     if(info.readout){
       this.rect(sx+10,bodyY+artH-27,stageW-20,19,'rgba(5,14,26,.78)',9);
       this.text(info.readout,sx+stageW/2,bodyY+artH-17,11,C.sub,700,'center',stageW-30);
@@ -456,14 +446,13 @@ module.exports = function install(UI, C, PAD) {
     const by=y+h-43, statH=Math.min(91,h*.33), sy=by-statH-6, descY=y+75;
     const notes=[[item.desc,C.sub],[item.cost,C.orange]];
     if(item.fits?.length)notes.push(['适合 · '+item.fits.map(id=>YY.charName(id)).join('、'),C.green]);
-    if(!this.storyOk(item))notes.push([YY.lockText(item.lock)+'后可在故事模式中生效。',C.gold]);
     const rows=notes.filter(([str])=>str).flatMap(([str,col])=>this.lines(str,w-37,12).map(line=>[line,col]));
     this.scrollArea('gear-description',x+12,descY,w-24,sy-descY-5,rows.length*18,yy=>{
       rows.forEach(([line,col],i)=>this.text(line,x+12,yy+i*18+9,12,col));
     },{fade:false});
     this.statCompare(cat,item.id,x+10,sy,w-20,statH,null,loadout);
     this.button('gear-equip',used?'已装备':'装备此'+this.GA.CATS[cat].name,x+10,by,w-20,35,()=>{
-      p.setGear(loadout.char,cat,item.id);this.burstAt=this.now;YY.Audio.ready?.();this.P.toast(item.name+' 已装备');
+      p.setGear(loadout.char,cat,item.id);this.burstAt=this.now;YY.Audio.menu('confirm');this.P.toast(item.name+' 已装备');
     },{primary:!used,disabled:used,selected:used,icon:used?'check':'shirt',size:14});
   };
   /** 3×3 属性对比：换上该器械后的数值，以及相对当前搭配的变化 */
@@ -500,7 +489,6 @@ module.exports = function install(UI, C, PAD) {
     GA.stage(g, null, sx, y, stageW, h, this.now, this.res(), { value: this.dialV, color: GA.zoneOf(val)[3] });
     this.rect(sx + .5, y + .5, stageW - 1, h - 1, null, 4, this.alpha(GA.zoneOf(val)[3], .45), 1.2);
     this.chip('穿线磅数', sx + 12, y + 18, C.orange, { size: 10.5, h: 20 });
-    if(!p.canTune())this.chip('故事未解锁',sx+stageW-10,y+18,C.dim,{align:'right',size:10,h:20});
     // —— 详情：精调 ——
     const z = GA.zoneOf(val);
     this.card(dx, dy, dw, dh, { radius: 18, glow: this.alpha(z[3], .2), stroke: this.alpha(z[3], .45) });

@@ -130,10 +130,10 @@ test('switching stroke families earns usable film frames and an edited return sp
   assert.ok(p.cnt.nv.film.deep.speed>0&&p.cnt.nv.film.short.speed>0);
   p.energy=85;set(m,p,'yipai');set(m,p,'jingmo');
   p.stamina=50;
-  const energy=p.energy,hit=play('drop');
+  const energy=p.energy,remaining=Y.C.ENERGY_RETURN_CAP-m.returnEnergy[0],hit=play('drop');
   assert.equal(hit.edit,B.replay|B.cut);
   assert.equal(p.cnt.nv.frames,1);assert.equal(p.cnt.nv.filmRefunds,1);
-  assert.equal(p.energy-energy,5+(hit.q>=.85?5:3));assert.equal(p.stamina,54);
+  assert.equal(p.energy-energy,5+Math.min(remaining,Y.C.ENERGY_RETURN+(hit.q>=.85?Y.C.ENERGY_PERFECT:0)));assert.equal(p.stamina,54);
   assert.equal(m.newcomerEnt(p,'yipai').n,1);assert.equal(m.newcomerEnt(p,'jingmo').n,1);
   p.cnt.nv.filmRefunds=3;
   play('drop');assert.equal(p.cnt.nv.frames,1);assert.equal(p.cnt.nv.filmRefunds,3);

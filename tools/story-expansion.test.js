@@ -31,7 +31,7 @@ test('screenplay compiles all 59 stages, 24 cards, choices and all original scen
   assert.ok(art.shapes.length>20,id);assert.ok(fs.existsSync(path.join(root,'assets/story/sixteen',id+'.svg')),id);
  }
  for(const c of Y.CARDS)assert.ok(Y.STAGES.some(s=>s.rewards.cards.includes(c.id)),c.id);
- assert.deepEqual([...Y.Profile.d.chars],['dingding','zhuzhu','sun','dong','pupil','linyu','muqiu','xiaoguan']);h.app.destroy();
+ assert.deepEqual([...Y.Profile.d.chars],['dingding','canglan','lingfeng']);h.app.destroy();
 });
 
 test('four tactile games have winnable goals, penalize errors and preserve completed snapshots',()=>{
@@ -141,7 +141,7 @@ test('a fresh screenplay retains old free-battle loadouts and earned titles with
  const h=loadGame(),Y=h.YY,battle=Y.AIChallenge.empty();battle.wins.normal.canglan=3;
  const old={v:5,chars:['canglan','lingfeng'],stages:{'0-1':3,'9-4':3},cards:['old-card'],loadouts:{canglan:{racket:'r_heavy',string:'s_dur',shoe:'sh_basic',tension:27}},kits:{canglan:['tongyin','huichao']},aiChallenges:battle};h.app.destroy();
  const storage=new Map([['yuyue.profile',JSON.stringify(old)]]),r=loadGame({storage}),p=r.YY.Profile;
- assert.equal(p.stars('0-1'),0);assert.deepEqual([...p.d.chars],['dingding','zhuzhu','sun','dong','pupil','linyu','muqiu','xiaoguan']);assert.equal(p.gear('canglan').racket,'r_heavy');assert.equal(p.gear('canglan').tension,27);assert.deepEqual([...p.kit('canglan')],['tongyin','huichao']);
+ assert.equal(p.stars('0-1'),0);assert.deepEqual([...p.d.chars],['dingding','canglan','lingfeng']);assert.equal(p.gear('canglan').racket,'r_heavy');assert.equal(p.gear('canglan').tension,27);assert.deepEqual([...p.kit('canglan')],['tongyin','huichao']);
  assert.equal(r.YY.AIChallenge.wins('normal','canglan'),3);assert.ok(r.YY.AIChallenge.has('first-win'));assert.equal(storage.get('yuyue.profile'),JSON.stringify(old));p.save();r.app.destroy();
  const again=loadGame({storage});assert.equal(again.YY.AIChallenge.wins('normal','canglan'),3);assert.equal(again.YY.Profile.stars('9-4'),0);again.app.destroy();
 });

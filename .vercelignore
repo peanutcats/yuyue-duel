@@ -1,6 +1,17 @@
 # 保留网页构建入口，其余开发工具无需上传。
 tools/*
 !tools/build-web.js
+!tools/build-web-art.js
 !tools/bundle-client.js
 .claude/
 GAME_DEVELOPMENT_PROMPT.md
+
+# Retain old source and art locally without publishing the retired games.
+archive/retired-modes/
+assets/story/
+js/court3d*.js
+js/character-model3d.js
+js/story*.js
+js/campaign.js
+js/scenes.js
+js/knowledge.js

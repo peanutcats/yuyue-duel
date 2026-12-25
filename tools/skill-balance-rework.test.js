@@ -139,10 +139,11 @@ test('3. Laochen yueqiu arms mid-flight, intercepts high & low balls up to 2 hit
   assert.equal(ap.n, 2);
   m.events.length = 0;
   const eBefore = p.energy;
-  run(m, 2.2);
+  run(m, Math.max(0,m.pred.t-.5));assert.equal(ap.n,2);assert.ok(cast(m,0,'yueqiu'));
+  run(m, .6);
   assert.equal(m.events.filter(e => e.type === 'hit' && e.skill === 'yueqiu').length, 1, 'intercepted first ball');
   assert.equal(ap.n, 1, 'still has 1 charge left');
-  assert.ok(p.energy >= eBefore + 5, 'refunded +5 energy');
+  assert.ok(p.energy >= eBefore + 3, 'refunded +3 energy');
 
   // Second ball: low drop into front court when front appointment is cast
   const m2 = game('laochen', ['yueqiu', 'yati']);
@@ -154,7 +155,7 @@ test('3. Laochen yueqiu arms mid-flight, intercepts high & low balls up to 2 hit
   const [shortX,shortY] = m2.launchFrom(1.8, 1.9, o2.dir, 14, 1.5, .12);
   Object.assign(m2.shuttle,{vx:shortX,vy:shortY}); m2.afterHit(o2, {type:'drop',vx:shortX,vy:shortY}, 0.9, {});
   m2.events.length = 0;
-  run(m2, 2.0);
+  run(m2, Math.max(0,m2.pred.t-.36));assert.ok(cast(m2,0,'yueqiu'));run(m2,.5);
   assert.equal(m2.events.filter(e => e.type === 'hit' && e.skill === 'yueqiu').length, 1, 'front appointment intercepts low drop');
 });
 
@@ -251,9 +252,9 @@ test('5. Guoge 4 progressive equipment traits (jet shoes, power suit, rocket rac
   } finally { h.app.destroy(); }
 });
 
-test('6. Pupil buffs: lower costs, dixia directional pop, chuanmen steal variety, huanzuo wider box & dodge refund', () => {
+test('6. Pupil costs, dixia directional pop, chuanmen steal variety, huanzuo wider box & dodge refund', () => {
   assert.equal(YY.SKILLS.dixia.cost, 20);
-  assert.equal(YY.SKILLS.chuanmen.cost, 24);
+  assert.equal(YY.SKILLS.chuanmen.cost, 26);
   assert.equal(YY.SKILLS.huanzuo.cost, 22);
 
   // Dixia directional pop: back = short low pop, forward = darting deep pop

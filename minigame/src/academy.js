@@ -12,6 +12,7 @@ module.exports=function install(a,Y){
  a.reset=function(){
   this.academy=null;
   this.academyResult=null;this.suggestedLesson=null;
+  this.warmup=false;
   this.academyMatch=false;
   this.academyMatchBack=null;
   this.academyMatchOpponent=null;
@@ -21,10 +22,11 @@ module.exports=function install(a,Y){
  a.startAI=function(level,setup,rules){old.startAI.call(this,level,setup,rules);if(this.match.courtMode==='3d'||!tiers.TIERS[this.level])return;
   Y.Journey.begin(this.match,{hero:this.match.battleMeta.chars[0],rival:this.match.battleMeta.chars[1],level:this.level,venue:this.R.venueId});
   if(this.match.tournament)return;
-  this.ais.forEach(ai=>tiers.configure(ai,this.level));
+  this.ais.forEach(ai=>tiers.configureQuick(ai,this.level));
   const t=tiers.TIERS[this.level];this.R.showBanner(t.name,'','#ffcf4a',1.4);
  };
  a.recordAIResult=function(m){
+  if(this.warmup)return null;
   const result=old.recordAIResult.call(this,m);
   if(m===this.match){
    if(result&&m.courtMode!=='3d')result.journey=Y.Journey.finish(m,result);
@@ -95,6 +97,18 @@ module.exports=function install(a,Y){
   this.academyResult={id:r.id,skill:r.skill,char:r.char,name:r.lesson.name,fresh,attempts:this.practice.att||0};this.paused=true;this.show('academyComplete');
  };
  a.finishTactics=function(){if(this.academy)return this.finishAcademy();return old.finishTactics.call(this);};
+ // A short practice game uses the real court without affecting ranked or career data.
+ a.startWarmup=function(){
+  const previous=this.aiSetup;
+  this.startAI('easy',{opp:'canglan'},{courtMode:'2d',hero:'dingding',skills:true,warmup:true});
+  this.aiSetup=previous;
+  this.warmup=true;
+  this.academyMatch=true;
+  this.academyMatchBack='courtGuide';
+  this.match.opt.target=this.match.opt.cap=3;
+  this.R.showBanner('先得 3 分 · 热身赛','左手移动，右手点高远发球', '#ffcf4a',3);
+  this.telemetry?.event('warmup_start',{});
+ };
  a.startAcademyMatch=function(back='academy',opponent){
   const guide=back==='courtGuide';
   if(guide&&(!opponent||opponent===this.myChar()||!Y.CHARS.some(c=>c.id===opponent)))return this.returnToOnboarding('match');
@@ -112,6 +126,12 @@ module.exports=function install(a,Y){
  a.restart=function(){
   const run=this.academy;
   if(run) return run.skill?this.startWorkshop(run.char,run.skill):this.startLesson(run.id,0,run.intro,run.elective);
+  if(this.warmup){
+    const goal=this.rallyTarget;
+    this.startWarmup();
+    this.rallyTarget=goal;
+    return;
+  }
   if(this.academyMatch) return this.startAcademyMatch(this.academyMatchBack,this.academyMatchBack==='courtGuide'?this.academyMatchOpponent:undefined);
   if(this.academySpecialty) return this.startAcademySpecialty(this.drill);
   return old.restart.call(this);

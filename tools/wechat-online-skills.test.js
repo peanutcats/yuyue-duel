@@ -58,7 +58,84 @@ function onlineGame(t, chars, { legacy = false, skills = true, kits = [null, nul
   return { rooms, room, sockets, clients, frames, broadcast, deliver, tap, rally };
 }
 
-for (const courtMode of ['2d', '3d']) test(courtMode + ': the guest serves with the displayed power and keeps mixed-client compatibility', t => {
+test('both WeChat seats receive the opening balance and the stamina from point-energy overflow', t => {
+  const game = onlineGame(t, ['dingding', 'canglan']);
+  const { match: m } = game.room, [p, opponent] = m.players;
+  assert.deepEqual(m.players.map(seat => seat.energy), [10, 10]);
+  for (const { app } of game.clients) assert.equal(app.view.players[app.playerIndex].energy, 10);
+
+  Object.assign(p, { energy: 99, stamina: 50, stamDelay: 1 });
+  Object.assign(m.shuttle, { lastHitter: 0, netHit: false });
+  m.scorePoint(4);
+  assert.deepEqual([p.energy, p.stamina, opponent.energy], [100, 51, 15]);
+  game.frames(5);
+  for (const { app } of game.clients) {
+    assert.deepEqual([app.view.players[0].energy, app.view.players[0].stamina, app.view.players[1].energy], [100, 51, 15]);
+  }
+});
+
+for (const courtMode of ['2d']) test(courtMode + ': both clients see the gravity threshold and the prepaid window at zero balance', t => {
+  const g = onlineGame(t, ['lingfeng', 'xingxing'], { courtMode, kits: [null, ['zhongli', 'yueliang']] });
+  const m = g.room.match, p = m.players[1];
+  g.rally(0);
+  p.energy = 18.8;
+  g.broadcast();
+  g.frames(6);
+  for (const { app, YY: Y } of g.clients) {
+    const v = app.view, guest = v.players[1];
+    assert.equal(guest.energy, 18.8);
+    assert.equal(Y.skillState(v, guest, 'zhongli').canAct, false);
+  }
+  p.energy = 19;
+  g.broadcast();
+  g.frames(6);
+  for (const { app, YY: Y } of g.clients) {
+    const v = app.view, state = Y.skillState(v, v.players[1], 'zhongli');
+    assert.equal(state.label, '等标记球');
+    assert.ok(state.canAct);
+  }
+  g.tap(1, 'skill');
+  g.frames(10);
+  assert.equal(p.energy, 0);
+  for (const { app, YY: Y } of g.clients) {
+    const v = app.view, state = Y.skillState(v, v.players[1], 'zhongli');
+    assert.equal(v.players[1].energy, 0);
+    assert.ok(state.active && state.remaining > 0 && state.remaining <= .5);
+  }
+  g.frames(30);
+  assert.equal(p.buff.gravOn, 0);
+  for (const { app } of g.clients) assert.ok(app.view.players[1].buff.gravRest > 0);
+});
+
+for (const courtMode of ['2d']) test(courtMode + ': timed and forced-error energy reach both WeChat clients', t => {
+  const g = onlineGame(t, ['lingfeng', 'canglan'], { courtMode });
+  const { match: m } = g.room, [p, opponent] = m.players;
+  const energies = () => m.players.map(seat => seat.energy);
+  const verifyViews = expected => {
+    assert.deepEqual(energies(), expected);
+    for (const { app } of g.clients) assert.deepEqual(Array.from(app.view.players, seat => seat.energy), expected);
+  };
+  g.rally(0);
+  Object.assign(m.shuttle, { x: 3, y: 2, z: 0, vx: -6, vy: 2, crossedNet: true, isServe: true, shot: 'lserve' });
+  m.afterHit(opponent, { type: 'drive' }, .7, {});
+  Object.assign(m.shuttle, { y: 100, vx: 0, vy: 0, vz: 0 });
+  g.frames(119);
+  verifyViews([10, 12]);
+  g.frames(1);
+  assert.deepEqual(energies(), [11, 13]);
+  g.frames(8); // Allow the guest view's snapshot interpolation to catch up.
+  verifyViews([11, 13]);
+
+  Object.assign(m.shuttle, { x: -3, y: 2, vx: 6, vy: 2, crossedNet: true, isServe: false, shot: 'drive' });
+  m.afterHit(p, { type: 'lift' }, .38, { stretch: true });
+  m.scorePoint(8);
+  g.frames(1);
+  for (const socket of g.sockets) assert.equal(socket.messages.at(-1).ev.find(e => e.type === 'point').pressureEnergy, 1);
+  g.frames(8);
+  verifyViews([18, 17]);
+});
+
+for (const courtMode of ['2d']) test(courtMode + ': the guest serves with the displayed power and keeps mixed-client compatibility', t => {
   const g = onlineGame(t, ['dingding', 'lingfeng'], { courtMode, serveMeterFor: [1], servePowerFor: [0] });
   const m = g.room.match, h = g.clients[1], a = h.app, seat = g.sockets[1].slot;
   m.server = 1;
@@ -148,22 +225,15 @@ test('quiet seats send four inputs per second, with movement and button presses 
   assert.equal(seat.seq - afterPause, 3, 'the heartbeat uses wall time during long frames');
 });
 
-test('online 3D moon aims at the incoming lane during a normal skill tap with the stick held', t => {
-  const g=onlineGame(t,['lingfeng','xingxing'],{courtMode:'3d',kits:[null,['yueliang','zhongli']]});
-  const m=g.room.match,p=m.players[1],h=g.clients[1];
-  g.rally(0);p.x=3.2;p.z=0;p.energy=100;
-  Object.assign(m.shuttle,{x:1.3,y:2,z:1.75,vx:7,vy:-.3,vz:.4,crossedNet:true,isServe:false,selfToss:-1});m.rePred();
-  g.frames(4);
-  const move=h.app.ui.controls.find(b=>b.stick);
-  h.touch('Start',[[5,move.x,move.y]]);h.touch('Move',[[5,move.x-42,move.y]]);
-  assert.ok(Math.abs(g.sockets[1].slot.strafe)>.3);
-  g.tap(1,'skill');g.frames(9);
-  assert.equal(m.shuttle.ctl?.k,'orbit');assert.ok(m.shuttle.ctl.cz>1.5);
-  for(const client of g.clients){assert.equal(client.app.view.shuttle.ctl?.k,'orbit');assert.ok(client.app.view.shuttle.ctl.cz>1.5);}
-  h.touch('End',[[5,move.x,move.y]]);
+test('retired court requests cannot create an unplayable room', () => {
+  const rooms = new Rooms(), sent = [];
+  const socket = { readyState:1, bufferedAmount:0, send(raw){sent.push(JSON.parse(raw));} };
+  rooms.create(socket, { courtMode:'3d', courtVersion:2 });
+  assert.ok(!socket.slot);
+  assert.match(JSON.stringify(sent), /横版/);
 });
 
-for (const courtMode of ['2d', '3d']) test(courtMode + ' online grades use the server contact on both client views', t => {
+for (const courtMode of ['2d']) test(courtMode + ' online grades use the server contact on both client views', t => {
   const g = onlineGame(t, ['dingding', 'lingfeng'], { courtMode, skills: false });
   g.rally(1);
   const m = g.room.match, p = m.players[0];
@@ -183,7 +253,7 @@ for (const courtMode of ['2d', '3d']) test(courtMode + ' online grades use the s
   }
 });
 
-for (const courtMode of ['2d','3d']) test(courtMode+' online: prepare two reflectors and a prism before serving', t => {
+for (const courtMode of ['2d']) test(courtMode+' online: prepare two reflectors and a prism before serving', t => {
   const kits = [['fanshe','zipao'], ['pingyi','fanshe']];
   const g = onlineGame(t, ['xiaohong','xiaohong'], {courtMode,kits});
   const m = g.room.match, [a,b] = m.players;
@@ -206,7 +276,7 @@ for (const courtMode of ['2d','3d']) test(courtMode+' online: prepare two reflec
 
 // 每个角色挑一个“回合中随时能放”的主动技能放在第一格
 const READY = { xiaoguan:'nuoxiang',linyu:'jiaoyan',muqiu:'qianhua',pupil:'dixia', zhuzhu:'feibai',sun:'gongdan',dong:'lingxin', bobo:"jibei",miaomiao:"bianpai",mage:"gongwei",nan:"sanbu", lingfeng: 'fengkou', canglan: 'chaolai', xiaohong: 'fanshe', ranran: 'tangqiu', ruibao: 'huiguo', xingxing: 'yueliang', dingding: 'shensuo',
-  houzi: 'jindou', lu: 'fuzhi', laochen: 'shuangji', guoge: 'jiepan', tianchu: 'jingxiang', zhu: 'jiezou' };
+  houzi: 'jindou', lu: 'fuzhi', laochen: 'shuangji', guoge: 'jiepan', tianchu: 'jingxiang', zhu: 'jiezou', tengzong: 'feisuo' };
 for (const char of YY.CHARS) for (const player of [0, 1]) {
   test(`online ${char.id}: player ${player} uses skill and both clients keep rendering and sending input`, t => {
     const chars = ['lingfeng', 'canglan']; chars[player] = char.id;
@@ -367,7 +437,7 @@ for (const player of [0,1]) for(const btn of ['clear','drop','smash',null]) {
  });
 }
 
-for(const courtMode of ['2d','3d'])for(const owner of[0,1])test(`online ink surge ${courtMode} owner ${owner}: spray and blindness remain per seat and expire`,t=>{
+for(const courtMode of ['2d'])for(const owner of[0,1])test(`online ink surge ${courtMode} owner ${owner}: spray and blindness remain per seat and expire`,t=>{
  const chars=['lingfeng','lingfeng'];chars[owner]='zhuzhu';const g=onlineGame(t,chars,{courtMode}),m=g.room.match,p=m.players[owner],o=m.players[1-owner];g.rally(owner);
  assert.equal(m.courtMode==='3d',courtMode==='3d');
  p.cnt.club.inkCount=1;p.cnt.club.inkReady=true;
@@ -376,27 +446,27 @@ for(const courtMode of ['2d','3d'])for(const owner of[0,1])test(`online ink surg
  o.swing={btn:'clear',t:YY.C.SW_SWEET,style:'clear',dur:.4};m.doHit(o,o.swing,0,m.reachFor(o));o.swing=null;g.broadcast();g.frames(3);
  const event=g.sockets[0].messages.flatMap(x=>x.ev||[]).find(e=>e.inkBurst);assert.equal(event.skillId,'moyun');assert.ok(Number.isSafeInteger(event.id));
  for(const[i,h]of g.clients.entries()){
-  const v=h.app.view;assert.equal(v.players[owner].cnt.club.inkCount,1);assert.equal(v.players[owner].cnt.club.inkReady,true);assert.ok(v.players[owner].cnt.club.inkBurst);assert.equal(v.players[owner].cnt.club.inkBurst.y,1.6);assert.ok(v.players[1-owner].cnt.club.inkBlind);assert.equal(v.shuttle.clubShot,null);assert.equal(h.YY.clubVisibility(v,i).hidden,i!==owner);assert.equal(h.YY.clubInkBlind(v,i)!=null,i!==owner);
+  const v=h.app.view;assert.equal(v.players[owner].cnt.club.inkCount,1);assert.equal(v.players[owner].cnt.club.inkReady,true);assert.ok(v.players[owner].cnt.club.inkBurst);assert.equal(v.players[owner].cnt.club.inkBurst.y,1.6);assert.ok(v.players[1-owner].cnt.club.inkBlind);assert.equal(v.shuttle.clubShot,null);assert.equal(h.YY.clubVisibility(v,i).hidden,false);assert.equal(h.YY.clubHintHidden(v,i),i!==owner);assert.equal(h.YY.clubInkBlind(v,i)!=null,i!==owner);
  }
  // Keep the rally alive while the timed status expires, then deliver real frames.
  Object.assign(m.shuttle,{y:7,vy:0,vx:0,clubShot:null});g.frames(110);
  for(const[i,h]of g.clients.entries())assert.equal(h.YY.clubInkBlind(h.app.view,i),null);
 });
 
-for(const courtMode of['2d','3d'])test(`online club 1.21 ${courtMode}: timing cue and hot enhancement are identical in both views`,t=>{
+for(const courtMode of['2d'])test(`online club 1.21 ${courtMode}: timing cue and hot enhancement are identical in both views`,t=>{
  const g=onlineGame(t,['sun','zhuzhu'],{courtMode,kits:[['gongdan','kongjie'],['feibai','liubai']]}),m=g.room.match,p=m.players[1],sun=m.players[0];g.rally(0);p.x=p.side*3;p.z=0;p.vx=p.vy=p.vz=0;p.stamina=100;
  Object.assign(m.shuttle,{x:p.x+p.dir*2,y:2.3,z:0,vx:-p.dir*4,vy:-1,vz:0,speed:4,crossedNet:true});m.rePred();m.clubTiming(p);assert.ok(p.cnt.club.timing);sun.cnt.club.hot=true;m.cast(sun,'gongdan');g.broadcast();g.frames(3);
  for(const h of g.clients){const v=h.app.view;assert.ok(v.players[1].cnt.club.timing);assert.equal(v.players[0].cnt.club.ready.gongdan.n,2);assert.equal(v.players[0].cnt.club.ready.gongdan.hot,true);assert.equal(v.players[0].cnt.club.hot,false);}
  assert.deepEqual(copy(g.clients[0].app.view.players[1].cnt.club.timing),copy(g.clients[1].app.view.players[1].cnt.club.timing));
 });
-for(const courtMode of['2d','3d'])test(`online club 1.21 ${courtMode}: remote counter press clears blindness and recovers immediately`,t=>{
+for(const courtMode of['2d'])test(`online club 1.21 ${courtMode}: remote counter press clears blindness and recovers immediately`,t=>{
  const g=onlineGame(t,['zhuzhu','dong'],{courtMode,kits:[['feibai','liubai'],['rongzai','lingxin']]}),m=g.room.match,p=m.players[1];g.rally(0);p.energy=16;p.cnt.club.inkBlind={t:1.6,T:1.6};p.cnt.club.overload={n:2,t:8};p.buff.prismGlare=1;p.cooldown=.4;g.broadcast();g.frames(3);g.tap(1,'skill');g.frames(5);
  assert.ok(m.clubReady(p,'rongzai'));assert.equal(p.energy,0);assert.ok(p.cooldown<=0);assert.ok(!p.cnt.club.inkBlind&&!p.cnt.club.overload&&!p.buff.prismGlare);
  for(const h of g.clients){assert.ok(h.app.view.players[1].cnt.club.ready.rongzai);assert.equal(h.YY.clubVisibility(h.app.view,1).hidden,false);}
 });
-for(const courtMode of ['2d','3d'])test(`online Yunheng ${courtMode}: two overload returns and cache rewards reach both views`,t=>{
+for(const courtMode of ['2d'])test(`online Yunheng ${courtMode}: two overload returns and cache rewards reach both views`,t=>{
  const g=onlineGame(t,['lingfeng','dong'],{courtMode,kits:[null,['lingxin','kuorong']]}),m=g.room.match,[o,p]=m.players;
- g.rally(0);for(const player of [o,p]){player.x=player.side*3;player.z=0;}p.energy=16;
+ g.rally(0);for(const player of [o,p]){player.x=player.side*3;player.z=0;}p.energy=20;
  g.broadcast();g.frames(3);g.tap(1,'skill');g.frames(10);
  assert.equal(p.energy,0);
  const checkViews=(charges,cache)=>{
@@ -422,7 +492,7 @@ for(const courtMode of ['2d','3d'])test(`online Yunheng ${courtMode}: two overlo
  returnBall(p);assert.equal(m.shuttle.clubShot?.load,true);checkViews(null,1);
 });
 
-for(const courtMode of ['2d','3d'])for(const owner of[0,1])test(`online teacher ${courtMode} owner ${owner}: private body, autonomous echo and reveal agree in both native clients`,t=>{
+for(const courtMode of ['2d'])for(const owner of[0,1])test(`online teacher ${courtMode} owner ${owner}: private body, timed echo and reveal agree in both native clients`,t=>{
  const chars=['lingfeng','lingfeng'],kits=[null,null];chars[owner]='zhu';kits[owner]=['jiezou','tingyixia'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner];g.rally(1-owner);m.shuttle.live=false;p.x=p.side*3;p.z=0;p.energy=100;g.broadcast();g.frames(2);
  g.tap(owner,'skill');g.frames(20);assert.ok(m.entOf('teacherEcho',owner));
@@ -432,7 +502,8 @@ for(const courtMode of ['2d','3d'])for(const owner of[0,1])test(`online teacher 
  // The real hand remains idle; only the echo is placed on the incoming stroke.
  const echo=m.entOf('teacherEcho',owner);Object.assign(echo,{age:.5,react:0,cool:0,seen:m.hitCount,vx:0,vz:0});
  Object.assign(m.shuttle,{x:echo.x+p.dir*.43,y:1.43,z:echo.z||0,vx:-p.dir*3,vy:0,vz:0,speed:3,live:true,held:false,crossedNet:true,lastHitter:1-owner,netHit:false,selfToss:-1});m.rePred();
- const energy=p.energy;g.frames(3);assert.equal(m.shuttle.lastHitter,owner);assert.equal(p.energy,energy);assert.equal(YY.teacherConcealed(m,p),true);
+ const energy=p.energy;g.frames(3);assert.equal(m.shuttle.lastHitter,1-owner);
+ g.tap(owner,'skill');g.frames(5);assert.equal(m.shuttle.lastHitter,owner);assert.equal(p.energy,energy+1);assert.equal(YY.teacherConcealed(m,p),true);
  for(const h of g.clients){const v=h.app.view;assert.ok(v.ents.find(e=>e.k==='teacherEcho'&&e.o===owner)?.sw?.hit);assert.equal(v.players[owner].cnt.teacher.show,0);}
  // Takeoff reveals the real body immediately on both clients, before a smash can land.
  m.shuttle.live=false;p.land=0;g.tap(owner,'jump');g.frames(3);assert.equal(p.onGround,false);
@@ -443,7 +514,7 @@ for(const courtMode of ['2d','3d'])for(const owner of[0,1])test(`online teacher 
  for(const h of g.clients)assert.equal(h.YY.teacherAlpha(h.app.view,h.app.view.players[owner],h.app.myIdx),1);
 });
 
-for(const courtMode of ['2d','3d'])for(const owner of [0,1])test(`online pupil ${courtMode} owner ${owner}: roll, seat and visiting positions survive authoritative snapshots`,t=>{
+for(const courtMode of ['2d'])for(const owner of [0,1])test(`online pupil ${courtMode} owner ${owner}: roll, seat and visiting positions survive authoritative snapshots`,t=>{
  const chars=['canglan','dong'];chars[owner]='pupil';const kits=[null,null];kits[owner]=['dixia','huanzuo'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner],o=m.players[1-owner];g.rally(1-owner);
  p.x=p.side*1.6;p.z=0;p.energy=100;o.x=o.side*3;o.z=0;o.vx=0;o.vz=0;
@@ -460,7 +531,7 @@ for(const courtMode of ['2d','3d'])for(const owner of [0,1])test(`online pupil $
  for(const h of g.clients){assert.ok(h.app.view.players[owner].x*p.side>0);assert.equal(h.app.view.players[owner].cnt.school.visit,undefined);}
 });
 
-for(const courtMode of['2d','3d'])for(const owner of[0,1])test(`online Miaomiao flow ${courtMode} side ${owner}: real hit, refunded dash and double-swallow flight reach both views`,t=>{
+for(const courtMode of['2d'])for(const owner of[0,1])test(`online Miaomiao flow ${courtMode} side ${owner}: real hit, refunded dash and double-swallow flight reach both views`,t=>{
  const chars=['lingfeng','canglan'];chars[owner]='miaomiao';const kits=[null,null];kits[owner]=['dianbu','bianpai'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner];g.rally(1-owner);p.x=p.side*3.8;p.z=0;p.energy=100;p.stamina=100;
  assert.ok(m.useSkill(p,0,{aim:{x:-1,y:0}}));m.shuttle.live=false;g.frames(20);p.skillCd=0;assert.ok(m.useSkill(p,1));p.cnt.nv.spin=3;
@@ -470,7 +541,7 @@ for(const courtMode of['2d','3d'])for(const owner of[0,1])test(`online Miaomiao 
  for(const h of g.clients){assert.ok(h.app.view.shuttle.nf.swallow);assert.equal(h.app.view.players[owner].cnt.nv.flowRewards,1);assert.equal(h.app.view.ents.find(e=>e.o===owner&&e.sid==='dianbu').n,2);h.app.render(0);assert.ok(h.app.raf);}
 });
 
-for(const courtMode of['2d','3d'])for(const player of[0,1])test(`online mirror ${courtMode} seat ${player}: directional client input, free re-aim and motion phase agree on both peers`,t=>{
+for(const courtMode of['2d'])for(const player of[0,1])test(`online mirror ${courtMode} seat ${player}: directional client input, free re-aim and motion phase agree on both peers`,t=>{
  const chars=['lingfeng','lingfeng'],kits=[null,null];chars[player]='tianchu';kits[player]=['jingxiang','shuizhong'];
  const g=onlineGame(t,chars,{kits,courtMode}),m=g.room.match,p=m.players[player],spatial=courtMode==='3d';g.rally(1-player);m.shuttle.live=false;p.energy=100;p.x=p.side*3;p.z=0;g.broadcast();g.frames(2);
  const a=g.clients[player].app,c=a.ctrlFor[player];
@@ -486,7 +557,7 @@ for(const courtMode of['2d','3d'])for(const player of[0,1])test(`online mirror $
 });
 
 
-for(const courtMode of ['2d','3d'])for(const owner of [0,1])for(const hue of [0,1,2,3,4,5,6])test('online prism '+YY.PRISM_SPECTRUM[hue].effect+' '+courtMode+' seat '+owner,t=>{
+for(const courtMode of ['2d'])for(const owner of [0,1])for(const hue of [0,1,2,3,4,5,6])test('online prism '+YY.PRISM_SPECTRUM[hue].effect+' '+courtMode+' seat '+owner,t=>{
  const chars=['lingfeng','lingfeng'],kits=[null,null];chars[owner]='xiaohong';kits[owner]=['pingyi','zipao'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner],r=m.players[1-owner];
  g.rally(1-owner);m.shuttle.live=false;p.x=p.side*3;p.z=0;p.energy=100;
@@ -504,7 +575,7 @@ for(const courtMode of ['2d','3d'])for(const owner of [0,1])for(const hue of [0,
    assert.equal(app.R.skillNotices[r.idx].color,Y.PRISM_SPECTRUM[hue].color);
    assert.ok(texts.includes(Y.PRISM_SPECTRUM[hue].notice),'affected side shows the status on either client');
    assert.ok(!app.R.texts.some(t=>t.text===Y.PRISM_SPECTRUM[hue].notice),'status belongs in the HUD');
-   if(hue===2){assert.equal(Y.clubVisibility(v,viewer).hidden,viewer===r.idx);app.render(0);}
+   if(hue===2){assert.equal(Y.clubVisibility(v,viewer).hidden,false);assert.equal(Y.clubHintHidden(v,viewer),viewer===r.idx);app.render(0);}
    else if(hue===4){
      const mapped=Y.prismShotButton(v.players[r.idx].buff,'clear');
      assert.notEqual(mapped,'clear');assert.equal(mapped,YY.prismShotButton(r.buff,'clear'));
@@ -521,7 +592,7 @@ for(const courtMode of ['2d','3d'])for(const owner of [0,1])for(const hue of [0,
  }
 });
 
-for(const courtMode of ['2d','3d'])for(const owner of [0,1])test('online boards cost 22 for two and share charges and the prism corner '+courtMode+' seat '+owner,t=>{
+for(const courtMode of ['2d'])for(const owner of [0,1])test('online boards cost 22 for two and share charges and the prism corner '+courtMode+' seat '+owner,t=>{
  const chars=['lingfeng','lingfeng'],kits=[null,null];chars[owner]='xiaohong';kits[owner]=['fanshe','pingyi'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner];
  g.rally(1-owner);Object.assign(m.shuttle,{live:false,held:false});p.x=p.side*3.6;p.z=0;
@@ -557,7 +628,7 @@ for(const courtMode of ['2d','3d'])for(const owner of [0,1])test('online boards 
  assert.equal(m.hitCount,1);assert.equal(plane.n,1);
 });
 
-for(const courtMode of ['2d','3d'])for(const owner of [0,1])test('both clients see a prism-first catch turn at its two reflector boards '+courtMode+' seat '+owner,t=>{
+for(const courtMode of ['2d'])for(const owner of [0,1])test('both clients see a prism-first catch turn at its two reflector boards '+courtMode+' seat '+owner,t=>{
  const chars=['lingfeng','lingfeng'],kits=[null,null];chars[owner]='xiaohong';kits[owner]=['pingyi','fanshe'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner];
  g.rally(1-owner);m.shuttle.live=false;p.x=p.side*3.6;p.z=0;p.energy=100;
@@ -583,7 +654,7 @@ for(const courtMode of ['2d','3d'])for(const owner of [0,1])test('both clients s
  assert.equal(m.hitCount,1);
 });
 
-for(const courtMode of ['2d','3d'])for(const owner of [0,1])test('both clients see the same vine strength and boosted return '+courtMode+' seat '+owner,t=>{
+for(const courtMode of ['2d'])for(const owner of [0,1])test('both clients see the same vine strength and boosted return '+courtMode+' seat '+owner,t=>{
  const chars=['lingfeng','lingfeng'],kits=[null,null];chars[owner]='houzi';kits[owner]=['dangteng','jindou'];
  const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[owner];
  g.rally(1-owner);m.shuttle.live=false;p.energy=17;
@@ -601,16 +672,17 @@ for(const courtMode of ['2d','3d'])for(const owner of [0,1])test('both clients s
    assert.equal(app.view.players[owner].energy,0);
  }
  g.tap(owner,'skill');g.frames(8);
- assert.equal(m.hitCount,1);assert.equal(m.shuttle.ctl,null);
+ assert.equal(m.hitCount,1);assert.equal(m.rally,1);assert.equal(m.shuttle.ctl,null);assert.equal(p.energy,1);
  assert.equal(m.shuttle.vinePace,1.4);assert.ok(!m.pred.netHit);assert.ok(m.pred.landX*p.dir<2);
  for(const {app,texts} of g.clients){
    assert.equal(app.view.shuttle.vinePace,1.4);
+   assert.equal(app.view.players[owner].energy,1);
    assert.ok(app.view.ents.some(e=>e.k==='vineSnap'&&e.strength===1));
    assert.ok(texts.includes('借力反弹 · 球速 +40%'));
  }
 });
 
-for(const courtMode of ['2d','3d'])test('both clients render Guoge ignition and clear the trail on return in '+courtMode,t=>{
+for(const courtMode of ['2d'])test('both clients render Guoge ignition and clear the trail on return in '+courtMode,t=>{
   const g=onlineGame(t,['lingfeng','guoge'],{courtMode}),m=g.room.match,p=m.players[1],s=m.shuttle;
   g.rally(0);m.marketGain(p,800);p.buff.rocketReady=1;p.x=3;p.z=.45;
   Object.assign(s,{x:2.4,y:2.65,z:.45,vx:8,vy:0,vz:0,speed:8,held:false,crossedNet:true,selfToss:-1,shot:'clear'});
@@ -627,7 +699,7 @@ for(const courtMode of ['2d','3d'])test('both clients render Guoge ignition and 
 });
 
 test('both online players can inspect Guoge’s equipped form from the pause menu',t=>{
-  const g=onlineGame(t,['lingfeng','guoge'],{courtMode:'3d'}),m=g.room.match,p=m.players[1];
+  const g=onlineGame(t,['lingfeng','guoge'],{courtMode:'2d'}),m=g.room.match,p=m.players[1];
   m.marketGain(p,700);m.marketGain(p,-50);g.frames(8);
   for(const [i,h] of g.clients.entries()){
     h.app.togglePause();h.click('pause-market-forms');
@@ -639,7 +711,7 @@ test('both online players can inspect Guoge’s equipped form from the pause men
   assert.equal(p.market.coins,1150);assert.equal(p.market.tier,5);
 });
 
-for(const courtMode of ['2d','3d'])for(const seat of [0,1])test('paper cart, flip stage, mouth flowers and hanging vines through native inputs '+courtMode+' seat '+seat,t=>{
+for(const courtMode of ['2d'])for(const seat of [0,1])test('paper cart, flip stage, mouth flowers and hanging vines through native inputs '+courtMode+' seat '+seat,t=>{
   const rival=1-seat,chars=[],kits=[];chars[seat]='linyu';chars[rival]='muqiu';
   kits[seat]=['tianan','fanlun'];kits[rival]=['qianhua','xingyin'];
   const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[seat],mu=m.players[rival];
@@ -670,7 +742,7 @@ for(const courtMode of ['2d','3d'])for(const seat of [0,1])test('paper cart, fli
   for(const h of g.clients){assert.equal(h.app.view.ents.find(e=>e.id===frame.id)?.n,1);assert.equal(h.app.view.shuttle.lastHitter,seat);}
 });
 
-for(const courtMode of ['2d','3d'])test('a changed notebook keeps the held pitcher and its recast ring on both clients in '+courtMode,t=>{
+for(const courtMode of ['2d'])test('a changed notebook keeps the held pitcher and its recast ring on both clients in '+courtMode,t=>{
   const seat=1,g=onlineGame(t,['dingding','muqiu'],{courtMode,kits:[['youyou','shensuo'],['luchao','qianhua']]});
   const m=g.room.match,p=m.players[seat],s=m.shuttle;
   p.cnt.garden.notes=[...'CCF'];p.energy=100;g.broadcast();g.frames(8);g.tap(seat,'skill');g.frames(7);
@@ -690,7 +762,7 @@ for(const courtMode of ['2d','3d'])test('a changed notebook keeps the held pitch
   for(const {app,YY:Y} of g.clients){const v=app.view;assert.ok(!v.shuttle.ctl);assert.equal(Y.botanyButtonRecipe(v,v.players[seat]).species,'burr');assert.ok(!Y.skillFollowUpAvailable(v,v.players[seat],'luchao'));}
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat seats see the flower bite and release its opponent',t=>{
+for(const courtMode of ['2d'])test(courtMode+' both WeChat seats see the flower bite and release its opponent',t=>{
   const g=onlineGame(t,['muqiu','dingding'],{courtMode,kits:[['qianhua','luchao'],['youyou','shensuo']]}),m=g.room.match;
   const [p,o]=m.players;p.energy=100;g.broadcast();g.frames(8);g.tap(0,'skill');g.frames(7);
   const jaw=m.entOf('mouthFlower',0);g.rally(0);m.shuttle.live=false;
@@ -715,7 +787,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat seats see the fl
   }
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' online dragged gates and timed vine charges match both WeChat clients',t=>{
+for(const courtMode of ['2d'])test(courtMode+' online dragged gates and timed vine charges match both WeChat clients',t=>{
   const g=onlineGame(t,['muqiu','xingxing'],{courtMode,kits:[['xingyin','qianhua'],['xingmen','zhongli']]}),m=g.room.match;
   const [mu,star]=m.players;mu.energy=star.energy=100;mu.cnt.garden.notes=[...'FCD'];g.broadcast();g.frames(8);
   function drag(seat,dx,dy){
@@ -725,7 +797,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' online dragged gates and tim
   }
   drag(1,-36,-45);const first=m.entOf('gate',1);assert.ok(first);
   drag(1,36,45);const pair=m.entsOf('gate',1);assert.equal(pair.length,2);assert.ok(first.x*pair[1].x<0);
-  assert.equal(star.energy,76);
+  assert.equal(star.energy,100-YY.SKILLS.xingmen.cost);
   drag(0,32,-31);const vine=m.entOf('siphonVine',0);assert.ok(vine&&vine.x>0);
   for(const h of g.clients){
     const v=h.app.view,seen=v.ents.find(e=>e.id===vine.id);assert.ok(Math.abs(seen.x-vine.x)<.02);
@@ -737,7 +809,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' online dragged gates and tim
   for(const h of g.clients){const v=h.app.view;assert.ok(!h.YY.skillRecastReady(v,v.players[0],'xingyin'));assert.ok(v.ents.some(e=>e.id===vine.id));}
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' a jump without a swing triggers an in-range vine on both WeChat clients',t=>{
+for(const courtMode of ['2d'])test(courtMode+' a jump without a swing triggers an in-range vine on both WeChat clients',t=>{
   const g=onlineGame(t,['muqiu','lingfeng'],{courtMode,kits:[['xingyin','qianhua'],null]});
   const m=g.room.match,[mu,opponent]=m.players;
   const aim=direction=>courtMode==='3d'?{x:0,y:direction}:{x:direction,y:0};
@@ -758,14 +830,14 @@ for(const courtMode of ['2d','3d'])test(courtMode+' a jump without a swing trigg
   }
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat clients draw each gate lifetime through refresh and expiry',t=>{
+for(const courtMode of ['2d'])test(courtMode+' both WeChat clients draw each gate lifetime through refresh and expiry',t=>{
   const g=onlineGame(t,['xingxing','lingfeng'],{courtMode,kits:[['xingmen','zhongli'],null]}),m=g.room.match;
   const labels=h=>{
     h.texts.length=0;h.app.render(0);
     return h.texts.filter(s=>/^(星门吞吐|双门相通) · 余/.test(s));
   };
   const check=expected=>{for(const h of g.clients)assert.deepEqual(labels(h),expected);};
-  m.players[0].energy=24;g.frames(8);g.tap(0,'skill');g.frames(30);
+  m.players[0].energy=YY.SKILLS.xingmen.cost;g.frames(8);g.tap(0,'skill');g.frames(30);
   check(['星门吞吐 · 余12秒']);
   g.rally(1);m.shuttle.live=false;m.skStep(5.2);g.frames(12);
   check(['星门吞吐 · 余7秒']);
@@ -779,7 +851,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat clients draw eac
   m.skStep(3);g.frames(12);check([]);
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat clients draw the prism charges after each actual interception',t=>{
+for(const courtMode of ['2d'])test(courtMode+' both WeChat clients draw the prism charges after each actual interception',t=>{
   const g=onlineGame(t,['xiaohong','lingfeng'],{courtMode,kits:[['fanshe','pingyi'],null]});
   const m=g.room.match,p=m.players[0],s=m.shuttle;
   g.rally(1);s.live=false;
@@ -807,7 +879,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat clients draw the
   }
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' a guest can flash back after an automatic inked rally return',t=>{
+for(const courtMode of ['2d'])test(courtMode+' a guest can flash back after an automatic inked rally return',t=>{
   const g=onlineGame(t,['lingfeng','zhuzhu'],{courtMode,kits:[null,['feibai','liubai']]});
   const m=g.room.match,p=m.players[1],s=m.shuttle;
   g.rally(0);
@@ -839,9 +911,9 @@ for(const courtMode of ['2d','3d'])test(courtMode+' a guest can flash back after
   }
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat clients see the exit, then the last hitter can play again',t=>{
+for(const courtMode of ['2d'])test(courtMode+' both WeChat clients see the exit, then the last hitter can play again',t=>{
   const g=onlineGame(t,['lingfeng','xingxing'],{courtMode,kits:[null,['xingmen','zhongli']]}),m=g.room.match;
-  const p=m.players[1],s=m.shuttle;p.energy=24;g.frames(8);
+  const p=m.players[1],s=m.shuttle;p.energy=YY.SKILLS.xingmen.cost;g.frames(8);
   g.tap(1,'skill');g.frames(18);g.tap(1,'skill');g.frames(18);
   const [exit,entry]=m.entsOf('gate',1);assert.ok(exit.x>0&&entry.x<0);
   g.rally(1);Object.assign(s,{x:entry.x,y:entry.y,z:entry.z,vx:-p.dir*2,vy:1.1,vz:0,isServe:false});
@@ -862,12 +934,12 @@ for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat clients see the 
   for(const h of g.clients)assert.equal(h.app.view.shuttle.selfToss,-1);
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat seats see the monkey climb, one smash and the remaining charges',t=>{
+for(const courtMode of ['2d'])test(courtMode+' both WeChat seats see the monkey climb, one smash and the remaining charges',t=>{
   const owner=1,g=onlineGame(t,['lingfeng','houzi'],{courtMode,kits:[null,['haomao','dangteng']]}),m=g.room.match;
   const p=m.players[owner],s=m.shuttle;p.energy=100;g.broadcast();g.frames(8);
   g.tap(owner,'skill');g.frames(27);g.tap(owner,'skill2');g.frames(16);
   const mini=m.entOf('mini',owner),bow=m.entOf('vineNet',owner);assert.ok(mini&&bow);
-  g.rally(0);s.live=false;g.frames(24);
+  g.rally(0);s.live=false;g.frames(24);g.tap(owner,'skill');g.frames(4);
   Object.assign(s,{live:true,held:false,netHit:false,crossedNet:true,isServe:false,ctl:null,selfToss:-1,
     x:bow.x,y:bow.y,z:bow.z||0,vx:6,vy:0,vz:0,lastHitter:0,speed:6});m.rePred();
   g.frames(11);assert.equal(s.ctl?.miniId,mini.id);
@@ -882,7 +954,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' both WeChat seats see the mo
   }
 });
 
-for(const courtMode of ['2d','3d'])for(const seat of [0,1])test('paper theatre touch placement, boarding and reverse-drag dismount on both screens '+courtMode+' seat '+seat,t=>{
+for(const courtMode of ['2d'])for(const seat of [0,1])test('paper theatre touch placement, boarding and reverse-drag dismount on both screens '+courtMode+' seat '+seat,t=>{
   const chars=['sun','sun'],kits=[null,null];chars[seat]='linyu';kits[seat]=['tianan','jiaoyan'];
   const g=onlineGame(t,chars,{courtMode,kits}),m=g.room.match,p=m.players[seat],h=g.clients[seat];
   p.x=p.side*5.6;p.z=0;p.energy=100;g.broadcast();g.frames(8);
@@ -906,6 +978,9 @@ for(const courtMode of ['2d','3d'])for(const seat of [0,1])test('paper theatre t
   assert.ok(p.energy>=energy);assert.ok(!doll.rider);
   for(const client of g.clients){const d=client.app.view.ents.find(e=>e.id===doll.id);assert.ok(!d.rider);assert.equal(d.n,2);}
   for(const remaining of [1,0]){
+    m.shuttle.live=false;g.frames(60);
+    g.tap(seat,'skill2');g.frames(4);
+    assert.ok(doll.guardUntil>doll.age);
     Object.assign(m.shuttle,{x:doll.x+p.dir*.32,y:doll.y+1.6,z:doll.z,live:true,held:false,isServe:false,
       vx:p.side*2,vy:0,vz:0,crossedNet:true,lastHitter:1-seat,selfToss:-1,netHit:false,ctl:null});
     m.rePred();g.frames(9);assert.equal(doll.n,remaining);
@@ -917,7 +992,7 @@ for(const courtMode of ['2d','3d'])for(const seat of [0,1])test('paper theatre t
   }
 });
 
-for(const courtMode of ['2d','3d'])test(courtMode+' private portrait and public borrowed skill buttons survive transport and restore',t=>{
+for(const courtMode of ['2d'])test(courtMode+' private portrait and public borrowed skill buttons survive transport and restore',t=>{
   const g=onlineGame(t,['xingxing','xiaoguan'],{courtMode,kits:[['xingmen','yueliang'],['jiebi','nuoxiang']]});
   g.rally(1);const m=g.room.match,p=m.players[1],o=m.players[0];m.shuttle.live=false;p.energy=100;g.frames(6);
   o.vx=o.dir*2;g.tap(1,'sketch');g.frames(6);
@@ -931,7 +1006,7 @@ for(const courtMode of ['2d','3d'])test(courtMode+' private portrait and public 
   assert.equal(own.ui.controls.find(b=>b.id==='skill').skillId,'jiebi');
 });
 
-for(const [courtMode,seat] of [['2d',0],['3d',1]])test(courtMode+' painter can sketch and drag after a friend-room rematch',t=>{
+for(const [courtMode,seat] of [['2d',0],['2d',1]])test(courtMode+' seat '+seat+' painter can sketch and drag after a friend-room rematch',t=>{
   const chars=['dingding','dingding'];chars[seat]='xiaoguan';
   const g=onlineGame(t,chars,{courtMode}),{room,rooms,clients,sockets}=g;
   const own=clients[seat],book=()=>own.app.ui.controls.find(b=>b.action==='sketch');
@@ -947,16 +1022,16 @@ for(const [courtMode,seat] of [['2d',0],['3d',1]])test(courtMode+' painter can s
   m.shuttle.live=false;p.energy=100;o.x=o.side*3.5;o.z=0;o.vx=o.dir*3;
   g.tap(seat,'sketch');g.frames(6);assert.ok(p.cnt.sketch);
   o.vx=0;g.frames(24);assert.ok(m.time<p.cnt.sketch.nuoxiangUntil);
-  const b=own.app.ui.controls.find(b=>b.skillId==='nuoxiang'),oldX=o.x,oldZ=o.z;
+  const b=own.app.ui.controls.find(b=>b.skillId==='nuoxiang'),oldX=o.x;
   own.touch('Start',[[8,b.x,b.y]]);own.touch('Move',[[8,b.x+55,b.y]]);own.touch('End',[[8,b.x+55,b.y]]);
   g.frames(5);
-  const early=courtMode==='3d'?oldZ-o.z:o.x-oldX;
+  const early=(o.x-oldX)*p.dir;
   assert.ok(early>0&&early<1);
-  g.frames(22);if(courtMode==='3d')assert.ok(o.z<oldZ-1);else assert.ok(o.x>oldX+1);
+  g.frames(22);assert.ok((o.x-oldX)*p.dir>1);
   assert.equal(p.energy,84);assert.ok(!clients[1-seat].app.view.players[seat].cnt.sketch);
 });
 
-for(const [mode,seat] of [['2d',0],['3d',1]])test(mode+' online late rewrite changes one flight and both seats see its new shot',t=>{
+for(const [mode,seat] of [['2d',0],['2d',1]])test(mode+' seat '+seat+' online late rewrite changes one flight and both seats see its new shot',t=>{
   const chars=['lingfeng','lingfeng'],kits=[null,null];
   chars[seat]='xiaoguan';kits[seat]=['gaifeng','nuoxiang'];
   const g=onlineGame(t,chars,{courtMode:mode,kits}),m=g.room.match,p=m.players[seat],o=m.players[1-seat];
@@ -972,4 +1047,60 @@ for(const [mode,seat] of [['2d',0],['3d',1]])test(mode+' online late rewrite cha
   assert.equal(m.shuttle.shot,'drop');assert.equal(m.hitCount,hits);assert.equal(p.energy,88);
   for(const h of g.clients){assert.equal(h.app.view.shuttle.shot,'drop');assert.equal(h.app.view.shuttle.lastHitter,o.idx);}
   g.tap(seat,'skill');g.frames(2);assert.equal(p.energy,88);
+});
+
+test('2D reel on the mirrored seat shows both clients the same zero-energy pull window and closes it once', t => {
+  const g = onlineGame(t, ['lingfeng', 'dingding'], { kits: [null, ['youyou', 'shensuo']] });
+  const m = g.room.match, p = m.players[1], s = m.shuttle;
+  g.rally(0); p.energy = 22; g.frames(6);
+  g.tap(1, 'skill'); g.frames(10);
+  assert.equal(p.energy, 0); assert.ok(m.entOf('reel', 1));
+  Object.assign(s, { x:p.x + p.dir*.6, y:2, vx:-p.dir*8, vy:-1, crossedNet:true, lastHitter:0 });
+  const sw = p.swing = { btn:'clear', style:'clear', t:YY.C.SW_SWEET, dur:.45 };
+  m.doHit(p,sw,.05,m.reachFor(p)); p.swing=null; p.energy=0;
+  const original = m.pred.landX*p.dir, stroke = m.hitCount;
+  for(let n=0;n<90&&!YY.skillRecastReady(m,p,'youyou');n++)g.frames();
+  g.frames(6);
+  function check(label,ready) {
+    for(const {app,YY:Y} of g.clients){
+      const v=app.view, state=Y.skillState(v,v.players[1],'youyou');
+      assert.equal(v.players[1].energy,0);assert.equal(state.label,label);assert.equal(state.recast,ready);
+    }
+  }
+  check('收线',true);
+  g.tap(1,'skill');g.frames(9);
+  check('已收线',false);
+  assert.ok(s.reel);assert.equal(m.hitCount,stroke);assert.ok(m.pred.landX*p.dir<original-1.5);
+});
+
+test('2D 折点抢攻在镜像端点按，双方收到相同的抢攻点、彩虹球和一次拦截',t=>{
+  const g=onlineGame(t,['lingfeng','xiaohong'],{kits:[null,['zipao','pingyi']]});
+  const m=g.room.match,p=m.players[1],s=m.shuttle;
+  g.rally(0);s.live=false;p.energy=46;g.frames(6);
+  g.tap(1,'skill2');g.frames(32);
+  const plane=m.entOf('geoPlane',1);assert.equal(plane.n,1);
+  g.tap(1,'skill');g.frames(8);
+  const stroke=m.hitCount;
+  for(const {app,YY:Y} of g.clients){
+    const v=app.view,ready=v.ents.find(e=>e.k==='geoLineReady');
+    assert.equal(ready.peakY,plane.cy);
+    assert.equal(Y.skillState(v,v.players[1],'zipao').label,'高点抢攻');
+    assert.equal(v.players[1].energy,0);
+  }
+  Object.assign(s,{x:plane.x,y:.55,vx:3,vy:0,lastHitter:0,crossedNet:true,live:true,held:false,netHit:false,selfToss:-1,ctl:null});
+  m.rePred();g.frames(6);
+  for(const {app} of g.clients){
+    const route=app.view.ents.find(e=>e.k==='geoRoute');
+    assert.equal(route.route.at(-1).prism,plane.id);
+    assert.ok(app.view.shuttle.rainbow);
+    assert.equal(route.arc.length,4);
+  }
+  g.frames(9);assert.equal(m.hitCount,stroke+1);assert.ok(s.vy<0);
+  for(const {app} of g.clients){
+    const v=app.view;
+    assert.equal(v.ents.find(e=>e.k==='geoPlane').n,0);
+    assert.ok(!v.ents.some(e=>e.k==='geoLineReady'));
+    assert.ok(v.shuttle.geoPace>1.15);
+    assert.equal(v.shuttle.rainbow.start,s.rainbow.start);
+  }
 });

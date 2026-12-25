@@ -7,7 +7,7 @@ test('WeChat entry boots and renders all menu screens without window, document, 
   assert.equal(context.window, undefined); assert.equal(context.document, undefined); assert.equal(context.performance, undefined);
   assert.equal(app.screen, 'menu'); assert.ok(h.canvases.length > 1);
   for (const screen of ['ai', 'practice', 'friend', 'join', 'story', 'team', 'codex', 'help', 'settings']) { app.show(screen); h.frames(2); assert.ok(app.ui.buttons.length); }
-  assert.equal(h.YY.STAGES.length, 59); assert.equal(h.YY.CHARS.length, 24); app.destroy();
+  assert.equal(h.YY.STAGES.length, 59); assert.equal(h.YY.CHARS.length, 25); app.destroy();
 });
 
 test('real canvas buttons enter matches, three independent fingers move/jump/swing, cancel and direction sliding release correctly', () => {
@@ -73,11 +73,18 @@ test('all story stages traverse dialog, choices, activities, challenges, stars a
       } else throw Error('Unexpected story state ' + app.screen);
     }
     assert.ok(limit < 60, stage.id + ' stalled'); assert.ok(YY.Profile.stars(stage.id) >= 1);
-    assert.equal(app.screen, 'clear'); h.frames();
+    assert.equal(app.screen, 'clear');
+    assert.ok(app.clearResult.rewards.every(item=>item.kind!=='char'),stage.id);
+    assert.deepEqual([...YY.Profile.ownedChars()],[...YY.CHAR_STARTERS],stage.id);
+    h.frames();
   }
-  assert.equal(YY.Profile.d.chars.length, 24); assert.equal(YY.Profile.d.cards.length, YY.CARDS.length); assert.ok(YY.Profile.canTune());
+  const rewards=new Set(YY.CHAR_STARTERS);
+  assert.equal(rewards.size,3);
+  assert.equal(YY.Profile.d.campaign.feathers.length,16);
+  assert.equal(YY.Profile.d.tournament.progress.marks,0);
+  assert.deepEqual(new Set(YY.Profile.d.chars),rewards); assert.equal(YY.Profile.d.cards.length, YY.CARDS.length); assert.ok(YY.Profile.canTune());
   const storage = h.storage; app.destroy();
-  const restarted = loadGame({ storage }); assert.equal(restarted.YY.Profile.d.chars.length, 24); assert.equal(Object.keys(restarted.YY.Profile.d.stages).length, YY.STAGES.length); restarted.app.destroy();
+  const restarted = loadGame({ storage }); assert.deepEqual(new Set(restarted.YY.Profile.d.chars),rewards); assert.equal(Object.keys(restarted.YY.Profile.d.stages).length, YY.STAGES.length); restarted.app.destroy();
 });
 
 test('story choices have no wrong answer; locked stages and failed training still respect their gates', () => {
