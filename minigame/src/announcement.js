@@ -44,8 +44,8 @@ async function refresh(app, localOnly = false) {
     P.write(key, {at: Date.now(), data: app.remoteAnnouncement});
     app.nextBulletin = Date.now() + FRESH;
     app.requestDraw();
-  } catch (_) {
-    app.nextBulletin = Date.now() + 30000;
+  } catch (err) {
+    app.nextBulletin = Date.now() + (err?.status === 404 ? FRESH : 30000);
   } finally { app.bulletinLoading = false; }
 }
 module.exports = {refresh, normalize};

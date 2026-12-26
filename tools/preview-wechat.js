@@ -23,7 +23,7 @@ app.server.on('request', (req, res) => {
   const pathname = url.pathname;
   const versionedAsset = url.searchParams.has('v') && /\.(?:webp|png|jpg|mp3|wav)$/i.test(pathname);
   res.setHeader('Cache-Control', versionedAsset ? 'public, max-age=31536000, immutable' : 'no-store');
-  if (pathname.startsWith('/api/account/')) return apiHandler(req, res);
+  if (pathname.startsWith('/api/account/') || pathname === '/api/announcement') return apiHandler(req, res);
   if (pathname === '/classic.html') {
     res.writeHead(302, { Location: '/web' + new URL(req.url, 'http://localhost').search });
     return res.end();

@@ -293,3 +293,21 @@ test('mobile portrait switches cleanly into rotated landscape mode and maps touc
   assert.ok(app.ui.buttons.some(b => b.id === 'match-fps-120'), 'mobile web can choose high refresh rate');
   assert.equal(elements.get('portrait-return').hidden, false, 'portrait return tool shown in rotated mobile mode');
 });
+
+test('home buttons fit cleanly within compact mobile landscape viewports without overlapping #court-tools', t => {
+  for (const [width, height] of [[844, 390], [667, 375], [1280, 720]]) {
+    const env = createWebEnv({ width, height, coarse: false });
+    t.after(() => env.close());
+    const { app } = env;
+    env.frames(2);
+    for (const b of app.ui.buttons) {
+      if (b.disabled || b.w <= 0 || b.h <= 0 || /-(block|scrim)$/.test(b.id)) continue;
+      const r = app.ui.screenRect(b);
+      assert.ok(r.x >= 0 && r.x + r.w <= width + 1, `${width}x${height} button ${b.id} fits horizontally (${r.x}..${r.x + r.w})`);
+      assert.ok(r.y >= 0 && r.y + r.h <= height + 1, `${width}x${height} button ${b.id} fits vertically (${r.y}..${r.y + r.h})`);
+      if (b.y < 50) {
+        assert.ok(r.x + r.w <= width - 70, `${width}x${height} top button ${b.id} clears #court-tools (${r.x + r.w} <= ${width - 70})`);
+      }
+    }
+  }
+});
