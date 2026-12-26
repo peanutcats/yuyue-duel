@@ -60958,8 +60958,8 @@ async function refresh(app, localOnly = false) {
     P.write(key, {at: Date.now(), data: app.remoteAnnouncement});
     app.nextBulletin = Date.now() + FRESH;
     app.requestDraw();
-  } catch (_) {
-    app.nextBulletin = Date.now() + 30000;
+  } catch (err) {
+    app.nextBulletin = Date.now() + (err?.status === 404 ? FRESH : 30000);
   } finally { app.bulletinLoading = false; }
 }
 module.exports = {refresh, normalize};
@@ -63070,7 +63070,7 @@ function createSurface(emit) {
     resizeFrame = 0;
     const previousLayout = layout;
     syncLayout();
-    if (app) syncTools(app.ui);
+    if (app) syncTools(app.ui, false);
     const next = metrics = measure(), prev = app?.ui?.v;
     const changed = prev && (
       layout !== previousLayout ||
@@ -63317,7 +63317,7 @@ function createSurface(emit) {
   new ResizeObserver(queueResize).observe(frame);
   syncLayout();
 
-  function syncTools(ui) {
+  function syncTools(ui, scheduleResize = true) {
     const playing = !ui.app.screen, full = !!fullscreenElement();
     if (portraitReturn) portraitReturn.hidden = layout !== 'rotated' || playing;
     if (fullscreen) {
@@ -63329,7 +63329,7 @@ function createSurface(emit) {
     const visible = !!(fullscreen && !fullscreen.hidden) || !!(portraitReturn && !portraitReturn.hidden);
     if (visible !== lastToolsVisible) {
       lastToolsVisible = visible;
-      queueResize();
+      if (scheduleResize) queueResize();
     }
   }
 
